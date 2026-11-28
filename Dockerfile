@@ -50,11 +50,15 @@ COPY --from=web /backend/public ./public
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 EXPOSE 3000
-# Liveness probe: healthcheck.js hits GET /api/health (see backend/healthcheck.js).
-HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+# healthcheck.js asks GET /api/health, which answers 503 while the container drains. The start
+# period is the app's start-up budget (it waits up to 240 s for the database and its migrations).
+HEALTHCHECK --interval=5s --timeout=3s --start-period=240s --start-interval=2s --retries=2 \
     CMD ["node", "healthcheck.js"]
 # This version can run beside another instance of itself for a moment (one leader runs the jobs,
 # SIGTERM shuts down cleanly, /api/health drains): scripts/update.sh updates only services whose
 # image declares it, and rolls one without downtime only when its running container declares it too.
 LABEL netbird-control.zero-downtime-update="1"
+# docker rollout runs this in the old container before it stops it: the drain makes the health check
+# fail (two checks 5 s apart, at most 3 s each), and Traefik stops routing to an unhealthy container.
+LABEL docker-rollout.pre-stop-hook="touch /tmp/drain && sleep 20"
 CMD ["node", "server.js"]
