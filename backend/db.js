@@ -11899,7 +11899,16 @@ async function tableColumnTypes(table) {
 // REPLACE each section PRESENT in the file, one transaction per section: DELETE the whole table then
 // re-INSERT the file's rows WITH their original ids; a section ABSENT from the file leaves its live
 // table untouched. results/skipped are filled in place (per-section kept vs dropped counts).
+function withRestoreTargets(writes, fn) {
+    if (!writes.some(([k]) => k === 'remote_access_config')) return fn();
+    return withTargetLock(async () => {
+        await noteTargetsChanged();
+        return fn();
+    });
+}
+
 async function withNextRemoteAccessRev(client, value) {
+    await client.query('INSERT INTO app_settings (key, value) VALUES ($1, NULL) ON CONFLICT (key) DO NOTHING', ['remote_access_config']);
     const stored = (await client.query(`SELECT value FROM app_settings WHERE key = 'remote_access_config' FOR UPDATE`)).rows[0];
     return importedRemoteAccessConfig(value, stored ? stored.value : null);
 }
@@ -12035,10 +12044,10 @@ async function importAppSettings(payload, actor) {
     }
     const tableResults = {}, tableSkipped = {};
     const hasTables = payload.tables && typeof payload.tables === 'object' && !Array.isArray(payload.tables);
-    await inOneTransaction(async (client) => {
+    await withRestoreTargets(writes, () => inOneTransaction(async (client) => {
         for (const [k, v] of writes) await putSetting(client, k, k === 'remote_access_config' ? await withNextRemoteAccessRev(client, v) : v);
         if (hasTables) await importConfigTables(client, payload.tables, tableResults, tableSkipped);
-    });
+    }));
     await reloadConfigCaches();
     if (hasTables) invalidateFilterCache();
     recordAudit({
@@ -12266,10 +12275,10 @@ async function importInternalBackupPayload(payload) {
     const settingsCount = writes.length;
     const tableResults = {}, tableSkipped = {};
     const hasTables = payload.tables && typeof payload.tables === 'object' && !Array.isArray(payload.tables);
-    await inOneTransaction(async (client) => {
+    await withRestoreTargets(writes, () => inOneTransaction(async (client) => {
         for (const [k, v] of writes) await putSetting(client, k, k === 'remote_access_config' ? await withNextRemoteAccessRev(client, v) : v);
         if (hasTables) await importConfigTables(client, payload.tables, tableResults, tableSkipped, true);
-    });
+    }));
     await reloadConfigCaches();
     if (hasTables) invalidateFilterCache();
     return { settings: settingsCount, tables: tableResults, skipped: tableSkipped };

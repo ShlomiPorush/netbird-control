@@ -144,7 +144,11 @@ your install runs under another project name, the move has a short downtime, and
    `pgdata-netbird: { external: true, name: <project>_pgdata-netbird }`. With the Remote Access add-on, declare each
    volume of `docker-compose-remote-access.yml` the same way under its `volumes:`, so the gateways keep their NetBird
    identity.
-3. Remove `COMPOSE_PROJECT_NAME` from `.env` if it is there, because it takes precedence over `name:`.
+3. Remove `COMPOSE_PROJECT_NAME` from `.env` if it is there, because it takes precedence over `name:`. With the Remote
+   Access add-on, put
+   `COMPOSE_FILE=docker-compose.yml:netbird-docker-compose-files/docker-compose-remote-access.yml` and
+   `COMPOSE_PROFILES` with the profiles you run in `.env`, so every command below, and every later update, includes the
+   add-on.
 4. Set `OLD` to the old project name, then stop the old project, check that no container uses the database volume any
    more, and only then start under the new name. `down` without `-v` keeps the volume. If the volume does not exist or is
    still in use, nothing starts:
@@ -170,8 +174,8 @@ Compose file, is updated with a short downtime. The first release with these two
 that runs under another Compose project name moves first (see [Moving an Existing Install to the Project
 Name](#moving-an-existing-install-to-the-project-name)). Then run this
 in the directory of `docker-compose.yml` and `.env`, with the version you update to. It pulls the image, checks that
-Compose resolves the `app` service to it, and only then changes `.env` and replaces the container. If a step fails, the
-following ones do not run:
+Compose resolves the `app` service to it, and only then changes `.env` and replaces the containers whose image changed:
+the app and, with the remote browser add-on, its two containers. If a step fails, the following ones do not run:
 
 ```bash
 NEW=X.Y.Z
@@ -179,7 +183,7 @@ IMAGE=ghcr.io/shlomiporush/nbcontrol
 docker pull "$IMAGE:$NEW" &&
   [ "$(VERSION="$NEW" docker compose config --images app)" = "$IMAGE:$NEW" ] &&
   sed -i "s/^VERSION=.*/VERSION=$NEW/" .env &&
-  env -u VERSION docker compose up -d --no-deps --wait --wait-timeout 300 app
+  env -u VERSION docker compose up -d --wait --wait-timeout 300
 ```
 
 To go back, run the same commands with the version that ran before, but only when the release notes do not say that the

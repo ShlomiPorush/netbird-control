@@ -32,6 +32,8 @@ core.updateSetting = async (k, update) => { const v = String(update(store.has(k)
 const restored = [];
 core.pool.connect = async () => ({
     query: async (sql, params = []) => {
+        if (/ON CONFLICT (key) DO NOTHING/.test(sql)) { if (!store.has(params[0])) store.set(params[0], null); return { rows: [] }; }
+        if (/SELECT value FROM app_settings WHERE key = 'remote_access_config' FOR UPDATE/.test(sql)) return { rows: store.has('remote_access_config') ? [{ value: store.get('remote_access_config') }] : [] };
         if (/INSERT INTO app_settings/.test(sql)) return core.pool.query(sql, params);
         restored.push([sql.trim(), params]);
         return { rows: [] };
