@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.10.1] - 2026-11-29
+
 ### Changed
 - **update.sh puts the remote browser's host files in place.** The browser image now carries
   `remote-browser/seccomp.json` and `remote-browser/resolv.conf`, which Docker reads from the
