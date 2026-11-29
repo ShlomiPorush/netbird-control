@@ -1,32 +1,43 @@
+# The host's file: copy it with .env.example, fill .env, and run docker compose up -d.
+# Behind Traefik on the external "traefik" network, so no port is published. Two app containers run
+# side by side for a moment during an update with docker rollout, so the app has no container_name.
+# The image has the health check and the drain (its docker-rollout.pre-stop-hook label).
+name: netbird-control
+
 services:
   app:
-    image: ghcr.io/shlomiporush/nbcontrol:${TAG:-latest}
-    container_name: netbird-control
+    image: ghcr.io/shlomiporush/nbcontrol:${VERSION}
     restart: unless-stopped
-    ports:
-      - "${PORT}:3000"
+    # A stopping container waits up to 25 s for the jobs it is running.
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy
     networks:
       - netbird
+      - traefik
     env_file:
       - .env
-    # PORT in .env is the host port only; inside the container the app always listens on 3000.
     environment:
       - PORT=3000
     volumes:
       - ./backups:/backup
-    healthcheck:
-      test: [ "CMD", "node", "healthcheck.js" ]
-      interval: 30s
-      timeout: 5s
-      start_period: 40s
-      retries: 3
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik"
+      - "traefik.http.services.nbcontrol.loadbalancer.server.port=3000"
+      # Remote Access session tokens and launch links live in the container that made them.
+      - "traefik.http.services.nbcontrol.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.nbcontrol.loadbalancer.sticky.cookie.secure=true"
+      - "traefik.http.services.nbcontrol.loadbalancer.sticky.cookie.httponly=true"
+      - "traefik.http.routers.nbcontrol.entrypoints=https"
+      - "traefik.http.routers.nbcontrol.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.nbcontrol.tls=true"
+      - "traefik.http.routers.nbcontrol.service=nbcontrol"
+      - "traefik.http.routers.nbcontrol.middlewares=default@file"
 
   db:
     image: postgres:17-alpine
-    container_name: netbird-control-db
     restart: unless-stopped
     environment:
       - POSTGRES_DB=${DB_NAME}
@@ -44,6 +55,8 @@ services:
 
 networks:
   netbird:
+  traefik:
+    external: true
 
 volumes:
   pgdata-netbird:

@@ -382,13 +382,13 @@ services:
   # chroots inside them, which Docker's default seccomp profile refuses without CAP_SYS_ADMIN and
   # CAP_SYS_CHROOT: remote-browser/seccomp.json is that default profile with only clone, unshare
   # and chroot allowed without those capabilities, which this container does not have. The image
-  # tag follows the app's (TAG), so both always run the same release. The files volume holds what each
+  # tag follows the app's (VERSION), so both always run the same release. The files volume holds what each
   # session downloads or receives from the portal, in a folder per session that is wiped when the
   # session ends; it needs about the maximum number of sessions times the files limit of free disk.
   # For a hard bound, mount a fixed-size filesystem there instead (root-owned, mode 0711).
   remote-browser:
     profiles: [ "remote-browser" ]
-    image: ghcr.io/shlomiporush/nbcontrol-browser:${TAG}
+    image: ghcr.io/shlomiporush/nbcontrol-browser:${VERSION}
     container_name: netbird-control-remote-browser
     restart: unless-stopped
     network_mode: "service:remote-browser-gateway"
@@ -427,7 +427,7 @@ services:
   # socket goes away, the next connection's record is lost and ulogd connects again.
   remote-browser-collector:
     profiles: [ "remote-browser" ]
-    image: ghcr.io/shlomiporush/nbcontrol-browser:${TAG}
+    image: ghcr.io/shlomiporush/nbcontrol-browser:${VERSION}
     container_name: netbird-control-remote-browser-collector
     restart: unless-stopped
     network_mode: "service:remote-browser-gateway"

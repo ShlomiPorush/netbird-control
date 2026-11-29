@@ -45,7 +45,8 @@ function dbQuery(sql, params = []) {
     }
     if (/remote_access_targets/.test(s) && !/ra_created_resources/.test(s)) return holdTable.query(sql, params);
     if (/FROM address_blocklist/.test(s)) return { rows: clone(blockRows) };
-    if (s.startsWith('INSERT INTO remote_sessions')) { sessionRows.push({ id: params[0], resource_id: params[8] }); return { rows: [], rowCount: 1 }; }
+    if (/^SELECT COUNT\(\*\)::int AS total, \(COUNT\(\*\) FILTER \(WHERE user_id = \$1\)\)::int AS mine\s+FROM remote_sessions/.test(s)) return { rows: [{ total: sessionRows.length, mine: sessionRows.filter(r => r.user_id === params[0]).length }] };
+    if (s.startsWith('INSERT INTO remote_sessions')) { sessionRows.push({ id: params[0], user_id: params[1], resource_id: params[8] }); return { rows: [], rowCount: 1 }; }
     if (s.startsWith('DELETE FROM remote_sessions')) { sessionRows = sessionRows.filter(r => r.id !== params[0]); return { rows: [], rowCount: 1 }; }
     if (/^SELECT DISTINCT resource_id FROM remote_sessions/.test(s)) return { rows: [...new Set(sessionRows.map(r => r.resource_id).filter(Boolean))].map(resource_id => ({ resource_id })) };
     if (/remote_sessions/.test(s) && !/ra_created_resources/.test(s)) return { rows: [] };
@@ -946,7 +947,7 @@ test('a refused or rate-limited create', async () => {
 
 test('an import or restore never turns creating on', async () => {
     const imported = JSON.parse(ra.importedRemoteAccessConfig(JSON.stringify({ enabled: true, networks: ['n-office'], createResources: { enabled: true, networkId: 'n-office', profileId: 4, groupId: 'g-x', max: 9 } })));
-    assert.deepEqual(imported, { enabled: true, networks: ['n-office'], createResources: { enabled: false, networkId: 'n-office', profileId: 4, groupId: 'g-x', max: 9 } });
+    assert.deepEqual(imported, { enabled: true, networks: ['n-office'], createResources: { enabled: false, networkId: 'n-office', profileId: 4, groupId: 'g-x', max: 9 }, rev: 1 });
     for (const bad of ['not json', '[1]', 'null', '"x"']) assert.equal(ra.importedRemoteAccessConfig(bad), null);
     // The plaintext settings export never carries the table.
     const exp = await db.exportAppSettings();

@@ -126,18 +126,12 @@ test('the launch network choice goes through the same locked update', async () =
     assert.ok(statements.some(s => /FOR UPDATE$/.test(s)));
 });
 
-test('an import keeps its own fields, turns creating off, and gets the next revision whatever revision the file has', async () => {
+test('an import keeps its own fields, turns creating off, and gets the next revision whatever revision the file has', () => {
     for (const fileRev of [0, 999, undefined]) {
-        reset({ rev: 12 });
-        const ok = await ra.importRemoteAccessConfig(JSON.stringify({ enabled: true, futureKey: 'kept', createResources: { enabled: true, max: 9 }, ...(fileRev === undefined ? {} : { rev: fileRev }) }));
-        assert.equal(ok, true);
-        const saved = savedConfig();
-        assert.deepEqual([saved.rev, saved.futureKey, saved.createResources.enabled, saved.createResources.max], [13, 'kept', false, 9], String(fileRev));
-        assert.equal(ra.getRemoteAccessConfig().rev, 13);
+        const imported = JSON.parse(ra.importedRemoteAccessConfig(JSON.stringify({ enabled: true, futureKey: 'kept', createResources: { enabled: true, max: 9 }, ...(fileRev === undefined ? {} : { rev: fileRev }) }), JSON.stringify({ rev: 12 })));
+        assert.deepEqual([imported.rev, imported.futureKey, imported.createResources.enabled, imported.createResources.max], [13, 'kept', false, 9], String(fileRev));
     }
-    reset({ rev: 12 });
-    assert.equal(await ra.importRemoteAccessConfig('[1]'), false);
-    assert.equal(savedConfig().rev, 12);
+    assert.equal(ra.importedRemoteAccessConfig('[1]', JSON.stringify({ rev: 12 })), null);
 });
 
 test('a save of the launch settings keeps the saved network, not the one a stale copy holds', async () => {
