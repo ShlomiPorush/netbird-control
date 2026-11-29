@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.10.0] - 2026-11-29
+
 ### Added
 - **Web sessions: a remote browser for public websites.** A new **Browser** choice on the Remote
   Access page opens Chromium in the portal. Websites see the office's address, because the browser
