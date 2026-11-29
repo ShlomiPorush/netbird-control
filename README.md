@@ -85,15 +85,20 @@ cd netbird-control
   { { chmod 600 .env &&
       PW="$pw" awk '/^DB_PASSWORD=/ { print "DB_PASSWORD=" ENVIRON["PW"]; next } { print }' .env.example >> .env; } ||
     { rm -f .env; false; }; }) &&
-  echo "Created .env with a new DB_PASSWORD" &&
-  docker compose up -d
+  echo "Created .env with a new DB_PASSWORD"
 ```
+
+> **Without SSO the app is fully open:** anyone who can reach it is an admin. Run it that way only
+> on a trusted network, and configure SSO for anything else (see [Security](#security)).
+
+Then set `VERSION` (the release to run) and `DOMAIN` (the host name) in `.env`, and run
+`docker compose up -d`. The Compose file runs the app behind Traefik on an external Docker network
+named `traefik` and publishes no port ([details](docs/deployment.md#the-hosts-compose-file-and-env)).
 
 The command is for a Linux or macOS Docker host, where `chmod 600` limits the file to you. It never
 overwrites an existing `.env`: if you already have one, set `DB_PASSWORD` in it yourself (see
-[Upgrading](#upgrading)), then run `docker compose up -d`. If a step fails after `.env` was
-created, the command deletes that new `.env` and starts nothing, so you can run it again. The app
-does not start without `DB_PASSWORD`.
+[Upgrading](#upgrading)). If a step fails after `.env` was created, the command deletes that new
+`.env`, so you can run it again. The app does not start without `DB_PASSWORD`.
 
 On Windows, create `.env` yourself and limit it to your account before you put the password in it.
 In PowerShell 7, this replaces its access list in one step with one entry for you, and stops if the
@@ -111,11 +116,8 @@ icacls .env
 ```
 
 `docker compose` runs `ghcr.io/shlomiporush/nbcontrol` and PostgreSQL. Open
-**http://localhost:3000**. The web interface needs a current browser: Chrome or Edge 111,
+**https://** and the host name in `DOMAIN`. The web interface needs a current browser: Chrome or Edge 111,
 Safari 16.4 or Firefox 128 or later.
-
-> **Without SSO the app is fully open:** anyone who can reach it is an admin. Run it that way only
-> on a trusted network, and configure SSO for anything else (see [Security](#security)).
 
 ### Connect NetBird
 
@@ -141,7 +143,7 @@ covers the database, SSO and a few locked values:
 
 | Variable | Description |
 |---|---|
-| `PORT`, `TAG` | The host port to publish (the app listens on 3000 inside the container), and the image tag to run (`latest` or a version) |
+| `VERSION`, `DOMAIN` | The release to run, and the host name Traefik serves the app on |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection. `DB_PASSWORD` is required and has no default: the app does not start when it is empty or the old example value `change-me-to-a-strong-password` (see [Upgrading](#upgrading)) |
 | `OIDC_ISSUER_BASE_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `BASE_URL` | SSO with Entra ID; setting all four turns SSO on ([setup guide](docs/sso-entra-id.md)). **New requirement:** if any `OIDC_*` variable is set, all four are required, or the app does not start. `BASE_URL` alone does not turn SSO on, and is also needed for the one-click NetBird setup |
 | `SESSION_SECRET` | A fixed session secret (`openssl rand -hex 32`). Without it, every restart signs everyone out |
@@ -207,8 +209,8 @@ The script finds what to update by itself. It reads the services of the Compose 
 `COMPOSE_FILE` and `COMPOSE_PROFILES` from `.env`, and updates only services whose image is a
 NetBird Control image (the image label `netbird-control.zero-downtime-update`). It lists every other
 service, such as a database or gateways, and leaves it alone. To leave out a service, give it the
-label `netbird-control.rollout: "false"`. The image tag can come from `TAG` (as in this repository's
-`docker-compose.yml`) or from `VERSION` in `.env`, and the script finds which one your Compose file
+label `netbird-control.rollout: "false"`. The image tag can come from `VERSION` in `.env` (as in this
+repository's `docker-compose.yml`) or from `TAG`, and the script finds which one your Compose file
 uses. It changes only that line of `.env`, right before the first update, and puts it back when the
 new version does not start.
 
@@ -219,51 +221,22 @@ example `SERVICES="app" ./update.sh`:
 |---|---|---|
 | `TAG_VARIABLE` | empty: `TAG` or `VERSION` | The `.env` variable that sets the image tag, when it has another name |
 | `SERVICES` | empty: every NetBird Control service | The services to update, separated by spaces |
-| `ROLLOUT_TIMEOUT` | `180` | Seconds a new container has to become healthy |
-| `SETTLE_SECONDS` | `10` | Seconds between "the new container is healthy" and draining the old one, so the proxy sends requests to the new one first |
+| `ROLLOUT_TIMEOUT` | `300` | Seconds a new container has to become healthy |
 
-An update without downtime needs all of these. When one is missing, the script recreates the app
-with a short downtime and says why before it does:
+An update without downtime needs all of these. This repository's `docker-compose.yml` and the image
+provide the first three. When one is missing, the script recreates the app with a short downtime and
+says why before it does:
 
 - No `container_name` and no `ports`: two containers run at once, so the app is reached only
   through a reverse proxy.
 - `restart: unless-stopped` or `restart: always`.
-- The drain label `docker-rollout.pre-stop-hook` and, behind Traefik, a Traefik health check on
-  `/api/health`. Before the old container stops, the hook makes `/api/health` answer 503, and the
-  proxy stops sending it requests.
+- The image's health check and its drain label `docker-rollout.pre-stop-hook`. Before the old
+  container stops, the hook makes `/api/health` answer 503, and the proxy stops sending it requests.
 - With SSO, `SESSION_SECRET` set, so both containers accept the same sign-in.
 - A direct connection to PostgreSQL, or a pooler in session mode. Only one container runs the
   background jobs, decided by a PostgreSQL lock that a transaction-mode pooler cannot hold.
 - A running version that can already run beside another one. The first update to this version
   always recreates the app.
-
-A Traefik setup, on a Traefik network named `traefik`:
-
-```yaml
-services:
-  app:
-    image: ghcr.io/shlomiporush/nbcontrol:${TAG}
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      - PORT=3000
-    networks:
-      - traefik
-    labels:
-      - docker-rollout.pre-stop-hook=touch /tmp/drain && sleep 5
-      - traefik.enable=true
-      - traefik.docker.network=traefik
-      - traefik.http.routers.nbcontrol.rule=Host(`nbcontrol.example.com`)
-      - traefik.http.services.nbcontrol.loadbalancer.server.port=3000
-      - traefik.http.services.nbcontrol.loadbalancer.healthcheck.path=/api/health
-      - traefik.http.services.nbcontrol.loadbalancer.healthcheck.interval=1s
-      - traefik.http.services.nbcontrol.loadbalancer.healthcheck.timeout=1s
-
-networks:
-  traefik:
-    external: true
-```
 
 Open browser remote access sessions (RDP and SSH) end when the old container stops, and users open
 them again. For a few seconds while both containers run, opening a new session can fail and needs

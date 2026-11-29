@@ -13,10 +13,7 @@ TAG_VARIABLE="${TAG_VARIABLE:-}"
 # The services to update, separated by spaces. Empty: every NetBird Control service of the project.
 SERVICES="${SERVICES:-}"
 # Seconds a new container has to become healthy.
-ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-180}"
-# Seconds between "the new container is healthy" and draining the old one, so the reverse proxy
-# sends requests to the new one first (Traefik applies Docker changes after a short delay).
-SETTLE_SECONDS="${SETTLE_SECONDS:-10}"
+ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-300}"
 # ──────────────────────────────────────────────────────────────────────────────────────────────
 
 # Copy it beside the deployment's docker-compose.yml and .env and run it from there. It finds the
@@ -29,12 +26,12 @@ SETTLE_SECONDS="${SETTLE_SECONDS:-10}"
 # A service is updated with docker rollout (github.com/wowu/docker-rollout, exactly v0.14): the new
 # container starts beside the old one, which is drained and removed only once the new one is
 # healthy; a new one that does not get healthy is removed and the old one keeps serving. That
-# needs a deployment behind a reverse proxy (README, "Upgrading Without Downtime"):
+# needs a deployment behind a reverse proxy, as the repository's docker-compose.yml is:
 #   - no container_name and no published ports (two containers run at once),
 #   - restart: unless-stopped or always (a new container that crashes at once stays visible to
 #     docker rollout, which then rolls back),
-#   - a health check, the label docker-rollout.pre-stop-hook and, behind Traefik, a Traefik service
-#     health check on /api/health, so the proxy stops sending requests to the old container first,
+#   - a health check and the label docker-rollout.pre-stop-hook (both come with the image), so the
+#     old container drains and the proxy stops sending requests to it before it stops,
 #   - with SSO, the same SESSION_SECRET in the old container and in .env.
 # When one of these is missing, or the running version is older than the first that can run beside
 # another instance, the service is recreated instead (docker compose up -d), with a short downtime,
@@ -58,12 +55,10 @@ log() { printf '\033[36m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33m%s\033[0m\n' "$*"; }
 err() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
 
-for name in ROLLOUT_TIMEOUT SETTLE_SECONDS; do
-  if [[ ! ${!name} =~ ^[0-9]+$ ]]; then
-    err "$name must be a number of seconds, not '${!name}'."
-    exit 1
-  fi
-done
+if [[ ! $ROLLOUT_TIMEOUT =~ ^[0-9]+$ ]]; then
+  err "ROLLOUT_TIMEOUT must be a number of seconds, not '$ROLLOUT_TIMEOUT'."
+  exit 1
+fi
 
 # The resolved Compose configuration as "service<TAB>key<TAB>value" lines, for the few keys this
 # script reads. Arguments go in front of docker compose (env TAG=... or VERSION=... to resolve
@@ -397,7 +392,7 @@ fi
 # right before acting.
 declare -A mode_of=() why_of=()
 plan_service() {
-  local service="$1" reasons=() deps_down=() running all old restart hc dep labels image_hc
+  local service="$1" reasons=() deps_down=() running all old restart hc dep image_hc
   running="$(docker compose ps -q "$service")" || stop "Could not read the containers of $service from Docker."
   all="$(docker compose ps -aq "$service")" || stop "Could not read the containers of $service from Docker."
   # A dependency that must run has to run. One that need not (it only had to run once, or it is
@@ -441,12 +436,15 @@ plan_service() {
   [[ -n $hc ]] || reasons+=("it has no health check")
   old="$(head -n 1 <<<"$running")"
   [[ $(container_label "$old" "$ZERO_DOWNTIME_LABEL") == "1" ]] || reasons+=("the running version cannot run beside another instance yet")
-  [[ -n $(container_label "$old" "$DRAIN_LABEL") ]] || reasons+=("its running container has no $DRAIN_LABEL label")
-  labels="$(docker inspect -f '{{range $k, $v := .Config.Labels}}{{println $k}}{{end}}' "$old")" || stop "Could not read the labels of $service from Docker."
-  if grep -q '^traefik\.' <<<"$labels" &&
-    ! grep -Eq '^traefik\.http\.services\.[^.]+\.loadbalancer\.healthcheck\.path$' <<<"$labels"; then
-    reasons+=("its running container has no Traefik service health check")
+  local need have
+  need="$(docker image inspect -f '{{index .Config.Labels "netbird-control.rollout-from"}}' "${image_of[$service]}" 2>/dev/null)" || need=""
+  have="$(container_label "$old" "org.opencontainers.image.version")"
+  if [[ -z $need ]]; then
+    reasons+=("the new image does not say which running versions it can run beside")
+  elif [[ -z $have ]] || [[ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]]; then
+    reasons+=("the new version runs only beside ${need} or later, and ${have:-an unknown version} runs now")
   fi
+  [[ -n $(container_label "$old" "$DRAIN_LABEL") ]] || reasons+=("its running container has no $DRAIN_LABEL label")
   # With SSO, both containers must sign and read the same session cookies.
   if [[ -n $(fact "$service" env:OIDC_ISSUER_BASE_URL) || -n $(fact "$service" env:OIDC_CLIENT_ID) || -n $(fact "$service" env:OIDC_CLIENT_SECRET) ]]; then
     local want have
@@ -494,7 +492,7 @@ for service in "${services[@]}"; do
   case "${mode_of[$service]}" in
     rollout)
       log "Rolling $service"
-      action=(docker rollout --timeout "$ROLLOUT_TIMEOUT" --wait-after-healthy "$SETTLE_SECONDS" "$service")
+      action=(docker rollout --timeout "$ROLLOUT_TIMEOUT" "$service")
       ;;
     *)
       if [[ ${mode_of[$service]} == "start" ]]; then

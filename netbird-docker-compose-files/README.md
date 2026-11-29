@@ -58,7 +58,7 @@ docker compose -f docker-compose.yml -f netbird-docker-compose-files/docker-comp
 ```
 
 It needs `REMOTE_BROWSER_GATEWAY_SETUP_KEY` in `.env`, created in **Settings → Remote Access**, and
-`TAG`, because the `nbcontrol-browser` image runs the same release as the app. Run it from the
+`VERSION`, because the `nbcontrol-browser` image runs the same release as the app. Run it from the
 repository root: the browser container reads `remote-browser/seccomp.json` and
 `remote-browser/resolv.conf` from there.
 

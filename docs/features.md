@@ -90,7 +90,7 @@ Then point NetBird at it. The fastest way is the **one-click setup** at **Settin
 Each card also shows a **live status pill** so you can tell at a glance whether the feature is actually set up: the app reads NetBird's own integration state for the current account and shows green **Active** when the matching integration exists and is enabled (hover for when the last event/notification arrived), amber **Disabled In NetBird** when the integration exists but is turned off, gray **Not Configured** when there is no matching integration, and **Unknown** when the state cannot be read (for example a plan without event streaming). This deliberately does not infer status from arriving data - traffic events can also arrive via the API Pull below, so their presence is not proof the streaming integration exists. The Traffic Events API Pull and Audit Events API Pull cards each show a matching **On** / **Off** pill for their own opt-in flag.
 
 Or point NetBird at it manually: in the NetBird dashboard go to **Integrations → Event Streaming → Generic HTTP** and set:
-- **Endpoint URL:** `https://your-server:3000/api/webhook`
+- **Endpoint URL:** `https://<DOMAIN>/api/webhook`
 - **Authentication:** Bearer Token - matching the webhook token. Set it in your `.env` (`WEBHOOK_AUTH_TOKEN`) **or** in-app at **Settings → Webhook** (admin-only; copy the endpoint URL from there too). When managing an MSP tenant, that page shows the tenant's own token and a `/api/webhook/t/<tenant-id>` endpoint so the tenant's NetBird ingests into its own account.
 
 ## Architecture
