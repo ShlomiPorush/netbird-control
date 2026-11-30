@@ -1707,8 +1707,8 @@ function sanitizeProxyService(raw) {
             ...(t.access_action ? { accessAction: t.access_action } : {}),
         })).filter(Boolean),
         auth: {
-            password: { enabled: !!(auth.password_auth && auth.password_auth.enabled), set: !!(auth.password_auth && auth.password_auth.password) },
-            pin: { enabled: !!(auth.pin_auth && auth.pin_auth.enabled), set: !!(auth.pin_auth && auth.pin_auth.pin) },
+            password: { enabled: !!(auth.password_auth && auth.password_auth.enabled) },
+            pin: { enabled: !!(auth.pin_auth && auth.pin_auth.enabled) },
             sso: { enabled: !!(auth.bearer_auth && auth.bearer_auth.enabled), groups: (auth.bearer_auth && auth.bearer_auth.distribution_groups) || [] },
             link: { enabled: !!(auth.link_auth && auth.link_auth.enabled) },
             headers: (Array.isArray(auth.header_auths) ? auth.header_auths : []).filter(Boolean).map(h => ({ enabled: h.enabled !== false, header: h.header || '' })),
@@ -1766,16 +1766,15 @@ async function updateProxyService(id, patch = {}, opts = {}) {
     if (patch.auth) {
         const a = { ...(raw.auth || {}) };
         const pa = patch.auth;
+        const wasEnabled = (key) => !!(raw.auth && raw.auth[key] && raw.auth[key].enabled);
         if (pa.password) {
-            const existing = (raw.auth && raw.auth.password_auth) || {};
-            const value = pa.password.value ? String(pa.password.value) : (existing.password || '');
-            if (pa.password.enabled && !value) throw new Error('a password is required to enable password auth');
+            const value = pa.password.value ? String(pa.password.value) : '';
+            if (pa.password.enabled && !value && !wasEnabled('password_auth')) throw new Error('a password is required to enable password auth');
             a.password_auth = { enabled: !!pa.password.enabled, password: value };
         }
         if (pa.pin) {
-            const existing = (raw.auth && raw.auth.pin_auth) || {};
-            const value = pa.pin.value ? String(pa.pin.value) : (existing.pin || '');
-            if (pa.pin.enabled && !value) throw new Error('a PIN is required to enable PIN auth');
+            const value = pa.pin.value ? String(pa.pin.value) : '';
+            if (pa.pin.enabled && !value && !wasEnabled('pin_auth')) throw new Error('a PIN is required to enable PIN auth');
             a.pin_auth = { enabled: !!pa.pin.enabled, pin: value };
         }
         if (pa.sso) a.bearer_auth = { enabled: !!pa.sso.enabled, distribution_groups: Array.isArray(pa.sso.groups) ? pa.sso.groups.filter(Boolean) : [] };
