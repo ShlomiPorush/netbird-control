@@ -78,12 +78,26 @@ test('create: malformed protection is refused, never read as no protection', asy
         [{ auth: { password: 'secret' } }, /auth\.password must be an object/],
         [{ auth: { sso: { enabled: true, groups: 'g1' } } }, /auth\.sso\.groups must be a list/],
         [{ accessGroups: 'g1' }, /accessGroups must be a list/],
+        [{ access: { allowedCidrs: [''] } }, /access\.allowedCidrs must be a list of non-empty values/],
+        [{ access: { blockedCountries: [' '] } }, /access\.blockedCountries must be a list of non-empty values/],
+        [{ auth: { password: { enabled: true, value: { text: 'x' } } } }, /auth\.password\.value must be text/],
+        [{ auth: { headers: [{ header: 'X-Key', value: 42 }] } }, /value of header "X-Key" must be text/],
     ];
     for (const [protection, re] of cases) {
         reset();
         await assert.rejects(createProxyService({ domain: 'svc.example.com', cluster: 'c1', targets: [peerTarget], ...protection }), isBadRequest(re));
         assert.deepEqual(writes, []);
     }
+});
+
+test('create: a value sent with a method that is off never reaches NetBird', async () => {
+    reset();
+    const leaked = crypto.randomBytes(12).toString('hex');
+    await createProxyService({
+        domain: 'svc.example.com', cluster: 'c1', targets: [peerTarget],
+        auth: { password: { enabled: false, value: leaked }, pin: { enabled: false, value: leaked }, headers: [{ header: 'X-Key', value: leaked, enabled: false }] },
+    });
+    assert.ok(!JSON.stringify(serviceWrites()).includes(leaked));
 });
 
 test('create: Bypass on a NetBird-Only service is refused before a container resource is created', async () => {

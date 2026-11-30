@@ -1636,8 +1636,13 @@ function optionalObject(v, name) {
     return v;
 }
 function trimmedList(v, name) {
-    if (!Array.isArray(v)) throw badRequest(`${name} must be a list`);
-    return v.map(s => String(s).trim()).filter(Boolean);
+    if (!Array.isArray(v) || !v.every(s => typeof s === 'string' && s.trim())) throw badRequest(`${name} must be a list of non-empty values`);
+    return v.map(s => s.trim());
+}
+function secretValue(v, name) {
+    if (v === undefined || v === null || v === '') return '';
+    if (typeof v !== 'string') throw badRequest(`${name} must be text`);
+    return v;
 }
 const PROTECTION_FIELDS = ['private', 'accessGroups', 'auth', 'access'];
 
@@ -1650,13 +1655,13 @@ function applyProtection(body, patch, existing) {
         const wasEnabled = (key) => !!(existing.auth && existing.auth[key] && existing.auth[key].enabled);
         const password = optionalObject(pa.password, 'auth.password');
         if (password) {
-            const value = password.value ? String(password.value) : '';
+            const value = password.enabled ? secretValue(password.value, 'auth.password.value') : '';
             if (password.enabled && !value && !wasEnabled('password_auth')) throw badRequest('a password is required to enable password auth');
             a.password_auth = { enabled: !!password.enabled, password: value };
         }
         const pin = optionalObject(pa.pin, 'auth.pin');
         if (pin) {
-            const value = pin.value ? String(pin.value) : '';
+            const value = pin.enabled ? secretValue(pin.value, 'auth.pin.value') : '';
             if (pin.enabled && !value && !wasEnabled('pin_auth')) throw badRequest('a PIN is required to enable PIN auth');
             a.pin_auth = { enabled: !!pin.enabled, pin: value };
         }
@@ -1671,14 +1676,16 @@ function applyProtection(body, patch, existing) {
             a.header_auths = pa.headers.map(h => {
                 const header = String((h && h.header) || '').trim();
                 if (!header) throw badRequest('a header name is required');
-                let value = h && h.value ? String(h.value) : '';
+                const enabled = !h || h.enabled !== false;
+                if (!enabled) return { enabled, header, value: '' };
+                let value = secretValue(h.value, `value of header "${header}"`);
                 if (!value) {
                     const idx = stored.findIndex((e, i) => !used.has(i) && (e.header || '') === header);
                     if (idx === -1) throw badRequest(`a value is required for header "${header}"`);
                     used.add(idx);
                     value = stored[idx].value || '';
                 }
-                return { enabled: !h || h.enabled !== false, header, value };
+                return { enabled, header, value };
             });
         }
         body.auth = a;
@@ -1946,10 +1953,6 @@ async function deleteProxyService(id, opts = {}) {
     return { ok: true, cleanedResources };
 }
 
-// The proven Docker recipe, automated WITH ROLLBACK: [attach routing peer] → create a
-// DOMAIN resource (the container's DNS name, resolved by the routing peer on the Docker
-// host) → create a service targeting that resource. Any step failing tears down whatever
-// this call already created - nothing half-configured is left behind.
 async function exposeDockerService(cfg = {}, opts = {}) {
     const networkId = String(cfg.networkId || '').trim();
     if (!networkId) throw new Error('a network is required');
