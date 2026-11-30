@@ -875,11 +875,13 @@ function SecretAuthModal({ title, desc, icon, hasExisting, numeric, onSave, onCl
           </Button>
         </>
       }>
-      <Input type="password" autoFocus value={val} autoComplete="new-password"
-        onChange={(e) => setVal(numeric ? e.target.value.replace(/\D/g, '') : e.target.value)}
-        placeholder={hasExisting ? (numeric ? '******' : '**********') : (numeric ? 'Enter PIN code…' : 'Enter password…')}
-        maxLength={numeric ? 6 : undefined} />
-      {hasExisting && <FieldHint>Leave blank to keep the current {numeric ? 'PIN' : 'password'}.</FieldHint>}
+      <div className="flex flex-col gap-1.5">
+        <Input type="password" autoFocus value={val} autoComplete="new-password"
+          onChange={(e) => setVal(numeric ? e.target.value.replace(/\D/g, '') : e.target.value)}
+          placeholder={hasExisting ? (numeric ? '******' : '**********') : (numeric ? 'Enter PIN code…' : 'Enter password…')}
+          maxLength={numeric ? 6 : undefined} />
+        {hasExisting && <FieldHint>Leave blank to keep the current {numeric ? 'PIN' : 'password'}.</FieldHint>}
+      </div>
     </Modal>
   );
 }
