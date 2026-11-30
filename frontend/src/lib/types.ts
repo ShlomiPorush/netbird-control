@@ -834,8 +834,8 @@ export interface EditableProxyService {
   accessGroups: string[];
   targets: EditableProxyTarget[];
   auth: {
-    password: { enabled: boolean; set: boolean };
-    pin: { enabled: boolean; set: boolean };
+    password: { enabled: boolean };
+    pin: { enabled: boolean };
     sso: { enabled: boolean; groups: string[] };
     link: { enabled: boolean };
     headers: { enabled: boolean; header: string }[];

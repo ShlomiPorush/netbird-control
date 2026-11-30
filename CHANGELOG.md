@@ -10,6 +10,12 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Fixed
+- **Remove or keep a reverse proxy service's password or PIN.** The Edit dialog of a service with
+  a password or PIN now has **Remove**, and saving the service without typing the secret again
+  keeps the current one. Before, the dialog offered only **Add**, and any save of such a service
+  failed with "a password is required".
+
 ---
 
 ## [1.11.0] - 2026-11-30

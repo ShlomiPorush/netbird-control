@@ -875,11 +875,13 @@ function SecretAuthModal({ title, desc, icon, hasExisting, numeric, onSave, onCl
           </Button>
         </>
       }>
-      <Input type="password" autoFocus value={val} autoComplete="new-password"
-        onChange={(e) => setVal(numeric ? e.target.value.replace(/\D/g, '') : e.target.value)}
-        placeholder={hasExisting ? (numeric ? '******' : '**********') : (numeric ? 'Enter PIN code…' : 'Enter password…')}
-        maxLength={numeric ? 6 : undefined} />
-      {hasExisting && <FieldHint>Leave blank to keep the current {numeric ? 'PIN' : 'password'}.</FieldHint>}
+      <div className="flex flex-col gap-1.5">
+        <Input type="password" autoFocus value={val} autoComplete="new-password"
+          onChange={(e) => setVal(numeric ? e.target.value.replace(/\D/g, '') : e.target.value)}
+          placeholder={hasExisting ? (numeric ? '******' : '**********') : (numeric ? 'Enter PIN code…' : 'Enter password…')}
+          maxLength={numeric ? 6 : undefined} />
+        {hasExisting && <FieldHint>Leave blank to keep the current {numeric ? 'PIN' : 'password'}.</FieldHint>}
+      </div>
     </Modal>
   );
 }
@@ -1137,14 +1139,17 @@ function ToggleRow({ icon, label, help, checked, onChange }: {
   );
 }
 
-// ─── Shared Authentication + Access Control block (service modal AND Expose Docker wizard) ───
+interface SecretAuthState { enabled: boolean; value?: string }
+const applySecretEdit = (s: SecretAuthState, v: SecretAuthState): SecretAuthState =>
+  v.enabled ? { enabled: true, value: v.value || s.value } : { enabled: false };
+
 function useProtection() {
   const nbGroups = useGroups().data || [];
   const [priv, setPriv] = useState(false);
   const [accessGroups, setAccessGroups] = useState<string[]>([]);
   const [sso, setSso] = useState<{ enabled: boolean; groups: string[] }>({ enabled: false, groups: [] });
-  const [pwd, setPwd] = useState<{ enabled: boolean; set: boolean; value?: string }>({ enabled: false, set: false });
-  const [pin, setPin] = useState<{ enabled: boolean; set: boolean; value?: string }>({ enabled: false, set: false });
+  const [pwd, setPwd] = useState<SecretAuthState>({ enabled: false });
+  const [pin, setPin] = useState<SecretAuthState>({ enabled: false });
   const [headerEntries, setHeaderEntries] = useState<HeaderEntry[]>([]);
   const [rules, setRules] = useState<AccessRule[]>([]);
   const [crowdsec, setCrowdsec] = useState('off');
@@ -1162,12 +1167,11 @@ function useProtection() {
   });
   const buildAccessPatch = () => ({ ...rulesToAccess(rules), crowdsec });
 
-  // Fill the state from an existing service (edit mode).
   const loadFrom = (s: EditableProxyService) => {
     setPriv(s.private); setAccessGroups(s.accessGroups.slice());
     setSso({ enabled: s.auth.sso.enabled, groups: s.auth.sso.groups.slice() });
-    setPwd({ enabled: s.auth.password.enabled, set: s.auth.password.set });
-    setPin({ enabled: s.auth.pin.enabled, set: s.auth.pin.set });
+    setPwd({ enabled: s.auth.password.enabled });
+    setPin({ enabled: s.auth.pin.enabled });
     setHeaderEntries(s.auth.headers.map((h) => ({ enabled: h.enabled, header: h.header, value: '', existing: true })));
     setRules(rulesFromAccess(s.access));
     setCrowdsec(s.access.crowdsec || 'off');
@@ -1216,14 +1220,14 @@ function useProtection() {
       )}
       {authModal === 'password' && (
         <SecretAuthModal title="Password" desc="Require a password to access this service." icon={<RectangleEllipsis size={18} />}
-          hasExisting={pwd.enabled && pwd.set}
-          onSave={(v) => setPwd({ enabled: v.enabled, set: pwd.set || !!v.value, value: v.value })}
+          hasExisting={pwd.enabled}
+          onSave={(v) => setPwd(applySecretEdit(pwd, v))}
           onClose={() => setAuthModal(null)} />
       )}
       {authModal === 'pin' && (
         <SecretAuthModal title="PIN Code" desc="Require a numeric PIN code to access this service." icon={<Binary size={18} />} numeric
-          hasExisting={pin.enabled && pin.set}
-          onSave={(v) => setPin({ enabled: v.enabled, set: pin.set || !!v.value, value: v.value })}
+          hasExisting={pin.enabled}
+          onSave={(v) => setPin(applySecretEdit(pin, v))}
           onClose={() => setAuthModal(null)} />
       )}
       {authModal === 'headers' && (
