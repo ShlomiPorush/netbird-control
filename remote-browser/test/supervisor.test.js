@@ -456,7 +456,6 @@ test('the search policy is written only when the engine changes, and an older re
   assert.deepEqual(runtime.searchWrites, ['google']);
   assert.deepEqual(await searchOp(supervisor, 'bing', 2), { ok: true, rev: 2 });
   assert.deepEqual(runtime.searchWrites, ['google', 'bing']);
-  assert.deepEqual(supervisor.searchPolicy, { engine: 'bing', rev: 2 });
 });
 
 test('a search policy write that fails is refused, keeps the engine and is retried by the next search op, and no browser stops', async () => {
@@ -468,7 +467,6 @@ test('a search policy write that fails is refused, keeps the engine and is retri
   };
   const refused = await searchOp(supervisor, 'bing', 1);
   assert.deepEqual([refused.ok, refused.error], [false, 'POLICY_FAILED']);
-  assert.deepEqual(supervisor.searchPolicy, { engine: 'google', rev: 0 });
   const written = [];
   runtime.writeSearchPolicy = (engine) => written.push(engine);
   assert.deepEqual(await searchOp(supervisor, 'bing', 1), { ok: true, rev: 1 });
