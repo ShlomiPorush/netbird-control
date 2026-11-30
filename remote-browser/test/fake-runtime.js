@@ -21,6 +21,7 @@ function fakeRuntime() {
     busy: new Set(),
     launches: [],
     policyWrites: [],
+    searchWrites: [],
     closedWindows: [],
     folders: new Map(),
     padding: 0,
@@ -57,6 +58,9 @@ function fakeRuntime() {
     },
     writeFilesPolicy(enabled) {
       runtime.policyWrites.push(enabled);
+    },
+    writeSearchPolicy(engine) {
+      runtime.searchWrites.push(engine);
     },
     async closeFileWindows(ids) {
       runtime.closedWindows.push(ids.slot);

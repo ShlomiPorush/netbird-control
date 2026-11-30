@@ -445,6 +445,36 @@ const settleStops = async () => {
   for (let step = 0; step < 5; step += 1) await flush();
 };
 
+const searchOp = (supervisor, engine, rev) => supervisor.handle({ op: 'search', engine, rev });
+
+test('the search policy is written only when the engine changes, and an older rev is ignored', async () => {
+  const { supervisor, runtime } = setup();
+  assert.deepEqual(await searchOp(supervisor, 'google', 0), { ok: true, rev: 0 });
+  assert.deepEqual(await searchOp(supervisor, 'google', 1), { ok: true, rev: 1 });
+  assert.deepEqual(runtime.searchWrites, ['google']);
+  assert.deepEqual(await searchOp(supervisor, 'bing', 0), { ok: true, rev: 1 });
+  assert.deepEqual(runtime.searchWrites, ['google']);
+  assert.deepEqual(await searchOp(supervisor, 'bing', 2), { ok: true, rev: 2 });
+  assert.deepEqual(runtime.searchWrites, ['google', 'bing']);
+});
+
+test('a search policy write that fails is refused, keeps the engine and is retried by the next search op, and no browser stops', async () => {
+  const { supervisor, runtime, startOf } = setup();
+  await startOf('a');
+  await searchOp(supervisor, 'google', 0);
+  runtime.writeSearchPolicy = () => {
+    throw new Error('read-only');
+  };
+  const refused = await searchOp(supervisor, 'bing', 1);
+  assert.deepEqual([refused.ok, refused.error], [false, 'POLICY_FAILED']);
+  const written = [];
+  runtime.writeSearchPolicy = (engine) => written.push(engine);
+  assert.deepEqual(await searchOp(supervisor, 'bing', 1), { ok: true, rev: 1 });
+  assert.deepEqual(written, ['bing']);
+  await settleStops();
+  assert.deepEqual(runtime.calls, ['launch 0']);
+});
+
 test('the files policy is written only when it changes, and an older rev is ignored', async () => {
   const { supervisor, runtime } = setup();
   assert.deepEqual(await filesOp(supervisor, { rev: 0 }), { ok: true, rev: 0 });

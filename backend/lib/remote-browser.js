@@ -645,18 +645,22 @@ async function endAllWebSessions(reason, code) {
     for (const row of rows) await endWebSession(row.id, reason, code).catch(e => console.error('[remote-browser] session %s: %s', row.id, e.message));
 }
 
-async function sendFilesSetting(saved) {
-    const enabled = !!(saved.enabled && saved.browser.enabled && saved.browser.files) && netbirdApiConfigured();
-    const request = { op: 'files', enabled, transfer: enabled && !!saved.browser.transfer, rev: saved.rev };
+async function sendPolicy(name, request) {
     const reply = await supervisorRequest(request).catch((e) => {
-        if (e.code !== 'ENOENT') console.error('[remote-browser] could not send the files setting:', e.message);
+        if (e.code !== 'ENOENT') console.error('[remote-browser] could not send the %s setting:', name, e.message);
         return undefined;
     });
-    if (reply !== undefined && (!reply || reply.ok !== true)) console.error('[remote-browser] the files setting was refused: %s', (reply && reply.error) || 'no answer');
+    if (reply !== undefined && (!reply || reply.ok !== true)) console.error('[remote-browser] the %s setting was refused: %s', name, (reply && reply.error) || 'no answer');
+}
+
+async function sendBrowserSettings(saved) {
+    const enabled = !!(saved.enabled && saved.browser.enabled && saved.browser.files) && netbirdApiConfigured();
+    await sendPolicy('files', { op: 'files', enabled, transfer: enabled && !!saved.browser.transfer, rev: saved.rev });
+    await sendPolicy('search engine', { op: 'search', engine: saved.browser.searchEngine, rev: saved.rev });
 }
 
 async function onConfigChanged() {
-    await sendFilesSetting(config());
+    await sendBrowserSettings(config());
     if (browserActive() || !leading()) return;
     await endAllWebSessions('Web sessions were turned off by an administrator.', CODE.denied)
         .catch(e => console.error('[remote-browser] could not end the web sessions:', e.message));
@@ -898,7 +902,7 @@ async function leaderTick() {
             console.error('[remote-browser] could not read the saved settings:', e.message);
             return null;
         });
-        if (saved) await sendFilesSetting(saved);
+        if (saved) await sendBrowserSettings(saved);
         const busy = browserActive() || rowsOf(await pool.query(
             `SELECT 1 FROM browser_sessions WHERE state <> 'ended' OR ended_at > NOW() - interval '${ENDED_LIST_MIN} minutes' LIMIT 1`)).length > 0;
         if (browserActive()) await bindConnections().catch(e => console.error('[remote-browser] connection log:', e.message));

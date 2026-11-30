@@ -10,6 +10,7 @@ const path = require('node:path');
 const {
   BLOCKED_POLICY,
   ENABLED_POLICY,
+  SEARCH_POLICIES,
   chromiumArgs,
   chromiumCommand,
   chromiumEnv,
@@ -23,8 +24,10 @@ const {
   wipe,
   wipeLeftoverFiles,
   writeFilesPolicy,
+  writeSearchPolicy,
   xvncArgs,
 } = require('../supervisor/runtime');
+const { SEARCH_ENGINES } = require('../supervisor/protocol');
 
 function fakeChild() {
   const child = new EventEmitter();
@@ -98,6 +101,28 @@ test('the files policy is replaced whole, blocked or enabled, and no temporary f
     DefaultFileSystemWriteGuardSetting: 2,
     URLAllowlist: ['file:///var/lib/browser-files/'],
   });
+  assert.equal(fs.existsSync(temporary), false);
+});
+
+test('every search engine the protocol accepts has a policy that searches over https', () => {
+  assert.deepEqual(Object.keys(SEARCH_POLICIES).sort(), [...SEARCH_ENGINES].sort());
+  for (const policy of Object.values(SEARCH_POLICIES)) {
+    assert.equal(policy.DefaultSearchProviderEnabled, true);
+    for (const url of [policy.DefaultSearchProviderSearchURL, policy.DefaultSearchProviderSuggestURL]) {
+      assert.equal(new URL(url).protocol, 'https:');
+      assert.ok(url.includes('{searchTerms}'), url);
+    }
+  }
+});
+
+test('the search policy is replaced whole with the chosen engine, and no temporary file remains', (t) => {
+  const dir = scratch(t);
+  const file = path.join(dir, 'search.json');
+  const temporary = path.join(dir, 'search.json.tmp');
+  writeSearchPolicy('bing', file, temporary);
+  assert.deepEqual(readJson(file), SEARCH_POLICIES.bing);
+  writeSearchPolicy('duckduckgo', file, temporary);
+  assert.deepEqual(readJson(file), SEARCH_POLICIES.duckduckgo);
   assert.equal(fs.existsSync(temporary), false);
 });
 

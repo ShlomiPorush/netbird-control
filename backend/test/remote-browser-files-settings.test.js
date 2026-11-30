@@ -47,6 +47,13 @@ test('the browser language is English unless it is Hebrew', () => {
     for (const value of ['fr', 'HE', 'he,en-US', '', null, 7, ['he']]) assert.equal(language(value), 'en-US');
 });
 
+test('the search engine is Google unless it is Bing or DuckDuckGo', () => {
+    const engine = (value) => normConfig({ browser: { searchEngine: value } }).browser.searchEngine;
+    assert.equal(normConfig({}).browser.searchEngine, 'google');
+    for (const value of ['google', 'bing', 'duckduckgo']) assert.equal(engine(value), value);
+    for (const value of ['yahoo', 'Bing', ' bing', '', null, 7, ['bing'], { bing: true }]) assert.equal(engine(value), 'google');
+});
+
 test('the files settings are off by default, transfer needs files, and the limit stays within 1 to 10 GB', () => {
     const browser = (b) => normConfig({ browser: b }).browser;
     const pick = ({ files, transfer, filesLimitGb }) => ({ files, transfer, filesLimitGb });

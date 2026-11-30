@@ -756,6 +756,10 @@ language of a new browser's menus. Websites are asked for that language first an
 so a site that offers it shows it. A changed language applies to browsers opened after the change;
 a resumed browser keeps the language it started with.
 
+**Search Engine** in the same card (Google, Bing or DuckDuckGo; default Google) is what the address
+bar searches with and suggests from. Users can't change it in the browser. A change applies to the
+browsers that are open as well as to new ones.
+
 A new browser opens in the portal's theme at that moment, light or dark. In dark, its toolbar,
 menus and file windows are dark, and websites are told the user prefers dark. A browser keeps the
 theme it started with: Chromium can't change it while it runs.
