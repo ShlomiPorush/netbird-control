@@ -39,6 +39,7 @@ export interface BrowserConfig {
   transfer: boolean;
   filesLimitGb: number;
   language: string;
+  searchEngine: string;
 }
 
 export interface BrowserFile {

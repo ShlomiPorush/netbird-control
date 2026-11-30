@@ -143,6 +143,9 @@ function answer(req) {
         case 'files':
             if (req.rev >= sup.rev) sup.rev = req.rev;
             return { ok: true, rev: sup.rev };
+        case 'search':
+            if (sup.searchRefusal) return { ok: false, error: sup.searchRefusal };
+            return { ok: true, rev: req.rev };
         case 'ready':
             return { ok: true, instance: sup.instance, netns: 4026532001, gateway: { ts: Math.floor(Date.now() / 1000), netns: 4026532001, wt0: '100.92.0.7', lock: true, table7120: ['default dev wt0'] }, table7120: sup.table7120 };
         default:
@@ -1239,7 +1242,7 @@ test('the connection check asks the page to wait while this instance is not the 
     }
 });
 
-test('a settings change on another instance only sends the files setting; the leader reads the saved settings on its tick and stops the browsers', async () => {
+test('a settings change on another instance only sends the browser policies; the leader reads the saved settings on its tick and stops the browsers', async () => {
     await reset();
     const out = await rb.createWebSession(USER, {}, '');
     rb.setRemoteBrowserDeps({ isLeader: () => false });
@@ -1247,7 +1250,7 @@ test('a settings change on another instance only sends the files setting; the le
     try {
         ra._internal.setConfigForTest({ enabled: true, browser: { enabled: false, routerGroupId: 'g-office' } });
         await rb.onConfigChanged();
-        assert.deepEqual(sup.requests.map(({ at, ...r }) => r), [{ op: 'files', enabled: false, transfer: false, rev: 0 }]);
+        assert.deepEqual(sup.requests.map(({ at, ...r }) => r), [{ op: 'files', enabled: false, transfer: false, rev: 0 }, { op: 'search', engine: 'google', rev: 0 }]);
         assert.equal(table.rows.get(out.sessionId).state, 'detached');
     } finally {
         rb.setRemoteBrowserDeps({ isLeader: undefined });
@@ -1331,6 +1334,30 @@ test('a settings save sends the effective files setting with its revision, also 
     assert.ok(ops.indexOf('files:') < ops.indexOf(`stop:${out.sessionId}`), ops.join(' '));
 });
 
+test('a settings save sends the chosen search engine with its revision, and a refusal is logged', async () => {
+    await reset();
+    const searchOps = () => sup.requests.filter(r => r.op === 'search').map(({ at, ...r }) => r);
+    sup.requests.length = 0;
+    ra._internal.setConfigForTest({ ...filesOn({ searchEngine: 'duckduckgo' }), rev: 3 });
+    await rb.onConfigChanged();
+    assert.deepEqual(searchOps(), [{ op: 'search', engine: 'duckduckgo', rev: 3 }]);
+    sup.requests.length = 0;
+    ra._internal.setConfigForTest({ enabled: true, browser: { enabled: false, searchEngine: 'bing' }, rev: 4 });
+    await rb.onConfigChanged();
+    assert.deepEqual(searchOps(), [{ op: 'search', engine: 'bing', rev: 4 }], 'sent also while web sessions are off');
+    const logged = [];
+    const error = console.error;
+    sup.searchRefusal = 'POLICY_FAILED';
+    console.error = (...args) => logged.push(require('node:util').format(...args));
+    try {
+        await rb.onConfigChanged();
+    } finally {
+        console.error = error;
+        delete sup.searchRefusal;
+    }
+    assert.ok(logged.some(line => /search engine setting was refused: POLICY_FAILED/.test(line)), logged.join(' | '));
+});
+
 test('a supervisor that is not deployed is not logged as an error when the files setting is sent', async () => {
     await reset();
     const logged = [];
@@ -1343,7 +1370,7 @@ test('a supervisor that is not deployed is not logged as an error when the files
     } finally {
         console.error = error;
     }
-    assert.deepEqual(logged.filter(line => /files setting/.test(line)), []);
+    assert.deepEqual(logged.filter(line => /setting/.test(line)), []);
 });
 
 test('the leader tick takes the web sessions flag from the same fresh read as the files setting and its revision', async () => {

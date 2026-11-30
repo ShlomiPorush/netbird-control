@@ -10,6 +10,11 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Choose the remote browser's search engine.** Settings → Remote Access → Remote Browser has a
+  **Search Engine** choice: Google (the default), Bing or DuckDuckGo. The address bar searches with
+  it, users can't change it in the browser, and a change applies to open browsers too.
+
 ---
 
 ## [1.10.1] - 2026-11-29
