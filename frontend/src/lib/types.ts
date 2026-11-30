@@ -775,7 +775,8 @@ export interface ProxyTargetInput {
   /** NetBird v0.81+ per-path access; omitted = leave the stored value as it is. */
   accessAction?: 'inherit' | 'bypass' | 'block';
 }
-export interface CreateProxyServiceInput {
+export type ProxyProtectionInput = Pick<UpdateProxyServiceInput, 'private' | 'accessGroups' | 'auth' | 'access'>;
+export interface CreateProxyServiceInput extends ProxyProtectionInput {
   name?: string;
   domain: string;
   cluster: string;
@@ -789,8 +790,7 @@ export interface ProxyTargetOptions {
   resources: { id: string; name: string; address: string; type: string; network: string }[];
 }
 
-// Expose a Docker container: [routing peer] + domain resource + service, rolled back on failure.
-export interface ExposeDockerInput {
+export interface ExposeDockerInput extends ProxyProtectionInput {
   networkId: string;
   containerDomain: string;
   resourceName?: string;

@@ -1627,9 +1627,95 @@ async function assertCanEditLinked(changes, canEdit) {
     }
 }
 
-// Create one HTTPS reverse-proxy service. Targets: peer/resource (NetBird resolves the host
-// from target_id) or 'cluster' = direct upstream (the proxy dials the given host via its own
-// network stack - useful when the self-hosted proxy shares a Docker network with the target).
+function badRequest(message) {
+    const e = new Error(message); e.status = 400; return e;
+}
+function optionalObject(v, name) {
+    if (v === undefined) return undefined;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw badRequest(`${name} must be an object`);
+    return v;
+}
+function trimmedList(v, name) {
+    if (!Array.isArray(v)) throw badRequest(`${name} must be a list`);
+    return v.map(s => String(s).trim()).filter(Boolean);
+}
+const PROTECTION_FIELDS = ['private', 'accessGroups', 'auth', 'access'];
+
+function applyProtection(body, patch, existing) {
+    if (patch.private !== undefined) body.private = !!patch.private;
+    if (patch.accessGroups !== undefined) body.access_groups = trimmedList(patch.accessGroups, 'accessGroups');
+    const pa = optionalObject(patch.auth, 'auth');
+    if (pa) {
+        const a = { ...(existing.auth || {}) };
+        const wasEnabled = (key) => !!(existing.auth && existing.auth[key] && existing.auth[key].enabled);
+        const password = optionalObject(pa.password, 'auth.password');
+        if (password) {
+            const value = password.value ? String(password.value) : '';
+            if (password.enabled && !value && !wasEnabled('password_auth')) throw badRequest('a password is required to enable password auth');
+            a.password_auth = { enabled: !!password.enabled, password: value };
+        }
+        const pin = optionalObject(pa.pin, 'auth.pin');
+        if (pin) {
+            const value = pin.value ? String(pin.value) : '';
+            if (pin.enabled && !value && !wasEnabled('pin_auth')) throw badRequest('a PIN is required to enable PIN auth');
+            a.pin_auth = { enabled: !!pin.enabled, pin: value };
+        }
+        const sso = optionalObject(pa.sso, 'auth.sso');
+        if (sso) a.bearer_auth = { enabled: !!sso.enabled, distribution_groups: sso.groups === undefined ? [] : trimmedList(sso.groups, 'auth.sso.groups') };
+        const link = optionalObject(pa.link, 'auth.link');
+        if (link) a.link_auth = { enabled: !!link.enabled };
+        if (pa.headers !== undefined) {
+            if (!Array.isArray(pa.headers)) throw badRequest('headers must be a list');
+            const stored = (existing.auth && Array.isArray(existing.auth.header_auths)) ? existing.auth.header_auths.filter(Boolean) : [];
+            const used = new Set();
+            a.header_auths = pa.headers.map(h => {
+                const header = String((h && h.header) || '').trim();
+                if (!header) throw badRequest('a header name is required');
+                let value = h && h.value ? String(h.value) : '';
+                if (!value) {
+                    const idx = stored.findIndex((e, i) => !used.has(i) && (e.header || '') === header);
+                    if (idx === -1) throw badRequest(`a value is required for header "${header}"`);
+                    used.add(idx);
+                    value = stored[idx].value || '';
+                }
+                return { enabled: !h || h.enabled !== false, header, value };
+            });
+        }
+        body.auth = a;
+    }
+    const access = optionalObject(patch.access, 'access');
+    if (access) {
+        const ar = { ...(existing.access_restrictions || {}) };
+        if (access.allowedCidrs !== undefined) ar.allowed_cidrs = trimmedList(access.allowedCidrs, 'access.allowedCidrs');
+        if (access.blockedCidrs !== undefined) ar.blocked_cidrs = trimmedList(access.blockedCidrs, 'access.blockedCidrs');
+        if (access.allowedCountries !== undefined) ar.allowed_countries = trimmedList(access.allowedCountries, 'access.allowedCountries').map(c => c.toUpperCase());
+        if (access.blockedCountries !== undefined) ar.blocked_countries = trimmedList(access.blockedCountries, 'access.blockedCountries').map(c => c.toUpperCase());
+        if (access.crowdsec !== undefined) {
+            if (!['off', 'observe', 'enforce'].includes(access.crowdsec)) throw badRequest('access.crowdsec must be off, observe or enforce');
+            ar.crowdsec_mode = access.crowdsec;
+        }
+        body.access_restrictions = ar;
+    }
+}
+
+function protectionSummary(body) {
+    const a = body.auth || {};
+    const ar = body.access_restrictions || {};
+    const on = (x) => !!(x && x.enabled);
+    const filled = (v) => Array.isArray(v) && v.length > 0;
+    return [
+        body.private && 'netbird-only',
+        on(a.bearer_auth) && 'sso',
+        on(a.password_auth) && 'password',
+        on(a.pin_auth) && 'pin',
+        on(a.link_auth) && 'link',
+        (a.header_auths || []).some(on) && 'headers',
+        (filled(ar.allowed_cidrs) || filled(ar.blocked_cidrs)) && 'ip-rules',
+        (filled(ar.allowed_countries) || filled(ar.blocked_countries)) && 'country-rules',
+        ar.crowdsec_mode && ar.crowdsec_mode !== 'off' && `crowdsec-${ar.crowdsec_mode}`,
+    ].filter(Boolean);
+}
+
 async function createProxyService(cfg = {}, opts = {}) {
     const domain = String(cfg.domain || '').trim().toLowerCase();
     if (!DOMAIN_RE.test(domain)) throw new Error('a valid service domain is required (e.g. app.example.com)');
@@ -1637,24 +1723,27 @@ async function createProxyService(cfg = {}, opts = {}) {
     if (!cluster) throw new Error('a proxy cluster is required');
     const rawTargets = Array.isArray(cfg.targets) && cfg.targets.length ? cfg.targets : (cfg.target ? [cfg.target] : []);
     if (!rawTargets.length) throw new Error('at least one target is required');
+    const body = {
+        name: String(cfg.name || '').trim() || domain,
+        domain,
+        mode: 'http',
+        proxy_cluster: cluster,
+        enabled: cfg.enabled !== false,
+    };
+    if (cfg.passHostHeader !== undefined) body.pass_host_header = !!cfg.passHostHeader;
+    if (cfg.rewriteRedirects !== undefined) body.rewrite_redirects = !!cfg.rewriteRedirects;
+    applyProtection(body, cfg, {});
+    const accessErr = proxyAccessActionError({ ...body, targets: rawTargets.map(t => ({ access_action: t && t.accessAction })) });
+    if (accessErr) throw badRequest(accessErr);
     const { targets: matTargets, created } = await materializeContainerTargets(await planContainerTargets(rawTargets, networkEditPredicate(opts)));
     try {
-        const body = {
-            name: String(cfg.name || '').trim() || domain,
-            domain,
-            mode: 'http',
-            proxy_cluster: cluster,
-            enabled: cfg.enabled !== false,
-            targets: matTargets.map(buildProxyTarget),
-        };
-        if (cfg.passHostHeader !== undefined) body.pass_host_header = !!cfg.passHostHeader;
-        if (cfg.rewriteRedirects !== undefined) body.rewrite_redirects = !!cfg.rewriteRedirects;
+        body.targets = matTargets.map(buildProxyTarget);
         const resp = await netbirdPost('/api/reverse-proxies/services', body);
         if (!resp || resp.status >= 300 || !resp.body || !resp.body.id) {
             throw new Error('Failed to create service: ' + (resp && (resp.raw || resp.error || resp.status)));
         }
         bustReverseProxyCache();
-        return { id: resp.body.id, domain, name: body.name };
+        return { id: resp.body.id, domain, name: body.name, protection: protectionSummary(body) };
     } catch (e) {
         await rollbackContainerResources(created);
         throw e;
@@ -1725,6 +1814,7 @@ async function updateProxyService(id, patch = {}, opts = {}) {
     const canEdit = networkEditPredicate(opts);
     const raw = await getProxyServiceRaw(id);
     const body = { ...raw };
+    applyProtection(body, patch, raw);
     if (patch.name !== undefined) body.name = String(patch.name).trim() || raw.name;
     if (patch.enabled !== undefined) body.enabled = !!patch.enabled;
     // Enable/disable follows through to the resources the service targets - work out which ones
@@ -1756,54 +1846,6 @@ async function updateProxyService(id, patch = {}, opts = {}) {
     }
     if (patch.passHostHeader !== undefined) body.pass_host_header = !!patch.passHostHeader;
     if (patch.rewriteRedirects !== undefined) body.rewrite_redirects = !!patch.rewriteRedirects;
-    if (patch.private !== undefined) body.private = !!patch.private;
-    if (patch.accessGroups !== undefined) body.access_groups = Array.isArray(patch.accessGroups) ? patch.accessGroups.filter(Boolean) : [];
-    if (patch.auth) {
-        const a = { ...(raw.auth || {}) };
-        const pa = patch.auth;
-        const wasEnabled = (key) => !!(raw.auth && raw.auth[key] && raw.auth[key].enabled);
-        if (pa.password) {
-            const value = pa.password.value ? String(pa.password.value) : '';
-            if (pa.password.enabled && !value && !wasEnabled('password_auth')) throw new Error('a password is required to enable password auth');
-            a.password_auth = { enabled: !!pa.password.enabled, password: value };
-        }
-        if (pa.pin) {
-            const value = pa.pin.value ? String(pa.pin.value) : '';
-            if (pa.pin.enabled && !value && !wasEnabled('pin_auth')) throw new Error('a PIN is required to enable PIN auth');
-            a.pin_auth = { enabled: !!pa.pin.enabled, pin: value };
-        }
-        if (pa.sso) a.bearer_auth = { enabled: !!pa.sso.enabled, distribution_groups: Array.isArray(pa.sso.groups) ? pa.sso.groups.filter(Boolean) : [] };
-        if (pa.link) a.link_auth = { enabled: !!pa.link.enabled };
-        if (pa.headers !== undefined) {
-            if (!Array.isArray(pa.headers)) throw new Error('headers must be a list');
-            const existing = (raw.auth && Array.isArray(raw.auth.header_auths)) ? raw.auth.header_auths.filter(Boolean) : [];
-            const used = new Set();
-            a.header_auths = pa.headers.map(h => {
-                const header = String((h && h.header) || '').trim();
-                if (!header) throw new Error('a header name is required');
-                let value = h && h.value ? String(h.value) : '';
-                if (!value) {
-                    // Blank value = keep the existing secret for this header (matched by name, in order).
-                    const idx = existing.findIndex((e, i) => !used.has(i) && (e.header || '') === header);
-                    if (idx === -1) throw new Error(`a value is required for header "${header}"`);
-                    used.add(idx);
-                    value = existing[idx].value || '';
-                }
-                return { enabled: !h || h.enabled !== false, header, value };
-            });
-        }
-        body.auth = a;
-    }
-    if (patch.access) {
-        const ar = { ...(raw.access_restrictions || {}) };
-        const list = v => (Array.isArray(v) ? v.map(s => String(s).trim()).filter(Boolean) : []);
-        if (patch.access.allowedCidrs !== undefined) ar.allowed_cidrs = list(patch.access.allowedCidrs);
-        if (patch.access.blockedCidrs !== undefined) ar.blocked_cidrs = list(patch.access.blockedCidrs);
-        if (patch.access.allowedCountries !== undefined) ar.allowed_countries = list(patch.access.allowedCountries).map(c => c.toUpperCase());
-        if (patch.access.blockedCountries !== undefined) ar.blocked_countries = list(patch.access.blockedCountries).map(c => c.toUpperCase());
-        if (patch.access.crowdsec !== undefined) ar.crowdsec_mode = ['off', 'observe', 'enforce'].includes(patch.access.crowdsec) ? patch.access.crowdsec : 'off';
-        body.access_restrictions = ar;
-    }
     const accessErr = proxyAccessActionError(body);
     if (accessErr) {
         await rollbackContainerResources(createdContainerRes);
@@ -1917,6 +1959,8 @@ async function exposeDockerService(cfg = {}, opts = {}) {
     if (!DOMAIN_RE.test(address)) throw new Error('the container address must be a domain name (e.g. app.internal)');
     const blocked = addressBlockedForNetwork(address, networkId, await getBlocklist());
     if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
+    applyProtection({}, cfg, {});
+    const protection = Object.fromEntries(PROTECTION_FIELDS.filter(k => cfg[k] !== undefined).map(k => [k, cfg[k]]));
 
     let routerId = null;
     let resourceId = null;
@@ -1935,6 +1979,7 @@ async function exposeDockerService(cfg = {}, opts = {}) {
             name: cfg.serviceName, domain: cfg.serviceDomain, cluster: cfg.cluster, enabled: true,
             target: { type: 'domain', id: resourceId, port: cfg.port, protocol: cfg.protocol || 'http', path: cfg.path, preservePath: cfg.preservePath },
             passHostHeader: cfg.passHostHeader, rewriteRedirects: cfg.rewriteRedirects,
+            ...protection,
         });
         return { service, resourceId, routerId };
     } catch (e) {

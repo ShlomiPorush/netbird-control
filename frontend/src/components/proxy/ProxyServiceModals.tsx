@@ -17,7 +17,7 @@ import {
 import { useCreateProxyService, useExposeDocker, useUpdateProxyService } from '@/lib/mutations';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { registerPopup } from '@/lib/popupBus';
-import type { ProxyCluster, ProxyDomain, ProxyTargetInput, EditableProxyTarget, EditableProxyService, UpdateProxyServiceInput } from '@/lib/types';
+import type { ProxyCluster, ProxyDomain, ProxyTargetInput, EditableProxyTarget, EditableProxyService, UpdateProxyServiceInput, ProxyProtectionInput } from '@/lib/types';
 import { Modal, Tabs, FieldHint, Label, Input, SelectMenu, Button, Checkbox, GroupMultiSelect, Badge } from '@/components/ui';
 import { cn } from '@/lib/cn';
 
@@ -902,7 +902,7 @@ function HeadersAuthModal({ current, onSave, onClose }: {
   const newItem = (id: number): HeaderDraftItem => ({ id, type: 'basic', header: 'Authorization', value: '', username: '', password: '', existing: false });
   const [items, setItems] = useState<HeaderDraftItem[]>(() =>
     current.length
-      ? current.map((h, i) => ({ id: i, type: 'custom' as HeaderDraftType, header: h.header, value: '', username: '', password: '', existing: true }))
+      ? current.map((h, i) => ({ id: i, type: 'custom' as HeaderDraftType, header: h.header, value: h.value, username: '', password: '', existing: h.existing }))
       : [newItem(0)]);
   const nextId = useRef(current.length || 1);
   const editing = current.length > 0;
@@ -1236,7 +1236,9 @@ function useProtection() {
     </>
   );
 
-  return { priv, accessGroups, hasProtection, hasRestrictions, buildAuthPatch, buildAccessPatch, loadFrom, authTab, accessTab, modals };
+  const buildProtection = (): ProxyProtectionInput => ({ private: priv, accessGroups, auth: buildAuthPatch(), access: buildAccessPatch() });
+
+  return { priv, accessGroups, hasProtection, hasRestrictions, buildProtection, loadFrom, authTab, accessTab, modals };
 }
 
 // ─── The service modal shell (create wizard + edit), mirroring the official ReverseProxyModal ───
@@ -1332,32 +1334,25 @@ function ServiceModal({ clusters, serviceId, onClose }: { clusters: ProxyCluster
       if (!ok) return;
     }
     try {
-      const access = prot.buildAccessPatch();
       if (editing) {
         await update.mutateAsync({
           id: serviceId!,
           patch: {
             domain: serviceDomain, name: name.trim() || undefined, enabled,
             targets: targets.map((t) => ({ ...draftToInput(t), target_type: t.targetType })),
-            private: prot.priv, accessGroups: prot.accessGroups, auth: prot.buildAuthPatch(), access,
+            ...prot.buildProtection(),
             passHostHeader, rewriteRedirects,
           },
         });
         onClose();
       } else {
-        // The cluster is derived from the chosen domain, like the official dashboard.
         const cluster = clusterForDomain(domains, clusters, domain.base, '');
         if (!cluster) { setError('The selected domain has no serving cluster.'); return; }
         const out = await create.mutateAsync({
           name: name.trim() || undefined, domain: serviceDomain, cluster,
           targets: targets.map(draftToInput), passHostHeader, rewriteRedirects,
+          ...prot.buildProtection(),
         });
-        if (prot.hasProtection) {
-          await update.mutateAsync({
-            id: out.id,
-            patch: { domain: out.domain, private: prot.priv, accessGroups: prot.accessGroups, auth: prot.buildAuthPatch(), access },
-          }).catch((e) => { throw new Error(`Service created, but applying auth/access failed: ${(e as Error).message}`); });
-        }
         setDone(out.domain);
       }
     } catch (e) { setError((e as Error).message); }
@@ -1403,7 +1398,7 @@ function ServiceModal({ clusters, serviceId, onClose }: { clusters: ProxyCluster
                 : <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>}
               {wizardNext[tab]
                 ? <Button variant="primary" size="sm" disabled={!canContinue} onClick={() => setTab(wizardNext[tab]!)}>Continue</Button>
-                : <Button variant="primary" size="sm" onClick={submit} disabled={create.isPending || update.isPending}>
+                : <Button variant="primary" size="sm" onClick={submit} disabled={create.isPending}>
                     <PlusCircle size={15} /> {create.isPending ? 'Adding…' : 'Add Service'}
                   </Button>}
             </>
@@ -1518,7 +1513,6 @@ type DockerTab = 'container' | 'auth' | 'access-control' | 'settings';
 
 export function ExposeDockerModal({ clusters, onClose }: { clusters: ProxyCluster[]; onClose: () => void }) {
   const expose = useExposeDocker();
-  const update = useUpdateProxyService();
   const confirm = useConfirm();
   const peers = usePeers().data || [];
   const networks = useNetworks().data || [];
@@ -1574,14 +1568,8 @@ export function ExposeDockerModal({ clusters, onClose }: { clusters: ProxyCluste
         serviceName: serviceName.trim() || undefined,
         cluster,
         passHostHeader, rewriteRedirects,
+        ...prot.buildProtection(),
       });
-      const svcId = out.service?.id;
-      if (svcId && prot.hasProtection) {
-        await update.mutateAsync({
-          id: svcId,
-          patch: { domain: out.service?.domain || dom, private: prot.priv, accessGroups: prot.accessGroups, auth: prot.buildAuthPatch(), access: prot.buildAccessPatch() },
-        }).catch((e) => { throw new Error(`Container exposed, but applying auth/access failed: ${(e as Error).message}`); });
-      }
       setDone(out.service?.domain || dom);
     } catch (e) { setError((e as Error).message); }
   };
@@ -1615,8 +1603,8 @@ export function ExposeDockerModal({ clusters, onClose }: { clusters: ProxyCluste
             : <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>}
           {wizardNext[tab]
             ? <Button variant="primary" size="sm" disabled={!canContinue} onClick={() => setTab(wizardNext[tab]!)}>Continue</Button>
-            : <Button variant="primary" size="sm" onClick={submit} disabled={expose.isPending || update.isPending}>
-                <PlusCircle size={15} /> {expose.isPending || update.isPending ? 'Creating…' : 'Expose Container'}
+            : <Button variant="primary" size="sm" onClick={submit} disabled={expose.isPending}>
+                <PlusCircle size={15} /> {expose.isPending ? 'Creating…' : 'Expose Container'}
               </Button>}
         </>
       )}>

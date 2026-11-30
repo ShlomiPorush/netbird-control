@@ -15,6 +15,11 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   a password or PIN now has **Remove**, and saving the service without typing the secret again
   keeps the current one. Before, the dialog offered only **Add**, and any save of such a service
   failed with "a password is required".
+- **A new reverse proxy service is never public before its protection applies.** Add Service and
+  Expose Docker Container now send the authentication and access rules in the create request.
+  Before, the service was created open and protected by a second request, so a failure or a closed
+  tab in between left it public. Malformed protection is refused instead of read as none, and the
+  audit entry names the protection that was applied.
 
 ---
 
