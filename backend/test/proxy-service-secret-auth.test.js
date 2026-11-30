@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 
 const nb = require('../lib/netbird');
 let service, puts;
@@ -43,8 +44,9 @@ for (const k of KINDS) {
 
     test(`${k.patchKey}: a new value replaces the stored one`, async () => {
         service = serviceWith(k.nbKey, k.valueKey, true); puts = [];
-        await updateProxyService('s1', { auth: { [k.patchKey]: { enabled: true, value: '123456' } } });
-        assert.deepEqual(sentAuth(k.nbKey), { enabled: true, [k.valueKey]: '123456' });
+        const fresh = String(crypto.randomInt(100000, 1000000));
+        await updateProxyService('s1', { auth: { [k.patchKey]: { enabled: true, value: fresh } } });
+        assert.deepEqual(sentAuth(k.nbKey), { enabled: true, [k.valueKey]: fresh });
     });
 
     test(`${k.patchKey}: turning it on needs a value when none is stored`, async () => {
