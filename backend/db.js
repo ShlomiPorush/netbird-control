@@ -1686,8 +1686,6 @@ async function getProxyServiceRaw(id) {
     return raw;
 }
 
-// The browser-safe view of a service for the Edit modal. Secrets (password/PIN values,
-// header values) are NEVER returned - only whether they are set.
 function sanitizeProxyService(raw) {
     const auth = raw.auth || {};
     const ar = raw.access_restrictions || {};
@@ -1723,9 +1721,6 @@ function sanitizeProxyService(raw) {
     };
 }
 
-// Partial update: GET the full service, merge the patch, PUT it back. Password/PIN values
-// are only replaced when a NEW value arrives - otherwise the existing one is kept
-// server-side and never travels to the browser.
 async function updateProxyService(id, patch = {}, opts = {}) {
     const canEdit = networkEditPredicate(opts);
     const raw = await getProxyServiceRaw(id);

@@ -1139,20 +1139,17 @@ function ToggleRow({ icon, label, help, checked, onChange }: {
   );
 }
 
-interface SecretAuthState { enabled: boolean; storedInNetbird: boolean; value?: string }
-const noSecret: SecretAuthState = { enabled: false, storedInNetbird: false };
-const hasSecret = (s: SecretAuthState) => s.enabled && (s.storedInNetbird || !!s.value);
-const applySecretEdit = (s: SecretAuthState, v: { enabled: boolean; value?: string }): SecretAuthState =>
-  v.enabled ? { ...s, enabled: true, value: v.value || s.value } : { ...s, enabled: false, value: undefined };
+interface SecretAuthState { enabled: boolean; value?: string }
+const applySecretEdit = (s: SecretAuthState, v: SecretAuthState): SecretAuthState =>
+  v.enabled ? { enabled: true, value: v.value || s.value } : { enabled: false };
 
-// ─── Shared Authentication + Access Control block (service modal AND Expose Docker wizard) ───
 function useProtection() {
   const nbGroups = useGroups().data || [];
   const [priv, setPriv] = useState(false);
   const [accessGroups, setAccessGroups] = useState<string[]>([]);
   const [sso, setSso] = useState<{ enabled: boolean; groups: string[] }>({ enabled: false, groups: [] });
-  const [pwd, setPwd] = useState<SecretAuthState>(noSecret);
-  const [pin, setPin] = useState<SecretAuthState>(noSecret);
+  const [pwd, setPwd] = useState<SecretAuthState>({ enabled: false });
+  const [pin, setPin] = useState<SecretAuthState>({ enabled: false });
   const [headerEntries, setHeaderEntries] = useState<HeaderEntry[]>([]);
   const [rules, setRules] = useState<AccessRule[]>([]);
   const [crowdsec, setCrowdsec] = useState('off');
@@ -1170,12 +1167,11 @@ function useProtection() {
   });
   const buildAccessPatch = () => ({ ...rulesToAccess(rules), crowdsec });
 
-  // Fill the state from an existing service (edit mode).
   const loadFrom = (s: EditableProxyService) => {
     setPriv(s.private); setAccessGroups(s.accessGroups.slice());
     setSso({ enabled: s.auth.sso.enabled, groups: s.auth.sso.groups.slice() });
-    setPwd({ enabled: s.auth.password.enabled, storedInNetbird: s.auth.password.enabled });
-    setPin({ enabled: s.auth.pin.enabled, storedInNetbird: s.auth.pin.enabled });
+    setPwd({ enabled: s.auth.password.enabled });
+    setPin({ enabled: s.auth.pin.enabled });
     setHeaderEntries(s.auth.headers.map((h) => ({ enabled: h.enabled, header: h.header, value: '', existing: true })));
     setRules(rulesFromAccess(s.access));
     setCrowdsec(s.access.crowdsec || 'off');
@@ -1224,13 +1220,13 @@ function useProtection() {
       )}
       {authModal === 'password' && (
         <SecretAuthModal title="Password" desc="Require a password to access this service." icon={<RectangleEllipsis size={18} />}
-          hasExisting={hasSecret(pwd)}
+          hasExisting={pwd.enabled}
           onSave={(v) => setPwd(applySecretEdit(pwd, v))}
           onClose={() => setAuthModal(null)} />
       )}
       {authModal === 'pin' && (
         <SecretAuthModal title="PIN Code" desc="Require a numeric PIN code to access this service." icon={<Binary size={18} />} numeric
-          hasExisting={hasSecret(pin)}
+          hasExisting={pin.enabled}
           onSave={(v) => setPin(applySecretEdit(pin, v))}
           onClose={() => setAuthModal(null)} />
       )}
