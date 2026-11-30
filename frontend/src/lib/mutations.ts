@@ -332,7 +332,7 @@ export function usePropagateFilterRules() {
 export function useCreateProxyService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: CreateProxyServiceInput) => api.post<{ id: string; domain: string }>('/api/reverse-proxy-services', payload),
+    mutationFn: (payload: CreateProxyServiceInput) => api.post<{ id: string; domain: string }>('/api/reverse-proxy-services/create', payload),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
   });
 }
@@ -357,7 +357,7 @@ export function useDeleteProxyService() {
 export function useExposeDocker() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: ExposeDockerInput) => api.post<{ service: { id: string; domain: string } }>('/api/reverse-proxy-services/expose-docker', payload),
+    mutationFn: (payload: ExposeDockerInput) => api.post<{ service: { id: string; domain: string } }>('/api/reverse-proxy-services/expose-container', payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
       qc.invalidateQueries({ queryKey: ['networks'] });

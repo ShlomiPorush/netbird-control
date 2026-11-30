@@ -2983,8 +2983,7 @@ function networkEditCheck(viewer) {
     };
 }
 
-// Create a reverse-proxy service (Add Service).
-app.post('/api/reverse-proxy-services', requirePerm('proxy.manage'), async (req, res) => {
+app.post('/api/reverse-proxy-services/create', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const viewer = await getViewer(req);
@@ -2992,11 +2991,12 @@ app.post('/api/reverse-proxy-services', requirePerm('proxy.manage'), async (req,
         const t = (req.body && req.body.target) || {};
         audit(viewer, 'proxy.create', out.domain, {
             cluster: String((req.body && req.body.cluster) || ''), targetType: String(t.type || ''), port: t.port, protocol: t.protocol || 'http',
+            protection: out.protection.join(', ') || 'none',
         });
         res.json(out);
     } catch (err) {
         console.error('Error creating reverse-proxy service:', err.message);
-        res.status(err.status === 403 ? 403 : 502).json({ error: err.message || 'Failed to create service' });
+        res.status(err.status === 400 || err.status === 403 ? err.status : 502).json({ error: err.message || 'Failed to create service' });
     }
 });
 
@@ -3054,8 +3054,7 @@ app.delete('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async
     }
 });
 
-// Expose a Docker container: [routing peer] → domain resource → service, with rollback.
-app.post('/api/reverse-proxy-services/expose-docker', requirePerm('proxy.manage'), async (req, res) => {
+app.post('/api/reverse-proxy-services/expose-container', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const viewer = await getViewer(req);
@@ -3064,11 +3063,12 @@ app.post('/api/reverse-proxy-services/expose-docker', requirePerm('proxy.manage'
             container: String((req.body && req.body.containerDomain) || ''),
             network: await netLabel(String((req.body && req.body.networkId) || '')),
             routerAttached: req.body && req.body.routerPeerId ? 'yes' : 'no',
+            protection: out.service.protection.join(', ') || 'none',
         });
         res.json(out);
     } catch (err) {
         console.error('Error exposing docker container:', err.message);
-        res.status(err.status === 403 ? 403 : 502).json({ error: err.message || 'Failed to expose container' });
+        res.status(err.status === 400 || err.status === 403 ? err.status : 502).json({ error: err.message || 'Failed to expose container' });
     }
 });
 
