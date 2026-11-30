@@ -1636,8 +1636,14 @@ function optionalObject(v, name) {
     return v;
 }
 function trimmedList(v, name) {
-    if (!Array.isArray(v) || !v.every(s => typeof s === 'string' && s.trim())) throw badRequest(`${name} must be a list of non-empty values`);
-    return v.map(s => s.trim());
+    if (!Array.isArray(v) || !v.every(s => typeof s === 'string')) throw badRequest(`${name} must be a list of text values`);
+    const items = v.map(s => s.trim()).filter(Boolean);
+    if (v.length && !items.length) throw badRequest(`${name} has only empty values`);
+    return items;
+}
+function methodSwitch(method, name) {
+    if (method && typeof method.enabled !== 'boolean') throw badRequest(`${name}.enabled must be true or false`);
+    return method;
 }
 function secretValue(v, name) {
     if (v === undefined || v === null || v === '') return '';
@@ -1653,22 +1659,21 @@ function applyProtection(body, patch, existing) {
     if (pa) {
         const a = { ...(existing.auth || {}) };
         const wasEnabled = (key) => !!(existing.auth && existing.auth[key] && existing.auth[key].enabled);
-        const password = optionalObject(pa.password, 'auth.password');
+        const password = methodSwitch(optionalObject(pa.password, 'auth.password'), 'auth.password');
         if (password) {
             const value = password.enabled ? secretValue(password.value, 'auth.password.value') : '';
             if (password.enabled && !value && !wasEnabled('password_auth')) throw badRequest('a password is required to enable password auth');
             a.password_auth = { enabled: !!password.enabled, password: value };
         }
-        const pin = optionalObject(pa.pin, 'auth.pin');
+        const pin = methodSwitch(optionalObject(pa.pin, 'auth.pin'), 'auth.pin');
         if (pin) {
             const value = pin.enabled ? secretValue(pin.value, 'auth.pin.value') : '';
             if (pin.enabled && !value && !wasEnabled('pin_auth')) throw badRequest('a PIN is required to enable PIN auth');
             a.pin_auth = { enabled: !!pin.enabled, pin: value };
         }
-        const sso = optionalObject(pa.sso, 'auth.sso');
-        if (sso) a.bearer_auth = { enabled: !!sso.enabled, distribution_groups: sso.groups === undefined ? [] : trimmedList(sso.groups, 'auth.sso.groups') };
-        const link = optionalObject(pa.link, 'auth.link');
-        if (link) a.link_auth = { enabled: !!link.enabled };
+        const sso = methodSwitch(optionalObject(pa.sso, 'auth.sso'), 'auth.sso');
+        if (sso) a.bearer_auth = { enabled: sso.enabled, distribution_groups: sso.groups === undefined ? [] : trimmedList(sso.groups, 'auth.sso.groups') };
+        if (pa.link !== undefined) throw badRequest('auth.link cannot be set here');
         if (pa.headers !== undefined) {
             if (!Array.isArray(pa.headers)) throw badRequest('headers must be a list');
             const stored = (existing.auth && Array.isArray(existing.auth.header_auths)) ? existing.auth.header_auths.filter(Boolean) : [];
@@ -1715,7 +1720,6 @@ function protectionSummary(body) {
         on(a.bearer_auth) && 'sso',
         on(a.password_auth) && 'password',
         on(a.pin_auth) && 'pin',
-        on(a.link_auth) && 'link',
         (a.header_auths || []).some(on) && 'headers',
         (filled(ar.allowed_cidrs) || filled(ar.blocked_cidrs)) && 'ip-rules',
         (filled(ar.allowed_countries) || filled(ar.blocked_countries)) && 'country-rules',

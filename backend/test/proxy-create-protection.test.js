@@ -78,8 +78,12 @@ test('create: malformed protection is refused, never read as no protection', asy
         [{ auth: { password: 'secret' } }, /auth\.password must be an object/],
         [{ auth: { sso: { enabled: true, groups: 'g1' } } }, /auth\.sso\.groups must be a list/],
         [{ accessGroups: 'g1' }, /accessGroups must be a list/],
-        [{ access: { allowedCidrs: [''] } }, /access\.allowedCidrs must be a list of non-empty values/],
-        [{ access: { blockedCountries: [' '] } }, /access\.blockedCountries must be a list of non-empty values/],
+        [{ access: { allowedCidrs: [''] } }, /access\.allowedCidrs has only empty values/],
+        [{ access: { blockedCountries: [' '] } }, /access\.blockedCountries has only empty values/],
+        [{ auth: { sso: { enabled: true, groups: [''] } } }, /auth\.sso\.groups has only empty values/],
+        [{ auth: { password: { value: 'x' } } }, /auth\.password\.enabled must be true or false/],
+        [{ auth: { sso: { enabled: 'yes' } } }, /auth\.sso\.enabled must be true or false/],
+        [{ auth: { link: { enabled: true } } }, /auth\.link cannot be set here/],
         [{ auth: { password: { enabled: true, value: { text: 'x' } } } }, /auth\.password\.value must be text/],
         [{ auth: { headers: [{ header: 'X-Key', value: 42 }] } }, /value of header "X-Key" must be text/],
     ];
@@ -88,6 +92,12 @@ test('create: malformed protection is refused, never read as no protection', asy
         await assert.rejects(createProxyService({ domain: 'svc.example.com', cluster: 'c1', targets: [peerTarget], ...protection }), isBadRequest(re));
         assert.deepEqual(writes, []);
     }
+});
+
+test('create: a blank item next to real ones is dropped, the real ones are kept', async () => {
+    reset();
+    await createProxyService({ domain: 'svc.example.com', cluster: 'c1', targets: [peerTarget], auth: { sso: { enabled: true, groups: ['g1', ''] } } });
+    assert.deepEqual(serviceWrites()[0].body.auth.bearer_auth, { enabled: true, distribution_groups: ['g1'] });
 });
 
 test('create: a value sent with a method that is off never reaches NetBird', async () => {

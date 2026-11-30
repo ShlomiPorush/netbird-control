@@ -856,7 +856,6 @@ export interface UpdateProxyServiceInput {
     password?: { enabled: boolean; value?: string };
     pin?: { enabled: boolean; value?: string };
     sso?: { enabled: boolean; groups: string[] };
-    link?: { enabled: boolean };
     /** Full replacement list. Blank value on an existing header = keep its current secret. */
     headers?: { enabled: boolean; header: string; value?: string }[];
   };
