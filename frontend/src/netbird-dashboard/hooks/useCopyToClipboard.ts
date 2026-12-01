@@ -1,5 +1,6 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { useRef, useState } from "react";
+import { copyText } from "@/components/ui/CopyButton";
 
 export default function useCopyToClipboard(textToCopy?: string) {
   const wrapper = useRef<HTMLDivElement>(null);
@@ -8,7 +9,7 @@ export default function useCopyToClipboard(textToCopy?: string) {
     const copy = textToCopy ? textToCopy : wrapper.current?.innerText;
     if (!copy) return;
     try {
-      await navigator.clipboard.writeText(copy);
+      await copyText(copy);
       setCopied(true);
 
       const timeout = setTimeout(() => {

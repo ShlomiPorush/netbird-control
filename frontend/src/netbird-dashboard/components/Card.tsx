@@ -2,7 +2,7 @@
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import useCopyToClipboard from "@nb/hooks/useCopyToClipboard";
 import { cn } from "@nb/utils/helpers";
-import { Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import React from "react";
 
 interface Props extends React.HTMLAttributes<HTMLDivElement> {
@@ -98,7 +98,9 @@ const CardTextItem = ({
   copyText,
   tooltip = true,
 }: CardTextItemProps) => {
-  const [, copyToClipBoard] = useCopyToClipboard(valueToCopy ?? `${value}`);
+  const [, copyToClipBoard, copied] = useCopyToClipboard(
+    valueToCopy ?? `${value}`,
+  );
   return (
     <div
       className={cn(
@@ -118,7 +120,12 @@ const CardTextItem = ({
       ) : (
         value
       )}
-      {copy && <Copy size={13} className={"shrink-0"} />}
+      {copy &&
+        (copied ? (
+          <Check size={13} className={"shrink-0"} />
+        ) : (
+          <Copy size={13} className={"shrink-0"} />
+        ))}
     </div>
   );
 };

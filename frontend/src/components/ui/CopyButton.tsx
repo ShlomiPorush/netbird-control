@@ -2,21 +2,31 @@ import { useState, type ReactNode } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-async function copyText(value: string) {
-  try {
-    if (navigator.clipboard?.writeText) {
+export async function copyText(value: string) {
+  if (navigator.clipboard?.writeText) {
+    try {
       await navigator.clipboard.writeText(value);
       return;
+    } catch {
+      copyWithTextarea(value);
+      return;
     }
-  } catch { /* fall through to legacy path */ }
+  }
+  copyWithTextarea(value);
+}
+
+function copyWithTextarea(value: string) {
   const ta = document.createElement('textarea');
   ta.value = value;
   ta.style.position = 'fixed';
   ta.style.opacity = '0';
   document.body.appendChild(ta);
   ta.select();
-  try { document.execCommand('copy'); } catch { /* ignore */ }
-  document.body.removeChild(ta);
+  try {
+    document.execCommand('copy');
+  } finally {
+    document.body.removeChild(ta);
+  }
 }
 
 /** A small icon button that copies `value` to the clipboard, with a brief check on success. */

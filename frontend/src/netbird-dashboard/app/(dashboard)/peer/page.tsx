@@ -332,6 +332,17 @@ function PeerOverviewTabContent({ peer }: Readonly<{ peer: PeerDetail }>) {
   );
 }
 
+function LongValue({ text }: Readonly<{ text: string }>) {
+  return (
+    <>
+      <span className={"sm:hidden break-all"}>{text}</span>
+      <span className={"max-sm:hidden min-w-0"}>
+        <TextWithTooltip text={text} maxChars={40} />
+      </span>
+    </>
+  );
+}
+
 function sessionExpiry(peer: PeerDetail) {
   if (peer.login_expired)
     return <span className={"text-red-500"}>Expired - login required</span>;
@@ -427,9 +438,11 @@ function PeerInformationCard({ peer }: Readonly<{ peer: PeerDetail }>) {
                 {peer.network_addresses.map((address) => (
                   <span
                     key={`${address.ip}|${address.mac}`}
-                    className={"inline-flex items-center gap-2 min-w-0"}
+                    className={"flex flex-wrap items-center justify-end gap-x-2 max-w-full min-w-0 max-sm:justify-start"}
                   >
-                    {address.ip && <span>{address.ip}</span>}
+                    {address.ip && (
+                      <span className={"break-all"}>{address.ip}</span>
+                    )}
                     {address.mac && (
                       <CopyToClipboardText
                         textToCopy={address.mac}
@@ -468,7 +481,8 @@ function PeerInformationCard({ peer }: Readonly<{ peer: PeerDetail }>) {
               Hostname
             </>
           }
-          value={peer.hostname || "-"}
+          tooltip={false}
+          value={<LongValue text={peer.hostname || "-"} />}
         />
 
         <Card.ListItem
@@ -502,7 +516,8 @@ function PeerInformationCard({ peer }: Readonly<{ peer: PeerDetail }>) {
               Operating System
             </>
           }
-          value={peer.os || "-"}
+          tooltip={false}
+          value={<LongValue text={peer.os || "-"} />}
         />
 
         {peer.kernel_version && (
@@ -513,7 +528,8 @@ function PeerInformationCard({ peer }: Readonly<{ peer: PeerDetail }>) {
                 Kernel
               </>
             }
-            value={peer.kernel_version}
+            tooltip={false}
+            value={<LongValue text={peer.kernel_version} />}
           />
         )}
 
@@ -534,7 +550,8 @@ function PeerInformationCard({ peer }: Readonly<{ peer: PeerDetail }>) {
               Serial Number
             </>
           }
-          value={peer.serial_number || "-"}
+          tooltip={false}
+          value={<LongValue text={peer.serial_number || "-"} />}
         />
 
         <Card.ListItem
@@ -589,7 +606,8 @@ function PeerInformationCard({ peer }: Readonly<{ peer: PeerDetail }>) {
               Agent Version
             </>
           }
-          value={peer.version || "-"}
+          tooltip={false}
+          value={<LongValue text={peer.version || "-"} />}
         />
 
         <Card.ListItem
@@ -599,7 +617,8 @@ function PeerInformationCard({ peer }: Readonly<{ peer: PeerDetail }>) {
               UI Version
             </>
           }
-          value={peer.ui_version || "-"}
+          tooltip={false}
+          value={<LongValue text={peer.ui_version || "-"} />}
         />
       </Card.List>
     </Card>

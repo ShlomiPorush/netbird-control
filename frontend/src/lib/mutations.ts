@@ -537,7 +537,6 @@ export function useDryRunAutomation() {
   });
 }
 
-// Admin only.
 export function useSavePeerMeta() {
   const qc = useQueryClient();
   return useMutation({
@@ -550,7 +549,6 @@ export function useSavePeerMeta() {
   });
 }
 
-// Merges: existing tags and notes stay.
 export function useBulkTagPeers() {
   const qc = useQueryClient();
   return useMutation({

@@ -26,7 +26,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The tabs are Overview and Traffic Events, chosen by `?tab=overview|traffic`. Traffic Events shows the app's own traffic view inside an element with the `nb-legacy` class. Removed the network routes, accessible peers, services and remote jobs tabs.
   - The header shows the status dot, the peer's name (or hostname, IP or id), the Login Required and Ephemeral badges, the owner of a user device as a link to `/users/:id`, and Diagnose and View Raw buttons. Removed the rename modal, the Cancel and Save Changes buttons and the settings context.
   - Added the app's compliance callout with a Revoke Bypass button for admins and the device's owner.
-  - The information card shows the app's rows: NetBird and public IP, IPv6, network interfaces, domain name, hostname, region, operating system, kernel, SSH server, serial number, registration, last login, session expiry for user devices, last seen and the agent and UI versions. Removed the IP edit modals.
+  - The information card shows the app's rows: NetBird and public IP, IPv6, network interfaces, domain name, hostname, region, operating system, kernel, SSH server, serial number, registration, last login, session expiry for user devices, last seen and the agent and UI versions. Below `sm` long values wrap in full instead of being cut with a tooltip. Removed the IP edit modals.
   - The second column shows the expiration settings read-only, the assigned groups as badges (links for admins) and the app's notes and tags. Removed the group selector, the SSH toggle and the remote access buttons.
   - Uses React Router instead of `next/link` and `next/navigation`.
 - `app/(dashboard)/peers/page.tsx` (2026-12-01):
@@ -53,7 +53,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the trial-expired badge, its tooltip and the subscription lookup.
   - Below `sm` the trigger shows only the avatar and the chevron.
 - `components/Breadcrumbs.tsx` (2026-12-01): Uses React Router's `Link` instead of `next/link`.
-- `components/Card.tsx` (2026-12-01): Below `sm` a list item shows its value under its label, aligned left.
+- `components/Card.tsx` (2026-12-01): Below `sm` a list item shows its value under its label, aligned left. A copied value briefly shows a check instead of the copy icon.
 - `components/DropdownMenu.tsx`, `components/Popover.tsx`, `components/Tooltip.tsx` (2026-12-01): Render their portals into the shell's overlay container (`useNbPortalContainer`).
 - `components/FancyToggleSwitch.tsx` (2026-12-01): Passes `disabled` to the switch, which then keeps its full opacity.
 - `components/HoverCard.tsx` (2026-12-01): Renders its portal into the shell's overlay container (`useNbPortalContainer`).
@@ -94,7 +94,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Takes the profile path and the logout address as props, and reads the user from the application context. The name and email show only for a signed-in user.
   - Removed the "New: Light Mode" badge, Plans & Billing, Change Password, and the logout hotkey with its shortcut label.
 - `contexts/ApplicationProvider.tsx` (2026-12-01): Reduced to a context that the shell fills: the mobile navigation, the collapsed sidebar and the user. Removed the OIDC user, the users preload, the latest-release fetch and the API parameters.
-- `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter.
+- `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter. Copies with the app's `copyText`, which falls back to a hidden text area where the clipboard API is not available.
 - `layouts/Header.tsx` (2026-12-01):
   - Removed the announcement banner, the help and support menu, the MSP and distributor transfer modals and the assistant button.
   - The logo opens the home page through React Router, and the collapse button shows for every user.
