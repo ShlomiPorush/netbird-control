@@ -692,6 +692,22 @@ async function notifyComplianceBlockedEmail({ to, name, device, reason }) {
     return sendMail({ to, subject: `Device blocked by compliance: ${device}`, html: mailLayout('Device Blocked', body), tag: 'compliance-blocked' });
 }
 
+async function notifySignInEmail({ to, name, device, os, location, ip, at }) {
+    if (!getSmtpConfig().enabled || !to) return;
+    const when = new Date(at).getTime() > 0 ? await tgFmtTime(at) : '';
+    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
+        + `<p>Your account signed in to NetBird on <b>${htmlEsc(device)}</b>.</p>`
+        + mailRows([
+            ['Device', device],
+            os ? ['Operating System', os] : null,
+            location ? ['Location', location] : null,
+            ip ? ['IP Address', ip] : null,
+            when ? ['Time', when] : null,
+        ])
+        + `<p style="margin:16px 0 0;">If this was you, there is nothing to do. If you don't recognize this sign-in, contact your IT team right away.</p>`;
+    return sendMail({ to, subject: `New sign-in to NetBird: ${device}`, html: mailLayout('New Sign-In', body), tag: 'sign-in' });
+}
+
 async function notifyBypassEndedEmail({ to, name, device, why }) {
     if (!getSmtpConfig().enabled || !to) return;
     const line = why === 'deleted'
@@ -9960,13 +9976,8 @@ const withPeersMirror = (acct, fn) => withLock('mirror', [acct, 'peers'], fn);
 async function upsertPeers(client, peers, t) {
     const notes = [];
     const anomalies = _security.anomalyEnabled && getTelegramConfig().enabled;
-    // Snapshot the previous geo/owner per peer, to detect country changes and
-    // new devices enrolling from a country the user was never seen in.
     const before = await client.query(`SELECT peer_id, raw_json->>'country_code' AS cc, raw_json->>'user_id' AS uid, raw_json->>'last_login' AS ll FROM peers WHERE tenant = $1`, [t]);
     const prev = new Map(before.rows.map(x => [x.peer_id, x]));
-    // Previous login state per peer - the compliance-blocked owner email fires ONLY on a
-    // transition observed between two syncs (a login happening right now), never on state.
-    const loginPrev = new Map(before.rows.map(x => [x.peer_id, x.ll || '']));
     for (const p of peers) {
         if (!p || !p.id) continue;
         await client.query(`
@@ -9990,35 +10001,38 @@ async function upsertPeers(client, peers, t) {
         }
     }
     const alerts = notes.slice(0, 5);
-    return [...alerts, ...(await complianceBlockedNotes(peers, loginPrev))];
+    return [...alerts, ...(await userLoginNotes(peers, prev))];
 }
 
-// A user-owned peer with approval_required (and no bypass) failed to get network access.
-// The trigger is a TRANSITION between two consecutive syncs - nothing else:
-//   - an existing peer whose last_login CHANGED (the user logged in just now), or
-//   - a brand-new peer that enrolled since the previous sync (enrolling IS logging in).
-// Pure state ("this peer is blocked") never emails - so a deploy, a restart or an initial
-// cache fill (empty baseline) can never mass-mail the backlog.
-// Kill switch: Settings → Email → compliance_blocked_email ('false' disables).
-async function complianceBlockedNotes(peers, loginPrev) {
+const loggedInSincePreviousSync = (p, prev) => {
+    const old = prev.get(p.id);
+    return old === undefined || String(old.ll || '') !== String(p.last_login || '');
+};
+
+async function userLoginNotes(peers, prev) {
     const notes = [];
-    if (tnt()) return notes; // customer-facing emails for tenants need their own policy - main only for now
+    if (tnt()) return notes;
     if (!getSmtpConfig().enabled) return notes;
-    if (!loginPrev || !loginPrev.size) return notes; // no baseline (initial fill) - nothing is "now"
-    if ((await getSetting('compliance_blocked_email')) === 'false') return notes;
+    if (!prev.size) return notes;
+    const complianceOn = (await getSetting('compliance_blocked_email')) !== 'false';
+    const signInOn = (await getSetting('sign_in_email')) === 'true';
+    if (!complianceOn && !signInOn) return notes;
     for (const p of (Array.isArray(peers) ? peers : [])) {
         if (!p || !p.id || !p.user_id) continue;
-        if (!p.approval_required || peerIsBypassed(p.id, p)) continue;
-        const before = loginPrev.get(p.id);
-        const isNewPeer = before === undefined;
-        const loggedInNow = before !== undefined && String(before || '') !== String(p.last_login || '');
-        if (!isNewPeer && !loggedInNow) continue;
+        if (!loggedInSincePreviousSync(p, prev)) continue;
+        const blocked = !!p.approval_required && !peerIsBypassed(p.id, p);
+        if (blocked ? !complianceOn : !signInOn) continue;
         const u = await resolveUser(p.user_id).catch(() => null);
-        if (u && u.email) {
-            notes.push({ channel: 'compliance-email', payload: {
-                to: u.email, name: u.display_name || '',
-                device: p.name || p.dns_label || p.id,
-                reason: p.disapproval_reason || '',
+        const recipient = { userId: p.user_id, to: (u && u.email) || '', name: (u && u.display_name) || '', device: p.name || p.dns_label || p.id };
+        if (blocked) {
+            notes.push({ channel: 'compliance-email', payload: { ...recipient, reason: p.disapproval_reason || '' } });
+        } else {
+            notes.push({ channel: 'sign-in-email', payload: {
+                ...recipient,
+                os: p.os || '',
+                location: [p.city_name, countryName(p.country_code)].filter(Boolean).join(', '),
+                ip: p.connection_ip || '',
+                at: p.last_login || '',
             } });
         }
     }
@@ -10068,8 +10082,18 @@ async function deliverOutboxRow(row) {
         const sent = await sendTelegram('alerts', `🚨 ${p.html}`);
         return sent ? { ok: true } : { ok: false, error: 'Telegram did not accept the alert' };
     }
-    if (row.channel === 'compliance-email') return notifyComplianceBlockedEmail(p);
+    if (row.channel === 'compliance-email') {
+        return (await getSetting('compliance_blocked_email')) === 'false' ? { ok: true } : notifyComplianceBlockedEmail(await withOwnerEmail(p));
+    }
+    if (row.channel === 'sign-in-email') {
+        return (await getSetting('sign_in_email')) === 'true' ? notifySignInEmail(await withOwnerEmail(p)) : { ok: true };
+    }
     return { ok: false, permanent: true, error: `unknown channel ${row.channel}` };
+}
+async function withOwnerEmail(p) {
+    if (p.to || !p.userId) return p;
+    const u = await resolveUserRow(p.userId, '');
+    return { ...p, to: u.email || '', name: p.name || u.display_name || '' };
 }
 async function deliverOutbox() {
     const due = (await pool.query(`SELECT * FROM outbox WHERE status = 'pending' AND next_at <= NOW() ORDER BY id LIMIT 50`)).rows;

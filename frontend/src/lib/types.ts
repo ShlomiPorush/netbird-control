@@ -531,8 +531,8 @@ export interface SmtpConfig {
   from: string;
   hasPass: boolean;
   envManaged: boolean;
-  /** Email a device's owner when it fails compliance on a login attempt. */
   complianceBlockedEmail?: boolean;
+  signInEmail?: boolean;
 }
 export interface SmtpConfigInput {
   enabled?: boolean;
@@ -543,6 +543,7 @@ export interface SmtpConfigInput {
   from?: string;
   pass?: string;
   complianceBlockedEmail?: boolean;
+  signInEmail?: boolean;
 }
 
 // One Telegram approver: a Telegram user id mapped to a system user, so a Telegram approval is

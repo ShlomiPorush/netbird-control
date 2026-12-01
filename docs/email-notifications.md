@@ -12,8 +12,11 @@ Telegram reaches the **approvers**. Email closes the loop with the **user**: it 
 | Access request **denied** | the requester | `Access request denied: <targets>` |
 | Temporary access **ends** (expiry **or** manual revoke) | the user who had access | `Temporary access ended: <targets>` |
 | Device **blocked by compliance** on a login attempt | the device's owner | `Device blocked by compliance: <device>` |
+| User **signs in to NetBird** on a device (off by default) | the device's owner | `New sign-in to NetBird: <device>` |
 
 The compliance email includes the block reason, both ways forward (**request a bypass**, or tick **Temporary device** for a loaner that auto-removes when its period ends) and a button to the Request Access page. It fires **only on a login observed right now** - a transition between two peer syncs: an existing device whose `last_login` just changed, or a brand-new device enrolling. Pure state ("this device is blocked") never emails, so deploys/restarts can never mass-mail the backlog. Kill switch: **Settings → Email → Email owners when a device is blocked by compliance**.
+
+The sign-in email tells a user that their account signed in to NetBird, so they can spot a sign-in that wasn't theirs. It shows the device, its operating system, location, IP address and the sign-in time, and asks the user to contact IT if they don't recognize it. It uses the same trigger as the compliance email: a device's `last_login` changed between two peer syncs, or a new device enrolled. NetBird changes `last_login` only when the user signs in (for example with SSO when the session expires), not when a device reconnects after sleep or a network change. With a login expiration of a few hours, expect about one email per device per workday. Devices without a user (setup keys) never email, and a device that is blocked by compliance gets the compliance email instead. Peers are synced at most every 10 minutes, so the email can arrive a few minutes after the sign-in. Main account only. Turn it on or off in **Settings → Email → Email users when they sign in to NetBird**; it is off until an admin turns it on. A waiting email is sent only if its switch is still on when its turn comes, so turning a switch off also stops emails that are waiting for a retry. **Send test** saves the whole form first, the switches included.
 
 An **approved** request doesn't send a separate email - approval creates the temporary grant, and the "Access granted" email (with the resources and the expiry time) *is* the notification. Denials, which create no grant, get their own email.
 
@@ -24,7 +27,7 @@ The recipient address is captured when the grant is created (`user_email` on the
 Two ways, mutually exclusive:
 
 - **In-app** (default): fill in **Settings → Email (SMTP)** - host, port, implicit-TLS toggle, username, password (write-only, never returned), and a From address. A **Send test** button emails a chosen address (or yourself) using the current settings.
-- **Environment**: set `SMTP_HOST` (and the other `SMTP_*` vars). When `SMTP_HOST` is set, the **whole** config is env-managed and the in-app form is read-only.
+- **Environment**: set `SMTP_HOST` (and the other `SMTP_*` vars). When `SMTP_HOST` is set, the **whole** connection config is env-managed and its fields are read-only. The notification switches stay editable.
 
 | Variable | Meaning |
 |---|---|

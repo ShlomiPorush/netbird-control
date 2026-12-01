@@ -2317,12 +2317,13 @@ app.post('/api/integrations/telegram/create-topics', requireAdmin, async (req, r
 });
 
 // ─── Email (SMTP) notifications - so requesters learn their access was approved/denied/ended ───
+const smtpNotificationSwitches = async () => ({
+    complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false',
+    signInEmail: (await getSetting('sign_in_email')) === 'true',
+});
 app.get('/api/integrations/smtp', requireAdmin, async (req, res) => {
     try {
-        res.json({
-            ...getSmtpConfig(),
-            complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false',
-        });
+        res.json({ ...getSmtpConfig(), ...(await smtpNotificationSwitches()) });
     } catch (err) {
         res.status(500).json({ error: 'Internal server error' });
     }
@@ -2334,8 +2335,12 @@ app.put('/api/integrations/smtp', requireAdmin, async (req, res) => {
         if (b.complianceBlockedEmail !== undefined) {
             await setSetting('compliance_blocked_email', b.complianceBlockedEmail ? 'true' : 'false');
         }
-        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()), complianceBlockedEmail: b.complianceBlockedEmail === undefined ? undefined : !!b.complianceBlockedEmail });
-        res.json({ ...out, complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false' });
+        if (b.signInEmail !== undefined) {
+            await setSetting('sign_in_email', b.signInEmail ? 'true' : 'false');
+        }
+        const switchAudit = (v) => v === undefined ? undefined : !!v;
+        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()), complianceBlockedEmail: switchAudit(b.complianceBlockedEmail), signInEmail: switchAudit(b.signInEmail) });
+        res.json({ ...out, ...(await smtpNotificationSwitches()) });
     } catch (err) {
         console.error('Error saving SMTP config:', err.message);
         res.status(500).json({ error: 'Internal server error' });
