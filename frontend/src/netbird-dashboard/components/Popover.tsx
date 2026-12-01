@@ -5,6 +5,7 @@ import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { cn } from "@nb/utils/helpers";
 import { cva, VariantProps } from "class-variance-authority";
 import * as React from "react";
+import { useNbPortalContainer } from "@/components/layout/nbPortal";
 
 type PopoverVariants = VariantProps<typeof popoverVariants>;
 
@@ -42,7 +43,7 @@ const PopoverContent = React.forwardRef<
     },
     ref,
   ) => (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={useNbPortalContainer()}>
       <PopoverPrimitive.Content
         ref={ref}
         align={align}

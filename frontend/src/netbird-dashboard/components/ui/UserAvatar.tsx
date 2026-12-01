@@ -1,9 +1,6 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromUser } from "@nb/utils/helpers";
-import * as React from "react";
-import { useState } from "react";
-import Image from "next/image";
 import { useApplicationContext } from "@nb/contexts/ApplicationProvider";
 
 type Props = {
@@ -12,25 +9,7 @@ type Props = {
 export const UserAvatar = ({ size = "default" }: Props) => {
   const { user } = useApplicationContext();
 
-  const [pictureLoaded, setPictureLoaded] = useState(true);
-
-  const getAvatarSize = () => {
-    if (size === "small") return 32;
-    if (size === "default") return 40;
-    if (size === "large") return 48;
-    return 35.2;
-  };
-
-  return pictureLoaded && user?.picture ? (
-    <Image
-      src={user?.picture}
-      alt={""}
-      onError={() => setPictureLoaded(false)}
-      width={getAvatarSize()}
-      height={getAvatarSize()}
-      className={"rounded-full"}
-    />
-  ) : (
+  return (
     <div
       className={cn(
         "initials-avatar rounded-full flex items-center justify-center bg-nb-gray-900 text-netbird uppercase",

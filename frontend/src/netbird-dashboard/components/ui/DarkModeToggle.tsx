@@ -1,10 +1,11 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 "use client";
 
-import { SmallBadge } from "@nb/components/ui/SmallBadge";
 import { cn } from "@nb/utils/helpers";
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
-import { type Theme, useTheme } from "@nb/contexts/ThemeProvider";
+import { useTheme } from "@/contexts/ThemeContext";
+
+type Theme = "light" | "dark" | "system";
 
 const OPTIONS: {
   value: Theme;
@@ -20,7 +21,10 @@ const OPTIONS: {
    profile dropdown. Plain buttons (not DropdownMenuItem) so picking
    a theme doesn't close the menu. */
 export default function DarkModeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { choice, setTheme: setChoice } = useTheme();
+  const theme: Theme = choice ?? "system";
+  const setTheme = (value: Theme) =>
+    setChoice(value === "system" ? null : value);
 
   return (
     <div
@@ -34,7 +38,6 @@ export default function DarkModeToggle() {
         }
       >
         Theme
-        <SmallBadge text={"Beta"} variant={"sky"} size={"md"} />
       </span>
       <div className={"flex items-center gap-1"}>
         {OPTIONS.map(({ value, label, icon: Icon }) => (

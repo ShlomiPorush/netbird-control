@@ -1,7 +1,5 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
-import Image from "next/image";
-import * as React from "react";
 import NetBirdLogoMark from "@nb/assets/netbird.svg";
 import NetBirdLogoFull from "@nb/assets/netbird-full.svg";
 import NetBirdLogoFullLight from "@nb/assets/netbird-full-light.svg";
@@ -29,13 +27,13 @@ export const NetBirdLogo = ({ size = "default", mobile = true }: Props) => {
           Inner images toggle by theme: dark-text variant in light mode,
           light-text variant in dark mode. */}
       <span className={cn("relative", mobile && "hidden md:block")}>
-        <Image
+        <img
           src={NetBirdLogoFullLight}
           height={sizes[size].desktop}
           alt={"NetBird Logo"}
           className={"block dark:hidden"}
         />
-        <Image
+        <img
           src={NetBirdLogoFull}
           height={sizes[size].desktop}
           alt={"NetBird Logo"}
@@ -43,7 +41,7 @@ export const NetBirdLogo = ({ size = "default", mobile = true }: Props) => {
         />
       </span>
       {mobile && (
-        <Image
+        <img
           src={NetBirdLogoMark}
           width={sizes[size].mobile}
           alt={"NetBird Logo"}

@@ -4,6 +4,7 @@ type ThemeChoice = 'light' | 'dark' | null; // null = follow OS
 type Effective = 'light' | 'dark';
 
 interface ThemeCtx {
+  choice: ThemeChoice;
   effective: Effective;
   setTheme: (t: ThemeChoice) => void;
   toggle: () => void;
@@ -43,7 +44,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const toggle = () => setTheme(effective === 'dark' ? 'light' : 'dark');
 
-  return <Ctx.Provider value={{ effective, setTheme, toggle }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ choice, effective, setTheme, toggle }}>{children}</Ctx.Provider>;
 }
 
 export function useTheme(): ThemeCtx {

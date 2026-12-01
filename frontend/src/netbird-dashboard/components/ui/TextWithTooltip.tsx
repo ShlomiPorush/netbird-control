@@ -2,7 +2,7 @@
 import FullTooltip from "@nb/components/FullTooltip";
 import { useOverflowTooltip } from "@nb/hooks/useOverflowTooltip";
 import { cn } from "@nb/utils/helpers";
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 
 type Props = {
   text?: string;

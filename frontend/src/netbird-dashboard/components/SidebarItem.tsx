@@ -3,11 +3,10 @@
 
 import * as Collapsible from "@radix-ui/react-collapsible";
 import { cn } from "@nb/utils/helpers";
-import { useGuardedRouter } from "@nb/utils/navigation-guard";
 import classNames from "classnames";
 import { ChevronDownIcon, ChevronUpIcon, DotIcon } from "lucide-react";
-import { usePathname } from "next/navigation";
 import React, { useEffect, useMemo } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useApplicationContext } from "@nb/contexts/ApplicationProvider";
 import { useToggleAnimation } from "@nb/modules/navigation/useToggleAnimation";
 import { withDefaultIconSize } from "@nb/modules/navigation/withDefaultIconSize";
@@ -49,7 +48,7 @@ export default function SidebarItem({
   activeRoutes = NO_ROUTES,
   visible,
 }: Readonly<SidebarItemProps>) {
-  const path = usePathname();
+  const path = useLocation().pathname;
 
   // Hrefs of nested child items, so a collapsible parent without its
   // own href (e.g. "Network Routing") can still tell when one of its
@@ -91,7 +90,7 @@ export default function SidebarItem({
       setOpen(true);
     }
   }, [hasActiveChild]);
-  const router = useGuardedRouter();
+  const navigate = useNavigate();
   const { mobileNavOpen, toggleMobileNav, isNavigationCollapsed } =
     useApplicationContext();
 
@@ -99,7 +98,7 @@ export default function SidebarItem({
     const preventRedirect = href
       ? exactPathMatch
         ? path == href
-        : path.includes(href)
+        : path === href || path.startsWith(href + "/")
       : false;
     if (collapsible && href) return;
     if (collapsible && mobileNavOpen) return;
@@ -107,7 +106,7 @@ export default function SidebarItem({
     if (preventRedirect) return;
     if (target == "_blank") return window.open(href, "_blank");
     if (mobileNavOpen) toggleMobileNav();
-    router.push(href);
+    navigate(href);
   };
 
   const isActive = useMemo(() => {
@@ -115,7 +114,7 @@ export default function SidebarItem({
     const own = href
       ? exactPathMatch
         ? path == href
-        : path.includes(href)
+        : path === href || path.startsWith(href + "/")
       : false;
     return (
       own ||

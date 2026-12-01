@@ -5,6 +5,7 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { cn } from "@nb/utils/helpers";
 import { cva, VariantProps } from "class-variance-authority";
 import * as React from "react";
+import { useNbPortalContainer } from "@/components/layout/nbPortal";
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
@@ -51,7 +52,7 @@ const TooltipContent = React.forwardRef<
     },
     ref,
   ) => (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={useNbPortalContainer()}>
       <TooltipPrimitive.Content
         ref={ref}
         sideOffset={sideOffset}

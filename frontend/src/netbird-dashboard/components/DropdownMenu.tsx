@@ -6,6 +6,7 @@ import { cn } from "@nb/utils/helpers";
 import { cva } from "class-variance-authority";
 import { Check, ChevronRight, Circle } from "lucide-react";
 import * as React from "react";
+import { useNbPortalContainer } from "@/components/layout/nbPortal";
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
 
@@ -64,7 +65,7 @@ const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
 >(({ className, sideOffset = 4, ...props }, ref) => (
-  <DropdownMenuPrimitive.Portal>
+  <DropdownMenuPrimitive.Portal container={useNbPortalContainer()}>
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}

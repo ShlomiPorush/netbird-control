@@ -1,10 +1,7 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
-import Badge from "@nb/components/Badge";
 import Button from "@nb/components/Button";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
 import { DropdownInput } from "@nb/components/DropdownInput";
-import FullTooltip from "@nb/components/FullTooltip";
-import InlineLink from "@nb/components/InlineLink";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
 import { SmallBadge } from "@nb/components/ui/SmallBadge";
 import TruncatedText from "@nb/components/ui/TruncatedText";
@@ -12,59 +9,22 @@ import { VirtualScrollAreaList } from "@nb/components/VirtualScrollAreaList";
 import { useSearch } from "@nb/hooks/useSearch";
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromString } from "@nb/utils/helpers";
-import { ArrowUpRightIcon, ChevronsUpDown, CircleHelp } from "lucide-react";
-import * as React from "react";
+import { ChevronsUpDown } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useMSP } from "@nb/cloud/msp/contexts/MSPProvider";
-import { useTenantSubscription } from "@nb/cloud/msp/hooks/useTenantSubscription";
-import { TenantListItem } from "@nb/cloud/msp/interfaces/Tenant";
-import { useApplicationContext } from "@nb/contexts/ApplicationProvider";
-import { useBilling } from "@nb/contexts/BillingProvider";
 
-export const MSPTenantsSwitcher = () => {
-  const { isTrial, isFreePlan } = useBilling();
+export type TenantListItem = {
+  id: string;
+  name: string;
+  domain: string;
+  isMSP?: boolean;
+};
 
-  const {
-    isActive,
-    tenantListItems,
-    isTenantListItemsLoading,
-    currentAccount,
-    mspAccount,
-    isMspInfoLoading,
-    isMSPInMSPContext,
-    isMSPInTenantContext,
-  } = useMSP();
+type SwitcherProps = Props & {
+  onSelect: (tenant: TenantListItem) => void;
+};
 
-  const showSwitcher = useMemo(() => {
-    if (!mspAccount) return false;
-    if (!isActive && isMSPInMSPContext) return false;
-    if (isTenantListItemsLoading || isMspInfoLoading) return false;
-    if (isMSPInTenantContext) return true;
-    return isMSPInMSPContext && !isTrial && !isFreePlan;
-  }, [
-    isActive,
-    isFreePlan,
-    isMSPInMSPContext,
-    isMSPInTenantContext,
-    isMspInfoLoading,
-    isTenantListItemsLoading,
-    isTrial,
-    mspAccount,
-  ]);
-
-  if (!showSwitcher) return;
-
-  return (
-    mspAccount &&
-    tenantListItems &&
-    tenantListItems?.length >= 1 && (
-      <TenantDropdown
-        tenants={tenantListItems}
-        currentAccount={currentAccount}
-        mspAccount={mspAccount}
-      />
-    )
-  );
+export const MSPTenantsSwitcher = (props: SwitcherProps) => {
+  return <TenantDropdown {...props} />;
 };
 
 const searchPredicate = (item: TenantListItem, query: string) => {
@@ -79,8 +39,16 @@ type Props = {
   tenants: TenantListItem[];
 };
 
-const TenantDropdown = ({ tenants, currentAccount, mspAccount }: Props) => {
-  const { loginAs } = useMSP();
+type TenantDropdownProps = Props & {
+  onSelect: (tenant: TenantListItem) => void;
+};
+
+const TenantDropdown = ({
+  tenants,
+  currentAccount,
+  mspAccount,
+  onSelect,
+}: TenantDropdownProps) => {
   const [open, setOpen] = useState(false);
 
   const [filteredItems, search, setSearch] = useSearch(
@@ -181,12 +149,11 @@ const TenantDropdown = ({ tenants, currentAccount, mspAccount }: Props) => {
               renderItem={(option, selected) => {
                 return (
                   <TenantItem
-                    allowTrialExpiredInfo={true}
                     tenant={option}
                     isMSP={option.isMSP}
                     key={option.id}
                     onSelect={() => {
-                      loginAs(option);
+                      onSelect(option);
                       setOpen(false);
                     }}
                     selected={selected}
@@ -206,7 +173,6 @@ type TenantItemProps = {
   isMSP?: boolean;
   onSelect?: (item: TenantListItem) => void;
   selected?: boolean;
-  allowTrialExpiredInfo?: boolean;
 };
 
 const TenantItem = ({
@@ -214,22 +180,11 @@ const TenantItem = ({
   isMSP,
   selected,
   onSelect,
-  allowTrialExpiredInfo = false,
 }: TenantItemProps) => {
-  const allowFetchSubscription = isMSP === undefined || !isMSP;
-  const { isTrialExpired, isSubscriptionLoading } = useTenantSubscription({
-    tenantId: tenant.id,
-    allowFetch: allowFetchSubscription,
-  });
-
-  const { globalApiParams } = useApplicationContext();
-  const isInTenantContext = globalApiParams?.account;
-
   const firstChar = tenant.name.charAt(0);
   const color = generateColorFromString(tenant.name);
 
   const handleSelect = () => {
-    if (isTrialExpired || isSubscriptionLoading) return;
     onSelect?.(tenant);
   };
 
@@ -247,15 +202,9 @@ const TenantItem = ({
     };
   }, [selected]);
 
-  const showTrialExpiredInfo =
-    isTrialExpired && !isSubscriptionLoading && allowFetchSubscription;
-
   return (
     <div
-      className={cn(
-        "flex gap-2 items-center w-full group",
-        showTrialExpiredInfo && allowTrialExpiredInfo && "cursor-not-allowed",
-      )}
+      className={cn("flex gap-2 items-center w-full group")}
       onClick={handleSelect}
       tabIndex={0}
       role={"button"}
@@ -296,33 +245,6 @@ const TenantItem = ({
           <TruncatedText text={tenant.domain} maxWidth={"150px"} />
         </span>
       </div>
-
-      {showTrialExpiredInfo && allowTrialExpiredInfo && (
-        <div className={"ml-auto"}>
-          <FullTooltip
-            content={
-              <div className={"max-w-xs text-xs"}>
-                Trial for this tenant has expired. Please upgrade the plan to
-                continue using the tenant.{" "}
-                {!isInTenantContext && (
-                  <InlineLink href={"/tenants"}>
-                    Go to Tenants
-                    <ArrowUpRightIcon size={14} />
-                  </InlineLink>
-                )}
-              </div>
-            }
-          >
-            <Badge
-              variant={"yellow"}
-              className={"h-[25px] px-2 text-[0.7rem] !border-yellow-600"}
-            >
-              <CircleHelp size={12} />
-              Trial Expired
-            </Badge>
-          </FullTooltip>
-        </div>
-      )}
     </div>
   );
 };
