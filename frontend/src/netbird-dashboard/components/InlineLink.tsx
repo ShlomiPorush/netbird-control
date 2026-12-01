@@ -1,12 +1,15 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
 import { cva, VariantProps } from "class-variance-authority";
-import Link, { LinkProps } from "next/link";
 import React from "react";
+import { Link } from "react-router-dom";
 
 export type InlineLinkProps = VariantProps<typeof linkVariants>;
 
-interface Props extends LinkProps, InlineLinkProps {
+interface Props
+  extends Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href">,
+    InlineLinkProps {
+  href: string;
   children: React.ReactNode;
   className?: string;
   target?: "_blank" | "_self" | "_parent" | "_top";
@@ -35,9 +38,26 @@ export const linkVariants = cva(
   },
 );
 
-export default function InlineLink({ variant = "default", ...props }: Props) {
+export default function InlineLink({
+  variant = "default",
+  href,
+  ...props
+}: Props) {
+  const className = cn(props.className, linkVariants({ variant }));
+  if (/^[a-z][a-zd+.-]*:/i.test(href)) {
+    return (
+      <a
+        {...props}
+        href={href}
+        rel={props.target === "_blank" ? "noopener noreferrer" : props.rel}
+        className={className}
+      >
+        {props.children}
+      </a>
+    );
+  }
   return (
-    <Link {...props} className={cn(props.className, linkVariants({ variant }))}>
+    <Link {...props} to={href} className={className}>
       {props.children}
     </Link>
   );

@@ -4,10 +4,9 @@
 import FullTooltip from "@nb/components/FullTooltip";
 import { useDataTable } from "@nb/components/table/DataTableContext";
 import { IconSortAscending, IconSortDescending } from "@tabler/icons-react";
-import type { Column } from "@tanstack/table-core";
+import type { Column } from "@tanstack/react-table";
 import { cn } from "@nb/utils/helpers";
 import React from "react";
-import { useOptionalServerPagination } from "@nb/contexts/ServerPaginationProvider";
 
 type Props = {
   column: Column<any>;
@@ -17,7 +16,6 @@ type Props = {
   className?: string;
   sorting?: boolean;
   onSort?: () => void;
-  name?: string;
 };
 export default function DataTableHeader({
   children,
@@ -27,9 +25,7 @@ export default function DataTableHeader({
   className,
   sorting = true,
   onSort,
-  name,
 }: Props) {
-  const serverPagination = useOptionalServerPagination();
   const table = useDataTable();
 
   const handleSort = () => {
@@ -45,10 +41,6 @@ export default function DataTableHeader({
       onSort();
     } else {
       table.setSorting([{ id: column.id, desc }]);
-    }
-
-    if (name && serverPagination?.setSort) {
-      serverPagination.setSort(name, desc ? "desc" : "asc");
     }
   };
 

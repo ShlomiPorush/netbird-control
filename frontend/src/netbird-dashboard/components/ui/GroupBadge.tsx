@@ -7,7 +7,7 @@ import { cn } from "@nb/utils/helpers";
 import { XIcon } from "lucide-react";
 import * as React from "react";
 import { Group } from "@nb/interfaces/Group";
-import { useRouter } from "next/navigation";
+import { Link } from "react-router-dom";
 
 type Props = {
   group: Group;
@@ -39,29 +39,30 @@ export default function GroupBadge({
   redirectToGroupPage = false,
 }: Readonly<Props>) {
   const isNew = !group?.id;
-  const router = useRouter();
+  const groupPage =
+    redirectToGroupPage && group?.id
+      ? `/groups/${encodeURIComponent(group.id)}${
+          redirectGroupTab
+            ? `?tab=${encodeURIComponent(redirectGroupTab)}`
+            : ""
+        }`
+      : undefined;
 
-  const handleGroupPageRedirect = () => {
-    if (!group?.id) return;
-    let redirectUrl = `/group?id=${group.id}`;
-    if (redirectGroupTab) {
-      redirectUrl += `&tab=${encodeURIComponent(redirectGroupTab)}`;
-    }
-    router.push(redirectUrl);
-  };
-
-  return (
+  const badge = (
     <Badge
       key={group.id ?? group.name}
       useHover={!!onClick || redirectToGroupPage}
       data-testid={"group-badge"}
       variant={"gray-ghost"}
       className={cn("transition-all group whitespace-nowrap", className)}
-      onClick={(e) => {
-        e.preventDefault();
-        onClick?.(e);
-        if (redirectToGroupPage) handleGroupPageRedirect();
-      }}
+      onClick={
+        onClick
+          ? (e) => {
+              e.preventDefault();
+              onClick(e);
+            }
+          : undefined
+      }
     >
       <GroupBadgeIcon id={group?.id} issued={group?.issued} />
       <TruncatedText
@@ -82,5 +83,12 @@ export default function GroupBadge({
         />
       )}
     </Badge>
+  );
+
+  if (!groupPage) return badge;
+  return (
+    <Link to={groupPage} className={"inline-flex max-w-full min-w-0"}>
+      {badge}
+    </Link>
   );
 }

@@ -1,6 +1,4 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
-import Image from "next/image";
-import * as React from "react";
 import { memo } from "react";
 import NetBirdLogo from "@nb/assets/netbird.svg";
 
@@ -10,10 +8,11 @@ type Props = {
 };
 function NetBirdIcon({ size = 16, className }: Props) {
   return (
-    <Image
+    <img
       src={NetBirdLogo}
       alt={"Netbird Icon"}
       width={size}
+      height={size}
       className={className}
     />
   );

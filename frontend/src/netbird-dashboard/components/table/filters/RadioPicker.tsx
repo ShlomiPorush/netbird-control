@@ -3,7 +3,6 @@
 
 import { cn } from "@nb/utils/helpers";
 import { CheckIcon } from "lucide-react";
-import * as React from "react";
 
 // RadioPicker — single-value radio list. Generic over the value type so
 // it works for any boolean / string / numeric column filter that maps

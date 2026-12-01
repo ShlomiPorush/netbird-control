@@ -7,8 +7,9 @@ import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { cn } from "@nb/utils/helpers";
 import { X } from "lucide-react";
 import * as React from "react";
-import { ModalInsights } from "@nb/cloud/analytics/MatomoProvider";
 import { headerHeight } from "@nb/layouts/Header";
+import { useNbPortalContainer } from "@/components/layout/nbPortal";
+import { useScrollLock } from "@/lib/useScrollLock";
 
 // A modal opened while the assistant panel is open is non-modal to Radix,
 // so the chat beside it stays usable.
@@ -33,6 +34,7 @@ function Modal({
     defaultOpen ?? false,
   );
   const open = openProp ?? uncontrolledOpen;
+  useScrollLock(open);
   // Decided as the modal opens and kept until it closes: switching while open
   // would remount the content and lose whatever was typed into it.
   const [blocking, setBlocking] = React.useState(
@@ -119,9 +121,9 @@ function useFocusReturn(titleRef: TitleRef) {
       const active = document.activeElement;
       if (!content || !panel || !content.contains(active)) return false;
       const own = tabbables(content);
-      if (active !== (event.shiftKey ? own[0] : own.at(-1))) return false;
+      if (active !== (event.shiftKey ? own[0] : own[own.length - 1])) return false;
       const inPanel = tabbables(panel);
-      const target = event.shiftKey ? inPanel.at(-1) : inPanel[0];
+      const target = event.shiftKey ? inPanel[inPanel.length - 1] : inPanel[0];
       if (!target) return false;
       event.preventDefault();
       // Stopped before it reaches the dialog, whose own handler would wrap the focus.
@@ -231,7 +233,9 @@ const ModalTrigger = (props: DialogTriggerProps) => {
   );
 };
 
-const ModalPortal = DialogPrimitive.Portal;
+const ModalPortal = (props: DialogPrimitive.DialogPortalProps) => (
+  <DialogPrimitive.Portal container={useNbPortalContainer()} {...props} />
+);
 
 const ModalClose = DialogPrimitive.Close;
 
@@ -248,8 +252,7 @@ const ModalOverlay = React.forwardRef<
       data-modal-overlay=""
       {...(isModal ? {} : { "data-state": "open" })}
       className={cn(
-        // Not `fixed inset-0`: modals must stay out of the assistant panel's strip.
-        "nb-overlay-inset grid z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 ",
+        "fixed inset-0 grid z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 ",
         "mx-auto place-items-start overflow-y-auto md:py-16",
         "bg-black/30 dark:bg-black/40 backdrop-blur-sm",
         className,
@@ -264,7 +267,6 @@ ModalOverlay.displayName = DialogPrimitive.Overlay.displayName;
 type ModalContentProps = {
   showClose?: boolean;
   maxWidthClass?: string;
-  flow?: string;
 };
 
 const ModalContent = React.forwardRef<
@@ -282,7 +284,6 @@ const ModalContent = React.forwardRef<
       onInteractOutside,
       onFocusOutside,
       onEscapeKeyDown,
-      flow,
       ...props
     },
     ref,
@@ -329,7 +330,6 @@ const ModalContent = React.forwardRef<
               </DialogPrimitive.Title>
             </VisuallyHidden>
             {besideAssistant && <FocusReturn titleRef={titleRef} />}
-            {flow && <ModalInsights flow={flow} />}
             {children}
             {showClose && (
               <DialogPrimitive.Close

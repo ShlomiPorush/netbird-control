@@ -2,7 +2,6 @@
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromString } from "@nb/utils/helpers";
 import { Cog } from "lucide-react";
-import * as React from "react";
 
 type Props = {
   name?: string;

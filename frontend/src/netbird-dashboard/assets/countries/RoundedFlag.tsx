@@ -1,6 +1,4 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
-import Image from "next/image";
-import * as React from "react";
 import { memo } from "react";
 
 type Props = {
@@ -18,11 +16,10 @@ const RoundedFlag = ({ country, size = 20 }: Props) => {
         height: size == 14 ? 20 : size,
       }}
     >
-      <Image
-        src={`/assets/flags/4x3/${country.toLowerCase()}.svg`}
+      <img
+        src={`/flags/4x3/${country.toLowerCase()}.svg`}
         alt={country}
-        fill={true}
-        className={"object-cover object-center"}
+        className={"absolute inset-0 h-full w-full object-cover object-center"}
       />
     </div>
   );

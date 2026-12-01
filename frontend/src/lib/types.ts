@@ -1264,6 +1264,7 @@ export interface Peer {
   /** Operational metadata (app-side): free-form tags + a note. */
   tags?: string[];
   note?: string;
+  viewer_owns?: boolean;
 }
 
 export interface GroupRef { id: string; name: string }
@@ -1292,6 +1293,7 @@ export type RecurringAccessInput = Omit<RecurringAccessRule, 'id' | 'createdBy' 
 export interface PeerDetail {
   id: string;
   name: string;
+  viewer_owns?: boolean;
   hostname?: string;
   dns_label?: string;
   ip?: string;

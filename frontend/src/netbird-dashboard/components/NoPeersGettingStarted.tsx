@@ -4,7 +4,6 @@ import SquareIcon from "@nb/components/SquareIcon";
 import AddPeerDropdown from "@nb/components/ui/AddPeerDropdown";
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
 import { ExternalLinkIcon } from "lucide-react";
-import * as React from "react";
 import PeerIcon from "@nb/assets/icons/PeerIcon";
 
 type Props = {

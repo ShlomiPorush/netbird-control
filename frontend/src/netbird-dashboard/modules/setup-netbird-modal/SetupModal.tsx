@@ -6,22 +6,19 @@ import Code from "@nb/components/Code";
 import { HelpTooltip } from "@nb/components/HelpTooltip";
 import InlineLink from "@nb/components/InlineLink";
 import { ModalContent, ModalFooter } from "@nb/components/modal/Modal";
-import { notify } from "@nb/components/Notification";
 import Paragraph from "@nb/components/Paragraph";
 import SmallParagraph from "@nb/components/SmallParagraph";
 import { Tabs, TabsList, TabsTrigger } from "@nb/components/Tabs";
 import { Mark } from "@nb/components/ui/Mark";
-import { IconInfoCircle } from "@tabler/icons-react";
-import { useApiCall } from "@nb/utils/api";
 import { cn } from "@nb/utils/helpers";
 import { getNetBirdUpCommand, GRPC_API_ORIGIN } from "@nb/utils/netbird";
 import {
+  CheckIcon,
   CopyIcon,
   ExternalLinkIcon,
   KeyRoundIcon,
   Loader2,
 } from "lucide-react";
-import { usePathname } from "next/navigation";
 import React, { useMemo, useState } from "react";
 import AndroidIcon from "@nb/assets/icons/AndroidIcon";
 import AppleIcon from "@nb/assets/icons/AppleIcon";
@@ -29,10 +26,10 @@ import DockerIcon from "@nb/assets/icons/DockerIcon";
 import IOSIcon from "@nb/assets/icons/IOSIcon";
 import ShellIcon from "@nb/assets/icons/ShellIcon";
 import WindowsIcon from "@nb/assets/icons/WindowsIcon";
-import { useLocalStorage } from "@nb/hooks/useLocalStorage";
 import useOperatingSystem from "@nb/hooks/useOperatingSystem";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
-import { SetupKey } from "@nb/interfaces/SetupKey";
+import { useCreateSetupKey } from "@/lib/mutations";
+import type { SetupKeyResult } from "@/lib/types";
 import AndroidTab from "@nb/modules/setup-netbird-modal/AndroidTab";
 import DockerTab from "@nb/modules/setup-netbird-modal/DockerTab";
 import IOSTab from "@nb/modules/setup-netbird-modal/IOSTab";
@@ -40,13 +37,8 @@ import LinuxTab from "@nb/modules/setup-netbird-modal/LinuxTab";
 import MacOSTab from "@nb/modules/setup-netbird-modal/MacOSTab";
 import WindowsTab from "@nb/modules/setup-netbird-modal/WindowsTab";
 
-type OidcUserInfo = {
-  given_name?: string;
-};
-
 type Props = {
   showClose?: boolean;
-  user?: OidcUserInfo;
   setupKey?: string;
   showOnlyRoutingPeerOS?: boolean;
   className?: string;
@@ -56,32 +48,19 @@ type Props = {
   isUserDevice?: boolean;
   // Preset hostname for the install commands.
   hostname?: string;
-  // Group ids auto-assigned to peers registering with the generated key.
-  autoGroups?: string[];
-  // Resolved when the key is generated; takes precedence over autoGroups.
-  resolveAutoGroups?: () => Promise<string[]>;
-  // Defaults to a timestamped name.
-  keyName?: string;
-  onSetupKeyGenerated?: (key: SetupKey) => void;
 };
 
 export default function SetupModal({
   showClose = true,
-  user,
   setupKey,
   showOnlyRoutingPeerOS = false,
   className,
   style,
   isUserDevice,
   hostname,
-  autoGroups,
-  resolveAutoGroups,
-  keyName,
-  onSetupKeyGenerated,
 }: Readonly<Props>) {
   return (
     <ModalContent
-      flow="peer_setup"
       showClose={showClose}
       className={cn(
         "outline-none focus:outline-none focus-visible:outline-none",
@@ -91,22 +70,16 @@ export default function SetupModal({
       data-testid={"setup-netbird-modal"}
     >
       <SetupModalContent
-        user={user}
         setupKey={setupKey}
         showOnlyRoutingPeerOS={showOnlyRoutingPeerOS}
         isUserDevice={isUserDevice}
         hostname={hostname}
-        autoGroups={autoGroups}
-        resolveAutoGroups={resolveAutoGroups}
-        keyName={keyName}
-        onSetupKeyGenerated={onSetupKeyGenerated}
       />
     </ModalContent>
   );
 }
 
 type SetupModalContentProps = {
-  user?: OidcUserInfo;
   header?: boolean;
   footer?: boolean;
   tabAlignment?: "center" | "start" | "end";
@@ -115,14 +88,9 @@ type SetupModalContentProps = {
   title?: string;
   hostname?: string;
   isUserDevice?: boolean;
-  autoGroups?: string[];
-  resolveAutoGroups?: () => Promise<string[]>;
-  keyName?: string;
-  onSetupKeyGenerated?: (key: SetupKey) => void;
 };
 
 export function SetupModalContent({
-  user,
   header = true,
   footer = true,
   tabAlignment = "center",
@@ -131,18 +99,26 @@ export function SetupModalContent({
   title,
   hostname,
   isUserDevice,
-  autoGroups,
-  resolveAutoGroups,
-  keyName,
-  onSetupKeyGenerated,
 }: Readonly<SetupModalContentProps>) {
   const os = useOperatingSystem();
-  const [isFirstRun] = useLocalStorage<boolean>("netbird-first-run", true);
-  const pathname = usePathname();
-  const isInstallPage = pathname === "/install";
 
   // Lifted here so every OS tab and the banner see the same generated key.
-  const [generatedKey, setGeneratedKey] = useState<SetupKey | undefined>();
+  const [generatedKey, setGeneratedKey] = useState<
+    SetupKeyResult | undefined
+  >();
+  const createSetupKey = useCreateSetupKey();
+  const [generateError, setGenerateError] = useState<string>();
+  const generateSetupKey = async () => {
+    if (createSetupKey.isPending || generatedKey) return;
+    setGenerateError(undefined);
+    try {
+      setGeneratedKey(await createSetupKey.mutateAsync({}));
+    } catch (e) {
+      setGenerateError(
+        (e as Error).message || "Failed to create the setup key.",
+      );
+    }
+  };
   const effectiveSetupKey = setupKey ?? generatedKey?.key;
 
   // Legacy callers that already have a setupKey (routing peers) hide mobile.
@@ -179,13 +155,9 @@ export function SetupModalContent({
       </div>
       <SetupKeyGenerator
         generatedKey={generatedKey}
-        autoGroups={autoGroups}
-        resolveAutoGroups={resolveAutoGroups}
-        keyName={keyName}
-        onGenerated={(key) => {
-          setGeneratedKey(key);
-          onSetupKeyGenerated?.(key);
-        }}
+        isGenerating={createSetupKey.isPending}
+        error={generateError}
+        onGenerate={generateSetupKey}
       />
     </>
   ) : undefined;
@@ -193,25 +165,10 @@ export function SetupModalContent({
   const titleMessage = useMemo(() => {
     if (title) return title;
 
-    if (isFirstRun && !isInstallPage) {
-      let name = user?.given_name || "there";
-      return (
-        <>
-          Hello {name}! 👋 <br /> It&apos;s time to add your first device.
-        </>
-      );
-    }
-
-    return effectiveSetupKey
+    return effectiveSetupKey || isUserDevice === false
       ? "Install NetBird with Setup Key"
       : "Install NetBird";
-  }, [
-    isFirstRun,
-    isInstallPage,
-    effectiveSetupKey,
-    title,
-    user?.given_name,
-  ]);
+  }, [effectiveSetupKey, isUserDevice, title]);
 
   return (
     <>
@@ -500,69 +457,25 @@ export const RoutingPeerSetupKeyInfo = () => {
 };
 
 type SetupKeyGeneratorProps = {
-  generatedKey?: SetupKey;
-  onGenerated: (key: SetupKey) => void;
-  // Group ids auto-assigned to peers registering with this key.
-  autoGroups?: string[];
-  // Takes precedence over autoGroups.
-  resolveAutoGroups?: () => Promise<string[]>;
-  // Defaults to a timestamped one.
-  keyName?: string;
+  generatedKey?: SetupKeyResult;
+  isGenerating: boolean;
+  error?: string;
+  onGenerate: () => void;
 };
 
 function SetupKeyGenerator({
   generatedKey,
-  onGenerated,
-  autoGroups,
-  resolveAutoGroups,
-  keyName,
+  isGenerating,
+  error,
+  onGenerate,
 }: SetupKeyGeneratorProps) {
-  const setupKeyRequest = useApiCall<SetupKey>("/setup-keys", true);
-  const [isGenerating, setIsGenerating] = useState(false);
-
-  const generate = () => {
-    setIsGenerating(true);
-    // The "All" group can't be a setup-key auto-group, so send none unless
-    // the caller supplies them.
-    const request = (
-      resolveAutoGroups
-        ? resolveAutoGroups()
-        : Promise.resolve(autoGroups ?? [])
-    )
-      .then((groupIds) =>
-        setupKeyRequest.post({
-          name: keyName || `Install setup key (${new Date().toLocaleString()})`,
-          type: "one-off",
-          expires_in: 24 * 60 * 60,
-          revoked: false,
-          auto_groups: groupIds ?? [],
-          usage_limit: 1,
-          ephemeral: false,
-          allow_extra_dns_labels: false,
-        }),
-      )
-      .then((created) => {
-        onGenerated(created);
-        return created;
-      })
-      .finally(() => setIsGenerating(false));
-
-    notify({
-      title: "Setup Key Created",
-      description: "A one-off setup key was generated for this install.",
-      loadingMessage: "Generating setup key...",
-      promise: request,
-    });
-  };
-
+  const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (!generatedKey?.key) return;
     try {
       await navigator.clipboard.writeText(generatedKey.key);
-      notify({
-        title: "Setup Key Copied",
-        description: "Successfully copied to clipboard.",
-      });
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
     } catch {}
   };
 
@@ -571,7 +484,7 @@ function SetupKeyGenerator({
       <div className={"mt-2"}>
         <Button
           variant={"primary"}
-          onClick={generate}
+          onClick={onGenerate}
           disabled={isGenerating}
           data-testid={"setup-generate-key"}
         >
@@ -582,6 +495,7 @@ function SetupKeyGenerator({
           )}
           Generate Key
         </Button>
+        {error && <p className={"mt-2 text-sm text-red-500"}>{error}</p>}
       </div>
     );
   }
@@ -615,8 +529,8 @@ function SetupKeyGenerator({
           This setup key can be used only once and expires in 24 hours.
         </div>
       </div>
-      <Button variant={"secondary"} onClick={copy}>
-        <CopyIcon size={14} />
+      <Button variant={"secondary"} onClick={copy} title={"Copy Setup Key"}>
+        {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
       </Button>
     </div>
   );

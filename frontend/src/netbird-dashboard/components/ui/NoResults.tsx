@@ -4,8 +4,7 @@ import Paragraph from "@nb/components/Paragraph";
 import SquareIcon from "@nb/components/SquareIcon";
 import { cn } from "@nb/utils/helpers";
 import { FilterX } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import React, { useCallback } from "react";
+import React from "react";
 import Skeleton from "react-loading-skeleton";
 
 type Props = {
@@ -31,28 +30,7 @@ export default function NoResults({
   onResetFilters,
   contentClassName,
 }: Props) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-
-  const handleResetClick = useCallback(() => {
-    if (onResetFilters) {
-      onResetFilters();
-
-      const params = new URLSearchParams();
-
-      const page_size = searchParams.get("page_size");
-
-      params.set("page", "1");
-
-      if (page_size) {
-        params.set("page_size", page_size);
-      }
-
-      const newUrl = `${pathname}?${params.toString()}`;
-      router.push(newUrl);
-    }
-  }, [onResetFilters, router, pathname, searchParams]);
+  const handleResetClick = () => onResetFilters?.();
 
   return (
     <div className={cn("relative overflow-hidden", className)}>

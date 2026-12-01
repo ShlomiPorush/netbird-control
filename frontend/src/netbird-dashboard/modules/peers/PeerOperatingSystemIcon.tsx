@@ -7,7 +7,6 @@ import {
   MonitorSmartphoneIcon,
   ServerIcon,
 } from "lucide-react";
-import * as React from "react";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
 import { OSLogo } from "@nb/modules/peers/PeerOSCell";
 

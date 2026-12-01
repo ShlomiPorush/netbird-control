@@ -15,12 +15,17 @@ The netbird-control frontend, as built, includes these files. The combined front
 - It rewrites the upstream path aliases `@/`, `@components/`, `@hooks/` and `@utils/` to `@nb/...`.
 - It adds this line at the top, in the file's comment syntax: `Modified by netbird-control on <date>. See NOTICE.md.`
 
-The date of each file comes from `manifest.json`. It is the date of the file's last change, and it is updated whenever the file is changed by hand. Assets (the SVG files) are copied unchanged.
+The date of each file comes from `manifest.json`. It is the date of the file's last change, and it is updated whenever the file is changed by hand. Assets (the SVG and PNG files) are copied unchanged.
 
 To move to a newer upstream commit, run the script for the old commit and for the new commit into two scratch folders. Then use `git merge-file` to merge each file in this folder with those two versions. Finally, update `manifest.json` and the list below.
 
 ## Changes made by hand after the import
 
+- `app/(dashboard)/peers/page.tsx` (2026-12-01):
+  - Reads the app's peers list and viewer instead of the peers, users, permissions and bypass providers, and renders the table directly instead of lazily.
+  - The heading shows the count and the kind ("N User Devices", "N Servers", or "N Devices" for a device owner) with the app's descriptions.
+  - The kind is `?kind=user-device|server`, user devices by default. A device owner sees all their devices without kinds. `?status=online|offline` sets the first status filter once.
+  - Removed the page container (the shell provides it), the distributor redirect and the restricted-user install view.
 - `app/globals.css` (2026-12-01):
   - Removed `@import 'tailwindcss'` and `@custom-variant dark`. The app's stylesheet imports Tailwind once, defines its own dark variant, and imports this file.
   - Removed the tokens whose values equal the app's: the text line heights and the `netbird` and `nb-blue` palettes. Removed the Tailwind v3 base rules that the app already has.
@@ -29,23 +34,47 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Added a text colour and colour scheme on `.nb-shell`, and a scoped `shadow-sm` rule, because Tailwind writes the `--shadow-sm` value into the utility.
   - Renamed the `pulse` keyframes to `nb-slow-pulse`. Removed the `ping` keyframes, which equal Tailwind's.
   - Removed the rules for modules that are not included: sonner toasts, VNC, xterm, React Flow and the control center, assistant markdown, timescape, the stepper, the animated gradient, and the overlay inset with its `:root` variables.
+- `assets/countries/RoundedFlag.tsx` (2026-12-01): Uses `img` with the app's `/flags/4x3` files instead of `next/image`. Removed the unused React import.
+- `assets/icons/CircleIcon.tsx`, `components/NoPeersGettingStarted.tsx`, `components/skeletons/SkeletonTable.tsx`, `components/table/DataTableHeadingPortal.tsx`, `components/table/DataTableRefreshButton.tsx`, `components/table/DataTableResetFilterButton.tsx`, `components/table/filters/CheckboxListPicker.tsx`, `components/table/filters/GroupsPicker.tsx`, `components/table/filters/RadioPicker.tsx`, `components/table/filters/StatusPicker.tsx`, `components/table/filters/UsersPicker.tsx`, `components/ui/MemoizedNetBirdIcon.tsx`, `components/ui/NotificationCountBadge.tsx`, `modules/peers/PeerOperatingSystemIcon.tsx`, `modules/users/SmallUserAvatar.tsx` (2026-12-01): Removed the unused React import.
+- `assets/icons/NetBirdIcon.tsx`, `modules/peers/PeerOSCell.tsx` (2026-12-01): Use `img` instead of `next/image`.
 - `cloud/msp/MSPTenantsSwitcher.tsx` (2026-12-01):
   - Takes the tenants, the MSP account, the current account and a select callback as props, instead of reading the MSP, billing and application providers. The caller decides when the switcher shows.
   - Defines `TenantListItem` locally.
   - Removed the trial-expired badge, its tooltip and the subscription lookup.
 - `components/DropdownMenu.tsx`, `components/Popover.tsx`, `components/Tooltip.tsx` (2026-12-01): Render their portals into the shell's overlay container (`useNbPortalContainer`).
+- `components/HoverCard.tsx` (2026-12-01): Renders its portal into the shell's overlay container (`useNbPortalContainer`).
+- `components/InlineLink.tsx` (2026-12-01): An internal address uses React Router's `Link`, and an external one a plain `a` with `rel="noopener noreferrer"` for a new tab, instead of `next/link`.
+- `components/modal/Modal.tsx` (2026-12-01):
+  - Removed the Matomo `ModalInsights` and the `flow` prop.
+  - Renders its portal into the shell's overlay container, and locks the page scroll with the app's `useScrollLock` while open.
+  - The overlay uses `fixed inset-0` instead of `nb-overlay-inset`, whose rule is not included, and the comment about that class is removed.
+  - Uses index access instead of `Array.at`, which the app's TypeScript target does not include.
 - `components/NetBirdLogo.tsx` (2026-12-01): Uses `img` instead of `next/image`. Removed the unused React import.
 - `components/SidebarItem.tsx` (2026-12-01):
   - Uses React Router's `useLocation` and `useNavigate` instead of `next/navigation` and the navigation guard.
   - A non-exact item is active on its own path and the paths below it, instead of on every path that contains its text.
   - A click is ignored only on the item's own path, so an item still opens its page from a page below it.
+- `components/table/DataTable.tsx` (2026-12-01):
+  - Uses React Router's `useLocation` instead of `next/navigation`. Removed the match-sorter `itemRank` filter meta and the unused `addMeta` parameter.
+  - New props: `keepFiltersInLocalStorage` (the Peers page keeps only sorting and paging between visits), `globalFilterFn`, `noResultsTitle` and `noResultsDescription`, and `mobileRows`, which renders a list from the same row model below `md` and hides the table there.
+  - The page index moves to the last page whenever the rows shrink below it, for example after a delete.
+- `components/table/DataTableGlobalSearch.tsx` (2026-12-01): Removed the Mod+K shortcut and its label, because Mod+K opens the app's search.
+- `components/table/DataTableHeader.tsx` (2026-12-01): Removed the server-pagination sort sync and its `name` prop. Imports `Column` from `@tanstack/react-table`.
+- `components/table/DataTableRowsPerPage.tsx` (2026-12-01): Offers 10, 25, 50 and 100 rows.
+- `components/ui/AddPeerDropdown.tsx` (2026-12-01): Offers User Device and Server only. Removed the peers fetch, the OIDC user and the first-run flag. Closing the modal asks the app to refresh and reloads the peers.
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
+- `components/ui/GroupBadge.tsx` (2026-12-01): The group page is a React Router link to `/groups/:id` (with `?tab=`) instead of a push to `/group?id=`. The click handler runs only when one is given.
+- `components/ui/GroupBadgeIcon.tsx` (2026-12-01): Always shows the folder icon. Removed the identity provider icons, the groups provider and the group identification, because the rows do not carry the group's issuer.
+- `components/ui/MultipleGroups.tsx` (2026-12-01): Links follow `disableRedirect` instead of the permissions provider. Removed the users stack, the resources count and the description prop. On a device without hover the list opens on tap in a popover.
+- `components/ui/NoResults.tsx` (2026-12-01): The reset button calls `onResetFilters` only, without rewriting the address.
+- `components/ui/PeerCountBadge.tsx` (2026-12-01): Shows the group's `peers_count` and links to `/groups/:id?tab=peers` through React Router. Removed the groups provider and the resource count.
 - `components/ui/TextWithTooltip.tsx` (2026-12-01): Removed the unused React default import.
 - `components/ui/UserAvatar.tsx` (2026-12-01): Removed the external profile picture, so the initials avatar always shows.
 - `components/ui/UserDropdown.tsx` (2026-12-01):
   - Takes the profile path and the logout address as props, and reads the user from the application context. The name and email show only for a signed-in user.
   - Removed the "New: Light Mode" badge, Plans & Billing, Change Password, and the logout hotkey with its shortcut label.
 - `contexts/ApplicationProvider.tsx` (2026-12-01): Reduced to a context that the shell fills: the mobile navigation, the collapsed sidebar and the user. Removed the OIDC user, the users preload, the latest-release fetch and the API parameters.
+- `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter.
 - `layouts/Header.tsx` (2026-12-01):
   - Removed the announcement banner, the help and support menu, the MSP and distributor transfer modals and the assistant button.
   - The logo opens the home page through React Router, and the collapse button shows for every user.
@@ -57,9 +86,31 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the inner `overflow-auto`, because the window scrolls.
   - Removed the padding for the collapsed rail, because the rail keeps its width in the layout.
   - Added `min-w-0`.
+- `modules/common-table-rows/LastTimeRow.tsx` (2026-12-01): Accepts a date string.
+- `modules/peer/PeerIssueIcon.tsx` (2026-12-01): Takes the state and message from the app's compliance rules, with the bypass expiry, the temporary device note and the reason. Removed the bypass, integrations and disapproval-reason modules.
+- `modules/peers/PeerActionCell.tsx` (2026-12-01): Takes the row and the allowed actions as props. Offers View Details, Diagnose (`/troubleshoot?peer=`), Revoke Bypass and Delete. Removed approval, bypass, SSH, RDP, VNC, session expiration and exit node items with their providers and dialogs.
+- `modules/peers/PeerAddressCell.tsx` (2026-12-01): Uses the app's peer type. On a device without hover the details open on tap in a popover.
+- `modules/peers/PeerAddressTooltipContent.tsx` (2026-12-01): The region is the row's `geo`, or the country name from `Intl.DisplayNames` with the city. Removed the IPv6 and extra DNS label rows and the country provider.
+- `modules/peers/PeerLastSeenCell.tsx` (2026-12-01): Uses the app's peer type, shows "-" for a peer never seen, and shows the session expiry tag of a user device below.
+- `modules/peers/PeerNameCell.tsx` (2026-12-01): Shows the owner from the row, up to three tags with "+N" and the note as their tooltip, and "Blocked: reason" for a non-compliant peer. Opens `/peers/:id`. Removed the users provider and the exit node, ephemeral and expiration indicators. Exports `PeerTags`.
+- `modules/peers/PeersTable.tsx` (2026-12-01):
+  - Takes the rows, the kind and the viewer's rights as props, and calls the app's delete, bulk delete and revoke-bypass mutations with the app's confirm dialogs. Removed SWR, the peer, users, permissions and bypass providers, the integrations hook and the browser-client toggle.
+  - Columns: the select column for admins, name, address, groups, last seen (a connected peer counts as now) and version, with the row menu. A row click opens the peer.
+  - The header checkbox selects the current page only, and selection clears when the kind or a filter changes and after a bulk action.
+  - Filters: status, OS, groups, tags, inactive days and owner, plus the Non-Compliant and Bypassed toggles, each of which sets only its own filter. Search covers name, IP, DNS label, owner, groups, tags, note and MAC.
+  - The kind switch always has one kind selected and resets the status, OS, groups and compliance filters. Rows per page sit in the toolbar, and the Add Peer menu always shows.
+  - The bulk bar offers Add Tags (the app's tag modal) and Delete N. Below `md` the rows show as the app's cards.
+- `modules/peers/PeerVersionCell.tsx` (2026-12-01): Removed the update-available hint, which needs the release fetch, and the `ephemeral` prop.
+- `modules/setup-netbird-modal/AndroidTab.tsx`, `modules/setup-netbird-modal/DockerTab.tsx`, `modules/setup-netbird-modal/IOSTab.tsx`, `modules/setup-netbird-modal/MacOSTab.tsx`, `modules/setup-netbird-modal/WindowsTab.tsx` (2026-12-01): Use `a` with `rel="noopener noreferrer"` instead of `next/link`, and `img` instead of `next/image`. Removed the unused React import.
+- `modules/setup-netbird-modal/SetupModal.tsx` (2026-12-01):
+  - The setup key comes from the app's `useCreateSetupKey`, held in `SetupModalContent`: one key per opened modal, with the pending state and the error shared by every tab. The error shows in the modal.
+  - Removed the toasts, the first-run greeting, the OIDC user, the auto-group and key-name props and the Matomo flow.
+  - The server flow is titled "Install NetBird with Setup Key" before a key exists. The copy button shows a check.
+- `utils/netbird.ts` (2026-12-01): Reduced to the `netbird up` command and the package links, with no management URL, because the app manages NetBird Cloud.
 
 ## Assets
 
 - `assets/netbird.svg`, `assets/netbird-full.svg`, `assets/netbird-full-light.svg`: the NetBird logo files from the same commit, unchanged. "NetBird" and its logo belong to their owner.
+- `assets/app-store-badge.png`, `assets/google-play-badge.png`, `assets/os-icons/apple.svg`, `assets/os-icons/FreeBSD.png`: the store badges and operating system logos from the same commit, unchanged. They belong to their owners.
 - Font: the dashboard's Inter font file is not included. The app uses the Inter font it already bundles (see the root `NOTICE`).
-- Flags: no flag files from the dashboard are included.
+- Flags: `RoundedFlag` shows the app's own flag files in `frontend/public/flags`, which hold the same 270 country flags as the dashboard, under their own license in that folder. No flag files from the dashboard are included.

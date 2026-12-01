@@ -1,11 +1,8 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { Input } from "@nb/components/Input";
-import Kbd from "@nb/components/Kbd";
 import { useDebounce } from "@nb/hooks/useDebounce";
 import { Search } from "lucide-react";
 import React, { useEffect, useState } from "react";
-import { useHotkeys } from "react-hotkeys-hook";
-import { isMac } from "@nb/hooks/useOperatingSystem";
 
 interface Props extends React.InputHTMLAttributes<HTMLInputElement> {
   setGlobalSearch: (value: string) => void;
@@ -43,18 +40,6 @@ export default function DataTableGlobalSearch({
     setInputValue(e.target.value);
   };
 
-  useHotkeys(
-    "mod+k",
-    () => {
-      if (onClick) {
-        onClick?.();
-      } else {
-        ref.current?.focus();
-      }
-    },
-    [],
-  );
-
   return (
     <Input
       {...props}
@@ -71,17 +56,6 @@ export default function DataTableGlobalSearch({
       value={inputValue}
       onChange={handleChange}
       maxWidthClass={className}
-      customSuffix={
-        <Kbd>
-          {isMac ? (
-            "⌘ K"
-          ) : (
-            <span className="flex items-center gap-0.5">
-              Ctrl<span>+</span>K
-            </span>
-          )}
-        </Kbd>
-      }
       disabled={false}
     />
   );

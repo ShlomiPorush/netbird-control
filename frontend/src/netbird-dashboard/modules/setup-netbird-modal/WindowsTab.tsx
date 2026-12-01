@@ -5,7 +5,6 @@ import Steps from "@nb/components/Steps";
 import TabsContentPadding, { TabsContent } from "@nb/components/Tabs";
 import { GRPC_API_ORIGIN, pkgsDownloadUrl } from "@nb/utils/netbird";
 import { DownloadIcon, PackageOpenIcon } from "lucide-react";
-import Link from "next/link";
 import React, { useState } from "react";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
 import {
@@ -73,9 +72,8 @@ export default function WindowsTab({
                   },
                 ]}
               />
-              <Link
+              <a
                 href={windowsUrl}
-                passHref
                 target={"_blank"}
                 rel="noopener noreferrer"
               >
@@ -83,7 +81,7 @@ export default function WindowsTab({
                   <DownloadIcon size={14} />
                   Download NetBird
                 </Button>
-              </Link>
+              </a>
             </div>
           </Steps.Step>
 

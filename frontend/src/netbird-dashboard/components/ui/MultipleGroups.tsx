@@ -5,28 +5,26 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@nb/components/HoverCard";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@nb/components/Popover";
 import { ScrollArea } from "@nb/components/ScrollArea";
 import GroupBadge from "@nb/components/ui/GroupBadge";
 import PeerCountBadge from "@nb/components/ui/PeerCountBadge";
-import ResourceCountBadge from "@nb/components/ui/ResourceCountBadge";
 import { cn } from "@nb/utils/helpers";
 import { ArrowRightIcon, PencilLineIcon } from "lucide-react";
-import * as React from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { useUsers } from "@nb/contexts/UsersProvider";
+import { useTapInsteadOfHover } from "@/lib/useTapInsteadOfHover";
 import { Group } from "@nb/interfaces/Group";
 import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
-import { HorizontalUsersStack } from "@nb/modules/users/HorizontalUsersStack";
 
 type Props = {
   groups: Group[];
   label?: string;
-  description?: string;
   onClick?: () => void;
   className?: string;
-  showResources?: boolean;
   redirectGroupTab?: string;
-  showUsers?: boolean;
   disableRedirect?: boolean;
   // countOnly collapses the visible chip to a single "N Groups" badge
   // when there are 2+ groups. The first-group + "+N" pattern is
@@ -42,17 +40,17 @@ type Props = {
 export default function MultipleGroups({
   groups,
   label = "Assigned Groups",
-  description = "Use groups to control what this peer can access",
   onClick,
   className,
-  showResources = false,
-  showUsers = false,
   redirectGroupTab,
   disableRedirect = false,
   countOnly = false,
   countThreshold = 1,
 }: Readonly<Props>) {
-  const { permission } = usePermissions();
+  const tap = useTapInsteadOfHover();
+  const hoverClassName = disableRedirect
+    ? ""
+    : "group-hover:bg-gray-100 dark:group-hover:bg-nb-gray-800";
 
   if (!groups || groups?.length === 0) return <EmptyRow />;
   const orderedGroups = [...groups].sort((a, b) => {
@@ -66,127 +64,120 @@ export default function MultipleGroups({
   const firstGroup = orderedGroups.length > 0 ? orderedGroups[0] : undefined;
   const otherGroups = orderedGroups.length > 0 ? orderedGroups.slice(1) : [];
 
+  const trigger = (
+    <div
+      className={cn("inline-flex items-center gap-2 z-0", className)}
+      data-testid={"multiple-groups"}
+      onClick={onClick}
+    >
+      {countOnly && orderedGroups.length > countThreshold ? (
+        <Badge
+          variant={"gray-ghost"}
+          useHover={true}
+          className={cn("px-3 gap-2 whitespace-nowrap", hoverClassName)}
+        >
+          {orderedGroups.length} Groups
+        </Badge>
+      ) : countOnly ? (
+        <div className={"inline-flex items-center gap-2"}>
+          {orderedGroups.map((group) => (
+            <GroupBadge
+              key={group?.id || group?.name}
+              group={group}
+              showNewBadge={true}
+              className={hoverClassName}
+            />
+          ))}
+        </div>
+      ) : (
+        <>
+          {firstGroup && (
+            <GroupBadge
+              group={firstGroup}
+              showNewBadge={true}
+              className={hoverClassName}
+            />
+          )}
+          {otherGroups && otherGroups.length > 0 && (
+            <Badge
+              variant={"gray-ghost"}
+              useHover={true}
+              className={cn("px-3 gap-2 whitespace-nowrap", hoverClassName)}
+            >
+              + {otherGroups.length}
+            </Badge>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  const list = (
+    <>
+      <div className={"text-sm font-medium text-left px-5 pt-3"}>{label}</div>
+      <ScrollArea
+        className={"max-h-[285px] overflow-y-auto flex flex-col px-5 pt-3"}
+      >
+        <div className={"flex flex-col gap-2 items-start mb-2 last:pb-2"}>
+          {orderedGroups.map((group) => {
+            return (
+              group && (
+                <div
+                  key={group?.id || group?.name}
+                  className={"flex gap-2 items-center justify-between w-full"}
+                >
+                  <GroupBadge
+                    group={group}
+                    className={"py-0"}
+                    textClassName={"py-1.5"}
+                    showNewBadge={true}
+                    redirectToGroupPage={!disableRedirect}
+                    redirectGroupTab={redirectGroupTab}
+                  ></GroupBadge>
+                  <ArrowRightIcon size={14} />
+                  <PeerCountBadge
+                    group={group}
+                    disableRedirect={disableRedirect}
+                  />
+                </div>
+              )
+            );
+          })}
+        </div>
+      </ScrollArea>
+    </>
+  );
+
+  if (tap) {
+    return (
+      <div className={"flex"}>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type={"button"} onClick={(e) => e.stopPropagation()}>
+              {trigger}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            className={"p-0 w-auto max-w-[90vw]"}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {list}
+          </PopoverContent>
+        </Popover>
+      </div>
+    );
+  }
+
   return (
     <div className={"flex"}>
       <HoverCard openDelay={200} closeDelay={100}>
-        <HoverCardTrigger>
-          <div
-            className={cn("inline-flex items-center gap-2 z-0", className)}
-            data-testid={"multiple-groups"}
-            onClick={onClick}
-          >
-            {countOnly && orderedGroups.length > countThreshold ? (
-              <Badge
-                variant={"gray-ghost"}
-                useHover={true}
-                className={cn(
-                  "px-3 gap-2 whitespace-nowrap",
-                  permission.groups.update
-                    ? "group-hover:bg-gray-100 dark:group-hover:bg-nb-gray-800"
-                    : "",
-                )}
-              >
-                {orderedGroups.length} Groups
-              </Badge>
-            ) : countOnly ? (
-              <div className={"inline-flex items-center gap-2"}>
-                {orderedGroups.map((group) => (
-                  <GroupBadge
-                    key={group?.id || group?.name}
-                    group={group}
-                    showNewBadge={true}
-                    className={
-                      permission.groups.update
-                        ? "group-hover:bg-gray-100 dark:group-hover:bg-nb-gray-800"
-                        : ""
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
-              <>
-                {firstGroup && (
-                  <GroupBadge
-                    group={firstGroup}
-                    showNewBadge={true}
-                    className={
-                      permission.groups.update
-                        ? "group-hover:bg-gray-100 dark:group-hover:bg-nb-gray-800"
-                        : ""
-                    }
-                  />
-                )}
-                {otherGroups && otherGroups.length > 0 && (
-                  <Badge
-                    variant={"gray-ghost"}
-                    useHover={true}
-                    className={cn(
-                      "px-3 gap-2 whitespace-nowrap",
-                      permission.groups.update
-                        ? "group-hover:bg-gray-100 dark:group-hover:bg-nb-gray-800"
-                        : "",
-                    )}
-                  >
-                    + {otherGroups.length}
-                  </Badge>
-                )}
-              </>
-            )}
-          </div>
-        </HoverCardTrigger>
-        {orderedGroups && orderedGroups.length > 0 && (
-          <HoverCardContent
-            className={"p-0"}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={"text-sm font-medium text-left px-5 pt-3"}>
-              {label}
-            </div>
-            <ScrollArea
-              className={
-                "max-h-[285px] overflow-y-auto flex flex-col px-5 pt-3"
-              }
-            >
-              <div className={"flex flex-col gap-2 items-start mb-2 last:pb-2"}>
-                {orderedGroups.map((group) => {
-                  return (
-                    group && (
-                      <div
-                        key={group?.id || group?.name}
-                        className={
-                          "flex gap-2 items-center justify-between w-full"
-                        }
-                      >
-                        <GroupBadge
-                          group={group}
-                          className={"py-0"}
-                          textClassName={"py-1.5"}
-                          showNewBadge={true}
-                          redirectToGroupPage={!disableRedirect}
-                          redirectGroupTab={redirectGroupTab}
-                        ></GroupBadge>
-                        <ArrowRightIcon size={14} />
-                        {showResources ? (
-                          <ResourceCountBadge
-                            group={group}
-                            disableRedirect={disableRedirect}
-                          />
-                        ) : showUsers ? (
-                          <UserCountStack group={group} />
-                        ) : (
-                          <PeerCountBadge
-                            group={group}
-                            disableRedirect={disableRedirect}
-                          />
-                        )}
-                      </div>
-                    )
-                  );
-                })}
-              </div>
-            </ScrollArea>
-          </HoverCardContent>
-        )}
+        <HoverCardTrigger>{trigger}</HoverCardTrigger>
+        <HoverCardContent
+          className={"p-0"}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {list}
+        </HoverCardContent>
       </HoverCard>
     </div>
   );
@@ -201,19 +192,5 @@ export const TransparentEditIconButton = () => {
     >
       <PencilLineIcon size={16} />
     </div>
-  );
-};
-
-export const UserCountStack = ({ group }: { group: Group }) => {
-  const { users } = useUsers();
-  const usersOfGroup =
-    users?.filter((user) => user.auto_groups.includes(group.id as string)) ||
-    [];
-  return (
-    <HorizontalUsersStack
-      users={usersOfGroup}
-      side={"right"}
-      isAllGroup={group?.name === "All"}
-    />
   );
 };

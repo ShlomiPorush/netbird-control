@@ -4,9 +4,6 @@ import Steps from "@nb/components/Steps";
 import TabsContentPadding, { TabsContent } from "@nb/components/Tabs";
 import { GRPC_API_ORIGIN } from "@nb/utils/netbird";
 import { ShoppingBagIcon } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
-import React from "react";
 import AppStoreButton from "@nb/assets/app-store-badge.png";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
 
@@ -22,16 +19,16 @@ export default function IOSTab() {
           <Steps.Step step={1}>
             <p>Download and install the application on the App Store:</p>
             <div className={"flex gap-4 mt-1"}>
-              <Link
+              <a
                 href={"https://apps.apple.com/app/netbird-p2p-vpn/id6469329339"}
-                target={"_blank"}
+                target={"_blank"} rel={"noopener noreferrer"}
               >
-                <Image
+                <img
                   src={AppStoreButton}
                   alt={"Download NetBird on the App Store"}
                   height={50}
                 />
-              </Link>
+              </a>
             </div>
           </Steps.Step>
           {GRPC_API_ORIGIN && (

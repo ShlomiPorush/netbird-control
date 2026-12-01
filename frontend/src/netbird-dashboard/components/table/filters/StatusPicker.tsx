@@ -3,7 +3,6 @@
 
 import { cn } from "@nb/utils/helpers";
 import { CheckIcon } from "lucide-react";
-import * as React from "react";
 
 // StatusPicker — three-way radio that maps to the `connected` column.
 //   undefined → All

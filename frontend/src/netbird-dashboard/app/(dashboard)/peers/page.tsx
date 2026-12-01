@@ -3,95 +3,67 @@
 
 import InlineLink from "@nb/components/InlineLink";
 import Paragraph from "@nb/components/Paragraph";
-import SkeletonTable from "@nb/components/skeletons/SkeletonTable";
-import FullScreenLoading from "@nb/components/ui/FullScreenLoading";
-import { usePortalElement } from "@nb/hooks/usePortalElement";
 import { ExternalLinkIcon } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import React, { lazy, Suspense, useMemo } from "react";
-import useDistributorRedirect from "@nb/cloud/distributor/useDistributorRedirect";
-import { useBypassedPeers } from "@nb/cloud/edr/useBypass";
-import PeersProvider, { usePeers } from "@nb/contexts/PeersProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { useUsers } from "@nb/contexts/UsersProvider";
-import PageContainer from "@nb/layouts/PageContainer";
-import type { PeersTableKind } from "@nb/modules/peers/PeersTable";
-import { SetupModalContent } from "@nb/modules/setup-netbird-modal/SetupModal";
-
-const PeersTable = lazy(() => import("@nb/modules/peers/PeersTable"));
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import PeersTable from "@nb/modules/peers/PeersTable";
+import { KIND_META, parseKind } from "@/components/peers/peerFilters";
+import { useViewer } from "@/contexts/ViewerContext";
+import { useNetbirdRefresh } from "@/lib/mutations";
+import { usePeers } from "@/lib/queries";
+import type { PeerKind } from "@/lib/types";
 
 export default function PeersPage() {
-  const { isRestricted } = usePermissions();
-  const { isLoading: isDistributorRedirecting } = useDistributorRedirect();
-  if (isDistributorRedirecting) return <FullScreenLoading />;
+  const { restricted, tenantAdmin, can } = useViewer();
+  // Device owners see their own devices only. Tenant Support inside a tenant
+  // is a tenant admin there, and 'peers.all' or 'networks.manage' lift it too.
+  const limited =
+    restricted && !tenantAdmin && !can("peers.all") && !can("networks.manage");
 
-  return (
-    <PageContainer>
-      {isRestricted ? (
-        <PeersBlockedView />
-      ) : (
-        // Suspense boundary required because PeersView reads useSearchParams,
-        // which the static export build otherwise rejects.
-        <Suspense fallback={<FullScreenLoading />}>
-          <PeersProvider>
-            <PeersView />
-          </PeersProvider>
-        </Suspense>
-      )}
-    </PageContainer>
-  );
-}
+  const [searchParams, setSearchParams] = useSearchParams();
+  const kind = parseKind(searchParams.get("kind"));
+  const [initialOnline] = useState<boolean | undefined>(() => {
+    const status = searchParams.get("status");
+    if (status === "online") return true;
+    if (status === "offline") return false;
+    return undefined;
+  });
 
-function PeersView() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
-
-  // The selected subset is URL-backed (?kind=), so it survives remounts (e.g.
-  // SWR revalidate-on-focus unmounting the page) and is shareable. No param =
-  // unselected = all peers.
-  const kindParam = searchParams?.get("kind");
-  const kind: PeersTableKind | undefined =
-    kindParam === "servers"
-      ? "servers"
-      : kindParam === "users"
-        ? "users"
-        : undefined;
-
-  const onKindChange = (next: PeersTableKind | undefined) => {
-    const params = new URLSearchParams(searchParams?.toString() ?? "");
-    if (next) params.set("kind", next);
-    else params.delete("kind");
-    const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  const onKindChange = (next: PeerKind) => {
+    setSearchParams(
+      (params) => {
+        const updated = new URLSearchParams(params);
+        updated.set("kind", next);
+        return updated;
+      },
+      { replace: true },
+    );
   };
 
-  const { peers, isLoading: isPeersLoading } = usePeers();
-  const { users, isLoading: isUsersLoading } = useUsers();
-  const { isBypassed } = useBypassedPeers();
-  const { ref: headingRef, portalTarget } =
-    usePortalElement<HTMLHeadingElement>();
+  const { data: peers, isLoading, refetch } = usePeers();
+  const refresh = useNetbirdRefresh();
 
-  // The kind filter classifies peers by whether their owner is a real user vs
-  // a service/no-user, so we must wait until both peers and users have loaded
-  // before joining them — otherwise peers temporarily render with
-  // peer.user === undefined and get misclassified.
-  const isLoading = isPeersLoading || isUsersLoading;
-  const peersWithUser = useMemo(() => {
-    if (!peers || !users) return undefined;
-    return peers.map((peer) => ({
-      ...peer,
-      user: users.find((u) => u.id === peer.user_id),
-      force_approved: peer.id ? isBypassed(peer.id) : false,
-    }));
-  }, [peers, users, isBypassed]);
+  const count = limited
+    ? (peers?.length ?? 0)
+    : (peers?.filter((p) => p.kind === kind).length ?? 0);
+  const noun = limited
+    ? count === 1
+      ? "Device"
+      : "Devices"
+    : count === 1
+      ? KIND_META[kind].singular
+      : KIND_META[kind].label;
 
   return (
     <>
       <div className={"p-default py-6"}>
-        <h1 ref={headingRef}>Peers</h1>
+        <h1>
+          {count} {noun}
+        </h1>
         <Paragraph>
-            User devices and headless machines, such as servers and autonomous agents, connected to your network.{" "}
+          {limited
+            ? "Your devices connected to the network."
+            : KIND_META[kind].desc}{" "}
           <InlineLink
             href={"https://docs.netbird.io/how-to/add-machines-to-your-network"}
             target={"_blank"}
@@ -101,46 +73,21 @@ function PeersView() {
           </InlineLink>
         </Paragraph>
       </div>
-      <Suspense fallback={<SkeletonTable />}>
-        <PeersTable
-          isLoading={isLoading}
-          peers={peersWithUser}
-          headingTarget={portalTarget}
-          kind={kind}
-          onKindChange={onKindChange}
-        />
-      </Suspense>
+      <PeersTable
+        isLoading={isLoading}
+        peers={peers}
+        kind={limited ? undefined : kind}
+        onKindChange={limited ? undefined : onKindChange}
+        canManage={tenantAdmin}
+        linkGroups={tenantAdmin}
+        initialOnline={initialOnline}
+        onRefresh={() => {
+          refresh
+            .mutateAsync()
+            .catch(() => undefined)
+            .then(() => refetch());
+        }}
+      />
     </>
-  );
-}
-
-function PeersBlockedView() {
-  return (
-    <div className={"flex items-center justify-center flex-col"}>
-      <div className={"p-default py-6 max-w-3xl text-center"}>
-        <h1>Add new device to your network</h1>
-        <Paragraph className={"inline"}>
-          To get started, install NetBird and log in using your email account.
-          After that you should be connected. If you have further questions
-          check out our{" "}
-          <InlineLink
-            href={"https://docs.netbird.io/how-to/getting-started#installation"}
-            target={"_blank"}
-          >
-            Installation Guide
-            <ExternalLinkIcon size={12} />
-          </InlineLink>
-        </Paragraph>
-      </div>
-      <div className={"px-3 pt-1 pb-8 max-w-3xl w-full"}>
-        <div
-          className={
-            "rounded-md border border-nb-gray-900/70 grid w-full bg-nb-gray-930/40 stepper-bg-variant"
-          }
-        >
-          <SetupModalContent header={false} footer={false} isUserDevice />
-        </div>
-      </div>
-    </div>
   );
 }

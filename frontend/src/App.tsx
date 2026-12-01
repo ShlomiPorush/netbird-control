@@ -19,6 +19,7 @@ const UserDetail = lazy(() => import('@/pages/UserDetail'));
 const GroupDetail = lazy(() => import('@/pages/GroupDetail'));
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
 const PeersConversion = lazy(() => import('@/pages/PeersConversion'));
+const NbPeers = lazy(() => import('@nb/app/(dashboard)/peers/page'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
 const Policies = lazy(() => import('@/pages/Policies'));
@@ -88,7 +89,7 @@ export default function App() {
         <Route index element={<TenantSafeRoute><RemoteAccess /></TenantSafeRoute>} />
       </Route>
       <Route element={<Suspense fallback={<div className="min-h-screen" />}><NbLayout /></Suspense>}>
-        <Route path="peers" element={<PeersConversion />} />
+        <Route path="peers" element={<NbPeers />} />
         <Route path="peers/:id" element={<PeersConversion />} />
       </Route>
       <Route element={<Layout />}>

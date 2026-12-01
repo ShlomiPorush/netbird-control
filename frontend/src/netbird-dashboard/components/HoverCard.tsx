@@ -5,6 +5,7 @@ import * as HoverCardPrimitive from "@radix-ui/react-hover-card";
 import { cn } from "@nb/utils/helpers";
 import * as React from "react";
 import { TooltipVariants, tooltipVariants } from "./Tooltip";
+import { useNbPortalContainer } from "@/components/layout/nbPortal";
 
 const HoverCard = HoverCardPrimitive.Root;
 
@@ -25,7 +26,7 @@ const HoverCardContent = React.forwardRef<
     },
     ref,
   ) => (
-    <HoverCardPrimitive.Portal>
+    <HoverCardPrimitive.Portal container={useNbPortalContainer()}>
       <HoverCardPrimitive.Content
         ref={ref}
         asChild={true}

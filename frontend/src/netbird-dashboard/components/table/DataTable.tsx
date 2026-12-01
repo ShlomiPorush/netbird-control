@@ -17,7 +17,6 @@ import {
 } from "@nb/components/table/Table";
 import NoResults from "@nb/components/ui/NoResults";
 import { useEvenColumnWidths } from "@nb/hooks/useEvenColumnWidths";
-import { RankingInfo } from "@tanstack/match-sorter-utils";
 import {
   Cell,
   ColumnDef,
@@ -41,7 +40,7 @@ import { FilterFn } from "@tanstack/table-core";
 import { cn, removeAllSpaces } from "@nb/utils/helpers";
 import dayjs from "dayjs";
 import { isEqual, trim } from "lodash";
-import { usePathname } from "next/navigation";
+import { useLocation } from "react-router-dom";
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
@@ -52,9 +51,6 @@ declare module "@tanstack/table-core" {
     dateRange: FilterFn<unknown>;
     exactMatch: FilterFn<unknown>;
     arrIncludesSomeExact: FilterFn<unknown>;
-  }
-  interface FilterMeta {
-    itemRank: RankingInfo;
   }
   interface SortingFns {
     checkbox: SortingFn<unknown>;
@@ -79,7 +75,7 @@ declare module "@tanstack/table-core" {
   }
 }
 
-const fuzzyFilter: FilterFn<any> = (row, columnId, value, addMeta) => {
+const fuzzyFilter: FilterFn<any> = (row, columnId, value) => {
   try {
     const val = row.getValue(columnId);
     if (!val) return false;
@@ -210,6 +206,8 @@ interface DataTableProps<TData, TValue> {
   wrapperComponent?: React.ElementType;
   wrapperProps?: any;
   keepStateInLocalStorage?: boolean;
+  keepFiltersInLocalStorage?: boolean;
+  globalFilterFn?: FilterFn<TData>;
   paginationPaddingClassName?: string;
   tableCellClassName?: string;
   tableHeadClassName?: string;
@@ -232,6 +230,9 @@ interface DataTableProps<TData, TValue> {
   initialFilters?: ColumnFiltersState;
   initialSearch?: string;
   onSearchClick?: () => void;
+  noResultsTitle?: string;
+  noResultsDescription?: string;
+  mobileRows?: (table: TanStackTable<TData>) => React.ReactNode;
 }
 
 export function DataTable<TData, TValue>({
@@ -279,6 +280,8 @@ export function DataTable<TData, TValue>({
   wrapperProps,
   wrapperComponent,
   keepStateInLocalStorage = true,
+  keepFiltersInLocalStorage = keepStateInLocalStorage,
+  globalFilterFn = fuzzyFilter,
   paginationPaddingClassName,
   tableCellClassName,
   tableHeadClassName,
@@ -297,8 +300,11 @@ export function DataTable<TData, TValue>({
   initialFilters,
   initialSearch,
   onSearchClick,
+  noResultsTitle,
+  noResultsDescription,
+  mobileRows,
 }: Readonly<DataTableProps<TData, TValue>>) {
-  const path = usePathname();
+  const path = useLocation().pathname;
   const isInitialRender = useRef(true);
   const [tableElement, setTableElement] = useState<HTMLTableElement | null>(
     null,
@@ -321,13 +327,13 @@ export function DataTable<TData, TValue>({
     useLocalStorage<ColumnFiltersState>(
       `netbird-table-columns${uniqueKey ? "/" + (uniqueKey as string) : path}`,
       [],
-      keepStateInLocalStorage && !manualColumnFiltering,
+      keepFiltersInLocalStorage && !manualColumnFiltering,
       initialFilters,
     );
   const [localGlobalSearch, setLocalGlobalSearch] = useLocalStorage(
     `netbird-table-search${uniqueKey ? "/" + (uniqueKey as string) : path}`,
     globalFilter || "",
-    keepStateInLocalStorage && !manualFiltering,
+    keepFiltersInLocalStorage && !manualFiltering,
     initialSearch,
   );
 
@@ -429,13 +435,28 @@ export function DataTable<TData, TValue>({
         setLocalGlobalSearch(value);
       }
     },
-    globalFilterFn: fuzzyFilter,
+    globalFilterFn,
     onColumnVisibilityChange: setColumnVisibility,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
+
+  const pageCountForClamp = table.getPageCount();
+  const pageIndexForClamp = table.getState().pagination.pageIndex;
+  useEffect(() => {
+    if (manualPagination || isLoading || !hasInitialData) return;
+    const lastPage = Math.max(0, pageCountForClamp - 1);
+    if (pageIndexForClamp > lastPage) table.setPageIndex(lastPage);
+  }, [
+    manualPagination,
+    isLoading,
+    hasInitialData,
+    pageCountForClamp,
+    pageIndexForClamp,
+    table,
+  ]);
 
   const [accordion, setAccordion] = useState<string[]>();
 
@@ -560,9 +581,27 @@ export function DataTable<TData, TValue>({
           ) : !hasInitialData && !hasServerSideFilters ? (
             getStartedCard
           ) : (
+            <>
+            {mobileRows && (
+              <div className={"md:hidden mt-6"}>
+                {table.getRowModel().rows.length ? (
+                  mobileRows(table)
+                ) : (
+                  <NoResults
+                    className={"py-4"}
+                    title={noResultsTitle}
+                    description={noResultsDescription}
+                  />
+                )}
+              </div>
+            )}
             <TableComponent
               ref={setTableElement}
-              className={cn("relative mt-6", tableClassName)}
+              className={cn(
+                "relative mt-6",
+                mobileRows && "max-md:hidden",
+                tableClassName,
+              )}
               minimal={minimal}
             >
               {showHeader && as == "table" && (
@@ -712,12 +751,17 @@ export function DataTable<TData, TValue>({
                       colSpan={columns.length}
                       className="!py-0 !px-0 text-center"
                     >
-                      <NoResults className={"py-4"} />
+                      <NoResults
+                        className={"py-4"}
+                        title={noResultsTitle}
+                        description={noResultsDescription}
+                      />
                     </TableCellComponent>
                   </TableRowUnstyledComponent>
                 )}
               </TableBodyComponent>
             </TableComponent>
+            </>
           )}
         </TableWrapper>
       </div>

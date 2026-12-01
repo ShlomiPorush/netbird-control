@@ -1,5 +1,4 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
-import { useOidcUser } from "@axa-fr/react-oidc";
 import Button from "@nb/components/Button";
 import {
   DropdownMenu,
@@ -8,41 +7,22 @@ import {
   DropdownMenuTrigger,
 } from "@nb/components/DropdownMenu";
 import { Modal } from "@nb/components/modal/Modal";
-import useFetchApi from "@nb/utils/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, PlusCircle } from "lucide-react";
-import React, { memo, useState } from "react";
-import { useLocalStorage } from "@nb/hooks/useLocalStorage";
-import { Peer } from "@nb/interfaces/Peer";
+import { memo, useState } from "react";
+import { api } from "@/lib/api";
 import SetupModal from "@nb/modules/setup-netbird-modal/SetupModal";
 
 // What the operator chose to add. The setup flow only distinguishes user
-// devices (SSO login) from no-user peers (setup key). Autonomous agents are
-// no-user peers too, so they share the server setup flow for now — they're a
-// separate menu entry to guide the operator, not a separate backend type.
-type AddMode = "user" | "server" | "agent";
+// devices (SSO login) from no-user peers (setup key).
+type AddMode = "user" | "server";
 
 // AddPeerDropdown replaces the single "Add Peer" button on the merged peers
-// table: the operator picks what to add (User Device / Server / Autonomous
-// Agent) and the matching Install NetBird flow opens.
+// table: the operator picks what to add (User Device / Server) and the
+// matching Install NetBird flow opens.
 function AddPeerDropdown() {
-  const { data: peers } = useFetchApi<Peer[]>("/peers");
-  const { oidcUser: user } = useOidcUser();
-
-  const [isFirstRun, setIsFirstRun] = useLocalStorage<boolean>(
-    "netbird-first-run",
-    !(peers && peers.length > 0),
-  );
-
-  // Preserve the historical first-run auto-open (used by tests), defaulting to
-  // the user-device flow.
-  const [mode, setMode] = useState<AddMode | null>(
-    process.env.APP_ENV === "test" && isFirstRun ? "user" : null,
-  );
-
-  const openMode = (next: AddMode) => {
-    setMode(next);
-    setIsFirstRun(false);
-  };
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<AddMode | null>(null);
 
   return (
     <>
@@ -60,14 +40,11 @@ function AddPeerDropdown() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={"end"}>
-          <DropdownMenuItem onClick={() => openMode("user")}>
+          <DropdownMenuItem onClick={() => setMode("user")}>
             User Device
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openMode("server")}>
+          <DropdownMenuItem onClick={() => setMode("server")}>
             Server
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openMode("agent")}>
-            Agent
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -77,12 +54,15 @@ function AddPeerDropdown() {
         onOpenChange={(open) => {
           if (open) return;
           setMode(null);
-          setIsFirstRun(false);
+          api
+            .post("/api/refresh")
+            .catch(() => undefined)
+            .then(() => queryClient.invalidateQueries({ queryKey: ["peers"] }));
         }}
       >
-        {/* User devices use the SSO-login flow; servers and agents use the
-            setup-key flow (isUserDevice=false). */}
-        <SetupModal user={user} isUserDevice={mode === "user"} />
+        {/* User devices use the SSO-login flow; servers use the setup-key
+            flow (isUserDevice=false). */}
+        {mode !== null && <SetupModal isUserDevice={mode === "user"} />}
       </Modal>
     </>
   );

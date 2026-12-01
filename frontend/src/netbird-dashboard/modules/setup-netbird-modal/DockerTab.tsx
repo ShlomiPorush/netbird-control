@@ -7,7 +7,6 @@ import TabsContentPadding, { TabsContent } from "@nb/components/Tabs";
 import { IconBrandUbuntu } from "@tabler/icons-react";
 import { GRPC_API_ORIGIN } from "@nb/utils/netbird";
 import { ExternalLinkIcon } from "lucide-react";
-import Link from "next/link";
 import React from "react";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
 import { RoutingPeerSetupKeyInfo } from "@nb/modules/setup-netbird-modal/SetupModal";
@@ -39,16 +38,15 @@ export default function DockerTab({
           <Steps.Step step={1}>
             <p>Install Docker</p>
             <div className={"flex gap-4 mt-1"}>
-              <Link
+              <a
                 href={"https://docs.docker.com/engine/install/"}
-                passHref
-                target={"_blank"}
+                target={"_blank"} rel={"noopener noreferrer"}
               >
                 <Button variant={"primary"}>
                   <ExternalLinkIcon size={14} />
                   Official Docker Installation Guide
                 </Button>
-              </Link>
+              </a>
             </div>
           </Steps.Step>
           {setupKeyContent && (
@@ -94,7 +92,6 @@ export default function DockerTab({
             <p>Read our documentation</p>
             <InlineLink
               href={"https://docs.netbird.io/how-to/installation/docker"}
-              passHref={true}
               target={"_blank"}
             >
               Running NetBird in Docker

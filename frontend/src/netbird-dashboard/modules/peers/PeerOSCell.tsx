@@ -6,7 +6,6 @@ import {
   TooltipTrigger,
 } from "@nb/components/Tooltip";
 import { Barcode, CpuIcon } from "lucide-react";
-import Image from "next/image";
 import React, { useMemo } from "react";
 import { FaWindows } from "react-icons/fa6";
 import { FcAndroidOs, FcLinux } from "react-icons/fc";
@@ -89,10 +88,10 @@ export function OSLogo({ os, size = 18 }: Readonly<{ os: string; size?: number }
     return <FaWindows className={"text-white"} size={size} />;
   if (icon === OperatingSystem.APPLE)
     return (
-      <Image src={AppleLogo} alt={""} width={Math.round(size * (14 / 18))} />
+      <img src={AppleLogo} alt={""} width={Math.round(size * (14 / 18))} />
     );
   if (icon === OperatingSystem.FREEBSD)
-    return <Image src={FreeBSDLogo} alt={""} width={size} />;
+    return <img src={FreeBSDLogo} alt={""} width={size} />;
   if (icon === OperatingSystem.IOS)
     return (
       <IOSIcon className={"fill-white"} size={Math.round(size * (20 / 18))} />

@@ -12,7 +12,7 @@ interface DataTablePaginationProps<TData> {
   disabled?: boolean;
 }
 
-const rowsSelection = [10, 25, 50, 100, 1000];
+const rowsSelection = [10, 25, 50, 100];
 
 export function DataTableRowsPerPage<TData>({
   table,

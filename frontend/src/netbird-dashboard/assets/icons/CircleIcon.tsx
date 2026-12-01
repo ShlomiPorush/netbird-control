@@ -1,6 +1,5 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
-import React from "react";
 
 type Props = {
   active?: boolean;

@@ -2,12 +2,9 @@
 import Badge, { BadgeVariants } from "@nb/components/Badge";
 import { cn, singularize } from "@nb/utils/helpers";
 import { MonitorSmartphoneIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import * as React from "react";
-import { useMemo } from "react";
-import { useGroups } from "@nb/contexts/GroupsProvider";
+import { Link } from "react-router-dom";
 import { Group } from "@nb/interfaces/Group";
-import ResourceCountBadge from "@nb/components/ui/ResourceCountBadge";
 
 type Props = {
   group?: Group;
@@ -21,36 +18,11 @@ export default function PeerCountBadge({
   className,
   disableRedirect = false,
 }: Props) {
-  const router = useRouter();
-  const { dropdownOptions, groups } = useGroups();
-
-  const currentGroup = useMemo(() => {
-    const options = dropdownOptions?.find((g) => g.name === group?.name);
-    return options ?? groups?.find((g) => g.name === group?.name);
-  }, [group, dropdownOptions, groups]);
-
-  const peerCount = useMemo(() => {
-    let peerCount = currentGroup?.peers_count ?? 0;
-    let countedPeers = currentGroup?.peers?.length ?? 0;
-    if (peerCount !== countedPeers) {
-      peerCount = countedPeers;
-    }
-    return peerCount;
-  }, [currentGroup]);
+  const peerCount = group?.peers_count ?? 0;
 
   const canRedirect = !!group?.id && group?.name !== "All" && !disableRedirect;
 
-  const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (canRedirect) router.push(`/group?id=${group?.id}&tab=peers`);
-  };
-
-  const resourcesCount = group?.resources_count ?? 0;
-  const showResources = resourcesCount > 0 && peerCount === 0;
-
-  return showResources ? (
-    <ResourceCountBadge group={group} disableRedirect={disableRedirect} />
-  ) : (
+  const badge = (
     <Badge
       variant={variant}
       className={cn(
@@ -58,11 +30,21 @@ export default function PeerCountBadge({
         "px-3 gap-2 whitespace-nowrap",
         canRedirect && "cursor-pointer",
       )}
-      onClick={onClick}
       useHover={canRedirect}
     >
       <MonitorSmartphoneIcon size={12} />
       {singularize("Peers", peerCount, true)}
     </Badge>
+  );
+
+  if (!canRedirect || !group?.id) return badge;
+  return (
+    <Link
+      to={`/groups/${encodeURIComponent(group.id)}?tab=peers`}
+      onClick={(e) => e.stopPropagation()}
+      className={"inline-flex shrink-0"}
+    >
+      {badge}
+    </Link>
   );
 }

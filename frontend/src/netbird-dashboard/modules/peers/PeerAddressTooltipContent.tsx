@@ -2,21 +2,33 @@
 import CopyToClipboardText from "@nb/components/CopyToClipboardText";
 import { ListItem } from "@nb/components/ListItem";
 import { FlagIcon, GlobeIcon, MapPin, NetworkIcon } from "lucide-react";
-import * as React from "react";
 import { useMemo } from "react";
-import Skeleton from "react-loading-skeleton";
-import { useCountries } from "@nb/contexts/CountryProvider";
-import { Peer } from "@nb/interfaces/Peer";
+import type { Peer } from "@/lib/types";
 
 type Props = {
   peer: Peer;
 };
-export const PeerAddressTooltipContent = ({ peer }: Props) => {
-  const { isLoading, getRegionByPeer } = useCountries();
 
+const countryName = (code?: string) => {
+  if (!code) return "";
+  try {
+    return (
+      new Intl.DisplayNames(["en"], { type: "region" }).of(
+        code.toUpperCase(),
+      ) ?? code
+    );
+  } catch {
+    return code;
+  }
+};
+
+export const PeerAddressTooltipContent = ({ peer }: Props) => {
   const countryText = useMemo(() => {
-    return getRegionByPeer(peer);
-  }, [getRegionByPeer, peer]);
+    if (peer.geo) return peer.geo;
+    return [peer.country || countryName(peer.country_code), peer.city]
+      .filter(Boolean)
+      .join(", ");
+  }, [peer.geo, peer.country, peer.country_code, peer.city]);
 
   return (
     <div
@@ -39,21 +51,6 @@ export const PeerAddressTooltipContent = ({ peer }: Props) => {
           </CopyToClipboardText>
         }
       />
-      {peer.ipv6 && (
-        <ListItem
-          icon={<MapPin size={14} />}
-          label={"NetBird IPv6"}
-          value={
-            <CopyToClipboardText
-              iconAlignment={"right"}
-              message={"NetBird IPv6 has been copied to your clipboard"}
-              alwaysShowIcon={true}
-            >
-              {peer.ipv6}
-            </CopyToClipboardText>
-          }
-        />
-      )}
       <ListItem
         icon={<NetworkIcon size={14} />}
         label={"Public IP"}
@@ -70,11 +67,6 @@ export const PeerAddressTooltipContent = ({ peer }: Props) => {
       <ListItem
         icon={<GlobeIcon size={14} />}
         label={"Domain"}
-        className={
-          peer?.extra_dns_labels && peer.extra_dns_labels.length > 0
-            ? "items-start"
-            : ""
-        }
         value={
           <div className={"text-right flex flex-col gap-[6px]"}>
             <CopyToClipboardText
@@ -86,17 +78,6 @@ export const PeerAddressTooltipContent = ({ peer }: Props) => {
               {peer.dns_label}
             </CopyToClipboardText>
 
-            {peer?.extra_dns_labels?.map((label) => (
-              <CopyToClipboardText
-                key={label}
-                className={"text-right justify-end"}
-                iconAlignment={"right"}
-                message={"DNS label has been copied to your clipboard"}
-                alwaysShowIcon={true}
-              >
-                {label}
-              </CopyToClipboardText>
-            ))}
           </div>
         }
       />
@@ -104,17 +85,13 @@ export const PeerAddressTooltipContent = ({ peer }: Props) => {
         icon={<FlagIcon size={14} />}
         label={"Region"}
         value={
-          isLoading && !countryText ? (
-            <Skeleton width={100} />
-          ) : (
-            <CopyToClipboardText
-              iconAlignment={"right"}
-              message={"Region has been copied to your clipboard"}
-              alwaysShowIcon={true}
-            >
-              {countryText}
-            </CopyToClipboardText>
-          )
+          <CopyToClipboardText
+            iconAlignment={"right"}
+            message={"Region has been copied to your clipboard"}
+            alwaysShowIcon={true}
+          >
+            {countryText}
+          </CopyToClipboardText>
         }
       />
     </div>

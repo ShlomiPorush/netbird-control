@@ -8,7 +8,6 @@ import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { useSearch } from "@nb/hooks/useSearch";
 import { sortBy, uniqBy } from "lodash";
 import { UserCircle2 } from "lucide-react";
-import * as React from "react";
 import { useMemo } from "react";
 import { SmallUserAvatar } from "@nb/modules/users/SmallUserAvatar";
 

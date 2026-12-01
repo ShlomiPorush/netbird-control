@@ -18,7 +18,6 @@ import {
   PackageOpenIcon,
   TerminalSquareIcon,
 } from "lucide-react";
-import Link from "next/link";
 import React from "react";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
 import {
@@ -62,16 +61,15 @@ export default function MacOSTab({
               Download and run macOS Installer
             </div>
             <div className={"flex gap-4 mt-1 flex-wrap"}>
-              <Link
+              <a
                 href={pkgsDownloadUrl("macos/universal")}
-                passHref
-                target={"_blank"}
+                target={"_blank"} rel={"noopener noreferrer"}
               >
                 <Button variant={"primary"}>
                   <DownloadIcon size={14} />
                   Download NetBird
                 </Button>
-              </Link>
+              </a>
             </div>
           </Steps.Step>
 
@@ -156,12 +154,12 @@ export default function MacOSTab({
                 <Steps.Step step={1}>
                   <p>Download and install HomeBrew</p>
                   <div className={"flex gap-4"}>
-                    <Link href={"https://brew.sh/"} passHref target={"_blank"}>
+                    <a href={"https://brew.sh/"} target={"_blank"} rel={"noopener noreferrer"}>
                       <Button variant={"primary"}>
                         <ExternalLinkIcon size={14} />
                         HomeBrew Installation Guide
                       </Button>
-                    </Link>
+                    </a>
                   </div>
                 </Steps.Step>
                 <Steps.Step step={2}>

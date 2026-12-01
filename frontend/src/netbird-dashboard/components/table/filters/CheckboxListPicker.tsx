@@ -3,7 +3,6 @@
 
 import { Checkbox } from "@nb/components/Checkbox";
 import { cn } from "@nb/utils/helpers";
-import * as React from "react";
 
 // CheckboxListPicker — multi-select with checkboxes. Designed for small
 // finite option sets (no search). For long, dynamic lists with search,

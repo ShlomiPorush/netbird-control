@@ -1,6 +1,5 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { Table } from "@tanstack/react-table";
-import * as React from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

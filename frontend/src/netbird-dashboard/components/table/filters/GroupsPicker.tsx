@@ -10,7 +10,6 @@ import { cn } from "@nb/utils/helpers";
 import { Command, CommandGroup, CommandInput, CommandList } from "cmdk";
 import { orderBy, trim } from "lodash";
 import { MonitorSmartphoneIcon, SearchIcon } from "lucide-react";
-import * as React from "react";
 import { useRef } from "react";
 import { Group } from "@nb/interfaces/Group";
 

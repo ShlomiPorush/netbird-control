@@ -3,7 +3,6 @@ import Button from "@nb/components/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@nb/components/Tooltip";
 import { motion } from "framer-motion";
 import { RefreshCcw } from "lucide-react";
-import * as React from "react";
 import { useState } from "react";
 
 type Props = {

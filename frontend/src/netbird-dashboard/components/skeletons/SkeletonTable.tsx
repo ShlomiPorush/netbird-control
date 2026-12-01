@@ -1,6 +1,5 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
-import * as React from "react";
 import Skeleton from "react-loading-skeleton";
 
 type Props = {

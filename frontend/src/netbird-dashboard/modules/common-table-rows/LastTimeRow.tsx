@@ -10,7 +10,7 @@ import { History } from "lucide-react";
 import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
 
 type Props = {
-  date: Date;
+  date: Date | string;
   text?: string;
   prefix?: string;
 };

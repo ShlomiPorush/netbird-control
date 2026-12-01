@@ -3,7 +3,6 @@ import Button from "@nb/components/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@nb/components/Tooltip";
 import { Table } from "@tanstack/react-table";
 import { FilterX } from "lucide-react";
-import * as React from "react";
 import { useState } from "react";
 
 interface Props<TData> {
