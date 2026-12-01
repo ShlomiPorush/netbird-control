@@ -54,6 +54,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Uses React Router's `useLocation` and `useNavigate` instead of `next/navigation` and the navigation guard.
   - A non-exact item is active on its own path and the paths below it, instead of on every path that contains its text.
   - A click is ignored only on the item's own path, so an item still opens its page from a page below it.
+  - An item with a page renders as a React Router link, so middle-click and "open in new tab" work. A plain click on the item's own path does nothing, and a click in the mobile drawer closes it.
 - `components/table/DataTable.tsx` (2026-12-01):
   - Uses React Router's `useLocation` instead of `next/navigation`. Removed the match-sorter `itemRank` filter meta and the unused `addMeta` parameter.
   - New props: `keepFiltersInLocalStorage` (the Peers page keeps only sorting and paging between visits), `globalFilterFn`, `noResultsTitle` and `noResultsDescription`, and `mobileRows`, which renders a list from the same row model below `md` and hides the table there.

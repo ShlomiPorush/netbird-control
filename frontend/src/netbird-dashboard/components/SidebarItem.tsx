@@ -6,7 +6,7 @@ import { cn } from "@nb/utils/helpers";
 import classNames from "classnames";
 import { ChevronDownIcon, ChevronUpIcon, DotIcon } from "lucide-react";
 import React, { useEffect, useMemo } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useApplicationContext } from "@nb/contexts/ApplicationProvider";
 import { useToggleAnimation } from "@nb/modules/navigation/useToggleAnimation";
 import { withDefaultIconSize } from "@nb/modules/navigation/withDefaultIconSize";
@@ -105,6 +105,23 @@ export default function SidebarItem({
     navigate(href);
   };
 
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey ||
+      target == "_blank"
+    )
+      return;
+    if (path == href) {
+      e.preventDefault();
+      return;
+    }
+    if (mobileNavOpen) toggleMobileNav();
+  };
+
   const isActive = useMemo(() => {
     if (collapsible) return false;
     const own = href
@@ -122,6 +139,9 @@ export default function SidebarItem({
 
   if (!visible) return;
 
+  const isLink = !!href && !collapsible;
+  const ItemElement = (isLink ? Link : "button") as React.ElementType;
+
   return (
     <Collapsible.Root
       open={open}
@@ -134,16 +154,24 @@ export default function SidebarItem({
     >
       <Collapsible.Trigger asChild>
         <li className={"px-3 cursor-pointer list-none"}>
-          <button
+          <ItemElement
+            {...(isLink
+              ? {
+                  to: href,
+                  target: target == "_blank" ? "_blank" : undefined,
+                  rel: target == "_blank" ? "noopener noreferrer" : undefined,
+                  onClick: handleLinkClick,
+                }
+              : { onClick: handleClick })}
             className={classNames(
               "group/nav-item rounded-lg text-xsm w-full relative font-normal transition-colors duration-100",
+              isLink && "block",
               className,
               isChild ? "pl-6.5 pr-2 py-1.5 mt-px" : "py-1.5 pl-2.5 pr-3",
               isActive
                 ? "text-gray-900 bg-gray-200 dark:text-white dark:bg-nb-gray-900"
                 : "text-gray-600 hover:bg-gray-200 hover:text-gray-800 dark:text-nb-gray-350/90 dark:hover:bg-nb-gray-900/50 dark:hover:text-nb-gray-300",
             )}
-            onClick={handleClick}
             data-testid={"left-navigation-item"}
           >
             {isChild && isNavigationCollapsed && !mobileNavOpen && (
@@ -212,7 +240,7 @@ export default function SidebarItem({
                   />
                 ))}
             </div>
-          </button>
+          </ItemElement>
         </li>
       </Collapsible.Trigger>
       {collapsible && (

@@ -1,6 +1,17 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useState, type ComponentType } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Building2, Loader2, SearchIcon, XIcon } from 'lucide-react';
+import { SkeletonTheme } from 'react-loading-skeleton';
+import 'react-loading-skeleton/dist/skeleton.css';
+import AccessControlIcon from '@nb/assets/icons/AccessControlIcon';
+import ActivityIcon from '@nb/assets/icons/ActivityIcon';
+import type { IconProps } from '@nb/assets/icons/IconProperties';
+import MSPIcon from '@nb/assets/icons/MSPIcon';
+import NetworkRoutesIcon from '@nb/assets/icons/NetworkRoutesIcon';
+import PeerIcon from '@nb/assets/icons/PeerIcon';
+import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
+import SettingsIcon from '@nb/assets/icons/SettingsIcon';
+import TeamIcon from '@nb/assets/icons/TeamIcon';
 import Badge from '@nb/components/Badge';
 import Button from '@nb/components/Button';
 import SidebarItem from '@nb/components/SidebarItem';
@@ -25,6 +36,17 @@ import { useAppShell } from './useAppShell';
 
 const MSP_ACCOUNT_ID = 'msp-account';
 
+const NETBIRD_NAV_ICONS: Record<string, ComponentType<IconProps>> = {
+  '/activity': ActivityIcon,
+  '/peers': PeerIcon,
+  '/users': TeamIcon,
+  '/policies': AccessControlIcon,
+  '/networks': NetworkRoutesIcon,
+  '/reverse-proxy': ReverseProxyIcon,
+  '/tenants': MSPIcon,
+  '/settings': SettingsIcon,
+};
+
 export default function NbLayout() {
   const appName = useAppShell()?.appName || 'NetBird Control';
   const { collapsed, toggle } = useSidebarCollapse();
@@ -45,6 +67,7 @@ export default function NbLayout() {
       <NbPortalContainerContext.Provider value={portalContainer}>
         <ApplicationProvider value={application}>
           <TooltipProvider delayDuration={0}>
+            <SkeletonTheme baseColor="rgb(var(--skeleton-base))" highlightColor="rgb(var(--skeleton-highlight))">
             <TopProgress />
             <Header homeTitle={appName} start={<ManagingTenant />} end={<HeaderActions />} />
             <div className="relative flex">
@@ -59,6 +82,7 @@ export default function NbLayout() {
             </div>
             {mobileNav.open && <MobileNavigation onClose={mobileNav.close} />}
             <GlobalSearch />
+            </SkeletonTheme>
           </TooltipProvider>
         </ApplicationProvider>
       </NbPortalContainerContext.Provider>
@@ -76,13 +100,19 @@ function NavigationItems() {
           key={item.to}
           href={item.to}
           exactPathMatch={item.end}
-          icon={<NavigationIcon item={item} />}
+          icon={navigationIcon(item)}
           label={<NavigationLabel item={item} />}
           visible
         />
       ))}
     </SidebarItemGroup>
   ));
+}
+
+function navigationIcon(item: VisibleNavItem) {
+  const NetBirdIcon = NETBIRD_NAV_ICONS[item.to];
+  if (NetBirdIcon && !item.count) return <NetBirdIcon />;
+  return <NavigationIcon item={item} />;
 }
 
 function NavigationIcon({ item }: { item: VisibleNavItem }) {
