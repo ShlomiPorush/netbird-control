@@ -7,125 +7,105 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@nb/components/DropdownMenu";
-import FullTooltip from "@nb/components/FullTooltip";
-import { cn } from "@nb/utils/helpers";
-import { FolderIcon, MoreVertical, Pencil, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import React from "react";
-import { useGroupContext } from "@nb/contexts/GroupProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { GROUP_TOOLTIP_TEXT } from "@nb/interfaces/Group";
-import { GroupUsage } from "@nb/modules/groups/useGroupsUsage";
+import { FolderIcon, MoreVertical, Trash2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  groupDeleteBlockedReason,
+  groupDeleteMessage,
+} from "@/components/groups/groupRules";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useDeleteGroup } from "@/lib/mutations";
+import type { NbGroup } from "@/lib/types";
 
 type Props = {
-  group: GroupUsage;
-  inUse: boolean;
+  group: NbGroup;
+  canDelete: boolean;
 };
 
-export default function GroupsActionCell({ group, inUse }: Readonly<Props>) {
-  const { permission } = usePermissions();
-  const router = useRouter();
+export default function GroupsActionCell({ group, canDelete }: Readonly<Props>) {
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const deleteGroup = useDeleteGroup();
+  const blockedReason = groupDeleteBlockedReason(group);
 
-  const {
-    deleteGroup,
-    isAllowedToRename,
-    isAllowedToDelete,
-    isIntegrationGroup,
-    isJWTGroup,
-    openGroupRenameModal,
-  } = useGroupContext();
-
-  const canDelete = isAllowedToDelete && !inUse;
+  const onDelete = async () => {
+    const choice = await confirm({
+      title: "Delete Group?",
+      message: groupDeleteMessage(group),
+      confirmText: "Delete",
+    });
+    if (!choice) return;
+    try {
+      await deleteGroup.mutateAsync(group.id);
+    } catch (error) {
+      await confirm({
+        title: "Delete Failed",
+        message: (error as Error).message,
+        confirmText: "OK",
+      });
+    }
+  };
 
   return (
-    <>
-      <div
-        className={cn(
-          "flex justify-end pr-4 gap-3",
-          group.name === "All" && "pointer-events-none opacity-0",
-        )}
-      >
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger
-            asChild
-            onClick={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-            }}
+    <div className={"flex justify-end pr-4 gap-3"}>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger
+          asChild
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+        >
+          <Button
+            variant={"secondary"}
+            className={"!px-3"}
+            data-testid="group-actions"
+            aria-label={`Actions for ${group.name}`}
           >
-            <Button variant={"secondary"} className={"!px-3"} data-testid="group-actions">
-              <MoreVertical size={16} className={"shrink-0"} />
-            </Button>
-          </DropdownMenuTrigger>
+            <MoreVertical size={16} className={"shrink-0"} />
+          </Button>
+        </DropdownMenuTrigger>
 
-          <DropdownMenuContent className="w-auto" align="end">
-            <DropdownMenuItem
-              onClick={() => router.push("/group?id=" + group.id)}
-              disabled={!permission.groups.read}
-            >
-              <div className="flex gap-3 items-center">
-                <FolderIcon size={14} className="shrink-0" />
-                View Details
-              </div>
-            </DropdownMenuItem>
+        <DropdownMenuContent className="w-auto max-w-[260px]" align="end">
+          <DropdownMenuItem
+            onClick={() =>
+              navigate("/groups/" + encodeURIComponent(group.id))
+            }
+          >
+            <div className="flex gap-3 items-center">
+              <FolderIcon size={14} className="shrink-0" />
+              View Details
+            </div>
+          </DropdownMenuItem>
 
-            {permission?.groups?.update && (
-              <>
-                <DropdownMenuSeparator />
-                <FullTooltip
-                  content={
-                    <div className={"text-xs max-w-xs"}>
-                      {isJWTGroup
-                        ? GROUP_TOOLTIP_TEXT.RENAME.JWT
-                        : GROUP_TOOLTIP_TEXT.RENAME.INTEGRATION}
-                    </div>
-                  }
-                  interactive={false}
-                  disabled={isAllowedToRename}
-                  className={"w-full block"}
-                >
-                  <DropdownMenuItem
-                    onClick={openGroupRenameModal}
-                    disabled={!isAllowedToRename}
-                    data-testid="rename-group"
-                  >
-                    <div className="flex gap-3 items-center">
-                      <Pencil size={14} className="shrink-0" />
-                      Rename
-                    </div>
-                  </DropdownMenuItem>
-                </FullTooltip>
-              </>
-            )}
-            {permission?.groups?.delete && (
-              <FullTooltip
-                content={
-                  <div className={"text-xs max-w-xs"}>
-                    {isIntegrationGroup
-                      ? GROUP_TOOLTIP_TEXT.DELETE.INTEGRATION
-                      : GROUP_TOOLTIP_TEXT.IN_USE}
-                  </div>
-                }
-                interactive={false}
-                disabled={canDelete}
-                className={"w-full block"}
+          {canDelete && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={onDelete}
+                variant={"danger"}
+                disabled={!!blockedReason || deleteGroup.isPending}
+                data-testid="delete-group"
               >
-                <DropdownMenuItem
-                  onClick={deleteGroup}
-                  variant={"danger"}
-                  disabled={!canDelete}
-                  data-testid="delete-group"
+                <div className="flex gap-3 items-center">
+                  <Trash2 size={14} className="shrink-0" />
+                  {blockedReason ? "Can't Delete" : "Delete"}
+                </div>
+              </DropdownMenuItem>
+              {blockedReason && (
+                <div
+                  className={
+                    "px-3 pb-2 text-xs leading-snug text-nb-gray-400"
+                  }
+                  data-testid="delete-group-reason"
                 >
-                  <div className="flex gap-3 items-center">
-                    <Trash2 size={14} className="shrink-0" />
-                    Delete
-                  </div>
-                </DropdownMenuItem>
-              </FullTooltip>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </>
+                  {blockedReason}
+                </div>
+              )}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }

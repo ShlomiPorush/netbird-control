@@ -1,37 +1,60 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
+import Card from "@nb/components/Card";
 import { Checkbox } from "@nb/components/Checkbox";
 import FullTooltip from "@nb/components/FullTooltip";
+import { DataTable } from "@nb/components/table/DataTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
 import { DataTableMultiSelectPopup } from "@nb/components/table/DataTableMultiSelectPopup";
-import { InstallNetBirdButton } from "@nb/components/ui/InstallNetBirdButton";
+import DataTableRefreshButton from "@nb/components/table/DataTableRefreshButton";
+import { DataTableRowsPerPage } from "@nb/components/table/DataTableRowsPerPage";
 import NoResults from "@nb/components/ui/NoResults";
-import { ColumnDef, RowSelectionState } from "@tanstack/react-table";
+import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
+import {
+  ColumnDef,
+  FilterFn,
+  RowSelectionState,
+  SortingState,
+} from "@tanstack/react-table";
 import { MinusCircle, PlusCircle } from "lucide-react";
-import * as React from "react";
-import { lazy, useState } from "react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import PeerIcon from "@nb/assets/icons/PeerIcon";
-import { useGroupContext } from "@nb/contexts/GroupProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { Peer } from "@nb/interfaces/Peer";
+import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
 import { AssignPeerToGroupModal } from "@nb/modules/groups/AssignPeerToGroupModal";
-import { GroupPeersRemoveCell } from "@nb/modules/groups/details/GroupDetailsRemoveCell";
+import { GroupDetailsRemoveCell } from "@nb/modules/groups/details/GroupDetailsRemoveCell";
 import { GroupDetailsTableContainer } from "@nb/modules/groups/details/GroupDetailsTableContainer";
 import PeerAddressCell from "@nb/modules/peers/PeerAddressCell";
 import PeerLastSeenCell from "@nb/modules/peers/PeerLastSeenCell";
 import PeerNameCell from "@nb/modules/peers/PeerNameCell";
-import { PeerOSCell } from "@nb/modules/peers/PeerOSCell";
+import PeerVersionCell from "@nb/modules/peers/PeerVersionCell";
+import { GroupPeerCards } from "@/components/groups/GroupMemberCards";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useNetbirdRefresh, useSetGroupPeers } from "@/lib/mutations";
+import type { DetailPeer, GroupDetail } from "@/lib/types";
 
-const GroupPeersTable = lazy(() => import("@nb/modules/peer/MinimalPeersTable"));
+const ROW_CLICK_IGNORED = new Set(["select", "dns_label", "remove_from_group"]);
 
-const GroupPeersTableColumns: ColumnDef<Peer>[] = [
+const searchFilter: FilterFn<DetailPeer> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  const peer = row.original;
+  return [peer.name, peer.ip, peer.dns_label, peer.owner_email, peer.os].some(
+    (field) => (field || "").toLowerCase().includes(query),
+  );
+};
+
+const GroupPeersTableColumns = (
+  onRemove: (peer: DetailPeer) => void,
+  removing: boolean,
+): ColumnDef<DetailPeer>[] => [
   {
     id: "select",
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
           checked={table.getIsAllPageRowsSelected()}
-          onCheckedChange={(value) => table.toggleAllRowsSelected(!!value)}
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
           aria-label="Select all"
         />
       </div>
@@ -54,32 +77,58 @@ const GroupPeersTableColumns: ColumnDef<Peer>[] = [
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
+    meta: { minWidth: 200 },
     sortingFn: "text",
-    cell: ({ row }) => <PeerNameCell peer={row.original} />,
+    cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
   },
   {
     id: "connected",
-    accessorKey: "connected",
-    accessorFn: (peer) => peer.connected,
+    accessorFn: (peer) => !!peer.connected,
   },
   {
     accessorKey: "ip",
     sortingFn: "text",
   },
   {
-    id: "user_name",
-    accessorFn: (peer) => (peer.user ? peer.user?.name : "Unknown"),
-  },
-  {
-    id: "user_email",
-    accessorFn: (peer) => (peer.user ? peer.user?.email : "Unknown"),
-  },
-  {
     accessorKey: "dns_label",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Address</DataTableHeader>;
     },
-    cell: ({ row }) => <PeerAddressCell peer={row.original} />,
+    meta: { minWidth: 180 },
+    accessorFn: (peer) => peer.dns_label || peer.ip || "",
+    cell: ({ row }) => <PeerAddressCell peer={row.original} fluid={true} />,
+  },
+  {
+    accessorKey: "os",
+    meta: { minWidth: 150 },
+    header: ({ column }) => {
+      return <DataTableHeader column={column}>OS</DataTableHeader>;
+    },
+    accessorFn: (peer) => peer.os || "",
+    sortingFn: "text",
+    cell: ({ row }) => (
+      <PeerVersionCell
+        version={row.original.version || ""}
+        os={row.original.os || ""}
+      />
+    ),
+  },
+  {
+    accessorKey: "owner_email",
+    header: ({ column }) => {
+      return <DataTableHeader column={column}>Owner</DataTableHeader>;
+    },
+    meta: { minWidth: 140 },
+    accessorFn: (peer) => peer.owner_email || "",
+    sortingFn: "text",
+    cell: ({ row }) =>
+      row.original.owner_email ? (
+        <div className={"text-sm text-nb-gray-300 min-w-0"}>
+          <TextWithTooltip text={row.original.owner_email} fluid={true} />
+        </div>
+      ) : (
+        <EmptyRow />
+      ),
   },
   {
     accessorKey: "last_seen",
@@ -90,51 +139,155 @@ const GroupPeersTableColumns: ColumnDef<Peer>[] = [
     cell: ({ row }) => <PeerLastSeenCell peer={row.original} />,
   },
   {
-    accessorKey: "os",
-    header: ({ column }) => {
-      return <DataTableHeader column={column}>OS</DataTableHeader>;
-    },
-    cell: ({ row }) => <PeerOSCell os={row.original.os} />,
-  },
-  {
     id: "remove_from_group",
     accessorKey: "id",
     header: "",
-    cell: ({ row }) => <GroupPeersRemoveCell peer={row.original} />,
+    enableSorting: false,
+    cell: ({ row }) => (
+      <GroupDetailsRemoveCell
+        disabled={removing}
+        onRemove={() => onRemove(row.original)}
+      />
+    ),
   },
 ];
 
 type Props = {
-  peers?: Peer[];
-  isLoading?: boolean;
+  group: GroupDetail;
+  canManage: boolean;
 };
 
-export const GroupPeersSection = ({ peers, isLoading = true }: Props) => {
-  const { group, addPeersToGroup, removePeersFromGroup } = useGroupContext();
+export const GroupPeersSection = ({ group, canManage }: Props) => {
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const setPeers = useSetGroupPeers();
+  const refresh = useNetbirdRefresh();
+  const peers = group.peers;
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>({});
   const [open, setOpen] = useState(false);
-  const { permission } = usePermissions();
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "connected", desc: true },
+    { id: "last_seen", desc: true },
+    { id: "name", desc: false },
+  ]);
+
+  const memberIds = useMemo(() => new Set(peers.map((p) => p.id)), [peers]);
+
+  const addPeers = async (ids: string[]) => {
+    const current = group.peers.map((p) => p.id);
+    try {
+      await setPeers.mutateAsync({
+        id: group.id,
+        peers: [...new Set([...current, ...ids])],
+      });
+      setOpen(false);
+    } catch (error) {
+      await confirm({
+        title: "Assign Failed",
+        message: (error as Error).message,
+        confirmText: "OK",
+      });
+    }
+  };
+
+  const removePeers = async (toRemove: DetailPeer[]) => {
+    if (toRemove.length === 0) return;
+    const label =
+      toRemove.length === 1
+        ? toRemove[0].name || "Peer"
+        : `${toRemove.length} Peers`;
+    const choice = await confirm({
+      title: `Remove ${label} from Group?`,
+      message: `This removes ${
+        toRemove.length === 1 ? "this peer" : "these peers"
+      } from the group. You can add ${
+        toRemove.length === 1 ? "it" : "them"
+      } back later.`,
+      confirmText: "Remove",
+    });
+    if (!choice) return;
+    const drop = new Set(toRemove.map((p) => p.id));
+    try {
+      await setPeers.mutateAsync({
+        id: group.id,
+        peers: group.peers.map((p) => p.id).filter((id) => !drop.has(id)),
+      });
+      setSelectedRows({});
+    } catch (error) {
+      await confirm({
+        title: "Remove Failed",
+        message: (error as Error).message,
+        confirmText: "OK",
+      });
+    }
+  };
+
+  const columns = GroupPeersTableColumns(
+    (peer) => removePeers([peer]),
+    setPeers.isPending,
+  );
 
   return (
     <GroupDetailsTableContainer>
-      <GroupPeersTable
-        isLoading={isLoading}
-        peers={peers}
-        columns={GroupPeersTableColumns}
-        selectedRows={selectedRows}
-        setSelectedRows={setSelectedRows}
+      <DataTable
+        wrapperComponent={Card}
+        wrapperProps={{
+          className: "mt-6 w-full max-md:border-0 max-md:bg-transparent",
+        }}
+        className={"!block"}
+        tableCellClassName={"!px-3"}
+        tableHeadClassName={"!px-3"}
+        minimal={true}
+        inset={false}
+        tableClassName={"mt-0"}
+        useRowId={true}
+        rowSelection={selectedRows}
+        setRowSelection={setSelectedRows}
+        enableRowSelection={canManage}
+        sorting={sorting}
+        setSorting={setSorting}
+        keepStateInLocalStorage={false}
+        text={"Peers"}
+        columns={columns}
+        data={peers}
+        initialPageSize={25}
+        globalFilterFn={searchFilter}
+        showResetFilterButton={false}
+        searchPlaceholder={"Search by name, IP or owner..."}
+        noResultsTitle={"No Peers"}
+        noResultsDescription={"No peers match your search."}
+        paginationPaddingClassName={"px-0 pt-8 flex-wrap gap-4"}
+        columnVisibility={{
+          select: canManage,
+          connected: false,
+          ip: false,
+          remove_from_group: canManage,
+        }}
+        onRowClick={(row, cell) => {
+          if (ROW_CLICK_IGNORED.has(cell)) return;
+          navigate(`/peers/${encodeURIComponent(row.original.id)}`);
+        }}
+        mobileRows={(table) => (
+          <GroupPeerCards
+            table={table}
+            canManage={canManage}
+            removing={setPeers.isPending}
+            onRemove={(peer) => removePeers([peer])}
+          />
+        )}
         getStartedCard={
           <NoResults
             className={"py-4"}
             title={"This group has no assigned peers yet"}
             description={
-              "Install NetBird and assign existing peers to this group to see them listed here."
+              canManage
+                ? "Assign existing peers to this group to see them listed here."
+                : "No peers are assigned here."
             }
             icon={<PeerIcon size={20} className={"fill-nb-gray-300"} />}
           >
-            {permission?.peers?.update && permission?.groups?.update && (
+            {canManage && (
               <div className={"flex items-center justify-center mt-4 gap-4"}>
-                <InstallNetBirdButton />
                 <Button
                   variant={"primary"}
                   size={"sm"}
@@ -147,74 +300,77 @@ export const GroupPeersSection = ({ peers, isLoading = true }: Props) => {
             )}
           </NoResults>
         }
-        onRowClick={(row) => row.toggleSelected()}
-        rightSide={(table) => (
-          <>
-            <DataTableMultiSelectPopup
-              selectedItems={table
-                .getSelectedRowModel()
-                .rows.map((row) => row.original)}
-              onCanceled={() => setSelectedRows({})}
-              rightSide={
-                <>
-                  <FullTooltip
-                    content={
-                      <span className={"text-xs"}>Remove Peers from Group</span>
-                    }
-                  >
-                    <Button
-                      variant={"default-outline"}
-                      size={"xs"}
-                      className={"!h-9 !w-9"}
-                      onClick={() => {
-                        let peers = table
-                          .getSelectedRowModel()
-                          .rows.map((row) => row.original);
-                        removePeersFromGroup(peers).then();
-                        setSelectedRows({});
-                      }}
+        rightSide={(table) => {
+          const pageSelection = table
+            .getRowModel()
+            .rows.filter((row) => row.getIsSelected())
+            .map((row) => row.original);
+          return (
+            <>
+              {canManage && (
+                <DataTableMultiSelectPopup
+                  selectedItems={pageSelection}
+                  onCanceled={() => setSelectedRows({})}
+                  rightSide={
+                    <FullTooltip
+                      content={
+                        <span className={"text-xs"}>Remove Peers from Group</span>
+                      }
                     >
-                      <MinusCircle size={16} className={"shrink-0"} />
-                    </Button>
-                  </FullTooltip>
-                </>
-              }
+                      <Button
+                        variant={"default-outline"}
+                        size={"xs"}
+                        className={"!h-9 !w-9"}
+                        disabled={setPeers.isPending}
+                        aria-label={"Remove selected peers from group"}
+                        onClick={() => removePeers(pageSelection)}
+                      >
+                        <MinusCircle size={16} className={"shrink-0"} />
+                      </Button>
+                    </FullTooltip>
+                  }
+                />
+              )}
+              {peers.length > 0 && canManage && (
+                <div className={"ml-auto flex items-center"}>
+                  <Button
+                    variant={"primary"}
+                    size={"sm"}
+                    onClick={() => setOpen(true)}
+                  >
+                    <PlusCircle size={16} />
+                    Assign Peers
+                  </Button>
+                </div>
+              )}
+            </>
+          );
+        }}
+      >
+        {(table) => (
+          <>
+            <DataTableRowsPerPage
+              table={table}
+              disabled={peers.length === 0}
             />
-            <AssignPeerToGroupModal
-              group={group}
-              open={open}
-              setOpen={setOpen}
-              useSave={false}
-              showHeader={false}
-              showClose={false}
-              buttonText={"Assign Peers"}
-              selectInitialPeers={false}
-              excludedPeers={peers}
-              onUpdate={(g) => {
-                let peers = g.peers as Peer[];
-                addPeersToGroup(peers).then();
+            <DataTableRefreshButton
+              onClick={() => {
+                refresh.mutateAsync().catch(() => undefined);
               }}
             />
-            {peers && peers?.length > 0 && (
-              <div className={"ml-auto flex items-center"}>
-                <div className={"flex items-center justify-center gap-4"}>
-                  <InstallNetBirdButton />
-                  {permission?.peers?.update && permission?.groups?.update && (
-                    <Button
-                      variant={"primary"}
-                      size={"sm"}
-                      onClick={() => setOpen(true)}
-                    >
-                      <PlusCircle size={16} />
-                      Assign Peers
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
           </>
         )}
-      />
+      </DataTable>
+      {canManage && (
+        <AssignPeerToGroupModal
+          groupName={group.name}
+          open={open}
+          setOpen={setOpen}
+          memberIds={memberIds}
+          isSaving={setPeers.isPending}
+          onAssign={addPeers}
+        />
+      )}
     </GroupDetailsTableContainer>
   );
 };

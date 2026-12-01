@@ -19,7 +19,7 @@ export const GroupDetailsTableContainer = ({
   children,
 }: Props) => {
   return (
-    <div className={"pb-10 px-8"}>
+    <div className={"pb-10 p-default"}>
       <div className={"w-full"}>
         {(title || description) && (
           <div className={"flex justify-between items-center mb-5"}>

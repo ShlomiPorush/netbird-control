@@ -2,68 +2,53 @@
 import Button from "@nb/components/Button";
 import { Checkbox } from "@nb/components/Checkbox";
 import { Modal, ModalContent } from "@nb/components/modal/Modal";
-import ModalHeader from "@nb/components/modal/ModalHeader";
-import { notify } from "@nb/components/Notification";
-import SkeletonTable from "@nb/components/skeletons/SkeletonTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
 import NoResultsCard from "@nb/components/ui/NoResultsCard";
-import { ColumnDef, RowSelectionState } from "@tanstack/react-table";
-import useFetchApi, { useApiCall } from "@nb/utils/api";
+import {
+  ColumnDef,
+  FilterFn,
+  RowSelectionState,
+  SortingState,
+} from "@tanstack/react-table";
 import { cn } from "@nb/utils/helpers";
-import { FolderGit2, PencilLineIcon } from "lucide-react";
-import * as React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSWRConfig } from "swr";
+import { useMemo, useState } from "react";
 import PeerIcon from "@nb/assets/icons/PeerIcon";
 import { DataTable } from "@nb/components/table/DataTable";
-import { useUsers } from "@nb/contexts/UsersProvider";
-import { Group, GroupPeer } from "@nb/interfaces/Group";
-import { Peer } from "@nb/interfaces/Peer";
-import { EditGroupNameModal } from "@nb/modules/groups/EditGroupNameModal";
 import PeerAddressCell from "@nb/modules/peers/PeerAddressCell";
 import PeerNameCell from "@nb/modules/peers/PeerNameCell";
 import { PeerOSCell } from "@nb/modules/peers/PeerOSCell";
+import { AssignCandidateCards } from "@/components/groups/GroupMemberCards";
+import { usePeers } from "@/lib/queries";
+import type { Peer } from "@/lib/types";
 
 type Props = {
-  group: Group;
+  groupName: string;
   open: boolean;
   setOpen: (open: boolean) => void;
-  onUpdate?: (g: Group) => void;
-  useSave?: boolean;
-  excludedPeers?: Peer[];
-  showHeader?: boolean;
-  showClose?: boolean;
+  onAssign: (ids: string[]) => Promise<void>;
+  memberIds: Set<string>;
+  isSaving: boolean;
   buttonText?: string;
-  selectInitialPeers?: boolean;
 };
 
 export const AssignPeerToGroupModal = ({
-  group,
+  groupName,
   open = false,
   setOpen,
-  onUpdate,
-  useSave = true,
-  excludedPeers,
-  showHeader,
-  showClose,
+  onAssign,
+  memberIds,
+  isSaving,
   buttonText,
-  selectInitialPeers,
 }: Props) => {
   return (
     <Modal open={open} onOpenChange={setOpen} key={open ? "1" : "0"}>
       {open && (
         <AssignGroupToPeerModalContent
-          group={group}
-          onSuccess={(g) => {
-            setOpen(false);
-            onUpdate && onUpdate(g);
-          }}
-          useSave={useSave}
-          excludedPeers={excludedPeers}
-          showHeader={showHeader}
-          showClose={showClose}
+          groupName={groupName}
+          onAssign={onAssign}
+          memberIds={memberIds}
+          isSaving={isSaving}
           buttonText={buttonText}
-          selectInitialPeers={selectInitialPeers}
         />
       )}
     </Modal>
@@ -71,270 +56,120 @@ export const AssignPeerToGroupModal = ({
 };
 
 type ContentProps = {
-  group: Group;
-  onSuccess?: (g: Group) => void;
-  useSave?: boolean;
-  excludedPeers?: Peer[];
-  showHeader?: boolean;
-  showClose?: boolean;
+  groupName: string;
+  onAssign: (ids: string[]) => Promise<void>;
+  memberIds: Set<string>;
+  isSaving: boolean;
   buttonText?: string;
-  selectInitialPeers?: boolean;
+};
+
+const searchFilter: FilterFn<Peer> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  const peer = row.original;
+  return [peer.name, peer.ip, peer.owner_email, peer.os].some((field) =>
+    (field || "").toLowerCase().includes(query),
+  );
 };
 
 export const AssignGroupToPeerModalContent = ({
-  group,
-  onSuccess,
-  useSave,
-  excludedPeers,
-  showHeader = true,
-  showClose = true,
-  buttonText = "Confirm Changes",
-  selectInitialPeers = true,
+  groupName,
+  onAssign,
+  memberIds,
+  isSaving,
+  buttonText = "Assign Peers",
 }: ContentProps) => {
-  const { data: peers, isLoading } = useFetchApi<Peer[]>("/peers");
-  const { users } = useUsers();
-  const { mutate } = useSWRConfig();
-  const groupRequest = useApiCall<Group>("/groups");
-  const [initialPeersSet, setInitialPeersSet] = useState(false);
+  const { data: peers, isLoading } = usePeers();
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>({});
-  const isAllGroup = group.name === "All";
-  const [sorting, setSorting] = useState([
-    {
-      id: "select",
-      desc: false,
-    },
+  const [sorting, setSorting] = useState<SortingState>([
     {
       id: "name",
       desc: false,
     },
   ]);
 
-  const [groupNameModal, setGroupNameModal] = useState(false);
-  const [groupName, setGroupName] = useState(group.name);
-
-  const onGroupNameUpdate = (name: string) => {
-    setGroupNameModal(false);
-    setGroupName(name);
-  };
-
-  // Get initially selected peers
-  const getInitialSelectedPeers = useCallback(() => {
-    if (!selectInitialPeers) return {};
-    if (!group) return undefined;
-    if (!peers) return undefined;
-    let initialSelectedPeers = group?.peers
-      ?.map((p) => {
-        if (typeof p === "string") return p;
-        return p.id;
-      })
-      .filter((p) => p !== undefined) as string[];
-    if (!initialSelectedPeers) return {};
-
-    // Return Record<string, boolean> for initialSelectedPeers
-    return initialSelectedPeers.reduce(
-      (acc, peerId) => {
-        acc[peerId] = true;
-        return acc;
-      },
-      {} as Record<string, boolean>,
-    );
-  }, [group, peers, selectInitialPeers]);
-
-  const handleOnSave = async (selectedPeers: Peer[]) => {
-    if (!useSave) {
-      onSuccess?.({
-        ...group,
-        name: groupName,
-        peers: selectedPeers.map((peer) => {
-          return {
-            id: peer.id,
-            name: peer.name,
-          } as GroupPeer;
-        }),
-        peers_count: selectedPeers.length,
-        resources: group.resources,
-        keepClientState: true,
-      });
-      return;
-    }
-
-    const hasGroupID = !!group?.id;
-    let request;
-
-    if (hasGroupID) {
-      request = () =>
-        groupRequest.put(
-          {
-            name: group.name,
-            peers: selectedPeers.map((peer) => peer.id),
-            resources: group.resources,
-          },
-          "/" + group?.id,
-        );
-    } else {
-      request = () =>
-        groupRequest.post({
-          name: group.name,
-          peers: selectedPeers.map((peer) => peer.id),
-          resources: group.resources,
-        });
-    }
-    notify({
-      title: "Saving changes",
-      description: `${group?.name || "Group"} was successfully saved.`,
-      promise: request()
-        .then((g: Group) => {
-          mutate("/groups");
-          onSuccess && onSuccess(g);
-        })
-        .catch(() => {}),
-      loadingMessage: "Updating group...",
-    });
-  };
-
-  useEffect(() => {
-    if (initialPeersSet) return;
-    const initialSelectedPeers = getInitialSelectedPeers();
-    if (initialSelectedPeers === undefined) return;
-    setSelectedRows(initialSelectedPeers);
-    setInitialPeersSet(true);
-  }, [getInitialSelectedPeers, initialPeersSet]);
-
   const data = useMemo(() => {
-    if (!initialPeersSet) return;
-    return peers
-      ?.filter((p) => {
-        if (!excludedPeers || excludedPeers.length === 0) return true;
-        return !excludedPeers.find((ep) => ep.id === p.id);
-      })
-      .map((p) => ({
-        ...p,
-        user: users?.find((u) => u.id === p.user_id),
-      }));
-  }, [initialPeersSet, peers, excludedPeers, users]);
+    return peers?.filter((p) => !memberIds.has(p.id));
+  }, [peers, memberIds]);
+
+  const selectedIds = Object.keys(selectedRows).filter(
+    (id) => selectedRows[id] && data?.some((p) => p.id === id),
+  );
 
   return (
     <ModalContent
-      flow={useSave ? "group" : undefined}
       maxWidthClass={"max-w-4xl"}
-      className={cn(peers && peers.length > 0 ? "pb-0" : "pb-8")}
-      showClose={showClose}
+      className={cn(data && data.length > 0 ? "pb-0" : "pb-8")}
+      showClose={false}
     >
-      {groupNameModal && (
-        <EditGroupNameModal
-          initialName={groupName}
-          open={groupNameModal}
-          onOpenChange={setGroupNameModal}
-          onSuccess={onGroupNameUpdate}
-        />
-      )}
-
-      {showHeader && (
-        <div className={"flex items-start justify-between pr-8"}>
-          <ModalHeader
-            title={
-              <div className={"flex items-center gap-2 mb-1 text-nb-gray-100"}>
-                <FolderGit2 size={16} className={"shrink-0"} />
-                <div className={"flex gap-2 items-center"}>
-                  {groupName}
-                  {groupName !== "All" && (
-                    <button
-                      className={
-                        "flex items-center gap-2 text-nb-gray-300 dark:text-neutral-300 hover:text-nb-gray-100 dark:hover:text-neutral-100 transition-all hover:bg-nb-gray-800/60 py-2 px-3 rounded-md cursor-pointer"
-                      }
-                      onClick={() => setGroupNameModal(true)}
-                    >
-                      <PencilLineIcon size={16} />
-                    </button>
-                  )}
+      <DataTable
+        useRowId={true}
+        rowSelection={selectedRows}
+        setRowSelection={setSelectedRows}
+        onRowClick={(row) => row.toggleSelected()}
+        text={"Peers"}
+        resetRowSelectionOnSearch={false}
+        sorting={sorting}
+        keepStateInLocalStorage={false}
+        setSorting={setSorting}
+        columns={PeersTableColumns}
+        data={data}
+        isLoading={isLoading}
+        globalFilterFn={searchFilter}
+        showResetFilterButton={false}
+        tableCellClassName={"!py-1 scale-[95%]"}
+        searchPlaceholder={"Search by name, IP or owner..."}
+        searchClassName={"w-full sm:w-[350px]"}
+        minimal={false}
+        noResultsTitle={"No Peers"}
+        noResultsDescription={"No peers match your search."}
+        paginationPaddingClassName={"px-4 sm:px-6 md:px-8 py-6 flex-wrap gap-4"}
+        mobileRows={(table) => (
+          <AssignCandidateCards
+            table={table}
+            render={(peer) => (
+              <div className={"min-w-0"}>
+                <div className={"truncate text-sm font-medium text-nb-gray-100"}>
+                  {peer.name || "-"}
+                </div>
+                <div className={"truncate text-xs text-nb-gray-400"}>
+                  {[peer.ip, peer.owner_email].filter(Boolean).join(" · ")}
                 </div>
               </div>
-            }
-            description={
-              isAllGroup
-                ? "View assigned peers for this group"
-                : "Manage assigned peers for this group"
-            }
-            color={"blue"}
+            )}
           />
-        </div>
-      )}
-
-      {initialPeersSet ? (
-        <DataTable
-          useRowId={true}
-          rowSelection={selectedRows}
-          setRowSelection={setSelectedRows}
-          onRowClick={(row) => row.toggleSelected()}
-          text={"Peers"}
-          resetRowSelectionOnSearch={false}
-          uniqueKey={group?.id ?? group?.name}
-          sorting={sorting}
-          keepStateInLocalStorage={false}
-          setSorting={setSorting}
-          columns={PeersTableColumns}
-          data={data}
-          isLoading={isLoading && !initialPeersSet}
-          tableCellClassName={"!py-1 scale-[95%]"}
-          searchPlaceholder={"Search by name, IP or owner..."}
-          searchClassName={"w-[350px]"}
-          minimal={false}
-          columnVisibility={{
-            connected: false,
-            select: !isAllGroup,
-            approval_required: false,
-            group_name_strings: false,
-            group_names: false,
-            ip: false,
-            user_name: false,
-            user_email: false,
-          }}
-          getStartedCard={
-            <NoResultsCard
-              className={"mb-8"}
-              title={"You don't have any peers to assign"}
-              description={
-                "In order to assign peers to this group you need to have at least one peer that is not already part of this group."
-              }
-              icon={<PeerIcon className={"fill-nb-gray-200"} size={14} />}
-            />
-          }
-          rightSide={(table) => (
-            <div className={"ml-auto flex items-center gap-5"}>
-              <div className={"text-sm"}>
-                {Object.keys(selectedRows).length > 0 && (
-                  <div className={"text-nb-gray-200"}>
-                    <span className={"text-netbird font-medium"}>
-                      {Object.keys(selectedRows).length}
-                    </span>{" "}
-                    Peer(s) selected
-                  </div>
-                )}
-              </div>
-              {!isAllGroup && (
-                <Button
-                  variant={"primary"}
-                  className={"ml-auto"}
-                  disabled={
-                    peers?.length === 0 ||
-                    Object.keys(selectedRows).length === 0
-                  }
-                  onClick={() => {
-                    const selectedPeers = table
-                      .getSelectedRowModel()
-                      .rows.map((row) => row.original);
-                    handleOnSave(selectedPeers).then();
-                  }}
-                >
-                  {buttonText}
-                </Button>
+        )}
+        getStartedCard={
+          <NoResultsCard
+            className={"mb-8"}
+            title={"You don't have any peers to assign"}
+            description={`Every peer is already in ${groupName}, or there are no peers yet.`}
+            icon={<PeerIcon className={"fill-nb-gray-200"} size={14} />}
+          />
+        }
+        rightSide={() => (
+          <div className={"ml-auto flex items-center gap-5"}>
+            <div className={"text-sm"}>
+              {selectedIds.length > 0 && (
+                <div className={"text-nb-gray-200"}>
+                  <span className={"text-netbird font-medium"}>
+                    {selectedIds.length}
+                  </span>{" "}
+                  Peer(s) selected
+                </div>
               )}
             </div>
-          )}
-        />
-      ) : (
-        <SkeletonTable withHeader={false} />
-      )}
+            <Button
+              variant={"primary"}
+              className={"ml-auto"}
+              disabled={selectedIds.length === 0 || isSaving}
+              onClick={() => onAssign(selectedIds)}
+            >
+              {isSaving ? "Assigning..." : buttonText}
+            </Button>
+          </div>
+        )}
+      />
     </ModalContent>
   );
 };
@@ -342,17 +177,15 @@ export const AssignGroupToPeerModalContent = ({
 export const PeersTableColumns: ColumnDef<Peer>[] = [
   {
     id: "select",
-    header: ({ table, column }) => (
+    header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
           checked={table.getIsAllPageRowsSelected()}
-          onCheckedChange={(value) => table.toggleAllRowsSelected(!!value)}
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
           aria-label="Select all"
         />
       </div>
     ),
-    accessorFn: (peer) => peer.id,
-    sortingFn: "checkbox",
     cell: ({ row }) => {
       return (
         <div className={"min-w-[20px] max-w-[20px]"}>
@@ -365,63 +198,31 @@ export const PeersTableColumns: ColumnDef<Peer>[] = [
         </div>
       );
     },
+    enableSorting: false,
   },
   {
     accessorKey: "name",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
+    accessorFn: (peer) => peer.name || "",
     sortingFn: "text",
     cell: ({ row }) => <PeerNameCell peer={row.original} linkToPeer={false} />,
-  },
-  {
-    id: "approval_required",
-    accessorKey: "approval_required",
-    sortingFn: "basic",
-    accessorFn: (peer) => peer.approval_required,
-  },
-  {
-    id: "connected",
-    accessorKey: "connected",
-    accessorFn: (peer) => peer.connected,
-  },
-  {
-    accessorKey: "ip",
-    sortingFn: "text",
-  },
-  {
-    id: "user_name",
-    accessorFn: (peer) => (peer.user ? peer.user?.name : "Unknown"),
-  },
-  {
-    id: "user_email",
-    accessorFn: (peer) => (peer.user ? peer.user?.email : "Unknown"),
   },
   {
     accessorKey: "dns_label",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Address</DataTableHeader>;
     },
+    accessorFn: (peer) => peer.dns_label || peer.ip || "",
     cell: ({ row }) => <PeerAddressCell peer={row.original} />,
-  },
-  {
-    accessorKey: "group_name_strings",
-    accessorFn: (peer) => peer.groups?.map((g) => g?.name || "").join(", "),
-    sortingFn: "text",
-  },
-  {
-    accessorKey: "group_names",
-    accessorFn: (peer) => peer.groups?.map((g) => g?.name || ""),
-    sortingFn: "text",
-    filterFn: "arrIncludesSome",
   },
   {
     accessorKey: "os",
     header: ({ column }) => {
       return <DataTableHeader column={column}>OS</DataTableHeader>;
     },
-    cell: ({ row }) => (
-      <PeerOSCell os={row.original.os} serial={row.original.serial_number} />
-    ),
+    accessorFn: (peer) => peer.os || "",
+    cell: ({ row }) => <PeerOSCell os={row.original.os || ""} />,
   },
 ];

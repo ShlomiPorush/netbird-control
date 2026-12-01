@@ -2,25 +2,21 @@
 "use client";
 
 import Paragraph from "@nb/components/Paragraph";
-import SkeletonTable from "@nb/components/skeletons/SkeletonTable";
-import { RestrictedAccess } from "@nb/components/ui/RestrictedAccess";
 import { usePortalElement } from "@nb/hooks/usePortalElement";
 import { ExternalLinkIcon } from "lucide-react";
-import React, { lazy, Suspense } from "react";
-import Breadcrumbs from "@nb/components/Breadcrumbs";
 import InlineLink from "@nb/components/InlineLink";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import PageContainer from "@nb/layouts/PageContainer";
-
-const GroupsTable = lazy(() => import("@nb/modules/groups/table/GroupsTable"));
+import GroupsTable from "@nb/modules/groups/table/GroupsTable";
+import { useNetbirdRefresh } from "@/lib/mutations";
+import { useGroups } from "@/lib/queries";
 
 export default function GroupsPage() {
-  const { permission } = usePermissions();
+  const { data: groups, isPending, error, refetch } = useGroups();
+  const refresh = useNetbirdRefresh();
   const { ref: headingRef, portalTarget } =
     usePortalElement<HTMLHeadingElement>();
 
   return (
-    <PageContainer>
+    <>
       <div className={"p-default py-6"}>
         <h1 ref={headingRef}>Groups</h1>
         <Paragraph>
@@ -34,11 +30,18 @@ export default function GroupsPage() {
           </InlineLink>
         </Paragraph>
       </div>
-      <RestrictedAccess hasAccess={permission.groups.read} page={"Groups"}>
-        <Suspense fallback={<SkeletonTable />}>
-          <GroupsTable headingTarget={portalTarget} />
-        </Suspense>
-      </RestrictedAccess>
-    </PageContainer>
+      <GroupsTable
+        groups={groups}
+        isLoading={isPending}
+        loadError={groups || !error ? undefined : error.message}
+        headingTarget={portalTarget}
+        onRefresh={() => {
+          refresh
+            .mutateAsync()
+            .catch(() => undefined)
+            .then(() => refetch());
+        }}
+      />
+    </>
   );
 }

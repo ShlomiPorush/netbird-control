@@ -2,8 +2,8 @@
 import Badge from "@nb/components/Badge";
 import FullTooltip from "@nb/components/FullTooltip";
 import { cn } from "@nb/utils/helpers";
-import { useRouter } from "next/navigation";
 import React from "react";
+import { useNavigate } from "react-router-dom";
 
 type Props = {
   icon: React.ReactNode;
@@ -21,10 +21,10 @@ export default function GroupsCountCell({
   href,
   hidden = false,
 }: Props) {
-  const router = useRouter();
+  const navigate = useNavigate();
 
   const handleClick = () => {
-    href && router.push(href);
+    href && navigate(href);
   };
 
   return (

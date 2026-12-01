@@ -1,19 +1,15 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
 import FullTooltip from "@nb/components/FullTooltip";
-import { notify } from "@nb/components/Notification";
 import { DataTableMultiSelectPopup } from "@nb/components/table/DataTableMultiSelectPopup";
-import { ErrorResponse, useApiCall } from "@nb/utils/api";
 import { FolderGit2, Trash2 } from "lucide-react";
-import { useSWRConfig } from "swr";
-import { useDialog } from "@nb/contexts/DialogProvider";
-import { useGroups } from "@nb/contexts/GroupsProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { Group } from "@nb/interfaces/Group";
-import { GroupUsage } from "@nb/modules/groups/useGroupsUsage";
+import { FailureList } from "@/components/groups/FailureList";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useBulkDeleteGroups } from "@/lib/mutations";
+import type { NbGroup } from "@/lib/types";
 
 type Props = {
-  selectedGroups?: GroupUsage[];
+  selectedGroups?: NbGroup[];
   onCanceled?: () => void;
 };
 
@@ -21,73 +17,40 @@ export const GroupsMultiSelect = ({
   selectedGroups = [],
   onCanceled,
 }: Readonly<Props>) => {
-  const { mutate } = useSWRConfig();
-  const { confirm } = useDialog();
-  const { deleteGroupDropdownOption } = useGroups();
-  const { permission } = usePermissions();
-  const groupCall = useApiCall<Group>("/groups", true);
+  const confirm = useConfirm();
+  const bulkDelete = useBulkDeleteGroups();
   const groupCount = selectedGroups.length;
 
   const deleteAllGroups = async () => {
-    if (!permission.groups.delete || groupCount === 0) return;
+    if (groupCount === 0) return;
+    const ids = selectedGroups.map((group) => group.id);
 
     const choice = await confirm({
-      title: `Delete ${groupCount} ${groupCount > 1 ? "groups" : "group"}?`,
-      description: `Are you sure you want to delete ${
-        groupCount > 1 ? "these groups" : "this group"
-      }? This action cannot be undone.`,
-      confirmText: "Delete All",
-      cancelText: "Cancel",
-      type: "danger",
+      title: `Delete ${groupCount} ${groupCount > 1 ? "Groups" : "Group"}?`,
+      message: `${groupCount} selected ${
+        groupCount > 1 ? "groups" : "group"
+      } will be permanently removed from NetBird. This can't be undone.`,
+      confirmText: "Delete",
     });
     if (!choice) return;
 
-    // Take the batch and drop the selection now rather than when the requests
-    // land, so a slow batch cannot wipe a selection the user made in the
-    // meantime, and the popup acknowledges the confirmation immediately.
-    const groupsToDelete = selectedGroups;
-    onCanceled?.();
-
-    // allSettled, not all: the in-use counts driving the checkboxes come from a
-    // client-side snapshot, so the server can still reject an individual group.
-    // The table has to refresh for the ones that did get deleted either way.
-    const promise = Promise.allSettled(
-      groupsToDelete.map((group) => groupCall.del({}, `/${group.id}`)),
-    ).then((results) => {
-      results.forEach((result, index) => {
-        if (result.status === "fulfilled") {
-          deleteGroupDropdownOption(groupsToDelete[index].name);
-        }
+    try {
+      const result = await bulkDelete.mutateAsync(ids);
+      onCanceled?.();
+      if (result?.failed?.length) {
+        await confirm({
+          title: `${result.failed.length} Couldn't Be Deleted`,
+          message: <FailureList failed={result.failed} />,
+          confirmText: "OK",
+        });
+      }
+    } catch (error) {
+      await confirm({
+        title: "Delete Failed",
+        message: (error as Error).message,
+        confirmText: "OK",
       });
-      mutate("/groups");
-
-      const failures = results.filter((r) => r.status === "rejected");
-      if (failures.length === 0) return;
-
-      const firstError = failures[0].reason as ErrorResponse | undefined;
-      const failureMessage = firstError?.message ?? "Something went wrong...";
-      return Promise.reject({
-        code: firstError?.code ?? 418,
-        requestId: firstError?.requestId,
-        message:
-          failures.length === groupCount
-            ? failureMessage
-            : `${failures.length} of ${groupCount} groups could not be deleted. ${failureMessage}`,
-      } satisfies ErrorResponse);
-    });
-
-    notify({
-      title: "Delete Groups",
-      description:
-        groupCount > 1
-          ? "Groups were successfully deleted"
-          : "Group was successfully deleted",
-      promise,
-      loadingMessage:
-        groupCount > 1
-          ? "Deleting the selected groups..."
-          : "Deleting the selected group...",
-    });
+    }
   };
 
   return (
@@ -103,7 +66,7 @@ export const GroupsMultiSelect = ({
             size={"xs"}
             className={"!h-9 !w-9"}
             onClick={deleteAllGroups}
-            disabled={!permission.groups.delete}
+            disabled={bulkDelete.isPending}
             aria-label={"Delete selected groups"}
           >
             <Trash2 size={16} className={"shrink-0"} />

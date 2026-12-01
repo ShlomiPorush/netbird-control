@@ -21,6 +21,14 @@ To move to a newer upstream commit, run the script for the old commit and for th
 
 ## Changes made by hand after the import
 
+- `app/(dashboard)/group/page.tsx` (2026-12-02):
+  - The page is `/groups/:id` and reads the app's group detail and viewer instead of the group request and the permissions, group and routes providers. Loading shows a spinner, and a failed request shows "Group Not Found".
+  - The header shows the group's icon, its name and the in-use dot. For admins on an API-issued group other than `All`, a pencil opens the rename modal, which renames with the app's `useRenameGroup`.
+  - The tabs are Users, Peers, Policies, Resources, Network Routes, Nameservers, Zones and Setup Keys, with the counts from the group detail. `?tab=users|peers|policies|resources|routes|nameservers|zones|setup-keys` chooses the tab, and a change replaces the address. The default tab is Users, or Policies for `All`, and choosing the default tab removes the parameter. `All` keeps its Users, Peers and Setup Keys tabs.
+  - Membership changes and Add Policy need an admin and a group other than `All`. Create Resource and Add Setup Key need an admin.
+  - The Policies, Resources, Network Routes, Nameservers, Zones and Setup Keys tabs are the app's read-only tables (`components/groups/GroupReferenceSections.tsx`) instead of the dashboard's section modules.
+  - Uses React Router instead of `next/navigation` and `useRedirect`. Removed the page container and the restricted-access view.
+- `app/(dashboard)/groups/page.tsx` (2026-12-02): Reads the app's groups list and passes a failed first load to the table. Refresh asks the app to refresh from NetBird (`POST /api/refresh`) and reloads the groups. Removed the page container, the permissions provider, the restricted-access view and the lazy loading.
 - `app/(dashboard)/peer/page.tsx` (2026-12-01):
   - The page is `/peers/:id` and reads the app's peer detail and viewer instead of the peer, permissions, countries, routes and reverse proxy providers. A failed request shows "Peer Not Found", and loading shows the peer skeleton.
   - The tabs are Overview and Traffic Events, chosen by `?tab=overview|traffic`. Traffic Events shows the app's own traffic view inside an element with the `nb-legacy` class. Removed the network routes, accessible peers, services and remote jobs tabs.
@@ -107,6 +115,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/table/DataTableGlobalSearch.tsx` (2026-12-01): Removed the Mod+K shortcut and its label, because Mod+K opens the app's search.
 - `components/table/DataTableHeader.tsx` (2026-12-01): Removed the server-pagination sort sync and its `name` prop. Imports `Column` from `@tanstack/react-table`.
 - `components/table/DataTableRowsPerPage.tsx` (2026-12-01): Offers 10, 25, 50 and 100 rows. The items sit in a `CommandList`, and opening the menu focuses the command root, so the arrow keys and Enter work.
+- `components/ui/AddGroupButton.tsx` (2026-12-02): Creates the group with the app's `useCreateGroup` and then opens `/groups/:id`. A refusal shows the server's message in the modal, and the button shows the pending state. The name is trimmed and limited to 100 characters, and Enter creates the group. Removed the toast, the SWR refresh and the permission check; the caller decides when the button shows.
 - `components/ui/AddPeerDropdown.tsx` (2026-12-01): Offers User Device and Server only. Removed the peers fetch, the OIDC user and the first-run flag. The menu closes when an item opens the modal, so Escape and the trigger act on the modal and the menu as expected. Closing the modal asks the app to refresh and reloads the peers.
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
 - `components/ui/GroupBadge.tsx` (2026-12-01): The group page is a React Router link to `/groups/:id` (with `?tab=`) instead of a push to `/group?id=`. The click handler runs only when one is given.
@@ -136,6 +145,35 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the padding for the collapsed rail, because the rail keeps its width in the layout.
   - Added `min-w-0`.
 - `modules/common-table-rows/LastTimeRow.tsx` (2026-12-01): Accepts a date string.
+- `modules/groups/AssignPeerToGroupModal.tsx` (2026-12-02): Lists the app's peers that are not in the group, with search by name, IP, owner or OS, and passes the selected peer ids to the caller. The modal stays open with the pending state until the change is saved. The header checkbox selects the current page. Below `md` the rows show as selectable cards and the search takes the full width. Removed the group name header and its rename modal, the save request, the toast, the users provider, the preselected members and the hidden columns.
+- `modules/groups/AssignUserToGroupModal.tsx` (2026-12-02): Lists the app's users that are neither service users nor in the group, with search by name, e-mail or role, and passes the selected user ids to the caller. The modal stays open with the pending state until the change is saved. The header checkbox selects the current page. Status and Last Login use the app's user rules. Below `md` the rows show as selectable cards and the search takes the full width.
+- `modules/groups/EditGroupNameModal.tsx` (2026-12-02): Checks for a duplicate name against the app's groups list. Saves through the caller's callback, shows a refusal in the modal and shows the pending state. The name is trimmed and limited to 100 characters, and Enter saves.
+- `modules/groups/GroupsMultiSelect.tsx` (2026-12-02): Deletes the selected groups with the app's `useBulkDeleteGroups` after the app's confirmation. A dialog lists the groups that the server could not delete, and a failed request shows the server's message. Removed the request per group, the toast, the groups provider and the permission check.
+- `modules/groups/details/GroupDetailsRemoveCell.tsx` (2026-12-02): Reduced to the Remove button. It takes the callback and a disabled state and does not pass the click to the row. Removed the peer and user variants and their providers.
+- `modules/groups/details/GroupDetailsTableContainer.tsx` (2026-12-02): Uses the `p-default` padding.
+- `modules/groups/details/GroupPeersSection.tsx` (2026-12-02):
+  - Shows the group's peers from the app's group detail: Name with the owner, Address, OS with the version, Owner, Last Seen and Remove. Search covers name, IP, DNS label, owner and OS, and Refresh asks the app to refresh from NetBird. A row opens `/peers/:id`.
+  - Assign Peers and Remove save the group's full peer list, built from the group detail, with the app's `useSetGroupPeers`. Remove asks for confirmation. Removing the selection takes the selected rows of the current page only. A refusal shows the server's message.
+  - The selection, Assign Peers and Remove show only when the caller allows changes.
+  - Below `md` the rows show as the app's cards. The table scrolls inside its card instead of widening the page, the cells use a smaller padding, and the Name, Address and Owner columns shrink and truncate.
+  - Removed the group and permissions providers and the Install NetBird button.
+- `modules/groups/details/GroupUsersSection.tsx` (2026-12-02):
+  - Shows the group's users from the app's group detail in its own table: Name, Role, Status, a read-only Blocked badge, Last Login and Remove. Search covers name, e-mail and role, and Refresh asks the app to refresh from NetBird. A row opens `/users/:id`.
+  - Assign Users and Remove change the membership with the app's `useAssignGroupUsers`. A dialog lists the users that the server could not add or remove, and a failed request shows the server's message. Remove asks for confirmation. Removing the selection takes the selected rows of the current page only.
+  - The selection, Assign Users and Remove show only when the caller allows changes.
+  - Below `md` the rows show as the app's cards. The table scrolls inside its card instead of widening the page, and the cells use a smaller padding.
+  - Removed the dashboard's users table, the block switch, the Invite User button and the group and permissions providers.
+- `modules/groups/table/GroupsActionCell.tsx` (2026-12-02): The menu offers View Details and, for admins, Delete. Delete follows the app's rules: the `All` group and groups that a policy, resource, route, nameserver, zone or setup key references cannot be deleted, and the menu shows the reason as text. Delete asks for confirmation with the group's peer and user counts, deletes with the app's `useDeleteGroup` and shows a refusal. The menu also shows for `All`. Removed Rename, the group and permissions providers and the tooltips.
+- `modules/groups/table/GroupsCountCell.tsx` (2026-12-02): Uses React Router instead of `next/navigation`.
+- `modules/groups/table/GroupsNameCell.tsx` (2026-12-02): Opens `/groups/:id` through React Router, and the name truncates inside the cell.
+- `modules/groups/table/GroupsTable.tsx` (2026-12-02):
+  - Takes the app's groups list, which already holds the eight counts, and a refresh callback instead of `useGroupsUsage`.
+  - The in-use dot, the Usage filter, deletion and the bulk selection follow the app's rules (`components/groups/groupRules.ts`): a group is in use when any count is above zero, and `All` and groups with references cannot be deleted. A disabled checkbox shows the reason as its tooltip. The selection needs an admin.
+  - The count badges link to the group's tab and show for every group, `All` included.
+  - Search covers the name only. Filters, rows per page and Refresh sit in the toolbar. Filters and search are not kept; sorting and paging are kept as upstream keeps them.
+  - The bulk Delete takes the selected rows of the current page only.
+  - A row opens the group, except on the checkbox, the count badges and the menu. Below `md` the rows show as the app's cards. A failed first load shows the error with a Refresh button, and an empty list offers Create Group.
+  - Removed the group and permissions providers and `useGroupsUsage`.
 - `modules/peer/MinimalPeersTable.tsx` (2026-12-02):
   - Takes the app's peers and a refresh callback instead of SWR and the permissions provider. A row opens `/peers/:id`.
   - Search covers name, IP and DNS label. The Online and Offline buttons use a filter that keeps the false value, and All shows every peer.

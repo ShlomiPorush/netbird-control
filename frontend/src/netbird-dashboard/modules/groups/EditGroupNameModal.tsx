@@ -11,26 +11,29 @@ import ModalHeader from "@nb/components/modal/ModalHeader";
 import { trim } from "lodash";
 import * as React from "react";
 import { useMemo, useState } from "react";
-import { useGroups } from "@nb/contexts/GroupsProvider";
+import { useGroups } from "@/lib/queries";
 
 type Props = {
   initialName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSuccess: (name: string) => void;
+  onSave: (name: string) => Promise<void>;
+  isSaving?: boolean;
 };
 export const EditGroupNameModal = ({
   initialName,
   onOpenChange,
   open,
-  onSuccess,
+  onSave,
+  isSaving = false,
 }: Props) => {
   const [name, setName] = useState(initialName);
-  const { groups } = useGroups();
+  const { data: groups } = useGroups();
   const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   const isDisabled = useMemo(() => {
-    if (name === initialName) return true;
+    if (trim(name) === initialName) return true;
     if (error !== "") return true;
     const trimmedName = trim(name);
     return trimmedName.length === 0;
@@ -38,13 +41,26 @@ export const EditGroupNameModal = ({
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newName = e.target.value;
-    const findGroup = groups?.find((g) => g.name === newName);
+    const findGroup = groups?.find(
+      (g) => g.name === trim(newName) && g.name !== initialName,
+    );
     if (findGroup) {
       setError("This group already exists. Please choose another name.");
     } else {
       setError("");
     }
+    setSaveError("");
     setName(newName);
+  };
+
+  const save = async () => {
+    if (isDisabled || isSaving) return;
+    setSaveError("");
+    try {
+      await onSave(trim(name));
+    } catch (e) {
+      setSaveError((e as Error).message);
+    }
   };
 
   return (
@@ -62,9 +78,19 @@ export const EditGroupNameModal = ({
               data-testid="group-name-input"
               placeholder={"e.g., Developers"}
               value={name}
+              maxLength={100}
+              autoFocus
               onChange={handleNameChange}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") save();
+              }}
               error={error}
             />
+            {saveError && (
+              <p className={"mt-2 text-sm !text-red-500"} role={"alert"}>
+                {saveError}
+              </p>
+            )}
           </div>
         </div>
 
@@ -80,11 +106,11 @@ export const EditGroupNameModal = ({
               variant={"primary"}
               className={"w-full"}
               data-testid="save-group-name"
-              onClick={() => onSuccess(name)}
-              disabled={isDisabled}
+              onClick={save}
+              disabled={isDisabled || isSaving}
               type={"submit"}
             >
-              Save
+              {isSaving ? "Saving..." : "Save"}
             </Button>
           </div>
         </ModalFooter>

@@ -14,13 +14,13 @@ import type { ReactNode } from 'react';
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Activity = lazy(() => import('@/pages/Activity'));
 const Admin = lazy(() => import('@/pages/Admin'));
-const Groups = lazy(() => import('@/pages/Groups'));
-const GroupDetail = lazy(() => import('@/pages/GroupDetail'));
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
 const NbPeers = lazy(() => import('@nb/app/(dashboard)/peers/page'));
 const NbPeer = lazy(() => import('@nb/app/(dashboard)/peer/page'));
 const NbUsers = lazy(() => import('@nb/app/(dashboard)/team/users/page'));
 const NbUser = lazy(() => import('@nb/app/(dashboard)/team/user/page'));
+const NbGroups = lazy(() => import('@nb/app/(dashboard)/groups/page'));
+const NbGroup = lazy(() => import('@nb/app/(dashboard)/group/page'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
 const Policies = lazy(() => import('@/pages/Policies'));
@@ -94,13 +94,13 @@ export default function App() {
         <Route path="peers/:id" element={<NbPeer />} />
         <Route path="users" element={<AdminRoute><NbUsers /></AdminRoute>} />
         <Route path="users/:id" element={<NbUser />} />
-        <Route path="groups" element={<AdminRoute><Groups /></AdminRoute>} />
+        <Route path="groups" element={<AdminRoute><NbGroups /></AdminRoute>} />
+        <Route path="groups/:id" element={<AdminRoute><NbGroup /></AdminRoute>} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="activity" element={<Activity />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><Admin /></PermRoute>} />
-        <Route path="groups/:id" element={<AdminRoute><GroupDetail /></AdminRoute>} />
         <Route path="policies" element={<AdminRoute><Policies /></AdminRoute>} />
         <Route path="networks" element={<NetworksList />} />
         <Route path="networks/:id" element={<NetworkDetail />} />

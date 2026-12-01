@@ -1,9 +1,13 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
+import Button from "@nb/components/Button";
 import { Checkbox } from "@nb/components/Checkbox";
 import FullTooltip from "@nb/components/FullTooltip";
+import SquareIcon from "@nb/components/SquareIcon";
 import { DataTable } from "@nb/components/table/DataTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
+import DataTableRefreshButton from "@nb/components/table/DataTableRefreshButton";
 import DataTableResetFilterButton from "@nb/components/table/DataTableResetFilterButton";
+import { DataTableRowsPerPage } from "@nb/components/table/DataTableRowsPerPage";
 import {
   formatRadioChip,
   RadioOption,
@@ -14,38 +18,95 @@ import {
   TableFilterDef,
   TableFiltersButton,
 } from "@nb/components/table/TableFilters";
+import GetStartedTest from "@nb/components/ui/GetStartedTest";
 import {
   ColumnDef,
+  FilterFn,
   RowSelectionState,
   SortingState,
 } from "@tanstack/react-table";
-import { removeAllSpaces } from "@nb/utils/helpers";
-import { Layers3Icon } from "lucide-react";
-import { usePathname } from "next/navigation";
-import React, { useEffect, useMemo, useState } from "react";
-import AccessControlIcon from "@nb/assets/icons/AccessControlIcon";
-import DNSIcon from "@nb/assets/icons/DNSIcon";
-import DNSZoneIcon from "@nb/assets/icons/DNSZoneIcon";
-import NetworkRoutesIcon from "@nb/assets/icons/NetworkRoutesIcon";
-import PeerIcon from "@nb/assets/icons/PeerIcon";
-import SetupKeysIcon from "@nb/assets/icons/SetupKeysIcon";
-import TeamIcon from "@nb/assets/icons/TeamIcon";
+import { AlertTriangle, FolderGit2, RefreshCcw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AddGroupButton } from "@nb/components/ui/AddGroupButton";
-import { GroupProvider } from "@nb/contexts/GroupProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
+import type { Group } from "@nb/interfaces/Group";
 import { GroupsMultiSelect } from "@nb/modules/groups/GroupsMultiSelect";
 import GroupsActionCell from "@nb/modules/groups/table/GroupsActionCell";
 import GroupsCountCell from "@nb/modules/groups/table/GroupsCountCell";
 import GroupsNameCell from "@nb/modules/groups/table/GroupsNameCell";
-import useGroupsUsage, {
-  canDeleteGroup,
-  groupDeleteDisabledReason,
-  GroupUsage,
-  isGroupInUse,
-} from "@nb/modules/groups/useGroupsUsage";
+import { GroupCards } from "@/components/groups/GroupCards";
+import { GROUP_TAB_ICONS } from "@/components/groups/groupIcons";
+import {
+  GROUP_TABS,
+  type GroupCounts,
+  type GroupTab,
+  groupDeletable,
+  groupDeleteBlockedReason,
+  groupInUse,
+  groupTabHref,
+} from "@/components/groups/groupRules";
+import { useViewer } from "@/contexts/ViewerContext";
+import type { NbGroup } from "@/lib/types";
 
-export const GroupsTableColumns: ColumnDef<GroupUsage>[] = [
+const COUNT_TOOLTIPS: Record<GroupTab, string> = {
+  users: "Users",
+  peers: "Peers",
+  policies: "Policies",
+  resources: "Network Resources",
+  routes: "Network Routes",
+  nameservers: "Nameservers",
+  zones: "Zones",
+  "setup-keys": "Setup Keys",
+};
+
+const ROW_CLICK_IGNORED = new Set<string>([
+  "select",
+  "id",
+  ...GROUP_TABS.map((t) => t.countKey),
+]);
+
+const searchFilter: FilterFn<NbGroup> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  return row.original.name.toLowerCase().includes(query);
+};
+
+const countColumns: ColumnDef<NbGroup>[] = GROUP_TABS.map((tab) => ({
+  accessorKey: tab.countKey,
+  header: ({ column }) => {
+    return (
+      <DataTableHeader
+        column={column}
+        center={tab.key === "setup-keys"}
+        tooltip={
+          <div className={"text-xs normal-case"}>{COUNT_TOOLTIPS[tab.key]}</div>
+        }
+      >
+        {GROUP_TAB_ICONS[tab.key](12)}
+      </DataTableHeader>
+    );
+  },
+  cell: ({ row }) => (
+    <GroupsCountCell
+      icon={GROUP_TAB_ICONS[tab.key](10)}
+      groupName={row.original.name}
+      href={groupTabHref(row.original.id, tab.key)}
+      text={
+        tab.key === "policies"
+          ? row.original.policies_count === 1
+            ? "Policy"
+            : "Policies"
+          : tab.usedIn
+      }
+      count={(row.original[tab.countKey] as number) || 0}
+    />
+  ),
+}));
+
+export const GroupsTableColumns = (
+  canDelete: boolean,
+): ColumnDef<NbGroup>[] => [
   {
     id: "select",
     header: ({ table }) => (
@@ -66,7 +127,7 @@ export const GroupsTableColumns: ColumnDef<GroupUsage>[] = [
     ),
     cell: ({ row }) => {
       const canSelect = row.getCanSelect();
-      const disabledReason = groupDeleteDisabledReason(row.original);
+      const disabledReason = groupDeleteBlockedReason(row.original);
       return (
         <div className={"min-w-[20px] max-w-[20px]"}>
           <FullTooltip
@@ -99,249 +160,64 @@ export const GroupsTableColumns: ColumnDef<GroupUsage>[] = [
         <GroupsNameCell
           active={in_use}
           group={{
-            id: row.original?.id,
-            issued: row.original?.issued,
-            name: row.original?.name,
+            id: row.original.id,
+            issued: row.original.issued as Group["issued"],
+            name: row.original.name,
           }}
         />
       );
     },
     sortingFn: "text",
   },
-  {
-    accessorKey: "users_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          tooltip={<div className={"text-xs normal-case"}>Users</div>}
-        >
-          <TeamIcon size={12} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<TeamIcon size={10} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=users`}
-        hidden={row.original.name === "All"}
-        text={"User(s)"}
-        count={row.original.users_count}
-      />
-    ),
-  },
-  {
-    accessorKey: "peers_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          tooltip={<div className={"text-xs normal-case"}>Peers</div>}
-        >
-          <PeerIcon size={12} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<PeerIcon size={10} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=peers`}
-        hidden={row.original.name === "All"}
-        text={"Peer(s)"}
-        count={row.original.peers_count}
-      />
-    ),
-  },
-  {
-    accessorKey: "policies_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          tooltip={<div className={"text-xs normal-case"}>Policies</div>}
-        >
-          <AccessControlIcon size={12} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<AccessControlIcon size={10} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=policies`}
-        text={row.original.policies_count === 1 ? "Policy" : "Policies"}
-        count={row.original.policies_count}
-      />
-    ),
-  },
-  {
-    accessorKey: "resources_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          tooltip={
-            <div className={"text-xs normal-case"}>Network Resources</div>
-          }
-        >
-          <Layers3Icon size={12} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<Layers3Icon size={10} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=resources`}
-        text={"Network Resource(s)"}
-        count={row.original.resources_count}
-      />
-    ),
-  },
-  {
-    accessorKey: "routes_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          tooltip={<div className={"text-xs normal-case"}>Network Routes</div>}
-        >
-          <NetworkRoutesIcon size={12} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<NetworkRoutesIcon size={10} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=network-routes`}
-        text={"Network Route(s)"}
-        count={row.original.routes_count}
-      />
-    ),
-  },
-  {
-    accessorKey: "nameservers_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          tooltip={<div className={"text-xs normal-case"}>Nameservers</div>}
-        >
-          <DNSIcon size={12} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<DNSIcon size={10} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=nameservers`}
-        text={"Nameserver(s)"}
-        count={row.original.nameservers_count}
-      />
-    ),
-  },
-  {
-    accessorKey: "zones_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          tooltip={<div className={"text-xs normal-case"}>Zones</div>}
-        >
-          <DNSZoneIcon size={16} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<DNSZoneIcon size={14} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=zones`}
-        text={"Zone(s)"}
-        count={row.original.zones_count}
-      />
-    ),
-  },
-  {
-    accessorKey: "setup_keys_count",
-    header: ({ column }) => {
-      return (
-        <DataTableHeader
-          column={column}
-          center={true}
-          tooltip={<div className={"text-xs normal-case"}>Setup Keys</div>}
-        >
-          <SetupKeysIcon size={12} />
-        </DataTableHeader>
-      );
-    },
-    cell: ({ row }) => (
-      <GroupsCountCell
-        icon={<SetupKeysIcon size={10} />}
-        groupName={row.original.name}
-        href={`/group?id=${row.original.id}&tab=setup-keys`}
-        hidden={row.original.name === "All"}
-        text={"Setup Key(s)"}
-        count={row.original.setup_keys_count}
-      />
-    ),
-  },
+  ...countColumns,
   {
     id: "in_use",
     header: ({ column }) => {
       return <DataTableHeader column={column}>In Use</DataTableHeader>;
     },
     sortingFn: "basic",
-    accessorFn: isGroupInUse,
+    accessorFn: (group) => groupInUse(group as GroupCounts),
   },
   {
     accessorKey: "id",
     header: "",
+    enableSorting: false,
     cell: ({ row }) => (
-      <GroupProvider group={row.original} isDetailPage={false}>
-        <GroupsActionCell group={row.original} inUse={row.getValue("in_use")} />
-      </GroupProvider>
+      <GroupsActionCell group={row.original} canDelete={canDelete} />
     ),
-  },
-  {
-    accessorKey: "search",
-    accessorFn: (row) => removeAllSpaces(row.name),
-    filterFn: "fuzzy",
   },
 ];
 
 type Props = {
+  groups?: NbGroup[];
+  isLoading?: boolean;
+  loadError?: string;
   headingTarget?: HTMLHeadingElement | null;
+  onRefresh: () => void;
 };
 
-export default function GroupsTable({ headingTarget }: Readonly<Props>) {
-  const { data: groups, isLoading } = useGroupsUsage();
-  const { permission } = usePermissions();
-  const path = usePathname();
+export default function GroupsTable({
+  groups,
+  isLoading,
+  loadError,
+  headingTarget,
+  onRefresh,
+}: Readonly<Props>) {
+  const { tenantAdmin } = useViewer();
+  const navigate = useNavigate();
+  const path = useLocation().pathname;
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>({});
-
-  const selectedGroups = useMemo(
-    () =>
-      groups?.filter(
-        (group) => canDeleteGroup(group) && group.id && selectedRows[group.id],
-      ) ?? [],
-    [groups, selectedRows],
-  );
+  const columns = useMemo(() => GroupsTableColumns(tenantAdmin), [tenantAdmin]);
 
   // Drop selections whose group has been deleted or has picked up a dependency
   // since it was checked, so a group can never silently re-enter the batch when
-  // it becomes deletable again. Returning `prev` untouched matters: `groups` is
-  // recomputed from seven endpoints, so this runs on every revalidation.
+  // it becomes deletable again.
   useEffect(() => {
     setSelectedRows((prev) => {
       const selectedIds = Object.keys(prev);
       if (selectedIds.length === 0) return prev;
       const deletableIds = new Set(
-        groups?.filter(canDeleteGroup).map((group) => group.id),
+        groups?.filter(groupDeletable).map((group) => group.id),
       );
       const remaining = selectedIds.filter((id) => deletableIds.has(id));
       if (remaining.length === selectedIds.length) return prev;
@@ -393,59 +269,118 @@ export default function GroupsTable({ headingTarget }: Readonly<Props>) {
     [usageOptions],
   );
 
+  const noGroups = !groups || groups.length === 0;
+
   return (
-    <>
-      <GroupsMultiSelect
-        selectedGroups={selectedGroups}
-        onCanceled={() => setSelectedRows({})}
-      />
-      <DataTable
-        headingTarget={headingTarget}
-        rowSelection={selectedRows}
-        setRowSelection={setSelectedRows}
-        enableRowSelection={(row) =>
-          !!permission.groups.delete && canDeleteGroup(row.original)
-        }
-        useRowId={true}
-        resetRowSelectionOnFilter={true}
-        text={"Groups"}
-        sorting={sorting}
-        isLoading={isLoading}
-        setSorting={setSorting}
-        columns={GroupsTableColumns}
-        data={groups}
-        initialPageSize={25}
-        showResetFilterButton={false}
-        searchPlaceholder={"Search group by name..."}
-        rightSide={() => <AddGroupButton />}
-        aboveTable={(table) => (
-          <TableFilterChips table={table} filters={filterDefs} />
-        )}
-        columnVisibility={{
-          select: !!permission.groups.delete,
-          in_use: false,
-          search: false,
-        }}
-      >
-        {(table) => (
-          <>
-            <TableFiltersButton
-              table={table}
-              filters={filterDefs}
-              disabled={groups?.length == 0}
+    <DataTable
+      headingTarget={headingTarget}
+      rowSelection={selectedRows}
+      setRowSelection={setSelectedRows}
+      enableRowSelection={(row) => tenantAdmin && groupDeletable(row.original)}
+      useRowId={true}
+      resetRowSelectionOnFilter={true}
+      keepFiltersInLocalStorage={false}
+      text={"Groups"}
+      sorting={sorting}
+      isLoading={isLoading}
+      setSorting={setSorting}
+      columns={columns}
+      data={groups}
+      initialPageSize={25}
+      paginationPaddingClassName={"px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"}
+      globalFilterFn={searchFilter}
+      showResetFilterButton={false}
+      searchPlaceholder={"Search group by name..."}
+      noResultsTitle={"No Groups"}
+      noResultsDescription={"No groups match your filters."}
+      onRowClick={(row, cell) => {
+        if (ROW_CLICK_IGNORED.has(cell)) return;
+        navigate(`/groups/${encodeURIComponent(row.original.id)}`);
+      }}
+      mobileRows={(table) => (
+        <GroupCards table={table} canDelete={tenantAdmin} />
+      )}
+      getStartedCard={
+        <GetStartedTest
+          icon={
+            <SquareIcon
+              icon={
+                loadError !== undefined ? (
+                  <AlertTriangle size={20} className={"text-nb-gray-200"} />
+                ) : (
+                  <FolderGit2 size={20} className={"text-nb-gray-200"} />
+                )
+              }
+              color={"gray"}
+              size={"large"}
             />
-            <DataTableResetFilterButton
-              table={table}
-              onClick={() => {
-                table.setPageIndex(0);
-                table.resetColumnFilters();
-                table.resetGlobalFilter();
-                setSelectedRows({});
-              }}
+          }
+          title={loadError !== undefined ? "Couldn't Load Groups" : "No Groups"}
+          description={
+            loadError !== undefined
+              ? `The group list couldn't be loaded (${loadError}). Refresh to try again.`
+              : "Groups are loaded from the NetBird API."
+          }
+          button={
+            loadError !== undefined ? (
+              <Button variant={"primary"} onClick={onRefresh}>
+                <RefreshCcw size={14} />
+                Refresh
+              </Button>
+            ) : (
+              tenantAdmin && (
+                <div className={"flex flex-col items-center justify-center"}>
+                  <AddGroupButton />
+                </div>
+              )
+            )
+          }
+        />
+      }
+      rightSide={(table) => (
+        <>
+          {tenantAdmin && (
+            <GroupsMultiSelect
+              selectedGroups={table
+                .getRowModel()
+                .rows.filter(
+                  (row) => row.getIsSelected() && groupDeletable(row.original),
+                )
+                .map((row) => row.original)}
+              onCanceled={() => setSelectedRows({})}
             />
-          </>
-        )}
-      </DataTable>
-    </>
+          )}
+          {tenantAdmin && !noGroups && <AddGroupButton />}
+        </>
+      )}
+      aboveTable={(table) => (
+        <TableFilterChips table={table} filters={filterDefs} />
+      )}
+      columnVisibility={{
+        select: tenantAdmin,
+        in_use: false,
+      }}
+    >
+      {(table) => (
+        <>
+          <TableFiltersButton
+            table={table}
+            filters={filterDefs}
+            disabled={noGroups}
+          />
+          <DataTableRowsPerPage table={table} disabled={noGroups} />
+          <DataTableRefreshButton onClick={onRefresh} />
+          <DataTableResetFilterButton
+            table={table}
+            onClick={() => {
+              table.setPageIndex(0);
+              table.resetColumnFilters(true);
+              table.setGlobalFilter("");
+              setSelectedRows({});
+            }}
+          />
+        </>
+      )}
+    </DataTable>
   );
 }

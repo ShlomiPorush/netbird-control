@@ -1,8 +1,7 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import { GroupBadgeIcon } from "@nb/components/ui/GroupBadgeIcon";
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
-import { useRouter } from "next/navigation";
-import React from "react";
+import { useNavigate } from "react-router-dom";
 import CircleIcon from "@nb/assets/icons/CircleIcon";
 import { Group } from "@nb/interfaces/Group";
 
@@ -11,14 +10,14 @@ type Props = {
   group: Group;
 };
 export default function GroupsNameCell({ active, group }: Readonly<Props>) {
-  const router = useRouter();
+  const navigate = useNavigate();
   return (
-    <div className={""}>
+    <div className={"min-w-0"}>
       <div
         className={
-          "inline-flex items-center justify-start text-nb-gray-300 dark:text-neutral-300 gap-2.5 py-2 px-3 pr-4 hover:bg-nb-gray-800/60 cursor-pointer rounded-md"
+          "inline-flex max-w-full min-w-0 items-center justify-start text-nb-gray-300 dark:text-neutral-300 gap-2.5 py-2 px-3 pr-4 hover:bg-nb-gray-800/60 cursor-pointer rounded-md"
         }
-        onClick={() => router.push("/group?id=" + group.id)}
+        onClick={() => navigate("/groups/" + encodeURIComponent(group.id ?? ""))}
       >
         <div className={"flex items-center justify-center h-full"}>
           <GroupBadgeIcon id={group?.id} issued={group?.issued} />
@@ -28,7 +27,7 @@ export default function GroupsNameCell({ active, group }: Readonly<Props>) {
           className={"flex flex-col min-w-0 cursor-pointer"}
           aria-label={`View details of group ${group.name}`}
         >
-          <div className={"font-medium flex gap-2 items-center justify-center"}>
+          <div className={"font-medium flex gap-2 items-center min-w-0"}>
             <TextWithTooltip text={group?.name} maxChars={50} />
           </div>
         </div>

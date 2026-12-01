@@ -4,54 +4,53 @@ import { Checkbox } from "@nb/components/Checkbox";
 import { Modal, ModalContent } from "@nb/components/modal/Modal";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
 import NoResultsCard from "@nb/components/ui/NoResultsCard";
-import { ColumnDef, RowSelectionState } from "@tanstack/react-table";
-import useFetchApi from "@nb/utils/api";
+import {
+  ColumnDef,
+  FilterFn,
+  RowSelectionState,
+  SortingState,
+} from "@tanstack/react-table";
 import { cn } from "@nb/utils/helpers";
-import dayjs from "dayjs";
-import * as React from "react";
 import { useMemo, useState } from "react";
 import TeamIcon from "@nb/assets/icons/TeamIcon";
 import { DataTable } from "@nb/components/table/DataTable";
-import { Group } from "@nb/interfaces/Group";
-import { Peer } from "@nb/interfaces/Peer";
-import { User } from "@nb/interfaces/User";
+import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
 import LastTimeRow from "@nb/modules/common-table-rows/LastTimeRow";
-import { EditGroupNameModal } from "@nb/modules/groups/EditGroupNameModal";
-import { PeerOSCell } from "@nb/modules/peers/PeerOSCell";
 import UserNameCell from "@nb/modules/users/table-cells/UserNameCell";
 import UserRoleCell from "@nb/modules/users/table-cells/UserRoleCell";
 import UserStatusCell from "@nb/modules/users/table-cells/UserStatusCell";
+import { AssignCandidateCards } from "@/components/groups/GroupMemberCards";
+import { neverLoggedIn, userStatus } from "@/components/users/userRules";
+import { useUsers } from "@/lib/queries";
+import type { NbUser } from "@/lib/types";
 
 type Props = {
-  group: Group;
+  groupName: string;
   open: boolean;
   setOpen: (open: boolean) => void;
-  onSuccess?: (users: User[]) => void;
-  excludedUsers?: User[];
-  showClose?: boolean;
+  onAssign: (ids: string[]) => Promise<void>;
+  memberIds: Set<string>;
+  isSaving: boolean;
   buttonText?: string;
 };
 
 export const AssignUserToGroupModal = ({
-  group,
+  groupName,
   open = false,
   setOpen,
-  onSuccess,
-  excludedUsers,
-  showClose,
+  onAssign,
+  memberIds,
+  isSaving,
   buttonText,
 }: Props) => {
   return (
     <Modal open={open} onOpenChange={setOpen} key={open ? "1" : "0"}>
       {open && (
         <AssignUserToGroupModalContent
-          group={group}
-          onSuccess={(users) => {
-            setOpen(false);
-            onSuccess?.(users);
-          }}
-          excludedUsers={excludedUsers}
-          showClose={showClose}
+          groupName={groupName}
+          onAssign={onAssign}
+          memberIds={memberIds}
+          isSaving={isSaving}
           buttonText={buttonText}
         />
       )}
@@ -60,26 +59,32 @@ export const AssignUserToGroupModal = ({
 };
 
 type ContentProps = {
-  group: Group;
-  onSuccess?: (users: User[]) => void;
-  excludedUsers?: User[];
-  showClose?: boolean;
+  groupName: string;
+  onAssign: (ids: string[]) => Promise<void>;
+  memberIds: Set<string>;
+  isSaving: boolean;
   buttonText?: string;
 };
 
+const searchFilter: FilterFn<NbUser> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  const user = row.original;
+  return [user.name, user.email, user.role].some((field) =>
+    (field || "").toLowerCase().includes(query),
+  );
+};
+
 export const AssignUserToGroupModalContent = ({
-  group,
-  onSuccess,
-  excludedUsers,
-  showClose = true,
+  groupName,
+  onAssign,
+  memberIds,
+  isSaving,
   buttonText = "Assign Users",
 }: ContentProps) => {
-  const { data: users, isLoading } = useFetchApi<User[]>(
-    "/users?service_user=false",
-  );
+  const { data: users, isLoading } = useUsers();
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>({});
-  const isAllGroup = group.name === "All";
-  const [sorting, setSorting] = useState([
+  const [sorting, setSorting] = useState<SortingState>([
     {
       id: "name",
       desc: false,
@@ -87,17 +92,18 @@ export const AssignUserToGroupModalContent = ({
   ]);
 
   const data = useMemo(() => {
-    return users?.filter((p) => {
-      if (!excludedUsers || excludedUsers.length === 0) return true;
-      return !excludedUsers.find((ep) => ep.id === p.id);
-    });
-  }, [users, excludedUsers]);
+    return users?.filter((u) => !u.is_service_user && !memberIds.has(u.id));
+  }, [users, memberIds]);
+
+  const selectedIds = Object.keys(selectedRows).filter(
+    (id) => selectedRows[id] && data?.some((u) => u.id === id),
+  );
 
   return (
     <ModalContent
       maxWidthClass={"max-w-4xl"}
-      className={cn(users && users.length > 0 ? "pb-0" : "pb-8")}
-      showClose={showClose}
+      className={cn(data && data.length > 0 ? "pb-0" : "pb-8")}
+      showClose={false}
     >
       <DataTable
         useRowId={true}
@@ -106,57 +112,55 @@ export const AssignUserToGroupModalContent = ({
         onRowClick={(row) => row.toggleSelected()}
         text={"Users"}
         resetRowSelectionOnSearch={false}
-        uniqueKey={group?.id ?? group?.name}
         sorting={sorting}
         keepStateInLocalStorage={false}
         setSorting={setSorting}
         columns={UsersTableColumns}
         data={data}
         isLoading={isLoading}
+        globalFilterFn={searchFilter}
+        showResetFilterButton={false}
         tableCellClassName={"!py-1 scale-[95%]"}
         searchPlaceholder={"Search by name, email or role..."}
-        searchClassName={"w-[350px]"}
+        searchClassName={"w-full sm:w-[350px]"}
         minimal={false}
-        columnVisibility={{}}
+        noResultsTitle={"No Users"}
+        noResultsDescription={"No users match your search."}
+        paginationPaddingClassName={"px-4 sm:px-6 md:px-8 py-6 flex-wrap gap-4"}
+        mobileRows={(table) => (
+          <AssignCandidateCards
+            table={table}
+            render={(user) => <UserNameCell user={user} />}
+          />
+        )}
         getStartedCard={
           <NoResultsCard
             className={"mb-8"}
             title={"You don't have any users to assign"}
-            description={
-              "In order to assign users to this group you need to have at least one user that is not already part of this group."
-            }
+            description={`Every user is already in ${groupName}, or there are no users yet.`}
             icon={<TeamIcon className={"fill-nb-gray-200"} size={14} />}
           />
         }
-        rightSide={(table) => (
+        rightSide={() => (
           <div className={"ml-auto flex items-center gap-5"}>
             <div className={"text-sm"}>
-              {Object.keys(selectedRows).length > 0 && (
+              {selectedIds.length > 0 && (
                 <div className={"text-nb-gray-200"}>
                   <span className={"text-netbird font-medium"}>
-                    {Object.keys(selectedRows).length}
+                    {selectedIds.length}
                   </span>{" "}
                   User(s) selected
                 </div>
               )}
             </div>
-            {!isAllGroup && (
-              <Button
-                variant={"primary"}
-                className={"ml-auto"}
-                disabled={
-                  users?.length === 0 || Object.keys(selectedRows).length === 0
-                }
-                onClick={() => {
-                  const selectedUsers = table
-                    .getSelectedRowModel()
-                    .rows.map((row) => row.original);
-                  onSuccess?.(selectedUsers);
-                }}
-              >
-                {buttonText}
-              </Button>
-            )}
+            <Button
+              variant={"primary"}
+              className={"ml-auto"}
+              disabled={selectedIds.length === 0 || isSaving}
+              onClick={() => onAssign(selectedIds)}
+            >
+              {isSaving ? "Assigning..." : buttonText}
+            </Button>
           </div>
         )}
       />
@@ -164,14 +168,14 @@ export const AssignUserToGroupModalContent = ({
   );
 };
 
-const UsersTableColumns: ColumnDef<User>[] = [
+const UsersTableColumns: ColumnDef<NbUser>[] = [
   {
     id: "select",
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
           checked={table.getIsAllPageRowsSelected()}
-          onCheckedChange={(value) => table.toggleAllRowsSelected(!!value)}
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
           aria-label="Select all"
         />
       </div>
@@ -194,7 +198,7 @@ const UsersTableColumns: ColumnDef<User>[] = [
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
-    accessorFn: (row) => row.name + " " + row.email,
+    accessorFn: (row) => (row.name || "") + " " + (row.email || ""),
     sortingFn: "text",
     cell: ({ row }) => <UserNameCell user={row.original} />,
   },
@@ -203,11 +207,13 @@ const UsersTableColumns: ColumnDef<User>[] = [
     header: ({ column }) => {
       return <DataTableHeader column={column}>Role</DataTableHeader>;
     },
+    accessorFn: (row) => row.role || "",
     sortingFn: "text",
     cell: ({ row }) => <UserRoleCell user={row.original} />,
   },
   {
-    accessorKey: "status",
+    id: "status",
+    accessorFn: (row) => userStatus(row).label,
     header: ({ column }) => {
       return <DataTableHeader column={column}>Status</DataTableHeader>;
     },
@@ -215,16 +221,20 @@ const UsersTableColumns: ColumnDef<User>[] = [
     cell: ({ row }) => <UserStatusCell user={row.original} />,
   },
   {
-    accessorKey: "last_login",
+    id: "last_login",
+    accessorFn: (row) => (neverLoggedIn(row.last_login) ? "" : row.last_login),
     header: ({ column }) => {
       return <DataTableHeader column={column}>Last Login</DataTableHeader>;
     },
     sortingFn: "text",
-    cell: ({ row }) => (
-      <LastTimeRow
-        date={dayjs(row.original.last_login).toDate()}
-        text={"Last login on"}
-      />
-    ),
+    cell: ({ row }) =>
+      neverLoggedIn(row.original.last_login) ? (
+        <EmptyRow className={"px-3"} />
+      ) : (
+        <LastTimeRow
+          date={row.original.last_login as string}
+          text={"Last login on"}
+        />
+      ),
   },
 ];
