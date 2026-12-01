@@ -81,6 +81,7 @@ export const AssignGroupToPeerModalContent = ({
 }: ContentProps) => {
   const { data: peers, isLoading } = usePeers();
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>({});
+  const [error, setError] = useState("");
   const [sorting, setSorting] = useState<SortingState>([
     {
       id: "name",
@@ -148,7 +149,12 @@ export const AssignGroupToPeerModalContent = ({
           />
         }
         rightSide={() => (
-          <div className={"ml-auto flex items-center gap-5"}>
+          <div className={"ml-auto flex flex-wrap items-center justify-end gap-x-5 gap-y-2"}>
+            {error && (
+              <p className={"text-sm !text-red-500"} role={"alert"}>
+                {error}
+              </p>
+            )}
             <div className={"text-sm"}>
               {selectedIds.length > 0 && (
                 <div className={"text-nb-gray-200"}>
@@ -163,7 +169,14 @@ export const AssignGroupToPeerModalContent = ({
               variant={"primary"}
               className={"ml-auto"}
               disabled={selectedIds.length === 0 || isSaving}
-              onClick={() => onAssign(selectedIds)}
+              onClick={async () => {
+                setError("");
+                try {
+                  await onAssign(selectedIds);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
             >
               {isSaving ? "Assigning..." : buttonText}
             </Button>

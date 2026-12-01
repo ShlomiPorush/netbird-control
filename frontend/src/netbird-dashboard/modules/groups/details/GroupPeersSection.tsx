@@ -175,19 +175,11 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
 
   const addPeers = async (ids: string[]) => {
     const current = group.peers.map((p) => p.id);
-    try {
-      await setPeers.mutateAsync({
-        id: group.id,
-        peers: [...new Set([...current, ...ids])],
-      });
-      setOpen(false);
-    } catch (error) {
-      await confirm({
-        title: "Assign Failed",
-        message: (error as Error).message,
-        confirmText: "OK",
-      });
-    }
+    await setPeers.mutateAsync({
+      id: group.id,
+      peers: [...new Set([...current, ...ids])],
+    });
+    setOpen(false);
   };
 
   const removePeers = async (toRemove: DetailPeer[]) => {

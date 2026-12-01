@@ -170,20 +170,12 @@ export const GroupUsersSection = ({ group, canManage }: Props) => {
   const memberIds = useMemo(() => new Set(users.map((u) => u.id)), [users]);
 
   const addUsers = async (ids: string[]) => {
-    try {
-      const result = await assign.mutateAsync({ id: group.id, add: ids });
-      setOpen(false);
-      if (result.failed?.length) {
-        await confirm({
-          title: "Some Users Were Not Assigned",
-          message: <FailureList failed={result.failed} />,
-          confirmText: "OK",
-        });
-      }
-    } catch (error) {
+    const result = await assign.mutateAsync({ id: group.id, add: ids });
+    setOpen(false);
+    if (result.failed?.length) {
       await confirm({
-        title: "Assign Failed",
-        message: (error as Error).message,
+        title: "Some Users Were Not Assigned",
+        message: <FailureList failed={result.failed} />,
         confirmText: "OK",
       });
     }
