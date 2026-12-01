@@ -63,7 +63,7 @@ function PeerCard({ peer, selected, onSelect, linkGroups, actions }: {
       data-row-id={peer.id}
       onClick={() => navigate(`/peers/${encodeURIComponent(peer.id)}`)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') navigate(`/peers/${encodeURIComponent(peer.id)}`);
+        if (e.key === 'Enter' && e.target === e.currentTarget) navigate(`/peers/${encodeURIComponent(peer.id)}`);
       }}
       className={cn(
         'rounded-lg border p-3.5 cursor-pointer transition-colors',
