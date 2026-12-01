@@ -40,7 +40,7 @@ export function PeerNotesTags({ peerId, tags: savedTags, note: savedNote, editab
   );
 }
 
-function TagList({ tags, onRemove }: { tags: string[]; onRemove?: (tag: string) => void }) {
+function TagList({ tags, onRemove, disabled = false }: { tags: string[]; onRemove?: (tag: string) => void; disabled?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {tags.map((tag) => (
@@ -48,7 +48,7 @@ function TagList({ tags, onRemove }: { tags: string[]; onRemove?: (tag: string) 
           <TagIcon size={11} className="shrink-0 text-nb-gray-400" />
           <span className="truncate">{tag}</span>
           {onRemove && (
-            <button type="button" onClick={() => onRemove(tag)} title="Remove tag" className="shrink-0 text-nb-gray-400 hover:text-red-500">
+            <button type="button" onClick={() => onRemove(tag)} disabled={disabled} title="Remove tag" className="shrink-0 text-nb-gray-400 hover:text-red-500 disabled:pointer-events-none disabled:opacity-50">
               <XIcon size={12} />
             </button>
           )}
@@ -74,6 +74,7 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
     return [...all].sort((a, b) => a.localeCompare(b));
   }, [peers]);
 
+  const saving = save.isPending;
   const full = tags.length >= MAX_TAGS;
   const query = tagInput.trim().toLowerCase();
   const suggestions = full
@@ -104,12 +105,12 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
 
   return (
     <div className="flex flex-col gap-3">
-      {tags.length > 0 && <TagList tags={tags} onRemove={(tag) => setTags((current) => current.filter((t) => t !== tag))} />}
+      {tags.length > 0 && <TagList tags={tags} disabled={saving} onRemove={(tag) => setTags((current) => current.filter((t) => t !== tag))} />}
       <div>
         <Input
           value={tagInput}
           maxLength={MAX_TAG_LENGTH}
-          disabled={full}
+          disabled={full || saving}
           onChange={(e) => setTagInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -128,8 +129,8 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-nb-gray-400">Existing:</span>
           {suggestions.map((tag) => (
-            <button key={tag} type="button" onClick={() => addTag(tag)}
-              className="max-w-full truncate rounded-md border border-dashed border-nb-gray-700 px-2 py-0.5 text-xs text-nb-gray-400 hover:text-netbird hover:border-netbird transition-colors">
+            <button key={tag} type="button" onClick={() => addTag(tag)} disabled={saving}
+              className="max-w-full truncate rounded-md border border-dashed border-nb-gray-700 px-2 py-0.5 text-xs text-nb-gray-400 hover:text-netbird hover:border-netbird transition-colors disabled:pointer-events-none disabled:opacity-50">
               + {tag}
             </button>
           ))}
@@ -139,6 +140,7 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
         <Textarea
           value={note}
           maxLength={MAX_NOTE_LENGTH}
+          disabled={saving}
           onChange={(e) => setNote(e.target.value)}
           rows={3}
           placeholder="Free-form note - e.g. client X's server, loaner laptop until August..."
@@ -149,8 +151,8 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
         </HelpText>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="primary" size="xs" onClick={onSave} disabled={!dirty || save.isPending}>
-          {save.isPending ? 'Saving...' : 'Save'}
+        <Button variant="primary" size="xs" onClick={onSave} disabled={!dirty || saving}>
+          {saving ? 'Saving...' : 'Save'}
         </Button>
         {saved && <span className="text-sm text-green-600 dark:text-green-500">Saved</span>}
         {error && <span className="text-sm text-red-500">{error}</span>}
