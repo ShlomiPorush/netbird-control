@@ -726,9 +726,9 @@ export function useSetGroupPeers() {
     mutationFn: ({ id, peers }: { id: string; peers: string[] }) =>
       api.post<{ ok: boolean; name: string; count: number }>(`/api/groups/${encodeURIComponent(id)}/peers`, { peers }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['group-detail'] });
       qc.invalidateQueries({ queryKey: ['groups'] });
       qc.invalidateQueries({ queryKey: ['peers'] });
+      return qc.invalidateQueries({ queryKey: ['group-detail'] });
     },
   });
 }
@@ -747,9 +747,10 @@ export function useAssignGroupUsers() {
     mutationFn: ({ id, add, remove }: { id: string; add?: string[]; remove?: string[] }) =>
       api.post<AssignGroupUsersResult>(`/api/groups/${encodeURIComponent(id)}/users`, { add: add || [], remove: remove || [] }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['group-detail'] });
       qc.invalidateQueries({ queryKey: ['groups'] });
       qc.invalidateQueries({ queryKey: ['users'] });
+      qc.invalidateQueries({ queryKey: ['user-detail'] });
+      return qc.invalidateQueries({ queryKey: ['group-detail'] });
     },
   });
 }

@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Badge from "@nb/components/Badge";
 import {
   HoverCard,
@@ -138,6 +138,7 @@ export default function MultipleGroups({
                   <PeerCountBadge
                     group={group}
                     disableRedirect={disableRedirect}
+                    tab={redirectGroupTab === "resources" ? "resources" : "peers"}
                   />
                 </div>
               )
