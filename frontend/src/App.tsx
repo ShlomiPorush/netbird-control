@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
@@ -17,8 +17,8 @@ const Admin = lazy(() => import('@/pages/Admin'));
 const Users = lazy(() => import('@/pages/Users'));
 const UserDetail = lazy(() => import('@/pages/UserDetail'));
 const GroupDetail = lazy(() => import('@/pages/GroupDetail'));
-const Peers = lazy(() => import('@/pages/Peers'));
-const PeerDetail = lazy(() => import('@/pages/PeerDetail'));
+const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
+const PeersConversion = lazy(() => import('@/pages/PeersConversion'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
 const Policies = lazy(() => import('@/pages/Policies'));
@@ -87,6 +87,10 @@ export default function App() {
       <Route path="remote-access" element={<RemoteLayout />}>
         <Route index element={<TenantSafeRoute><RemoteAccess /></TenantSafeRoute>} />
       </Route>
+      <Route element={<Suspense fallback={<div className="min-h-screen" />}><NbLayout /></Suspense>}>
+        <Route path="peers" element={<PeersConversion />} />
+        <Route path="peers/:id" element={<PeersConversion />} />
+      </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="activity" element={<Activity />} />
@@ -95,8 +99,6 @@ export default function App() {
         {/* Accessible to non-admins for their OWN profile; the backend enforces self-or-admin. */}
         <Route path="users/:id" element={<UserDetail />} />
         <Route path="groups/:id" element={<AdminRoute><GroupDetail /></AdminRoute>} />
-        <Route path="peers" element={<Peers />} />
-        <Route path="peers/:id" element={<PeerDetail />} />
         <Route path="policies" element={<AdminRoute><Policies /></AdminRoute>} />
         <Route path="networks" element={<NetworksList />} />
         <Route path="networks/:id" element={<NetworkDetail />} />
