@@ -49,7 +49,14 @@ import {
 } from "@tanstack/react-table";
 import { uniqBy } from "lodash";
 import { AlertTriangle, ShieldCheck, TagIcon, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
 import { Group } from "@nb/interfaces/Group";
@@ -92,12 +99,203 @@ const KIND_RESET_FILTERS = [
   "force_approved",
 ];
 
+type PeerRowOptions = {
+  linkGroups: boolean;
+  actionsFor: (peer: Peer) => ReactNode;
+};
+
+const PeerRowContext = createContext<PeerRowOptions>({
+  linkGroups: false,
+  actionsFor: () => null,
+});
+
+function PeerGroupsCell({ peer }: { peer: Peer }) {
+  const { linkGroups } = useContext(PeerRowContext);
+  return (
+    <div
+      className={"flex items-center gap-1"}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <MultipleGroups
+        groups={peer.groupRefs ?? []}
+        countOnly={true}
+        disableRedirect={!linkGroups}
+      />
+    </div>
+  );
+}
+
+function PeerActionsCell({ peer }: { peer: Peer }) {
+  return useContext(PeerRowContext).actionsFor(peer);
+}
+
+const PeersTableColumns: ColumnDef<Peer>[] = [
+  {
+    id: "select",
+    meta: { fit: true },
+    header: ({ table }) => (
+      <div className={"min-w-[20px] max-w-[20px]"}>
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected()
+              ? true
+              : table.getIsSomePageRowsSelected()
+                ? "indeterminate"
+                : false
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="Select all"
+        />
+      </div>
+    ),
+    cell: ({ row }) => (
+      <div className={"min-w-[20px] max-w-[20px]"}>
+        <Checkbox
+          checked={row.getIsSelected()}
+          variant={"tableCell"}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label="Select row"
+        />
+      </div>
+    ),
+    enableSorting: false,
+    enableHiding: false,
+    enableGlobalFilter: false,
+  },
+  {
+    id: "name",
+    accessorFn: (peer) => peer.name || "",
+    header: ({ column }) => {
+      return <DataTableHeader column={column}>Name</DataTableHeader>;
+    },
+    sortingFn: "text",
+    meta: { minWidth: 280 },
+    cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
+  },
+  {
+    id: "connected",
+    accessorFn: (peer) => !!peer.connected,
+    filterFn: (row, _id, value) => !!row.original.connected === value,
+    enableGlobalFilter: false,
+  },
+  {
+    id: "non_compliant",
+    accessorFn: (peer) => isNonCompliant(peer),
+    filterFn: (row, _id, value) =>
+      !value || isNonCompliant(row.original),
+    enableGlobalFilter: false,
+  },
+  {
+    id: "force_approved",
+    accessorFn: (peer) => !!peer.force_approved,
+    filterFn: (row, _id, value) => !value || !!row.original.force_approved,
+    enableGlobalFilter: false,
+  },
+  {
+    id: "os_kind",
+    accessorFn: (peer) => osKindOf(peer.os),
+    filterFn: (row, _id, value: string[]) =>
+      value.includes(osKindOf(row.original.os)),
+    enableGlobalFilter: false,
+  },
+  {
+    id: "group_names",
+    accessorFn: (peer) => peer.groups ?? [],
+    filterFn: (row, _id, value: string[]) =>
+      (row.original.groups ?? []).some((g) => value.includes(g)),
+    enableGlobalFilter: false,
+  },
+  {
+    id: "tags",
+    accessorFn: (peer) => peer.tags ?? [],
+    filterFn: (row, _id, value: string[]) =>
+      (row.original.tags ?? []).some((t) => value.includes(t)),
+    enableGlobalFilter: false,
+  },
+  {
+    id: "inactive",
+    accessorFn: (peer) => peer.last_seen ?? "",
+    filterFn: (row, _id, value: number) => isInactive(row.original, value),
+    enableGlobalFilter: false,
+  },
+  {
+    id: "owner",
+    accessorFn: (peer) => (peer.owner_email || "").toLowerCase(),
+    filterFn: (row, _id, value: string) =>
+      (row.original.owner_email || "").toLowerCase() === value,
+    enableGlobalFilter: false,
+  },
+  {
+    id: "dns_label",
+    accessorFn: (peer) => peer.dns_label || peer.ip || "",
+    header: ({ column }) => {
+      return <DataTableHeader column={column}>Address</DataTableHeader>;
+    },
+    sortingFn: "text",
+    // The cell content brings its own hover padding,
+    // so the cell padding on the left is trimmed to give the columns more room.
+    meta: { minWidth: 300, className: "pl-1" },
+    cell: ({ row }) => <PeerAddressCell peer={row.original} fluid={true} />,
+    enableGlobalFilter: false,
+  },
+  {
+    accessorFn: (peer) => peer.group_count ?? peer.groups?.length ?? 0,
+    id: "groups",
+    header: ({ column }) => {
+      return <DataTableHeader column={column}>Groups</DataTableHeader>;
+    },
+    cell: ({ row }) => <PeerGroupsCell peer={row.original} />,
+    enableGlobalFilter: false,
+  },
+  {
+    id: "last_seen",
+    accessorFn: (peer) => lastSeenSortValue(peer),
+    header: ({ column, table }) => {
+      return (
+        <DataTableHeader
+          column={column}
+          onSort={() => {
+            const desc = column.getIsSorted() === "desc";
+            table.setSorting([{ id: "last_seen", desc: !desc }]);
+          }}
+        >
+          Last seen
+        </DataTableHeader>
+      );
+    },
+    sortingFn: "basic",
+    cell: ({ row }) => <PeerLastSeenCell peer={row.original} />,
+    enableGlobalFilter: false,
+  },
+  {
+    id: "version",
+    accessorFn: (peer) => peer.version || "",
+    meta: { minWidth: 150 },
+    header: ({ column }) => {
+      return <DataTableHeader column={column}>Version</DataTableHeader>;
+    },
+    sortingFn: "alphanumeric",
+    cell: ({ row }) => (
+      <PeerVersionCell
+        version={row.original.version || ""}
+        os={row.original.os || ""}
+      />
+    ),
+    enableGlobalFilter: false,
+  },
+  {
+    id: "actions",
+    meta: { fit: true },
+    header: "",
+    enableSorting: false,
+    enableGlobalFilter: false,
+    cell: ({ row }) => <PeerActionsCell peer={row.original} />,
+  },
+];
+
 type Props = {
   peers?: Peer[];
   isLoading: boolean;
-  // The active subset, URL-backed by the page. undefined = show all (the
-  // device owner's own devices); the in-toolbar switch flips it via
-  // onKindChange.
   kind?: PeerKind;
   onKindChange?: (kind: PeerKind) => void;
   canManage: boolean;
@@ -165,8 +363,6 @@ export default function PeersTable({
       .map((t) => ({ value: t, label: t }));
   }, [kindFilteredPeers]);
 
-  // Owners derived from the current kind-filtered set, so the owner
-  // filter offers only owners that actually appear in the table.
   const tableUsers = useMemo<UserOption[]>(() => {
     const map = new Map<string, UserOption>();
     kindFilteredPeers?.forEach((p) => {
@@ -285,183 +481,7 @@ export default function PeersTable({
     />
   );
 
-  const columns: ColumnDef<Peer>[] = [
-    {
-      id: "select",
-      meta: { fit: true },
-      header: ({ table }) => (
-        <div className={"min-w-[20px] max-w-[20px]"}>
-          <Checkbox
-            checked={
-              table.getIsAllPageRowsSelected()
-                ? true
-                : table.getIsSomePageRowsSelected()
-                  ? "indeterminate"
-                  : false
-            }
-            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-            aria-label="Select all"
-          />
-        </div>
-      ),
-      cell: ({ row }) => (
-        <div className={"min-w-[20px] max-w-[20px]"}>
-          <Checkbox
-            checked={row.getIsSelected()}
-            variant={"tableCell"}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Select row"
-          />
-        </div>
-      ),
-      enableSorting: false,
-      enableHiding: false,
-      enableGlobalFilter: false,
-    },
-    {
-      id: "name",
-      accessorFn: (peer) => peer.name || "",
-      header: ({ column }) => {
-        return <DataTableHeader column={column}>Name</DataTableHeader>;
-      },
-      sortingFn: "text",
-      meta: { minWidth: 280 },
-      cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
-    },
-    {
-      id: "connected",
-      accessorFn: (peer) => !!peer.connected,
-      filterFn: (row, _id, value) => !!row.original.connected === value,
-      enableGlobalFilter: false,
-    },
-    {
-      id: "non_compliant",
-      accessorFn: (peer) => isNonCompliant(peer),
-      filterFn: (row, _id, value) =>
-        !value || isNonCompliant(row.original),
-      enableGlobalFilter: false,
-    },
-    {
-      id: "force_approved",
-      accessorFn: (peer) => !!peer.force_approved,
-      filterFn: (row, _id, value) => !value || !!row.original.force_approved,
-      enableGlobalFilter: false,
-    },
-    {
-      id: "os_kind",
-      accessorFn: (peer) => osKindOf(peer.os),
-      filterFn: (row, _id, value: string[]) =>
-        value.includes(osKindOf(row.original.os)),
-      enableGlobalFilter: false,
-    },
-    {
-      id: "group_names",
-      accessorFn: (peer) => peer.groups ?? [],
-      filterFn: (row, _id, value: string[]) =>
-        (row.original.groups ?? []).some((g) => value.includes(g)),
-      enableGlobalFilter: false,
-    },
-    {
-      id: "tags",
-      accessorFn: (peer) => peer.tags ?? [],
-      filterFn: (row, _id, value: string[]) =>
-        (row.original.tags ?? []).some((t) => value.includes(t)),
-      enableGlobalFilter: false,
-    },
-    {
-      id: "inactive",
-      accessorFn: (peer) => peer.last_seen ?? "",
-      filterFn: (row, _id, value: number) => isInactive(row.original, value),
-      enableGlobalFilter: false,
-    },
-    {
-      id: "owner",
-      accessorFn: (peer) => (peer.owner_email || "").toLowerCase(),
-      filterFn: (row, _id, value: string) =>
-        (row.original.owner_email || "").toLowerCase() === value,
-      enableGlobalFilter: false,
-    },
-    {
-      id: "dns_label",
-      accessorFn: (peer) => peer.dns_label || peer.ip || "",
-      header: ({ column }) => {
-        return <DataTableHeader column={column}>Address</DataTableHeader>;
-      },
-      sortingFn: "text",
-      // The cell content brings its own hover padding,
-      // so the cell padding on the left is trimmed to give the columns more room.
-      meta: { minWidth: 300, className: "pl-1" },
-      cell: ({ row }) => <PeerAddressCell peer={row.original} fluid={true} />,
-      enableGlobalFilter: false,
-    },
-    {
-      accessorFn: (peer) => peer.group_count ?? peer.groups?.length ?? 0,
-      id: "groups",
-      header: ({ column }) => {
-        return <DataTableHeader column={column}>Groups</DataTableHeader>;
-      },
-      cell: ({ row }) => (
-        <div
-          className={"flex items-center gap-1"}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <MultipleGroups
-            groups={row.original.groupRefs ?? []}
-            countOnly={true}
-            disableRedirect={!linkGroups}
-          />
-        </div>
-      ),
-      enableGlobalFilter: false,
-    },
-    {
-      id: "last_seen",
-      accessorFn: (peer) => lastSeenSortValue(peer),
-      header: ({ column, table }) => {
-        return (
-          <DataTableHeader
-            column={column}
-            onSort={() => {
-              const desc = column.getIsSorted() === "desc";
-              table.setSorting([{ id: "last_seen", desc: !desc }]);
-            }}
-          >
-            Last seen
-          </DataTableHeader>
-        );
-      },
-      sortingFn: "basic",
-      cell: ({ row }) => <PeerLastSeenCell peer={row.original} />,
-      enableGlobalFilter: false,
-    },
-    {
-      id: "version",
-      accessorFn: (peer) => peer.version || "",
-      meta: { minWidth: 150 },
-      header: ({ column }) => {
-        return <DataTableHeader column={column}>Version</DataTableHeader>;
-      },
-      sortingFn: "alphanumeric",
-      cell: ({ row }) => (
-        <PeerVersionCell
-          version={row.original.version || ""}
-          os={row.original.os || ""}
-        />
-      ),
-      enableGlobalFilter: false,
-    },
-    {
-      id: "actions",
-      meta: { fit: true },
-      header: "",
-      enableSorting: false,
-      enableGlobalFilter: false,
-      cell: ({ row }) => actionsFor(row.original),
-    },
-  ];
 
-  // Filter definitions powering the consolidated `Filters` button +
-  // chip row.
   const filterDefs: TableFilterDef[] = [
     {
       id: "connected",
@@ -614,6 +634,7 @@ export default function PeersTable({
           }}
         />
       )}
+      <PeerRowContext.Provider value={{ linkGroups, actionsFor }}>
       <DataTable
         rowSelection={selectedRows}
         setRowSelection={setSelectedRows}
@@ -634,7 +655,7 @@ export default function PeersTable({
         }
         globalFilterFn={searchFilter}
         showResetFilterButton={false}
-        columns={columns}
+        columns={PeersTableColumns}
         data={kindFilteredPeers}
         searchPlaceholder={"Search by name, IP, MAC, owner or group..."}
         columnVisibility={{
@@ -649,8 +670,6 @@ export default function PeersTable({
           owner: false,
         }}
         isLoading={isLoading}
-        // With peers in the account, an empty kind or filter shows the
-        // table's "No Peers" state instead of the "Get Started" card.
         hasServerSideFilters={!noPeers}
         noResultsTitle={"No Peers"}
         noResultsDescription={"No peers match your filters."}
@@ -691,8 +710,6 @@ export default function PeersTable({
                     variant={kind === k ? "tertiary" : "secondary"}
                     onClick={() => {
                       if (kind === k) return;
-                      // Reset to the first page: the new subset may have fewer
-                      // pages than the current index.
                       table.setPageIndex(0);
                       KIND_RESET_FILTERS.forEach((id) =>
                         table.getColumn(id)?.setFilterValue(undefined),
@@ -771,6 +788,7 @@ export default function PeersTable({
           </>
         )}
       </DataTable>
+      </PeerRowContext.Provider>
     </>
   );
 }

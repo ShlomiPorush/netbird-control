@@ -165,6 +165,14 @@
    window, which resizes the remote desktop and makes it flicker on every open and close. Its
    strip takes the session view's background. Overflow is left alone (see lib/useScrollLock:
    hiding the root's overflow breaks sticky). */
+html body[data-scroll-locked] {
+  overflow: visible !important;
+  position: static !important;
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px;
+}
+
 html.nb-session-open { scrollbar-color: transparent transparent; background-color: var(--color-nb-gray-950); }
 
 /* Slim, theme-aware scrollbar for popovers / menus / scrollable lists (matches the NetBird

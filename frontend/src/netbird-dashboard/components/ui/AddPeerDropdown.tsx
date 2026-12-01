@@ -13,13 +13,8 @@ import { memo, useState } from "react";
 import { api } from "@/lib/api";
 import SetupModal from "@nb/modules/setup-netbird-modal/SetupModal";
 
-// What the operator chose to add. The setup flow only distinguishes user
-// devices (SSO login) from no-user peers (setup key).
 type AddMode = "user" | "server";
 
-// AddPeerDropdown replaces the single "Add Peer" button on the merged peers
-// table: the operator picks what to add (User Device / Server) and the
-// matching Install NetBird flow opens.
 function AddPeerDropdown() {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<AddMode | null>(null);
@@ -66,8 +61,6 @@ function AddPeerDropdown() {
             .then(() => queryClient.invalidateQueries({ queryKey: ["peers"] }));
         }}
       >
-        {/* User devices use the SSO-login flow; servers use the setup-key
-            flow (isUserDevice=false). */}
         {mode !== null && <SetupModal isUserDevice={mode === "user"} />}
       </Modal>
     </>

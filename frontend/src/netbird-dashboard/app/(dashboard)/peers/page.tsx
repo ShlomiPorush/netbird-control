@@ -15,8 +15,6 @@ import type { PeerKind } from "@/lib/types";
 
 export default function PeersPage() {
   const { restricted, tenantAdmin, can } = useViewer();
-  // Device owners see their own devices only. Tenant Support inside a tenant
-  // is a tenant admin there, and 'peers.all' or 'networks.manage' lift it too.
   const limited =
     restricted && !tenantAdmin && !can("peers.all") && !can("networks.manage");
 
