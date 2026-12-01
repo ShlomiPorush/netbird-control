@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { auth, requiresAuth } = require('express-openid-connect');
 const { parseTrustProxy, limiterOptions } = require('./lib/rate-limit');
-const { safeReturnTo, isPlausibleEmail } = require('./lib/pure');
+const { safeReturnTo, isPlausibleEmail, viewerOwnsPeer } = require('./lib/pure');
 const { missingSsoSettings } = require('./lib/sso-config');
 const { dbPasswordProblem } = require('./lib/db-config');
 const { withCancelOnClose, DB_CONNECTION } = require('./lib/core');
@@ -3352,7 +3352,8 @@ app.get('/api/peers', async (req, res) => {
         const seesAll = viewer.isAdmin || p['peers.all'] || p['networks.manage']
             || (String(req.query.own || '') === '1' && p['troubleshoot.all']);
         const viewerOid = seesAll ? null : (viewer.oid || '__no_match__');
-        res.json(await getAllPeers(viewerOid));
+        const peers = await getAllPeers(viewerOid);
+        res.json(peers.map((peer) => ({ ...peer, viewer_owns: viewerOwnsPeer(viewer, peer) })));
     } catch (err) {
         console.error('Error listing peers:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -3435,12 +3436,11 @@ app.get('/api/peers/:id', async (req, res) => {
         await ensurePeersFresh();
         const peer = await getPeerDetail(req.params.id);
         if (!peer) return res.status(404).json({ error: 'Peer not found' });
-        if (!viewer.isAdmin && !(viewer.perms && (viewer.perms['peers.all'] || viewer.perms['networks.manage']))) {
-            const ownsByOid = viewer.oid && (peer.user_id === viewer.oid || peer.user_id.endsWith('|' + viewer.oid));
-            const ownsById = viewer.user_id && peer.user_id === viewer.user_id;
-            if (!ownsByOid && !ownsById) return res.status(403).json({ error: 'Forbidden' });
+        const viewerOwns = viewerOwnsPeer(viewer, peer);
+        if (!viewer.isAdmin && !(viewer.perms && (viewer.perms['peers.all'] || viewer.perms['networks.manage'])) && !viewerOwns) {
+            return res.status(403).json({ error: 'Forbidden' });
         }
-        res.json(peer);
+        res.json({ ...peer, viewer_owns: viewerOwns });
     } catch (err) {
         console.error('Error loading peer detail:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -3743,9 +3743,7 @@ async function canDiagnosePeer(viewer, peerId) {
     if (viewer.isAdmin || (viewer.perms && (viewer.perms['peers.all'] || viewer.perms['networks.manage'] || viewer.perms['troubleshoot.all']))) return true;
     const peer = await getPeerDetail(peerId);
     if (!peer) return true; // let the handler 404 with a consistent message
-    const ownsByOid = viewer.oid && (peer.user_id === viewer.oid || String(peer.user_id || '').endsWith('|' + viewer.oid));
-    const ownsById = viewer.user_id && peer.user_id === viewer.user_id;
-    return !!(ownsByOid || ownsById);
+    return viewerOwnsPeer(viewer, peer);
 }
 
 // NetBird Cloud status for the dashboard banner and System Health. Public information, so every
@@ -3957,11 +3955,7 @@ app.post('/api/peers/:id/revoke-bypass', async (req, res) => {
         await ensurePeersFresh();
         const peer = await getPeerDetail(req.params.id);
         if (!peer) return res.status(404).json({ error: 'Peer not found' });
-        if (!viewer.isAdmin) {
-            const ownsByOid = viewer.oid && (peer.user_id === viewer.oid || peer.user_id.endsWith('|' + viewer.oid));
-            const ownsById = viewer.user_id && peer.user_id === viewer.user_id;
-            if (!ownsByOid && !ownsById) return res.status(403).json({ error: 'Forbidden' });
-        }
+        if (!viewer.isAdmin && !viewerOwnsPeer(viewer, peer)) return res.status(403).json({ error: 'Forbidden' });
         const wasAuto = await revokeBypassByHuman(req.params.id);
         audit(viewer, 'peer.bypass_revoke', peer.name || req.params.id, {
             device: peer.name || req.params.id, ip: peer.ip || '',

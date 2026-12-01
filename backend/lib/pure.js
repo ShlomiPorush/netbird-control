@@ -364,7 +364,17 @@ function nbListBody(r) {
     return r.body === null && String(r.raw || '').trim() === 'null' ? [] : null;
 }
 
+function viewerOwnsPeer(viewer, peer) {
+    if (!viewer || !peer) return false;
+    const owner = String(peer.user_id || '');
+    if (!owner) return false;
+    const ownsByOid = !!viewer.oid && (owner === viewer.oid || owner.endsWith('|' + viewer.oid));
+    const ownsById = !!viewer.user_id && owner === viewer.user_id;
+    return ownsByOid || ownsById;
+}
+
 module.exports = {
+    viewerOwnsPeer,
     inspectCaCertificates, nbListBody,
     splitPortTokens, mergeRulePorts, comboKey, combosForResource, ALL_COMBO, postureIds, postureChecksFor, stableStringify, humanDuration,
     normAccessSpec, mergeAccessSpecs, accessSpecCombos, mergeProxyTargets, peerNetworkAddresses,
