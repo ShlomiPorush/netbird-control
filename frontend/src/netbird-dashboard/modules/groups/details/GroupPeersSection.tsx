@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-table";
 import { MinusCircle, PlusCircle } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import PeerIcon from "@nb/assets/icons/PeerIcon";
 import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
@@ -161,6 +162,9 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const setPeers = useSetGroupPeers();
+  const saving = useIsMutating({ mutationKey: ["set-group-peers"] }) > 0;
+  const reloading = useIsFetching({ queryKey: ["group-detail", group.id] }) > 0;
+  const busy = setPeers.isPending || saving || reloading;
   const refresh = useNetbirdRefresh();
   const peers = group.peers;
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>({});
@@ -174,6 +178,7 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
   const memberIds = useMemo(() => new Set(peers.map((p) => p.id)), [peers]);
 
   const addPeers = async (ids: string[]) => {
+    if (busy) return;
     const current = group.peers.map((p) => p.id);
     await setPeers.mutateAsync({
       id: group.id,
@@ -183,7 +188,7 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
   };
 
   const removePeers = async (toRemove: DetailPeer[]) => {
-    if (toRemove.length === 0) return;
+    if (toRemove.length === 0 || busy) return;
     const label =
       toRemove.length === 1
         ? toRemove[0].name || "Peer"
@@ -216,7 +221,7 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
 
   const columns = GroupPeersTableColumns(
     (peer) => removePeers([peer]),
-    setPeers.isPending,
+    busy,
   );
 
   return (
@@ -263,7 +268,7 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
           <GroupPeerCards
             table={table}
             canManage={canManage}
-            removing={setPeers.isPending}
+            removing={busy}
             onRemove={(peer) => removePeers([peer])}
           />
         )}
@@ -313,7 +318,7 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
                         variant={"default-outline"}
                         size={"xs"}
                         className={"!h-9 !w-9"}
-                        disabled={setPeers.isPending}
+                        disabled={busy}
                         aria-label={"Remove selected peers from group"}
                         onClick={() => removePeers(pageSelection)}
                       >
@@ -359,7 +364,7 @@ export const GroupPeersSection = ({ group, canManage }: Props) => {
           open={open}
           setOpen={setOpen}
           memberIds={memberIds}
-          isSaving={setPeers.isPending}
+          isSaving={busy}
           onAssign={addPeers}
         />
       )}

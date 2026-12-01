@@ -719,10 +719,10 @@ export function useBulkDeleteGroups() {
   });
 }
 
-// `peers` is the FULL desired peer id list: the server PUTs it to NetBird, which replaces the set.
 export function useSetGroupPeers() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: ['set-group-peers'],
     mutationFn: ({ id, peers }: { id: string; peers: string[] }) =>
       api.post<{ ok: boolean; name: string; count: number }>(`/api/groups/${encodeURIComponent(id)}/peers`, { peers }),
     onSuccess: () => {
@@ -733,8 +733,6 @@ export function useSetGroupPeers() {
   });
 }
 
-// Group membership for users lives in each user's auto_groups, so the server does one PUT per user
-// (best-effort).
 export interface AssignGroupUsersResult {
   ok: boolean;
   added: number;

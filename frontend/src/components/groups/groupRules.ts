@@ -55,4 +55,3 @@ export function defaultGroupTab(group: { name: string }): GroupTab {
 export function groupTabHref(id: string, tab: GroupTab) {
   return `/groups/${encodeURIComponent(id)}?tab=${tab}`;
 }
-

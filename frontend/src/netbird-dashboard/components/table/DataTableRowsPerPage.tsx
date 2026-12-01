@@ -64,7 +64,6 @@ export function DataTableRowsPerPage<TData>({
                     data-testid={`rows-per-page-value`}
                     onSelect={(currentValue) => {
                       table.setPageSize(Number(currentValue));
-                      table.resetRowSelection();
                       setOpen(false);
                     }}
                   >

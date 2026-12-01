@@ -10,7 +10,7 @@ import { useNetbirdRefresh } from "@/lib/mutations";
 import { useGroups } from "@/lib/queries";
 
 export default function GroupsPage() {
-  const { data: groups, isPending, error, refetch } = useGroups();
+  const { data: groups, isPending, error } = useGroups();
   const refresh = useNetbirdRefresh();
   const { ref: headingRef, portalTarget } =
     usePortalElement<HTMLHeadingElement>();
@@ -38,8 +38,7 @@ export default function GroupsPage() {
         onRefresh={() => {
           refresh
             .mutateAsync()
-            .catch(() => undefined)
-            .then(() => refetch());
+            .catch(() => undefined);
         }}
       />
     </>

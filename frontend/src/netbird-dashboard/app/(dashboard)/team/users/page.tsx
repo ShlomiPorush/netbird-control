@@ -17,7 +17,7 @@ export default function TeamUsers() {
   const tabParam = searchParams.get("tab");
   const tab: UsersTab = tabParam === "service-users" ? "service-users" : "users";
 
-  const { data: users, isPending, error, refetch } = useUsers();
+  const { data: users, isPending, error } = useUsers();
   const { data: groups } = useGroups();
   const refresh = useNetbirdRefresh();
 
@@ -76,8 +76,7 @@ export default function TeamUsers() {
         onRefresh={() => {
           refresh
             .mutateAsync()
-            .catch(() => undefined)
-            .then(() => refetch());
+            .catch(() => undefined);
         }}
       />
     </>

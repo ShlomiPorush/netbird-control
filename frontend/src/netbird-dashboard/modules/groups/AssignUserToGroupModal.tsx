@@ -104,7 +104,6 @@ export const AssignUserToGroupModalContent = ({
     <ModalContent
       maxWidthClass={"max-w-4xl"}
       className={cn(data && data.length > 0 ? "pb-0" : "pb-8")}
-      showClose={true}
     >
       <DataTable
         useRowId={true}

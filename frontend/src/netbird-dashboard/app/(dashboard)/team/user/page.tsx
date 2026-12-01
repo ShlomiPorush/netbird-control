@@ -49,7 +49,7 @@ import type { UserDetail } from "@/lib/types";
 
 export default function UserPage() {
   const { id = "" } = useParams();
-  const { data: user, isPending, isError, refetch } = useUserDetail(id);
+  const { data: user, isPending, isError } = useUserDetail(id);
 
   if (isPending) {
     return (
@@ -68,15 +68,14 @@ export default function UserPage() {
     );
   }
 
-  return <UserOverview user={user} refetch={refetch} />;
+  return <UserOverview user={user} />;
 }
 
 type Props = {
   user: UserDetail;
-  refetch: () => void;
 };
 
-function UserOverview({ user, refetch }: Readonly<Props>) {
+function UserOverview({ user }: Readonly<Props>) {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const deleteUser = useDeleteUser();
@@ -290,8 +289,7 @@ function UserOverview({ user, refetch }: Readonly<Props>) {
           onRefresh={() => {
             refresh
               .mutateAsync()
-              .catch(() => undefined)
-              .then(() => refetch());
+              .catch(() => undefined);
           }}
         />
       </div>
