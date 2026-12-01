@@ -22,6 +22,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 ## Changes made by hand after the import
 
 - `app/(dashboard)/peers/page.tsx` (2026-12-01):
+  - The heading shows no count until the peers have loaded.
   - Reads the app's peers list and viewer instead of the peers, users, permissions and bypass providers, and renders the table directly instead of lazily.
   - The heading shows the count and the kind ("N User Devices", "N Servers", or "N Devices" for a device owner) with the app's descriptions.
   - The kind is `?kind=user-device|server`, user devices by default. A device owner sees all their devices without kinds. `?status=online|offline` sets the first status filter once.
@@ -41,6 +42,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Takes the tenants, the MSP account, the current account and a select callback as props, instead of reading the MSP, billing and application providers. The caller decides when the switcher shows.
   - Defines `TenantListItem` locally.
   - Removed the trial-expired badge, its tooltip and the subscription lookup.
+  - Below `sm` the trigger shows only the avatar and the chevron.
 - `components/DropdownMenu.tsx`, `components/Popover.tsx`, `components/Tooltip.tsx` (2026-12-01): Render their portals into the shell's overlay container (`useNbPortalContainer`).
 - `components/HoverCard.tsx` (2026-12-01): Renders its portal into the shell's overlay container (`useNbPortalContainer`).
 - `components/InlineLink.tsx` (2026-12-01): An internal address uses React Router's `Link`, and an external one a plain `a` with `rel="noopener noreferrer"` for a new tab, instead of `next/link`.
@@ -59,6 +61,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Uses React Router's `useLocation` instead of `next/navigation`. Removed the match-sorter `itemRank` filter meta and the unused `addMeta` parameter.
   - New props: `keepFiltersInLocalStorage` (the Peers page keeps only sorting and paging between visits), `globalFilterFn`, `noResultsTitle` and `noResultsDescription`, and `mobileRows`, which renders a list from the same row model below `md` and hides the table there.
   - The page index moves to the last page whenever the rows shrink below it, for example after a delete.
+  - A search that does not change the text keeps the page index, so the page kept in local storage survives the search box mounting.
   - The toolbar wraps onto more lines when it does not fit.
 - `components/table/DataTableGlobalSearch.tsx` (2026-12-01): Removed the Mod+K shortcut and its label, because Mod+K opens the app's search.
 - `components/table/DataTableHeader.tsx` (2026-12-01): Removed the server-pagination sort sync and its `name` prop. Imports `Column` from `@tanstack/react-table`.

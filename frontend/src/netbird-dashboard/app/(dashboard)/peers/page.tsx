@@ -41,9 +41,11 @@ export default function PeersPage() {
   const { data: peers, isLoading, refetch } = usePeers();
   const refresh = useNetbirdRefresh();
 
-  const count = limited
-    ? (peers?.length ?? 0)
-    : (peers?.filter((p) => p.kind === kind).length ?? 0);
+  const count = peers
+    ? limited
+      ? peers.length
+      : peers.filter((p) => p.kind === kind).length
+    : undefined;
   const noun = limited
     ? count === 1
       ? "Device"
@@ -55,9 +57,7 @@ export default function PeersPage() {
   return (
     <>
       <div className={"p-default py-6"}>
-        <h1>
-          {count} {noun}
-        </h1>
+        <h1>{count === undefined ? noun : `${count} ${noun}`}</h1>
         <Paragraph>
           {limited
             ? "Your devices connected to the network."

@@ -546,6 +546,10 @@ export function DataTable<TData, TValue>({
               manualFiltering ? globalFilter || "" : localGlobalSearch
             }
             setGlobalSearch={(val) => {
+              const current = manualFiltering
+                ? globalFilter || ""
+                : localGlobalSearch || "";
+              if (val === current) return;
               table.setPageIndex(0);
               if (manualFiltering) {
                 onGlobalFilterChange?.(val);

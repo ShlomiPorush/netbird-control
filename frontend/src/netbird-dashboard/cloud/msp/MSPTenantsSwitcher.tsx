@@ -94,6 +94,7 @@ const TenantDropdown = ({
               tenant={currentAccount ?? mspAccount}
               isMSP={!currentAccount}
               selected={false}
+              hideTextOnPhone
             />
             <ChevronsUpDown size={16} className={"shrink-0 text-nb-gray-300"} />
           </Button>
@@ -173,6 +174,7 @@ type TenantItemProps = {
   isMSP?: boolean;
   onSelect?: (item: TenantListItem) => void;
   selected?: boolean;
+  hideTextOnPhone?: boolean;
 };
 
 const TenantItem = ({
@@ -180,6 +182,7 @@ const TenantItem = ({
   isMSP,
   selected,
   onSelect,
+  hideTextOnPhone = false,
 }: TenantItemProps) => {
   const firstChar = tenant.name.charAt(0);
   const color = generateColorFromString(tenant.name);
@@ -218,9 +221,10 @@ const TenantItem = ({
         <span>{firstChar}</span>
       </div>
       <div
-        className={
-          "flex flex-col items-start justify-center text-xs pr-1 pl-1 relative font-normal top-[2px]"
-        }
+        className={cn(
+          "flex flex-col items-start justify-center text-xs pr-1 pl-1 relative font-normal top-[2px]",
+          hideTextOnPhone && "max-sm:hidden",
+        )}
       >
         <span
           className={
