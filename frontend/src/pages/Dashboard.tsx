@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { useViewer } from '@/contexts/ViewerContext';
 import {
   usePeers, useUsers, useNetworks, usePolicies, useAccessRequests, useMyAccessRequests,
-  useTemporaryAccessGrants, useAutomations, useAuditLog, useHourlyStats, useReverseProxyStatus, useResourceConflicts, useBillingSummary, useDiagNotices, type HourlyStat,
+  useTemporaryAccessGrants, useAutomations, useAuditLog, useHourlyStats, useReverseProxyStatus, useResourceConflicts, useBillingSummary, useDiagNotices, useIngestionHealth, type HourlyStat,
 } from '@/lib/queries';
 import { useDismissNbNotice } from '@/lib/mutations';
 import { getTenantMode } from '@/lib/api';
@@ -17,6 +17,7 @@ import { ucLabel } from '@/lib/str';
 import { Badge, Card, LinkButton, PageHeader } from '@/components/ui';
 import { TargetChips } from '@/components/access/targets';
 import { CloudStatusBanner } from '@/components/admin/CloudStatus';
+import { IngestionProblemRows } from '@/components/IngestionProblems';
 import { ACTION_LABELS } from '@/pages/Admin';
 
 /** Home: an overview dashboard. Admins get fleet health + "needs attention" + recent activity;
@@ -162,7 +163,10 @@ function AdminDashboard() {
   const conflicts = useResourceConflicts().data?.conflicts || [];
   // Still-relevant NetBird account notifications (routing peer down / integration issues).
   const nbNotices = useDiagNotices().data?.notices || [];
-  const allClear = !pending.length && !expiring.length && !nonCompliant.length && !failedAutomations.length && !conflicts.length && !nbNotices.length;
+  const ingestion = useIngestionHealth(isAdmin);
+  const ingestionProblems = ingestion.data?.problems || [];
+  const ingestionUnavailable = isAdmin && ingestion.isError;
+  const allClear = !pending.length && !expiring.length && !nonCompliant.length && !failedAutomations.length && !conflicts.length && !nbNotices.length && !ingestionProblems.length && !ingestionUnavailable;
 
   return (
     <div className="min-w-0">
@@ -200,6 +204,7 @@ function AdminDashboard() {
             </p>
           ) : (
             <div className="flex flex-col gap-2.5">
+              <IngestionProblemRows problems={ingestionProblems} unavailable={ingestionUnavailable} rowClass={cn(ROW, ROW_DANGER)} neutralRowClass={cn(ROW, ROW_NEUTRAL)} />
               {pending.slice(0, 4).map((r) => (
                 <Link key={r.id} to="/access-requests" className={cn(ROW, ROW_NEUTRAL)}>
                   <Inbox size={15} className="shrink-0 text-netbird" />

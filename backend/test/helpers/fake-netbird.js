@@ -2,7 +2,7 @@ const http = require('http');
 const crypto = require('crypto');
 
 function startFakeNetbird(names = ['a', 'b']) {
-    const state = { users: [], groups: [], peers: [], policies: [], networks: [], resources: [], setup_keys: [], posture_checks: [], routes: [], routers: [], bypassed: new Set() };
+    const state = { users: [], groups: [], peers: [], policies: [], networks: [], resources: [], setup_keys: [], posture_checks: [], routes: [], routers: [], bypassed: new Set(), fixed: {} };
     const log = [];
     const holds = [];
     const token = crypto.randomBytes(16).toString('hex');
@@ -16,6 +16,8 @@ function startFakeNetbird(names = ['a', 'b']) {
     };
 
     function handle(method, path, query, body) {
+        const fixed = state.fixed[`${method} ${path}`];
+        if (fixed) return fixed;
         if (method === 'GET' && path === '/api/peers/edr/bypassed') return { status: 200, body: [...state.bypassed].map((id) => ({ peer_id: id })) };
         const bypass = /^\/api\/peers\/([^/]+)\/edr\/bypass$/.exec(path);
         if (bypass && method === 'POST') { state.bypassed.add(bypass[1]); return { status: 200, body: {} }; }

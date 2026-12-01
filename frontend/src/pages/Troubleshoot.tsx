@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Play, X, MonitorSmartphone, Globe, Route, History, Check, Loader2, ChevronDown, ChevronUp, AlertTriangle, Plus } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { api, getTenantMode } from '@/lib/api';
 import { AddResourceModal } from '@/components/networks/AddResourceModal';
-import { usePeers, useDiagnosticsInfo, useDiagNotices } from '@/lib/queries';
+import { usePeers, useDiagnosticsInfo, useDiagNotices, useIngestionHealth } from '@/lib/queries';
+import { ingestionProblemText, INGESTION_SETTINGS_PATH } from '@/components/IngestionProblems';
 import { useNetbirdRefresh, useDismissNbNotice } from '@/lib/mutations';
 import { useViewer } from '@/contexts/ViewerContext';
 import { formatTimestamp } from '@/lib/logfmt';
@@ -195,6 +196,7 @@ export default function Troubleshoot() {
   // Subtitle = owner (or Server + IP) - shown as a second line AND searchable, so support
   // can find a device by typing the user's name.
   const { viewer, isAdmin } = useViewer();
+  const ingestionProblems = useIngestionHealth(isAdmin).data?.problems || [];
   const dismissNotice = useDismissNbNotice();
   const deviceOptions = useMemo(() => {
     const email = (viewer?.email || '').toLowerCase();
@@ -418,11 +420,19 @@ export default function Troubleshoot() {
 
       <div className="max-w-3xl flex flex-col gap-4">
         <CloudStatusBanner showQuiet />
-        {notices.length > 0 && (
+        {(notices.length > 0 || ingestionProblems.length > 0) && (
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-nb-gray-900 dark:text-nb-gray-100">
               <AlertTriangle size={15} className="text-amber-500 shrink-0" /> Known Issues Right Now
             </div>
+            {ingestionProblems.map((p) => {
+              const { title, detail } = ingestionProblemText(p);
+              return (
+                <div key={`ingest-${p.kind}`} className="mt-1.5 text-[0.82rem] text-nb-gray-700 dark:text-nb-gray-200">
+                  <b>{title}</b> · {detail} <Link to={INGESTION_SETTINGS_PATH} className="text-netbird hover:underline">Settings</Link>
+                </div>
+              );
+            })}
             {notices.map((n, i) => (
               <div key={n.id || i} className="mt-1.5 flex items-start gap-2 text-[0.82rem] text-nb-gray-700 dark:text-nb-gray-200">
                 <span className="min-w-0 flex-1">
@@ -441,9 +451,9 @@ export default function Troubleshoot() {
                 )}
               </div>
             ))}
-            <p className="mt-2 text-[0.75rem] text-nb-gray-500">
+            {notices.length > 0 && <p className="mt-2 text-[0.75rem] text-nb-gray-500">
               Reported by NetBird itself. If your problem involves one of these, it is already known - no need to dig further.
-            </p>
+            </p>}
           </div>
         )}
 

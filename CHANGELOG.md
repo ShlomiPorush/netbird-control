@@ -10,7 +10,21 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **A warning when NetBird events stop arriving.** The webhook receiver now records when it last
+  accepted a delivery. When the Event Streaming integration is on but no delivery has arrived for
+  12 hours, Home, Troubleshoot, System Health and Settings → Webhook say so. Change the number of
+  hours, or turn the warning off with 0, on the Activity Events card. A failing Traffic or Audit
+  Events API pull shows on the same places. Before, a proxy that redirected the webhook stopped all
+  events for hours while the page still said **Active** and System Health said **All Healthy**.
+
 ### Fixed
+- **Settings → Webhook no longer shows another account's integration as Active.** The check now
+  matches this account's exact receiver path, so a tenant whose integration points at the main
+  account, or another app on the same NetBird account, is not counted. A NetBird error now shows
+  **Unknown** instead of **Not Configured**.
+- **The last result of the Traffic and Audit Events API pulls survives a restart** and is the same
+  on every instance.
 - **Remove or keep a reverse proxy service's password or PIN.** The Edit dialog of a service with
   a password or PIN now has **Remove**, and saving the service without typing the secret again
   keeps the current one. Before, the dialog offered only **Add**, and any save of such a service

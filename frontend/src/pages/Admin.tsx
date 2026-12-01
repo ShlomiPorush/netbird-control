@@ -78,6 +78,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'settings.netbird_api': 'Updated NetBird API connection',
   'settings.webhook': 'Updated webhook authentication',
   'settings.traffic_pull': 'Changed the Traffic Events API pull',
+  'settings.webhook_silence': 'Changed the webhook silence warning',
   'settings.telegram': 'Updated Telegram notifications',
   'settings.approvers': 'Updated access-request approvers',
   'settings.smtp': 'Updated email (SMTP) settings',

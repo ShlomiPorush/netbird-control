@@ -434,11 +434,12 @@ export interface WebhookConfig {
    * NOT the on/off signal - traffic can also arrive via the API pull. Use NetbirdWebhookStatus for on/off. */
   eventsLastAt: string | null;
   notifLastAt: string | null;
+  silenceHours: number;
 }
 
 /** One feature's live state in NetBird, or null when it could not be determined (API not configured,
  * plan lacks the feature, or a transient error) - the UI shows "Unknown" rather than guessing. */
-export type NetbirdFeatureStatus = { configured: boolean; enabled: boolean } | null;
+export type NetbirdFeatureStatus = { configured: boolean; enabled: boolean; hostMatches?: boolean } | null;
 
 /** Live "is it actually set up in NetBird" status for the Webhook page badges. The honest on/off
  * signal - read from NetBird's own integration state, independent of whether any rows have arrived. */
@@ -447,6 +448,32 @@ export interface NetbirdWebhookStatus {
   eventStreaming: NetbirdFeatureStatus;
   /** The account-notifications webhook channel. */
   notifications: NetbirdFeatureStatus;
+  delivery?: WebhookDelivery;
+}
+
+export interface WebhookDelivery {
+  status: NetbirdFeatureStatus;
+  lastDeliveryAt: string | null;
+  trackingSince: string | null;
+  silenceHours: number;
+  armed: boolean;
+  silent: boolean;
+  quietHours: number;
+}
+
+export interface IngestionProblem {
+  kind: 'webhook_silent' | 'traffic_pull_error' | 'audit_pull_error';
+  hours: number;
+  since: string | null;
+  error: string;
+}
+
+export interface IngestionHealth {
+  webhook: WebhookDelivery;
+  lastEventAt: string | null;
+  trafficPull: TrafficPullStatus;
+  auditPull: AuditPullStatus;
+  problems: IngestionProblem[];
 }
 
 export interface TrafficPullStatus {
