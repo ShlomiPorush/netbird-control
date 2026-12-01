@@ -2,14 +2,16 @@
 import { useRef, useState } from "react";
 import { copyText } from "@/components/ui/CopyButton";
 
-export default function useCopyToClipboard(textToCopy?: string) {
-  const wrapper = useRef<HTMLDivElement>(null);
+export default function useCopyToClipboard<
+  T extends HTMLElement = HTMLDivElement,
+>(textToCopy?: string) {
+  const wrapper = useRef<T>(null);
   const [copied, setCopied] = useState(false);
   const copyToClipboard = async (_description?: string) => {
     const copy = textToCopy ? textToCopy : wrapper.current?.innerText;
     if (!copy) return;
     try {
-      await copyText(copy);
+      if (!(await copyText(copy))) return;
       setCopied(true);
 
       const timeout = setTimeout(() => {

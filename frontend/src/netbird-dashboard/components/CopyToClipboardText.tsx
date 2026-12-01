@@ -25,11 +25,16 @@ export default function CopyToClipboardText({
   alwaysShowIcon = false,
   textToCopy,
 }: Props) {
-  const [wrapper, copyToClipboard, copied] = useCopyToClipboard(textToCopy);
+  const [wrapper, copyToClipboard, copied] =
+    useCopyToClipboard<HTMLButtonElement>(textToCopy);
 
   return (
-    <div
-      className={cn("flex gap-2 items-center group cursor-pointer", className)}
+    <button
+      type={"button"}
+      className={cn(
+        "flex gap-2 items-center group cursor-pointer min-w-0 max-w-full text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-netbird",
+        className,
+      )}
       onClick={(e) => {
         e.stopPropagation();
         e.preventDefault();
@@ -50,7 +55,7 @@ export default function CopyToClipboardText({
       >
         <CheckIcon
           className={cn(
-            "text-nb-gray-100 group-hover:opacity-100",
+            "text-nb-gray-100 group-hover:opacity-100 group-focus-visible:opacity-100",
             !copied && "hidden",
             !alwaysShowIcon && !copied && "opacity-0",
           )}
@@ -58,13 +63,13 @@ export default function CopyToClipboardText({
         />
         <CopyIcon
           className={cn(
-            "text-nb-gray-100 group-hover:opacity-100",
+            "text-nb-gray-100 group-hover:opacity-100 group-focus-visible:opacity-100",
             copied && "hidden",
             !alwaysShowIcon && "opacity-0",
           )}
           size={11}
         />
       </span>
-    </div>
+    </button>
   );
 }

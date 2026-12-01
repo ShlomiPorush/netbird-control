@@ -28,6 +28,7 @@ import ShellIcon from "@nb/assets/icons/ShellIcon";
 import WindowsIcon from "@nb/assets/icons/WindowsIcon";
 import useOperatingSystem from "@nb/hooks/useOperatingSystem";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
+import { copyText } from "@/components/ui/CopyButton";
 import { useCreateSetupKey } from "@/lib/mutations";
 import type { SetupKeyResult } from "@/lib/types";
 import AndroidTab from "@nb/modules/setup-netbird-modal/AndroidTab";
@@ -472,11 +473,9 @@ function SetupKeyGenerator({
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (!generatedKey?.key) return;
-    try {
-      await navigator.clipboard.writeText(generatedKey.key);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    } catch {}
+    if (!(await copyText(generatedKey.key))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
   };
 
   if (!generatedKey) {

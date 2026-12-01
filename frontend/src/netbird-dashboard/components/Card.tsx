@@ -101,32 +101,38 @@ const CardTextItem = ({
   const [, copyToClipBoard, copied] = useCopyToClipboard(
     valueToCopy ?? `${value}`,
   );
+  const className = cn(
+    "text-right text-nb-gray-400 text-[0.84rem] flex items-center justify-end gap-2",
+    "min-w-0 max-sm:text-left max-sm:justify-start",
+  );
+  const content = tooltip ? (
+    <TextWithTooltip text={value as string} maxChars={40} />
+  ) : (
+    value
+  );
+  if (!copy) return <div className={className}>{content}</div>;
   return (
-    <div
+    <button
+      type={"button"}
+      title={`Copy ${copyText ?? "to clipboard"}`}
       className={cn(
-        "text-right text-nb-gray-400 text-[0.84rem] flex items-center justify-end gap-2",
-        "min-w-0 max-sm:text-left max-sm:justify-start",
-        copy && "cursor-pointer hover:text-nb-gray-300 transition-all",
+        className,
+        "cursor-pointer hover:text-nb-gray-300 transition-all rounded-sm",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-netbird",
       )}
       onClick={() =>
-        copy &&
         copyToClipBoard(
           `${copyText ? copyText : label} has been copied to clipboard.`,
         )
       }
     >
-      {tooltip ? (
-        <TextWithTooltip text={value as string} maxChars={40} />
+      {content}
+      {copied ? (
+        <Check size={13} className={"shrink-0"} />
       ) : (
-        value
+        <Copy size={13} className={"shrink-0"} />
       )}
-      {copy &&
-        (copied ? (
-          <Check size={13} className={"shrink-0"} />
-        ) : (
-          <Copy size={13} className={"shrink-0"} />
-        ))}
-    </div>
+    </button>
   );
 };
 

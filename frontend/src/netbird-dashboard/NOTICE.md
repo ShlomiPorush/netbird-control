@@ -53,7 +53,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the trial-expired badge, its tooltip and the subscription lookup.
   - Below `sm` the trigger shows only the avatar and the chevron.
 - `components/Breadcrumbs.tsx` (2026-12-01): Uses React Router's `Link` instead of `next/link`.
-- `components/Card.tsx` (2026-12-01): Below `sm` a list item shows its value under its label, aligned left. A copied value briefly shows a check instead of the copy icon.
+- `components/Card.tsx` (2026-12-01): Below `sm` a list item shows its value under its label, aligned left. A copyable value is a button with a "Copy ..." title, so the keyboard reaches it. A copied value briefly shows a check instead of the copy icon, only when the copy worked.
 - `components/DropdownMenu.tsx`, `components/Popover.tsx`, `components/Tooltip.tsx` (2026-12-01): Render their portals into the shell's overlay container (`useNbPortalContainer`).
 - `components/FancyToggleSwitch.tsx` (2026-12-01): Passes `disabled` to the switch, which then keeps its full opacity.
 - `components/HoverCard.tsx` (2026-12-01): Renders its portal into the shell's overlay container (`useNbPortalContainer`).
@@ -66,6 +66,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/NetBirdLogo.tsx` (2026-12-01): Uses `img` instead of `next/image`. Removed the unused React import.
 - `components/SidebarItem.tsx` (2026-12-01):
   - Uses React Router's `useLocation` and `useNavigate` instead of `next/navigation` and the navigation guard.
+- `components/CopyToClipboardText.tsx` (2026-12-01): Renders a button instead of a `div`, so the keyboard reaches it, and shows its icon on keyboard focus as on hover.
   - A non-exact item is active on its own path and the paths below it, instead of on every path that contains its text.
   - A click is ignored only on the item's own path, so an item still opens its page from a page below it.
   - An item with a page renders as a React Router link, so middle-click and "open in new tab" work. A plain click on the item's own path does nothing, and a click in the mobile drawer closes it.
@@ -94,7 +95,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Takes the profile path and the logout address as props, and reads the user from the application context. The name and email show only for a signed-in user.
   - Removed the "New: Light Mode" badge, Plans & Billing, Change Password, and the logout hotkey with its shortcut label.
 - `contexts/ApplicationProvider.tsx` (2026-12-01): Reduced to a context that the shell fills: the mobile navigation, the collapsed sidebar and the user. Removed the OIDC user, the users preload, the latest-release fetch and the API parameters.
-- `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter. Copies with the app's `copyText`, which falls back to a hidden text area where the clipboard API is not available.
+- `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter. Copies with the app's `copyText`, which falls back to a hidden text area where the clipboard API is not available, and reports a copy only when it worked. The wrapper's element type is a type parameter.
 - `layouts/Header.tsx` (2026-12-01):
   - Removed the announcement banner, the help and support menu, the MSP and distributor transfer modals and the assistant button.
   - The logo opens the home page through React Router, and the collapse button shows for every user.
@@ -127,7 +128,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `modules/setup-netbird-modal/SetupModal.tsx` (2026-12-01):
   - The setup key comes from the app's `useCreateSetupKey`, held in `SetupModalContent`: one key per opened modal, with the pending state and the error shared by every tab. The error shows in the modal.
   - Removed the toasts, the first-run greeting, the OIDC user, the auto-group and key-name props and the Matomo flow.
-  - The server flow is titled "Install NetBird with Setup Key" before a key exists. The copy button shows a check.
+  - The server flow is titled "Install NetBird with Setup Key" before a key exists. The copy button uses the app's `copyText` and shows a check only when the copy worked.
 - `utils/netbird.ts` (2026-12-01): Reduced to the `netbird up` command and the package links, with no management URL, because the app manages NetBird Cloud.
 
 ## Assets
