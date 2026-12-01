@@ -66,6 +66,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `assets/icons/NetBirdIcon.tsx`, `modules/peers/PeerOSCell.tsx` (2026-12-01): Use `img` instead of `next/image`.
 - `cloud/mfa/UserMFAListItem.tsx` (2026-12-02):
   - Takes the user and resets MFA with the app's `useResetUserMfa` and confirmation dialog. A failed reset shows the server's message. Removed the auth service requests, the account MFA lookup, the status text, the Activate link, the toasts and the permission check; the page decides when the row shows.
+  - On a device without hover the help opens on tap in a popover.
   - When the app reports that MFA reset is not available (`mfa_supported: false`), the button is disabled and the reason shows as text beside it.
   - The label stays on one line.
 - `cloud/msp/MSPTenantsSwitcher.tsx` (2026-12-01):
@@ -167,12 +168,12 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `modules/users/table-cells/UserBlockCell.tsx` (2026-12-02): Blocks and unblocks with the app's `useSetUserBlocked`. Both directions ask for confirmation, and a refusal shows the server's message. The page decides when the switch shows. Removed the toasts and the permission provider.
 - `modules/users/table-cells/UserNameCell.tsx` (2026-12-02): Uses the app's user and status rules and takes `isCurrent` from the caller. Shows the e-mail as the name when there is no name. The cell is at most 300 pixels wide and truncates. Removed the identity provider lookup and its badge.
 - `modules/users/table-cells/UserRoleCell.tsx` (2026-12-02): Uses the app's user type and shows "-" when there is no role. Removed the unused React import.
-- `modules/users/table-cells/UserStatusCell.tsx` (2026-12-02): Uses the app's status rules. Only the Invited status has a help tooltip. Removed the local-auth and pending-approval tooltips and the account provider.
+- `modules/users/table-cells/UserStatusCell.tsx` (2026-12-02): Uses the app's status rules. Only the Invited status has a help tooltip, which opens on tap in a popover on a device without hover. Removed the local-auth and pending-approval tooltips and the account provider.
 - `modules/users/UserInviteModal.tsx` (2026-12-02):
   - Sends the invitation with the app's `useInviteUser` (name, e-mail, role and auto-assigned groups). A failed invitation shows the server's message in the modal, and the button shows the pending state.
   - The groups come from the app's groups list without `All`. The modal preselects the account's saved default groups once, dropping groups that no longer exist, and offers "Save Selection As Default" when the selection differs (`useSaveInviteDefaultGroups`).
   - The role list offers Admin, Network Admin, Auditor and User.
-  - The name is limited to 100 characters, and Enter in the e-mail field sends the invitation. A line under the fields says that NetBird e-mails the invitation.
+  - The name is limited to 100 characters, the e-mail is checked with the app's looser pattern instead of `validator.isValidEmail`, and Enter in the e-mail field sends the invitation. A line under the fields says that NetBird e-mails the invitation.
   - Removed the self-hosted create-user and invite-link modes, the success modal, the toasts, the Matomo `flow` prop and the group helper.
   - Uses `img` instead of `next/image`.
 - `modules/users/UserPeersSection.tsx` (2026-12-02): Takes the user's peers and a refresh callback instead of fetching every peer.

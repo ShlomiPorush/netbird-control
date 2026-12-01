@@ -12,7 +12,7 @@ import {
 import Paragraph from "@nb/components/Paragraph";
 import { PeerGroupSelector } from "@nb/components/PeerGroupSelector";
 import { IconMailForward } from "@tabler/icons-react";
-import { cn, validator } from "@nb/utils/helpers";
+import { cn } from "@nb/utils/helpers";
 import { CheckIcon, Loader2, MailIcon, StarIcon, User2 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import Avatar1 from "@nb/assets/avatars/009.jpg";
@@ -43,6 +43,8 @@ export default function UserInviteModal({ children }: Readonly<Props>) {
 type ModalProps = {
   onInvited: () => void;
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function sameIds(a: string[], b: string[]) {
   if (a.length !== b.length) return false;
@@ -115,7 +117,7 @@ export function UserInviteModalContent({ onInvited }: Readonly<ModalProps>) {
   };
 
   const isValidEmail = useMemo(() => {
-    return email.trim().length > 0 && validator.isValidEmail(email.trim());
+    return EMAIL_PATTERN.test(email.trim());
   }, [email]);
 
   const isDisabled = useMemo(() => {

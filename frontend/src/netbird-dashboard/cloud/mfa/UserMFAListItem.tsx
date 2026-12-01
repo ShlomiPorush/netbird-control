@@ -10,12 +10,64 @@ import {
   RotateCcw,
   ShieldCheckIcon,
 } from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@nb/components/Popover";
 import { useConfirm } from "@/contexts/ConfirmContext";
+import { useTapInsteadOfHover } from "@/lib/useTapInsteadOfHover";
 import { useResetUserMfa } from "@/lib/mutations";
 import type { UserDetail } from "@/lib/types";
 
 type Props = {
   user: UserDetail;
+};
+
+const mfaHelpText = (
+  <div className={"text-xs max-w-xs"}>
+    NetBird MFA is primarily intended for users who log in with email and
+    password. You may not need NetBird MFA if your SSO provider (e.g., Google,
+    Microsoft) already has MFA enabled.{" "}
+    <InlineLink
+      href={"https://docs.netbird.io/how-to/multi-factor-authentication"}
+      target={"_blank"}
+    >
+      Learn more
+      <ExternalLinkIcon size={10} />
+    </InlineLink>
+  </div>
+);
+
+const MfaHelp = () => {
+  const tap = useTapInsteadOfHover();
+  const icon = (
+    <HelpCircle
+      size={14}
+      className={
+        "text-nb-gray-300 hover:text-nb-gray-100 transition-all cursor-help"
+      }
+    />
+  );
+  if (tap) {
+    return (
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type={"button"} aria-label={"About NetBird MFA"}>
+            {icon}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent side={"top"} className={"w-auto max-w-[90vw]"}>
+          {mfaHelpText}
+        </PopoverContent>
+      </Popover>
+    );
+  }
+  return (
+    <FullTooltip variant={"lighter"} content={mfaHelpText}>
+      {icon}
+    </FullTooltip>
+  );
 };
 
 export const UserMfaListItem = ({ user }: Props) => {
@@ -26,32 +78,7 @@ export const UserMfaListItem = ({ user }: Props) => {
         <>
           <ShieldCheckIcon size={16} />
           <span className={"whitespace-nowrap"}>NetBird MFA</span>
-          <FullTooltip
-            variant={"lighter"}
-            content={
-              <div className={"text-xs max-w-xs"}>
-                NetBird MFA is primarily intended for users who log in with
-                email and password. You may not need NetBird MFA if your SSO
-                provider (e.g., Google, Microsoft) already has MFA enabled.{" "}
-                <InlineLink
-                  href={
-                    "https://docs.netbird.io/how-to/multi-factor-authentication"
-                  }
-                  target={"_blank"}
-                >
-                  Learn more
-                  <ExternalLinkIcon size={10} />
-                </InlineLink>
-              </div>
-            }
-          >
-            <HelpCircle
-              size={14}
-              className={
-                "text-nb-gray-300 hover:text-nb-gray-100 transition-all cursor-help"
-              }
-            />
-          </FullTooltip>
+          <MfaHelp />
         </>
       }
       value={<ResetMFAButton user={user} />}
