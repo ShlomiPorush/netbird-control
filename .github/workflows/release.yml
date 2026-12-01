@@ -206,6 +206,8 @@ jobs:
           platforms: linux/amd64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            SOURCE_URL=${{ github.server_url }}/${{ github.repository }}/tree/${{ steps.v.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

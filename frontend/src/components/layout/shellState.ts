@@ -61,9 +61,10 @@ export function useAccount() {
 export function useSourceLink() {
   const version = useVersion().data;
   if (!version) return null;
+  const exactSource = import.meta.env.VITE_SOURCE_URL;
   return {
     version,
-    href: import.meta.env.VITE_SOURCE_URL || `${REPOSITORY_URL}/tree/v${version}`,
-    title: 'Source code of this version',
+    href: exactSource || REPOSITORY_URL,
+    title: exactSource ? 'Source code of this version' : 'Source code',
   };
 }

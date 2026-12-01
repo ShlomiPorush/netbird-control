@@ -9,7 +9,7 @@ RUN npm install
 ARG CACHEBUST=0
 COPY frontend/ ./
 # SOURCE_URL: the address of the exact source this image is built from, shown as the version link.
-# Leave it empty for release builds: the link then points at the release tag.
+# Release builds pass the release tag's address. Without it, the link points at the repository's home page.
 ARG SOURCE_URL=
 # vite.config.ts outDir is '../backend/public' → emits to /backend/public
 RUN VITE_SOURCE_URL="$SOURCE_URL" npm run build:only

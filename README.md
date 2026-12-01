@@ -283,7 +283,7 @@ Run the unit tests from the repository root with `cd backend && npm test`. Use `
 `frontend/` for hot reload against a running backend. To build the image
 yourself: `docker build --target prod -t nbcontrol:local .`. Add
 `--build-arg SOURCE_URL=<address of the exact source you build>` so the version link in the app
-points at that source; without it, the link points at the release tag of the version. The API
+points at that source; without it, the link points at the repository's home page. The API
 reference is served at `/api/docs`.
 
 ## Credits and licensing
