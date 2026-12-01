@@ -64,7 +64,7 @@ export function BulkTagModal({ ids, suggestions, onClose, onDone }: Props) {
             {tags.length > 0 && (
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 {tags.map((tag) => (
-                  <span key={tag} className="inline-flex items-center gap-1 rounded-md border border-nb-gray-200 dark:border-nb-gray-800 bg-nb-gray-100 dark:bg-nb-gray-920 px-2 py-0.5 text-xs text-nb-gray-700 dark:text-nb-gray-200">
+                  <span key={tag} className="inline-flex items-center gap-1 rounded-md border border-nb-gray-900 bg-nb-gray-940 px-2 py-0.5 text-xs text-nb-gray-200">
                     <TagIcon size={11} className="text-nb-gray-400" /> {tag}
                     <button type="button" onClick={() => setTags((current) => current.filter((t) => t !== tag))} title="Remove" className="text-nb-gray-400 hover:text-red-500">
                       <XIcon size={12} />
@@ -92,7 +92,7 @@ export function BulkTagModal({ ids, suggestions, onClose, onDone }: Props) {
               <span className="text-xs text-nb-gray-400">Existing:</span>
               {shownSuggestions.map((tag) => (
                 <button key={tag} type="button" onClick={() => addTag(tag)}
-                  className="rounded-md border border-dashed border-nb-gray-300 dark:border-nb-gray-700 px-2 py-0.5 text-xs text-nb-gray-500 hover:text-netbird hover:border-netbird transition-colors">
+                  className="rounded-md border border-dashed border-nb-gray-700 px-2 py-0.5 text-xs text-nb-gray-400 hover:text-netbird hover:border-netbird transition-colors">
                   + {tag}
                 </button>
               ))}

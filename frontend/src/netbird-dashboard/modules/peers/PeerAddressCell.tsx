@@ -81,7 +81,7 @@ export default function PeerAddressCell({ peer, fluid = false }: Props) {
           <button
             type={"button"}
             className={cn(
-              "flex gap-2.5 items-center py-2 px-3 rounded-md text-left",
+              "flex gap-2.5 items-center py-2 px-3 rounded-md text-left text-sm",
               fluid ? "max-w-full min-w-0" : "max-w-[300px]",
             )}
             onClick={(e) => e.stopPropagation()}

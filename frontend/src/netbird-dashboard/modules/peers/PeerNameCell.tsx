@@ -89,7 +89,7 @@ export function PeerTags({ tags, note }: { tags?: string[]; note?: string }) {
         <span
           key={tag}
           className={
-            "inline-flex items-center gap-1 rounded border border-nb-gray-200 dark:border-nb-gray-800 bg-nb-gray-100 dark:bg-nb-gray-920 px-1.5 py-px text-[0.68rem] font-normal text-nb-gray-500 dark:text-nb-gray-300"
+            "inline-flex items-center gap-1 rounded border border-nb-gray-900 bg-white dark:bg-nb-gray-930/60 px-1.5 py-px text-[0.68rem] font-normal text-nb-gray-300"
           }
         >
           <TagIcon size={9} className={"shrink-0"} />

@@ -23,10 +23,16 @@ type AddMode = "user" | "server";
 function AddPeerDropdown() {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<AddMode | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const openMode = (next: AddMode) => {
+    setMenuOpen(false);
+    setMode(next);
+  };
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             variant={"primary"}
@@ -40,10 +46,10 @@ function AddPeerDropdown() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={"end"}>
-          <DropdownMenuItem onClick={() => setMode("user")}>
+          <DropdownMenuItem onClick={() => openMode("user")}>
             User Device
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setMode("server")}>
+          <DropdownMenuItem onClick={() => openMode("server")}>
             Server
           </DropdownMenuItem>
         </DropdownMenuContent>

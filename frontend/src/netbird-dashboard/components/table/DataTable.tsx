@@ -530,7 +530,12 @@ export function DataTable<TData, TValue>({
   const content = (
     <div className={cn("relative table-fixed-scroll", className)}>
       {showSearchAndFilters && (
-        <div className={cn("flex gap-x-4 gap-y-6", !minimal && "p-default")}>
+        <div
+          className={cn(
+            "flex flex-wrap gap-x-4 gap-y-3",
+            !minimal && "p-default",
+          )}
+        >
           <DataTableGlobalSearch
             className={searchClassName}
             disabled={false} // Never disable the search input

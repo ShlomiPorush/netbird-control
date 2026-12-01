@@ -30,7 +30,7 @@ export function SessionTag({ peer, className }: { peer: Peer; className?: string
         base,
         soon
           ? 'border-yellow-500/30 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400'
-          : 'border-nb-gray-200 bg-nb-gray-100 text-nb-gray-500 dark:border-nb-gray-800 dark:bg-nb-gray-900',
+          : 'border-nb-gray-900 bg-nb-gray-940 text-nb-gray-400',
         className,
       )}
     >

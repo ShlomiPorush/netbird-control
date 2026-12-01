@@ -623,6 +623,9 @@ export default function PeersTable({
         sorting={sorting}
         setSorting={setSorting}
         initialPageSize={25}
+        paginationPaddingClassName={
+          "px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"
+        }
         keepFiltersInLocalStorage={false}
         initialFilters={
           initialOnline === undefined

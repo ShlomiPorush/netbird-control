@@ -65,9 +65,8 @@ function PeerCard({ peer, selected, onSelect, linkGroups, actions }: {
         if (e.key === 'Enter') navigate(`/peers/${encodeURIComponent(peer.id)}`);
       }}
       className={cn(
-        'rounded-lg border bg-white dark:bg-nb-gray-940 p-3.5 cursor-pointer transition-colors',
-        'active:bg-nb-gray-50 dark:active:bg-nb-gray-930',
-        selected ? 'border-netbird/50 bg-netbird/5 dark:bg-netbird/10' : 'border-nb-gray-200 dark:border-nb-gray-900',
+        'rounded-lg border p-3.5 cursor-pointer transition-colors',
+        selected ? 'border-netbird/50 bg-netbird/5 dark:bg-netbird/10' : 'border-nb-gray-900 bg-white dark:bg-nb-gray-940 active:bg-nb-gray-930',
       )}
     >
       <div className="flex items-start gap-2.5">
@@ -79,7 +78,7 @@ function PeerCard({ peer, selected, onSelect, linkGroups, actions }: {
         <CircleIcon active={!!peer.connected} size={8} className="mt-[0.45rem] shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="truncate text-sm font-medium text-nb-gray-800 dark:text-nb-gray-100">{peer.name || '-'}</span>
+            <span className="truncate text-sm font-medium text-nb-gray-100">{peer.name || '-'}</span>
             {issueIcon && <span className="shrink-0 flex" onClick={stop}>{issueIcon}</span>}
           </div>
           {owner && <div className="truncate text-xs font-light text-nb-gray-400">{owner}</div>}

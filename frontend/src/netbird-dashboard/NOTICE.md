@@ -59,10 +59,11 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Uses React Router's `useLocation` instead of `next/navigation`. Removed the match-sorter `itemRank` filter meta and the unused `addMeta` parameter.
   - New props: `keepFiltersInLocalStorage` (the Peers page keeps only sorting and paging between visits), `globalFilterFn`, `noResultsTitle` and `noResultsDescription`, and `mobileRows`, which renders a list from the same row model below `md` and hides the table there.
   - The page index moves to the last page whenever the rows shrink below it, for example after a delete.
+  - The toolbar wraps onto more lines when it does not fit.
 - `components/table/DataTableGlobalSearch.tsx` (2026-12-01): Removed the Mod+K shortcut and its label, because Mod+K opens the app's search.
 - `components/table/DataTableHeader.tsx` (2026-12-01): Removed the server-pagination sort sync and its `name` prop. Imports `Column` from `@tanstack/react-table`.
 - `components/table/DataTableRowsPerPage.tsx` (2026-12-01): Offers 10, 25, 50 and 100 rows.
-- `components/ui/AddPeerDropdown.tsx` (2026-12-01): Offers User Device and Server only. Removed the peers fetch, the OIDC user and the first-run flag. Closing the modal asks the app to refresh and reloads the peers.
+- `components/ui/AddPeerDropdown.tsx` (2026-12-01): Offers User Device and Server only. Removed the peers fetch, the OIDC user and the first-run flag. The menu closes when an item opens the modal, so Escape and the trigger act on the modal and the menu as expected. Closing the modal asks the app to refresh and reloads the peers.
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
 - `components/ui/GroupBadge.tsx` (2026-12-01): The group page is a React Router link to `/groups/:id` (with `?tab=`) instead of a push to `/group?id=`. The click handler runs only when one is given.
 - `components/ui/GroupBadgeIcon.tsx` (2026-12-01): Always shows the folder icon. Removed the identity provider icons, the groups provider and the group identification, because the rows do not carry the group's issuer.
@@ -100,7 +101,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The header checkbox selects the current page only, and selection clears when the kind or a filter changes and after a bulk action.
   - Filters: status, OS, groups, tags, inactive days and owner, plus the Non-Compliant and Bypassed toggles, each of which sets only its own filter. Search covers name, IP, DNS label, owner, groups, tags, note and MAC.
   - The kind switch always has one kind selected and resets the status, OS, groups and compliance filters. Rows per page sit in the toolbar, and the Add Peer menu always shows.
-  - The bulk bar offers Add Tags (the app's tag modal) and Delete N. Below `md` the rows show as the app's cards.
+  - The bulk bar offers Add Tags (the app's tag modal) and Delete N. Below `md` the rows show as the app's cards, and the pagination uses the page padding and wraps.
 - `modules/peers/PeerVersionCell.tsx` (2026-12-01): Removed the update-available hint, which needs the release fetch, and the `ephemeral` prop.
 - `modules/setup-netbird-modal/AndroidTab.tsx`, `modules/setup-netbird-modal/DockerTab.tsx`, `modules/setup-netbird-modal/IOSTab.tsx`, `modules/setup-netbird-modal/MacOSTab.tsx`, `modules/setup-netbird-modal/WindowsTab.tsx` (2026-12-01): Use `a` with `rel="noopener noreferrer"` instead of `next/link`, and `img` instead of `next/image`. Removed the unused React import.
 - `modules/setup-netbird-modal/SetupModal.tsx` (2026-12-01):
