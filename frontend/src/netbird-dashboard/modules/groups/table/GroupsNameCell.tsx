@@ -17,7 +17,10 @@ export default function GroupsNameCell({ active, group }: Readonly<Props>) {
         className={
           "inline-flex max-w-full min-w-0 items-center justify-start text-nb-gray-300 dark:text-neutral-300 gap-2.5 py-2 px-3 pr-4 hover:bg-nb-gray-800/60 cursor-pointer rounded-md"
         }
-        onClick={() => navigate("/groups/" + encodeURIComponent(group.id ?? ""))}
+        onClick={(e) => {
+          e.stopPropagation();
+          navigate("/groups/" + encodeURIComponent(group.id ?? ""));
+        }}
       >
         <div className={"flex items-center justify-center h-full"}>
           <GroupBadgeIcon id={group?.id} issued={group?.issued} />

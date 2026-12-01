@@ -165,7 +165,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the dashboard's users table, the block switch, the Invite User button and the group and permissions providers.
 - `modules/groups/table/GroupsActionCell.tsx` (2026-12-02): The menu offers View Details and, for admins, Delete. Delete follows the app's rules: the `All` group and groups that a policy, resource, route, nameserver, zone or setup key references cannot be deleted, and the menu shows the reason as text. Delete asks for confirmation with the group's peer and user counts, deletes with the app's `useDeleteGroup` and shows a refusal. The menu also shows for `All`. Removed Rename, the group and permissions providers and the tooltips.
 - `modules/groups/table/GroupsCountCell.tsx` (2026-12-02): Uses React Router instead of `next/navigation`.
-- `modules/groups/table/GroupsNameCell.tsx` (2026-12-02): Opens `/groups/:id` through React Router, and the name truncates inside the cell.
+- `modules/groups/table/GroupsNameCell.tsx` (2026-12-02): Opens `/groups/:id` through React Router without passing the click to the row, and the name truncates inside the cell.
 - `modules/groups/table/GroupsTable.tsx` (2026-12-02):
   - Takes the app's groups list, which already holds the eight counts, and a refresh callback instead of `useGroupsUsage`.
   - The in-use dot, the Usage filter, deletion and the bulk selection follow the app's rules (`components/groups/groupRules.ts`): a group is in use when any count is above zero, and `All` and groups with references cannot be deleted. A disabled checkbox shows the reason as its tooltip. The selection needs an admin.
