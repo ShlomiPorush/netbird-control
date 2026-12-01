@@ -138,6 +138,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The setup key comes from the app's `useCreateSetupKey`, held in `SetupModalContent`: one key per opened modal, with the pending state and the error shared by every tab. The error shows in the modal.
   - Removed the toasts, the first-run greeting, the OIDC user, the auto-group and key-name props and the Matomo flow.
   - The server flow is titled "Install NetBird with Setup Key" before a key exists. The copy button uses the app's `copyText` and shows a check only when the copy worked.
+- `utils/helpers.ts` (2026-12-01): Removed `validator.isValidUrl`, which no retained file calls and whose pattern can backtrack exponentially.
 - `utils/netbird.ts` (2026-12-01): Reduced to the `netbird up` command and the package links, with no management URL, because the app manages NetBird Cloud.
 
 ## Assets
