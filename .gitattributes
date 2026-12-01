@@ -9,3 +9,4 @@ remote-browser/** text eol=lf
 frontend/src/netbird-dashboard/** text eol=lf
 # Images from the dashboard are binary and stay byte for byte as upstream has them.
 frontend/src/netbird-dashboard/**/*.png binary
+frontend/src/netbird-dashboard/**/*.jpg binary
