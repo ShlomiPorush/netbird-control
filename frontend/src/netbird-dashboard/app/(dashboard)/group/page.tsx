@@ -160,7 +160,7 @@ const GroupOverviewTabs = ({ group }: { group: GroupDetail }) => {
               12,
               "fill-nb-gray-500 group-data-[state=active]/trigger:fill-netbird transition-all",
             )}
-            {singularize(t.label, group[t.countKey], true)}
+            {singularize(t.label, group[t.countKey])}
           </TabsTrigger>
         ))}
       </TabsList>
