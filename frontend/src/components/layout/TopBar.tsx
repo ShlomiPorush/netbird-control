@@ -4,10 +4,10 @@ import { Sun, Moon, PanelLeftClose, PanelLeftOpen, LogOut, User2, Menu, Search, 
 import { cn } from '@/lib/cn';
 import { avatarColor } from '@/lib/str';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useAppConfig, useVersion } from '@/lib/queries';
+import { useAppConfig } from '@/lib/queries';
 import { switchAccount } from '@/lib/api';
 import { useTenantFallback, useTenantSwitcher } from './tenant';
-import { openGlobalSearch, useAccount } from './shellState';
+import { openGlobalSearch, useAccount, useSourceLink } from './shellState';
 
 export function TopBar({ collapsed, onToggleCollapse, onOpenMobile }: { collapsed: boolean; onToggleCollapse: () => void; onOpenMobile: () => void }) {
   const { effective, toggle } = useTheme();
@@ -190,7 +190,7 @@ export function AccountMenu() {
   const { name, initial, email, profilePath, logoutHref } = useAccount();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const version = useVersion().data;
+  const source = useSourceLink();
 
   useEffect(() => {
     if (!open) return;
@@ -229,7 +229,12 @@ export function AccountMenu() {
           <a href={logoutHref} className={itemCls}>
             <LogOut size={15} className="text-nb-gray-400" /> Log out
           </a>
-          {version && <div className="px-3 pt-2 pb-1 text-[0.68rem] text-nb-gray-400">v{version}</div>}
+          {source && (
+            <a href={source.href} target="_blank" rel="noreferrer" title={source.title}
+              className="block px-3 pt-2 pb-1 text-[0.68rem] text-nb-gray-400 hover:text-nb-gray-600 dark:hover:text-nb-gray-300 transition-colors">
+              v{source.version}
+            </a>
+          )}
         </div>
       )}
     </div>

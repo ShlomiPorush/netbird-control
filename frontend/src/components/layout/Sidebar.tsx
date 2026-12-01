@@ -2,9 +2,11 @@ import { NavLink } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { TROUBLESHOOT_ITEM, useNavSections } from './navigation';
+import { useSourceLink } from './shellState';
 
 function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const sections = useNavSections();
+  const source = useSourceLink();
   const TroubleshootIcon = TROUBLESHOOT_ITEM.icon;
   return (
     <>
@@ -67,6 +69,20 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
           <TroubleshootIcon size={16} className="shrink-0" />
           {!collapsed && <span className="truncate">{TROUBLESHOOT_ITEM.label}</span>}
         </NavLink>
+        {source && (
+          <a
+            href={source.href}
+            target="_blank"
+            rel="noreferrer"
+            title={source.title}
+            className={cn(
+              'block truncate rounded-md px-3 pt-1.5 pb-0.5 text-[0.68rem] text-nb-gray-400 hover:text-nb-gray-700 dark:text-nb-gray-500 dark:hover:text-nb-gray-300 transition-colors',
+              collapsed && 'px-0 text-center',
+            )}
+          >
+            v{source.version}
+          </a>
+        )}
       </div>
     </>
   );

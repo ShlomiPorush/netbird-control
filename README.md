@@ -281,14 +281,16 @@ cd ../backend && npm install && node server.js
 
 Run the unit tests from the repository root with `cd backend && npm test`. Use `npm run dev` in
 `frontend/` for hot reload against a running backend. To build the image
-yourself: `docker build --target prod -t nbcontrol:local .`. The API reference is served at
-`/api/docs`.
+yourself: `docker build --target prod -t nbcontrol:local .`. Add
+`--build-arg SOURCE_URL=<address of the exact source you build>` so the version link in the app
+points at that source; without it, the link points at the release tag of the version. The API
+reference is served at `/api/docs`.
 
 ## Credits and licensing
 
-This project interoperates with NetBird and its UI **look-and-feel is derived from NetBird's open-source dashboard**, which is licensed under **AGPL-3.0**. The styling reuses NetBird's design tokens and component class conventions. Full credit for that design goes to the NetBird project - <https://github.com/netbirdio/dashboard>.
+This project interoperates with NetBird, and its UI **includes code from NetBird's open-source dashboard** (<https://github.com/netbirdio/dashboard>), which is licensed under **AGPL-3.0**. That code lives in [`frontend/src/netbird-dashboard`](frontend/src/netbird-dashboard), with its license and the list of changes in [`NOTICE.md`](frontend/src/netbird-dashboard/NOTICE.md). Full credit for that design goes to the NetBird project.
 
-The original application code in this repository (backend, the React app structure, the automation engine, etc.) is provided under the **MIT License** - see [`LICENSE`](LICENSE). Because the visual layer is derived from AGPL-licensed work, **if you redistribute or publicly host a modified version, review NetBird's AGPL-3.0 terms** and ensure your use complies. This README is not legal advice.
+Because it includes that code, **the frontend as built is offered under AGPL-3.0**; the version number in the app links to the source of that version. netbird-control's own files, in the frontend and the backend, are provided under the **MIT License** - see [`LICENSE`](LICENSE). If you redistribute or publicly host a modified version, review NetBird's AGPL-3.0 terms and ensure your use complies. This README is not legal advice.
 
 Third-party material (the country flags and the Apache Guacamole client library) and its licenses are listed in [`NOTICE`](NOTICE).
 
