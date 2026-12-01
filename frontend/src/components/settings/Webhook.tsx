@@ -404,7 +404,6 @@ function AuditPullCard({ className }: { className: string }) {
 
 export function Webhook() {
   const { data, isLoading } = useWebhookConfig();
-  // Live NetBird integration state - the authoritative on/off signal for the header badges.
   const { data: nbStatus, isLoading: nbStatusLoading } = useNetbirdWebhookStatus();
   const save = useSaveWebhook();
   const autoEvents = useAutoConfigureNbEvents();

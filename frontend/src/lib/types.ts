@@ -439,7 +439,7 @@ export interface WebhookConfig {
 
 /** One feature's live state in NetBird, or null when it could not be determined (API not configured,
  * plan lacks the feature, or a transient error) - the UI shows "Unknown" rather than guessing. */
-export type NetbirdFeatureStatus = { configured: boolean; enabled: boolean; hostMatches?: boolean } | null;
+export type NetbirdFeatureStatus = { configured: boolean; enabled: boolean } | null;
 
 /** Live "is it actually set up in NetBird" status for the Webhook page badges. The honest on/off
  * signal - read from NetBird's own integration state, independent of whether any rows have arrived. */
@@ -455,8 +455,6 @@ export interface WebhookDelivery {
   status: NetbirdFeatureStatus;
   lastDeliveryAt: string | null;
   trackingSince: string | null;
-  silenceHours: number;
-  armed: boolean;
   silent: boolean;
   quietHours: number;
 }

@@ -375,7 +375,7 @@ function PersonalDashboard() {
 
       {ingestion.count > 0 && (
         <div className="flex flex-col gap-2.5 mb-6">
-          <IngestionProblemRows attention={{ ...ingestion, checking: false }} rowClass={cn(ROW, ROW_DANGER)} neutralRowClass={cn(ROW, ROW_NEUTRAL)} />
+          <IngestionProblemRows attention={ingestion} rowClass={cn(ROW, ROW_DANGER)} neutralRowClass={cn(ROW, ROW_NEUTRAL)} />
         </div>
       )}
 

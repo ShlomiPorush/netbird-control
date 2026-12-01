@@ -479,8 +479,6 @@ export function useTenantOverview(id: string | undefined) {
   });
 }
 
-// Known-issue notices from NetBird's notification webhook (routing peers down;
-// integration problems for admins). Shown on Troubleshoot and the dashboard.
 export function useIngestionHealth(enabled = true) {
   return useQuery({
     queryKey: ['ingestion-health'],
@@ -494,6 +492,8 @@ export function useIngestionHealth(enabled = true) {
   });
 }
 
+// Known-issue notices from NetBird's notification webhook (routing peers down;
+// integration problems for admins). Shown on Troubleshoot and the dashboard.
 export function useDiagNotices() {
   return useQuery({
     queryKey: ['diag-notices'],

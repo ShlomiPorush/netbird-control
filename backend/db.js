@@ -292,11 +292,11 @@ async function getWebhookConfig() {
 
 function receiverPathname(path) {
     const base = (process.env.BASE_URL || '').replace(/\/$/, '');
-    if (!base) return { pathname: path, host: '' };
+    if (!base) return { pathname: path, host: null };
     try {
         const u = new URL(base + path);
         return { pathname: u.pathname.replace(/\/+$/, ''), host: u.host.toLowerCase() };
-    } catch { return { pathname: path, host: '' }; }
+    } catch { return { pathname: path, host: null }; }
 }
 
 function accountReceiverPath(prefix) {
@@ -310,7 +310,7 @@ function matchReceiver(items, path, urlOf) {
         let u;
         try { u = new URL(String(urlOf(item) || '')); } catch { continue; }
         if (u.pathname.replace(/\/+$/, '') !== want.pathname) continue;
-        matches.push({ enabled: item.enabled !== false, hostMatches: !!want.host && u.host.toLowerCase() === want.host });
+        matches.push({ enabled: item.enabled !== false, hostMatches: want.host === null || u.host.toLowerCase() === want.host });
     }
     if (!matches.length) return { configured: false, enabled: false, hostMatches: false };
     const best = matches.find((m) => m.enabled && m.hostMatches) || matches.find((m) => m.enabled) || matches[0];
@@ -371,8 +371,7 @@ function parseSilenceHours(value) {
 }
 
 async function getWebhookSilenceHours() {
-    const v = await getSetting(whSilenceKey()).catch(() => '');
-    const n = parseSilenceHours(v);
+    const n = parseSilenceHours(await getSetting(whSilenceKey()));
     return n === null ? WEBHOOK_SILENCE_DEFAULT_HOURS : n;
 }
 
@@ -450,7 +449,7 @@ async function getIngestionHealth() {
     if (trafficPull.enabled && trafficPull.lastError) problems.push({ kind: 'traffic_pull_error', hours: 0, since: trafficPull.lastRunAt, error: trafficPull.lastError });
     if (auditPull.enabled && auditPull.lastError) problems.push({ kind: 'audit_pull_error', hours: 0, since: auditPull.lastRunAt, error: auditPull.lastError });
     return {
-        webhook: { status, lastDeliveryAt, trackingSince, silenceHours, armed, silent, quietHours: Math.floor(quietHours) },
+        webhook: { status, lastDeliveryAt, trackingSince, silent, quietHours: Math.floor(quietHours) },
         lastEventAt, trafficPull, auditPull, problems,
     };
 }
@@ -1388,13 +1387,10 @@ async function getTrafficPullConfig() {
 
 async function setTrafficPullConfig({ enabled }) {
     await setSetting(trafficPullKey(), JSON.stringify({ enabled: enabled === true }));
-    // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
-    // (e.g. the plan was upgraded) - the next run asks NetBird again.
     if (enabled === true) _trafficUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
-// Config + last-run facts for the CURRENT account, for the Settings card.
 async function getTrafficPullStatus() {
     const { enabled } = await getTrafficPullConfig();
     return pullStatusFromRow(enabled, await readIngestRow('traffic_pull'), TRAFFIC_UNSUPPORTED_TTL_MS);
@@ -1503,13 +1499,10 @@ async function getAuditPullConfig() {
 
 async function setAuditPullConfig({ enabled }) {
     await setSetting(auditPullKey(), JSON.stringify({ enabled: enabled === true }));
-    // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
-    // (e.g. the plan was upgraded) - the next run asks NetBird again.
     if (enabled === true) _auditUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
-// Config + last-run facts for the CURRENT account, for the Settings card.
 async function getAuditPullStatus() {
     const { enabled } = await getAuditPullConfig();
     return pullStatusFromRow(enabled, await readIngestRow('audit_pull'), AUDIT_UNSUPPORTED_TTL_MS);

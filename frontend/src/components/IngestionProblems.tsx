@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ChevronRight } from 'lucide-react';
-import { cn } from '@/lib/cn';
 import { formatTimestamp } from '@/lib/logfmt';
 import type { IngestionProblem } from '@/lib/types';
 import { useIngestionHealth } from '@/lib/queries';
@@ -38,7 +37,7 @@ export function IngestionProblemRows({ attention, rowClass, neutralRowClass }: {
       {problems.map((p) => {
         const { title, detail } = ingestionProblemText(p);
         return (
-          <Link key={`ingest-${p.kind}`} to={INGESTION_SETTINGS_PATH} className={cn(rowClass)}>
+          <Link key={`ingest-${p.kind}`} to={INGESTION_SETTINGS_PATH} className={rowClass}>
             <AlertTriangle size={15} className="shrink-0 text-red-500" />
             <span className="min-w-0 flex-1">
               <span className="block text-sm text-nb-gray-800 dark:text-nb-gray-100 sm:truncate">{title}</span>
@@ -50,7 +49,7 @@ export function IngestionProblemRows({ attention, rowClass, neutralRowClass }: {
         );
       })}
       {unavailable && (
-        <Link to={INGESTION_SETTINGS_PATH} className={cn(neutralRowClass)}>
+        <Link to={INGESTION_SETTINGS_PATH} className={neutralRowClass}>
           <AlertTriangle size={15} className="shrink-0 text-amber-500" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm text-nb-gray-800 dark:text-nb-gray-100 truncate">Event Ingestion Status Unavailable</span>

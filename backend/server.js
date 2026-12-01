@@ -267,9 +267,6 @@ app.post('/api/integrations/netbird-notifications', notifReceiver);
 app.post('/api/integrations/netbird-notifications/t/:acct', notifReceiver);
 
 // ────────────── Webhook Endpoint ──────────────
-// The main account posts to /api/webhook; a managed tenant posts to /api/webhook/t/<tenantId>.
-// The id in the URL selects the account: auth uses THAT account's token and the whole body runs
-// inside runWithTenant so addEvent/addAdminEvent/ensureUsersFresh stamp + refresh the right one.
 const recordDelivery = () => noteWebhookDelivery().catch((e) => console.error('[Webhook] could not record the delivery:', e.message));
 
 async function webhookReceiver(req, res) {
@@ -1397,14 +1394,11 @@ app.get('/api/integrations/webhook', requireAdmin, async (req, res) => {
     }
 });
 
-// Live "is it actually configured in NetBird" status for the Webhook page badges. Reads NetBird's own
-// integration state for the current account (main or managed tenant) - the honest on/off signal, not a
-// guess from whether rows arrived. Kept separate from the fast DB-only config GET because these NetBird
-// calls can be slow or fail on a plan without the feature; the UI shows it with its own loading state.
 app.get('/api/integrations/webhook/nb-status', requireAdmin, async (req, res) => {
     try {
         const status = await getNetbirdWebhookStatus();
-        res.json({ ...status, delivery: (await getIngestionHealth()).webhook });
+        const delivery = await getIngestionHealth().then((h) => h.webhook, () => undefined);
+        res.json({ ...status, delivery });
     } catch (err) {
         res.status(500).json({ error: 'Internal server error' });
     }

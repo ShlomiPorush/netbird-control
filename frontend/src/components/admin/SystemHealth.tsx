@@ -156,7 +156,6 @@ export function SystemHealthTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Top row: liveness at a glance */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         <HealthCard label="Uptime" value={fmtUptime(data.uptimeSec)} sub={`v${data.version || '?'} · Node ${data.node}`} />
         {leader && !leader.ready ? (

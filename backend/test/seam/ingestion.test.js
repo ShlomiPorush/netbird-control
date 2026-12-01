@@ -13,14 +13,14 @@ const TRAFFIC = 'GET /api/events/network-traffic';
 
 const streaming = (url, enabled = true) => ({ status: 200, body: [{ id: 'es1', platform: 'generic_http', enabled, config: { url } }] });
 
-async function setup(t, { quietFor = 13 } = {}) {
+async function setup(t, { quietFor = 13, baseUrl = BASE_URL } = {}) {
     const database = await createDatabase();
     const cleanup = cleanups(t);
     const nb = await startFakeNetbird(['a']);
     cleanup(async () => { await nb.close(); await database.drop(); });
     nb.state.fixed[STREAMING] = streaming(`${BASE_URL}/api/webhook`);
     nb.state.fixed[CHANNELS] = { status: 200, body: [] };
-    const env = { ...database.env, ...nb.envFor('a'), BASE_URL };
+    const env = { ...database.env, ...nb.envFor('a'), BASE_URL: baseUrl };
     const a = await startInstance(env, APP, { name: 'A' });
     cleanup(() => a.stop());
     await a.call('init');
@@ -34,7 +34,6 @@ async function setup(t, { quietFor = 13 } = {}) {
 test('an enabled integration that never delivers warns after the threshold, a failing probe keeps the warning, and a delivery clears it', { skip: seamSkipReason() }, async (t) => {
     const { nb, a, health, probe } = await setup(t);
     let h = await health();
-    assert.equal(h.webhook.armed, true);
     assert.equal(h.webhook.silent, true);
     assert.equal(h.webhook.lastDeliveryAt, null);
     assert.deepEqual(h.problems.map((p) => p.kind), ['webhook_silent']);
@@ -67,7 +66,6 @@ test('an old delivery warns even when the probe never answers, and a decisive di
     assert.equal((await probe()).eventStreaming.enabled, false);
     h = await health();
     assert.equal(h.webhook.silent, false);
-    assert.equal(h.webhook.armed, false);
 });
 
 test('a threshold of 0 never warns, and an invalid threshold changes nothing', { skip: seamSkipReason() }, async (t) => {
@@ -101,6 +99,13 @@ test('an integration on another host is watched only after it delivered, and the
     assert.deepEqual((await probe()).eventStreaming, { configured: false, enabled: false, hostMatches: false });
     nb.state.fixed[STREAMING] = streaming(`${BASE_URL}/x/api/webhook`);
     assert.equal((await probe()).eventStreaming.configured, false);
+});
+
+test('without BASE_URL a matching path is this app, so a silent integration warns before any delivery', { skip: seamSkipReason() }, async (t) => {
+    const { nb, health, probe } = await setup(t, { baseUrl: '' });
+    nb.state.fixed[STREAMING] = streaming('https://anything.example.com/api/webhook');
+    assert.deepEqual((await probe()).eventStreaming, { configured: true, enabled: true, hostMatches: true });
+    assert.equal((await health()).webhook.silent, true);
 });
 
 test('the delivery time never moves back and a burst writes it once', { skip: seamSkipReason() }, async (t) => {
