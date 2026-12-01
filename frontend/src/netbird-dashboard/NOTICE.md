@@ -119,7 +119,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/ui/AddPeerDropdown.tsx` (2026-12-01): Offers User Device and Server only. Removed the peers fetch, the OIDC user and the first-run flag. The menu closes when an item opens the modal, so Escape and the trigger act on the modal and the menu as expected. Closing the modal asks the app to refresh and reloads the peers.
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
 - `components/ui/GroupBadge.tsx` (2026-12-01): The group page is a React Router link to `/groups/:id` (with `?tab=`) instead of a push to `/group?id=`. The click handler runs only when one is given.
-- `components/ui/GroupBadgeIcon.tsx` (2026-12-01): Identifies the group from the `id` and `issued` it is given. Removed the groups provider lookup and the unused React import.
+- `components/ui/GroupBadgeIcon.tsx` (2026-12-02): Identifies the group from the `id` and `issued` it is given. A group issued by an integration whose `id` names no known provider shows a workflow icon instead of the folder. Removed the groups provider lookup and the unused React import.
 - `components/ui/LoginExpiredBadge.tsx` (2026-12-01): Reads "Login Required".
 - `components/ui/MultipleGroups.tsx` (2026-12-01): Links follow `disableRedirect` instead of the permissions provider. Removed the users stack, the resources count and the description prop. On a device without hover the list opens on tap in a popover.
 - `components/ui/NoResults.tsx` (2026-12-01): The reset button calls `onResetFilters` only, without rewriting the address.

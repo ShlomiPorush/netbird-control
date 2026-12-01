@@ -120,7 +120,7 @@
     "src/components/ui/DarkModeToggle.tsx": "2026-12-01",
     "src/components/ui/GetStartedTest.tsx": "2026-12-01",
     "src/components/ui/GroupBadge.tsx": "2026-12-01",
-    "src/components/ui/GroupBadgeIcon.tsx": "2026-12-01",
+    "src/components/ui/GroupBadgeIcon.tsx": "2026-12-02",
     "src/components/ui/LoginExpiredBadge.tsx": "2026-12-01",
     "src/components/ui/Mark.tsx": "2026-12-01",
     "src/components/ui/MemoizedNetBirdIcon.tsx": "2026-12-01",
