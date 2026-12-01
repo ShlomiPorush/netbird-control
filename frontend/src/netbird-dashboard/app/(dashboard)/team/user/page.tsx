@@ -9,6 +9,7 @@ import { Label } from "@nb/components/Label";
 import Separator from "@nb/components/Separator";
 import GroupBadge from "@nb/components/ui/GroupBadge";
 import { PageNotFound } from "@nb/components/ui/PageNotFound";
+import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { IconSettings2 } from "@tabler/icons-react";
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromString } from "@nb/utils/helpers";
@@ -309,23 +310,25 @@ function UserInformationCard({
     <Card className={"w-full"}>
       <Card.List>
         <Card.ListItem
+          tooltip={false}
           label={
             <>
               <User2 size={16} />
               {user.name ? "Name" : "User ID"}
             </>
           }
-          value={user.name || user.id}
+          value={<LongValue text={user.name || user.id} />}
         />
 
         <Card.ListItem
+          tooltip={false}
           label={
             <>
               <Mail size={16} />
               E-Mail
             </>
           }
-          value={user.email || "-"}
+          value={<LongValue text={user.email || "-"} />}
         />
 
         <Card.ListItem
@@ -373,5 +376,16 @@ function UserInformationCard({
         />
       </Card.List>
     </Card>
+  );
+}
+
+function LongValue({ text }: Readonly<{ text: string }>) {
+  return (
+    <>
+      <span className={"sm:hidden break-all"}>{text}</span>
+      <span className={"max-sm:hidden min-w-0"}>
+        <TextWithTooltip text={text} maxChars={40} />
+      </span>
+    </>
   );
 }

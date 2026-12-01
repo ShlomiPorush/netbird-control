@@ -41,7 +41,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The page is `/users/:id` and reads the app's user detail and viewer instead of the users list, permissions and logged-in user providers. Loading shows a spinner, and a failed request (403 or 404) shows "User Not Found".
   - The breadcrumb links to Users, or to Service Users for a service user, for admins. Other viewers see "My Account" without a link.
   - The header shows the user's name, and for admins the app's actions instead of Cancel and Save Changes: Check Access (`/access?section=check&user=`, not for service users), Resend Invitation for an invited user, and Delete User for anyone but the owner and the viewer, with the app's confirmation that the user's devices are removed. After a delete the page opens `/users`.
-  - The two columns stack below `lg`.
+  - The two columns stack below `lg`. Below `sm` the name and e-mail wrap in full instead of being cut with a tooltip.
   - The information card shows Name, E-Mail, Status from the app's status rules, the NetBird MFA row for admins (not for service users), the Block User switch for admins on anyone but the owner and the viewer, and Last login ("Never" when the user never signed in).
   - Auto-assigned groups are a read-only list of group badges for every viewer, linked to the group page for admins, with "Not a member of any group." when empty. The role is the role selector, disabled. Removed the group selector, role editing, the owner-role rule and the save request.
   - The peers come from the user detail. Removed the access tokens tab and its modal, and the tabs.
