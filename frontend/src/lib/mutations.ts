@@ -900,6 +900,7 @@ export function useSaveWebhookSilence() {
     mutationFn: (silenceHours: number) => api.put<{ silenceHours: number }>('/api/integrations/webhook/silence-hours', { silenceHours }),
     onSuccess: (saved) => {
       qc.setQueryData<WebhookConfig>(['webhook-config'], (old) => (old ? { ...old, silenceHours: saved.silenceHours } : old));
+      qc.invalidateQueries({ queryKey: ['webhook-config'] });
       qc.invalidateQueries({ queryKey: ['webhook-nb-status'] });
       qc.invalidateQueries({ queryKey: ['ingestion-health'] });
     },

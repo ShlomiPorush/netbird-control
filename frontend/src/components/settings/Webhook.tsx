@@ -43,10 +43,10 @@ function IngestStatus({ status, loading, lastAt, delivery }: { status: NetbirdFe
   return <Pill tone="gray" dot="muted" title="No matching integration is set up in NetBird.">Not Configured</Pill>;
 }
 
-function DeliveryHealth({ delivery, silenceHours }: { delivery?: WebhookDelivery; silenceHours: number }) {
+function DeliveryHealth({ delivery, silenceHours }: { delivery?: WebhookDelivery; silenceHours: number | null }) {
   const save = useSaveWebhookSilence();
   const [draft, setDraft] = useState<string | null>(null);
-  const value = draft ?? String(silenceHours);
+  const value = draft ?? String(silenceHours ?? '');
   const parsed = /^\d+$/.test(value.trim()) ? Number(value) : NaN;
   const valid = Number.isInteger(parsed) && parsed >= 0 && parsed <= 168;
   const dirty = draft !== null && valid && parsed !== silenceHours;
@@ -75,12 +75,16 @@ function DeliveryHealth({ delivery, silenceHours }: { delivery?: WebhookDelivery
             : 'Waiting for the first delivery.'}
       </p>
       <Field label="Warn After No Deliveries For (Hours)" hint="0 turns the warning off. The warning shows on Home, Troubleshoot and System Health.">
-        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
-          <Input value={value} inputMode="numeric" className="w-24" disabled={save.isPending}
-            onChange={(e) => setDraft(e.target.value)} />
-          <Button type="submit" size="sm" variant="secondary" disabled={!dirty || save.isPending}>Save</Button>
-        </form>
-        {!valid && <span className="mt-1 block text-[0.76rem] text-red-500">Enter a whole number from 0 to 168.</span>}
+        {silenceHours === null ? (
+          <span className="block text-[0.8rem] text-red-500">The current setting could not be read. Reload the page to try again.</span>
+        ) : (
+          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
+            <Input value={value} inputMode="numeric" className="w-24" disabled={save.isPending}
+              onChange={(e) => setDraft(e.target.value)} />
+            <Button type="submit" size="sm" variant="secondary" disabled={!dirty || save.isPending}>Save</Button>
+          </form>
+        )}
+        {silenceHours !== null && !valid && <span className="mt-1 block text-[0.76rem] text-red-500">Enter a whole number from 0 to 168.</span>}
         {save.isError && <span className="mt-1 block text-[0.76rem] text-red-500">{(save.error as Error).message}</span>}
       </Field>
     </div>
@@ -452,7 +456,7 @@ export function Webhook() {
               </div>
               <IngestStatus status={nbStatus?.eventStreaming} loading={nbStatusLoading} lastAt={data.eventsLastAt} delivery={nbStatus?.delivery} />
             </div>
-            {!nbStatusLoading && <DeliveryHealth delivery={nbStatus?.delivery} silenceHours={data.silenceHours ?? 12} />}
+            {!nbStatusLoading && <DeliveryHealth delivery={nbStatus?.delivery} silenceHours={data.silenceHours} />}
             <AutoConfigureCard
               mutation={autoEvents}
               confirmMessage={eventsConfirm}

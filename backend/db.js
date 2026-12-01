@@ -286,7 +286,7 @@ async function getWebhookConfig() {
         hasNotifToken: !!nTok, notifAuthEnabled: !!nTok,
         eventsLastAt: (evLast.rows[0] && evLast.rows[0].at) || null,
         notifLastAt: (nLast.rows[0] && nLast.rows[0].at) || null,
-        silenceHours: await getWebhookSilenceHours(),
+        silenceHours: await getWebhookSilenceHours().catch(() => null),
     };
 }
 

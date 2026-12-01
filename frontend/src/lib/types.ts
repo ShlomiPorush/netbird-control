@@ -434,7 +434,7 @@ export interface WebhookConfig {
    * NOT the on/off signal - traffic can also arrive via the API pull. Use NetbirdWebhookStatus for on/off. */
   eventsLastAt: string | null;
   notifLastAt: string | null;
-  silenceHours: number;
+  silenceHours: number | null;
 }
 
 /** One feature's live state in NetBird, or null when it could not be determined (API not configured,
