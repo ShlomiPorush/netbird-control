@@ -5146,7 +5146,6 @@ async function getAllPeers(viewerOid) {
             country_code: raw.country_code || '',
             geo: [raw.country_code, raw.city_name].filter(Boolean).join(', '),
             groups: Array.isArray(raw.groups) ? raw.groups.map(g => (g && g.name) ? g.name : g).filter(Boolean) : [],
-            // Full group refs with peer counts for the "Assigned Groups" hover popover.
             groupRefs: Array.isArray(raw.groups)
                 ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || '', peers_count: (g && g.peers_count) || 0, issued: (g && g.issued) || 'api' })).filter(g => g.name)
                 : [],
@@ -9503,8 +9502,6 @@ function fetchPeersFromApi() {
     return netbirdGet('/api/peers').then(r => (Array.isArray(r) ? r : null));
 }
 
-// ─── Device tags & notes - operational metadata, app-only (NetBird has no such field) ───
-// Tags are free-form, deduped, capped (20 tags × 40 chars); the note is capped at 2000.
 async function setPeerMeta(peerId, { note, tags } = {}, actor) {
     const cleanTags = tags === undefined ? null : [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))];
     if (cleanTags && cleanTags.length > 20) throw new Error('A device can have at most 20 tags - remove some before saving.');
@@ -9518,7 +9515,7 @@ async function setPeerMeta(peerId, { note, tags } = {}, actor) {
             updated_by = EXCLUDED.updated_by, updated_at = NOW()
         RETURNING note, tags
     `, [peerId, cleanNote, cleanTags && JSON.stringify(cleanTags), (actor && (actor.email || actor.name)) || '', tnt()]);
-    const stored = r.rows[0] || { note: '', tags: [] };
+    const stored = r.rows[0];
     const storedTags = Array.isArray(stored.tags) ? stored.tags : [];
     const storedNote = stored.note || '';
     const nameRow = await pool.query(`SELECT name FROM peers WHERE tenant = $2 AND peer_id=$1`, [peerId, tnt()]).catch(() => ({ rows: [] }));
@@ -9529,8 +9526,6 @@ async function setPeerMeta(peerId, { note, tags } = {}, actor) {
     }).catch(() => { });
     return { note: storedNote, tags: storedTags };
 }
-// Bulk-add tags to many devices at once. MERGE semantics: existing tags are kept and
-// deduped, notes are untouched - so tagging a batch can never erase per-device data.
 async function bulkTagPeers(ids, tags, actor) {
     const peerIds = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))].sort();
     const cleanTags = [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))].slice(0, 20);

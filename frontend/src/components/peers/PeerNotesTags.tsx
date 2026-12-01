@@ -65,7 +65,11 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const tags = draftTags ?? savedTags;
   const note = draftNote ?? savedNote;
-  const setTags = (update: (current: string[]) => string[]) => setDraftTags((current) => update(current ?? savedTags));
+  const sameTags = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
+  const setTags = (update: (current: string[]) => string[]) => setDraftTags((current) => {
+    const next = update(current ?? savedTags);
+    return sameTags(next, savedTags) ? null : next;
+  });
   const [tagInput, setTagInput] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -144,7 +148,7 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
           value={note}
           maxLength={MAX_NOTE_LENGTH}
           disabled={saving}
-          onChange={(e) => setDraftNote(e.target.value)}
+          onChange={(e) => setDraftNote(e.target.value === savedNote ? null : e.target.value)}
           rows={3}
           placeholder="Free-form note - e.g. client X's server, loaner laptop until August..."
           aria-label="Note"
