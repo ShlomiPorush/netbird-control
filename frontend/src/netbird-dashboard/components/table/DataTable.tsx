@@ -434,6 +434,7 @@ export function DataTable<TData, TValue>({
       } else {
         setLocalGlobalSearch(value);
       }
+      if (value === "") setSearchKey((prev) => (prev === 0 ? 1 : 0));
     },
     globalFilterFn,
     onColumnVisibilityChange: setColumnVisibility,
