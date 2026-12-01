@@ -9528,8 +9528,10 @@ async function bulkTagPeers(ids, tags, actor) {
     const cleanTags = [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))].slice(0, 20);
     if (!peerIds.length) throw new Error('no devices selected');
     if (!cleanTags.length) throw new Error('add at least one tag');
-    for (const pid of peerIds) {
-        await pool.query(`
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        for (const pid of peerIds) await client.query(`
             INSERT INTO peer_meta (tenant, peer_id, note, tags, updated_by, updated_at)
             VALUES ($4, $1, '', $2::jsonb, $3, NOW())
             ON CONFLICT (tenant, peer_id) DO UPDATE SET
@@ -9542,6 +9544,12 @@ async function bulkTagPeers(ids, tags, actor) {
                 ),
                 updated_by = EXCLUDED.updated_by, updated_at = NOW()
         `, [pid, JSON.stringify(cleanTags), (actor && (actor.email || actor.name)) || '', tnt()]);
+        await client.query('COMMIT');
+    } catch (e) {
+        await client.query('ROLLBACK').catch(() => { });
+        throw e;
+    } finally {
+        client.release();
     }
     recordAudit({
         actorId: (actor && (actor.user_id || actor.oid)) || '', actorEmail: (actor && actor.email) || '', actorName: (actor && actor.name) || '',
