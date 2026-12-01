@@ -554,8 +554,9 @@ export function useBulkTagPeers() {
   return useMutation({
     mutationFn: ({ ids, tags }: { ids: string[]; tags: string[] }) =>
       api.post<{ updated: number }>('/api/peers/bulk-tags', { ids, tags }),
-    onSuccess: () => {
+    onSuccess: (_r, vars) => {
       qc.invalidateQueries({ queryKey: ['peers'] });
+      vars.ids.forEach((id) => qc.invalidateQueries({ queryKey: ['peer-detail', id] }));
     },
   });
 }
@@ -663,7 +664,10 @@ export function useDeletePeer() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del(`/api/peers/${encodeURIComponent(id)}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['peers'] }),
+    onSuccess: (_r, id) => {
+      qc.invalidateQueries({ queryKey: ['peers'] });
+      qc.invalidateQueries({ queryKey: ['peer-detail', id] });
+    },
   });
 }
 
@@ -683,7 +687,10 @@ export function useBulkDeletePeers() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => api.post<BulkDeleteResult>('/api/peers/bulk-delete', { ids }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['peers'] }),
+    onSuccess: (_r, ids) => {
+      qc.invalidateQueries({ queryKey: ['peers'] });
+      ids.forEach((id) => qc.invalidateQueries({ queryKey: ['peer-detail', id] }));
+    },
   });
 }
 
