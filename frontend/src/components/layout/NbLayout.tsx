@@ -5,6 +5,7 @@ import { SkeletonTheme } from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
 import AccessControlIcon from '@nb/assets/icons/AccessControlIcon';
 import ActivityIcon from '@nb/assets/icons/ActivityIcon';
+import GroupsIcon from '@nb/assets/icons/GroupsIcon';
 import type { IconProps } from '@nb/assets/icons/IconProperties';
 import MSPIcon from '@nb/assets/icons/MSPIcon';
 import NetworkRoutesIcon from '@nb/assets/icons/NetworkRoutesIcon';
@@ -40,6 +41,7 @@ const NETBIRD_NAV_ICONS: Record<string, ComponentType<IconProps>> = {
   '/activity': ActivityIcon,
   '/peers': PeerIcon,
   '/users': TeamIcon,
+  '/groups': GroupsIcon,
   '/policies': AccessControlIcon,
   '/networks': NetworkRoutesIcon,
   '/reverse-proxy': ReverseProxyIcon,
@@ -92,7 +94,7 @@ export default function NbLayout() {
 }
 
 function NavigationItems() {
-  const sections = useNavSections();
+  const sections = useNavSections('nb');
   return sections.map((section) => (
     <SidebarItemGroup key={section.title ?? 'main'} label={section.title}>
       {section.items.map((item) => (

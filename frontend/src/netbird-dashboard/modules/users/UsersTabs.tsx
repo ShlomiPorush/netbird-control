@@ -3,16 +3,14 @@
 
 import { Tabs, TabsList, TabsTrigger } from "@nb/components/Tabs";
 import { IconSettings2 } from "@tabler/icons-react";
-import { useGuardedRouter } from "@nb/utils/navigation-guard";
 import { User2 } from "lucide-react";
-import * as React from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
+import { useNavigate } from "react-router-dom";
 
 export const USERS_TABS = [
-  { value: "users", href: "/team/users", label: "Users" },
+  { value: "users", href: "/users", label: "Users" },
   {
     value: "service-users",
-    href: "/team/service-users",
+    href: "/users?tab=service-users",
     label: "Service Users",
   },
 ] as const;
@@ -27,9 +25,7 @@ export type UsersTab = (typeof USERS_TABS)[number]["value"];
 export default function UsersTabs({
   current,
 }: Readonly<{ current: UsersTab }>) {
-  const router = useGuardedRouter();
-  const { permission } = usePermissions();
-  if (!permission.users.read) return null;
+  const navigate = useNavigate();
 
   return (
     <Tabs
@@ -38,11 +34,11 @@ export default function UsersTabs({
       activationMode={"manual"}
       onValueChange={(value) => {
         const tab = USERS_TABS.find((t) => t.value === value);
-        if (tab && tab.value !== current) router.push(tab.href);
+        if (tab && tab.value !== current) navigate(tab.href, { replace: true });
       }}
       className={"pb-6"}
     >
-      <TabsList justify={"start"} className={"px-8"}>
+      <TabsList justify={"start"} className={"p-default"}>
         <TabsTrigger value={"users"} data-testid={"users-tab-users"}>
           <User2 size={16} />
           Users

@@ -1,94 +1,27 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import FullTooltip from "@nb/components/FullTooltip";
-import InlineLink from "@nb/components/InlineLink";
 import { cn } from "@nb/utils/helpers";
-import { isNetBirdCloud } from "@nb/utils/netbird";
-import { ExternalLinkIcon, HelpCircle } from "lucide-react";
-import React from "react";
-import { User } from "@nb/interfaces/User";
-import { useAccount } from "@nb/modules/account/useAccount";
+import { HelpCircle } from "lucide-react";
+import { userStatus } from "@/components/users/userRules";
+import type { NbUser } from "@/lib/types";
 
 type Props = {
-  user: User;
+  user: Pick<NbUser, "status" | "is_blocked" | "pending_approval">;
 };
 
 export default function UserStatusCell({ user }: Readonly<Props>) {
-  const account = useAccount();
-  const status = user.status;
-  const isPendingApproval = user.pending_approval;
-  const isLocalAuthDisabled =
-    account?.settings?.local_auth_disabled === true && user.idp_id === "local";
+  const { key, label: text, dot: color } = userStatus(user);
 
-  const getStatusDisplay = () => {
-    if (isLocalAuthDisabled) {
-      return { text: "Disabled", color: "bg-gray-400" };
-    }
-    if (isPendingApproval) {
-      return { text: "Pending", color: "bg-netbird" };
-    }
-    if (status === "blocked") {
-      return { text: "Blocked", color: "bg-red-500" };
-    }
-    if (status === "invited") {
-      return { text: "Invited", color: "bg-yellow-400" };
-    }
-    if (status === "active") {
-      return { text: "Active", color: "bg-green-500" };
-    }
-    return { text: status || "Unknown", color: "bg-gray-400" };
-  };
+  const showTooltip = key === "invited";
 
-  const isInvitedOnCloud = status === "invited" && isNetBirdCloud();
-
-  const tooltipContent = isLocalAuthDisabled ? (
-    <div className={"max-w-xs text-xs flex flex-col gap-2"}>
-      <div>
-        Local authentication is disabled. This user can no longer log in. Use
-        your IdP for authentication.
-      </div>
-      <div>
-        <InlineLink
-          href={
-            "https://docs.netbird.io/selfhosted/identity-providers/disable-local-authentication"
-          }
-          target={"_blank"}
-        >
-          Learn more <ExternalLinkIcon size={12} />
-        </InlineLink>
-      </div>
-    </div>
-  ) : isInvitedOnCloud ? (
+  const tooltipContent = (
     <div className={"max-w-xs text-xs flex flex-col gap-2"}>
       <div>
         This user was invited but has not accepted the invitation yet. Use the
         Resend button to send another invitation email.
       </div>
     </div>
-  ) : (
-    <div className={"max-w-xs text-xs flex flex-col gap-2"}>
-      <div>
-        This user needs admin approval before joining your organization. To
-        disable approvals, turn off{" "}
-        <span className={"font-medium text-nb-gray-100 dark:text-white"}>
-          {"'User Approval Required'"}
-        </span>{" "}
-        in{" "}
-        <InlineLink href={"/settings?tab=authentication"}>Settings</InlineLink>.
-      </div>
-      <div>
-        <InlineLink
-          href={"https://docs.netbird.io/how-to/approve-users"}
-          target={"_blank"}
-        >
-          Learn more <ExternalLinkIcon size={12} />
-        </InlineLink>
-      </div>
-    </div>
   );
-
-  const showTooltip =
-    isLocalAuthDisabled || isPendingApproval || isInvitedOnCloud;
-  const { text, color } = getStatusDisplay();
 
   return (
     <div onClick={(e) => e.stopPropagation()}>

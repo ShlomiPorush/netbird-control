@@ -3,9 +3,7 @@ import Button from "@nb/components/Button";
 import { CommandItem } from "@nb/components/Command";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
 import { ScrollArea } from "@nb/components/ScrollArea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nb/components/Tabs";
 import { cn } from "@nb/utils/helpers";
-import { isNetBirdCloud } from "@nb/utils/netbird";
 import { Command, CommandGroup, CommandList } from "cmdk";
 import { trim } from "lodash";
 import {
@@ -19,15 +17,11 @@ import {
   UsersIcon,
 } from "lucide-react";
 import * as React from "react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import AgentNetworkIcon from "@nb/assets/icons/AgentNetworkIcon";
 import NetBirdIcon from "@nb/assets/icons/NetBirdIcon";
-import { useMSP } from "@nb/cloud/msp/contexts/MSPProvider";
-import { useDialog } from "@nb/contexts/DialogProvider";
-import { useLoggedInUser } from "@nb/contexts/UsersProvider";
 import { useElementSize } from "@nb/hooks/useElementSize";
-import { Role, User } from "@nb/interfaces/User";
-import { useAgentNetworkMode } from "@nb/modules/agent-network/useAgentNetworkMode";
+import { Role } from "@nb/interfaces/User";
 
 interface MultiSelectProps {
   value?: Role;
@@ -36,7 +30,6 @@ interface MultiSelectProps {
   popoverWidth?: "auto" | number;
   hideOwner?: boolean;
   hideBillingAdmin?: boolean;
-  currentUser?: User;
   customTrigger?: React.ReactNode;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
@@ -192,7 +185,6 @@ export function UserRoleSelector({
   popoverWidth = "auto",
   hideOwner = false,
   hideBillingAdmin = false,
-  currentUser,
   customTrigger,
   side = "bottom",
   align = "start",
@@ -200,36 +192,8 @@ export function UserRoleSelector({
   const [inputRef, { width }] = useElementSize<
     HTMLButtonElement | HTMLDivElement
   >();
-  const { isOwner } = useLoggedInUser();
-  const { confirm } = useDialog();
 
   const toggle = async (item: Role) => {
-    if (item === Role.Owner) {
-      let ok = await confirm({
-        title: "Transfer Ownership?",
-        type: "warning",
-        description: (
-          <div className={"inline-block"}>
-            This action will transfer the{" "}
-            <span className={"text-netbird inline font-medium"}>Owner</span>{" "}
-            role to{" "}
-            {currentUser ? (
-              <span className={"text-netbird inline font-medium"}>
-                {currentUser.name}
-              </span>
-            ) : (
-              "this user"
-            )}{" "}
-            and leave you with the{" "}
-            <span className={"text-netbird inline font-medium"}>Admin</span>{" "}
-            role. This action can only be undone if the new owner transfers the
-            role back to you.
-          </div>
-        ),
-      });
-      if (!ok) return;
-    }
-
     const isSelected = value == item;
     if (!isSelected) onChange && onChange(item);
     setOpen(false);
@@ -239,65 +203,15 @@ export function UserRoleSelector({
 
   const selectedRole = UserRoles.find((role) => role.value === value);
 
-  // Cloud only
-  const { isAccountWithMSPParent } = useMSP();
-
-  const { enabled: agentNetworkEnabled } = useAgentNetworkMode();
-
-  const categories = useMemo(() => {
-    const isVisible = (role: Role) => {
-      if (!isOwner && role === Role.Owner) return false;
-      if (hideOwner && role === Role.Owner) return false;
-      if (hideBillingAdmin && role === Role.BillingAdmin) return false;
-
-      // Cloud only
-      if (role === Role.BillingAdmin && !isNetBirdCloud()) return false;
-      if (role === Role.BillingAdmin && isAccountWithMSPParent) return false;
-      if (role === Role.Owner && isAccountWithMSPParent) return false;
-
-      return true;
-    };
-
-    return UserRoleCategories.map((category) => ({
-      ...category,
-      roles: UserRoles.filter(
-        (role) => role.category === category.value && isVisible(role.value),
-      ),
-    })).filter((category) => {
-      // Deployments without the Agent Network surface don't get its roles.
-      if (category.value === "agent-network" && !agentNetworkEnabled)
-        return false;
-      return category.roles.length > 0;
-    });
-  }, [
-    isOwner,
-    hideOwner,
-    hideBillingAdmin,
-    isAccountWithMSPParent,
-    agentNetworkEnabled,
-  ]);
-
-  // A single group is just a list — the tab row would only add noise.
-  const showTabs = categories.length > 1;
-  const [tab, setTab] = useState<string>(
-    selectedRole?.category ?? UserRoleCategories[0].value,
-  );
-  // Fall back to the first group when the remembered tab is not available, e.g.
-  // when the role was cleared or a group got filtered out.
-  const activeTab = categories.some((category) => category.value === tab)
-    ? tab
-    : (categories[0]?.value ?? UserRoleCategories[0].value);
+  const roles = UserRoles.filter((role) => {
+    if (role.category !== "general") return false;
+    if (hideOwner && role.value === Role.Owner) return false;
+    if (hideBillingAdmin && role.value === Role.BillingAdmin) return false;
+    return true;
+  });
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(isOpen) => {
-        setOpen(isOpen);
-        // Open on the group the current role lives in, so the selection is
-        // visible without hunting for it.
-        if (isOpen && selectedRole) setTab(selectedRole.category);
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild={true}>
         {customTrigger ? (
           <div ref={inputRef} className={"group/user-role-selector"}>
@@ -308,7 +222,10 @@ export function UserRoleSelector({
             variant={"input"}
             disabled={disabled}
             ref={inputRef}
-            className={"w-full group/user-role-selector"}
+            className={cn(
+              "w-full group/user-role-selector",
+              disabled && "disabled:!opacity-100 disabled:cursor-default",
+            )}
             data-testid={"user-role-selector"}
           >
             <div
@@ -316,24 +233,26 @@ export function UserRoleSelector({
                 "w-full flex justify-between items-center gap-2 min-w-0"
               }
             >
-              {selectedRole && (
-                <div className={"flex items-center gap-2.5 min-w-0"}>
+              <div className={"flex items-center gap-2.5 min-w-0"}>
+                {selectedRole && (
                   <div className={"shrink-0 flex items-center"}>
                     <selectedRole.icon size={14} width={14} />
                   </div>
-                  <div className={"flex flex-col text-sm font-medium min-w-0"}>
-                    {/* Truncate instead of overflowing the button: role names
-                        can be longer than the column they sit in. */}
-                    <span className={"text-nb-gray-200 truncate"}>
-                      {selectedRole?.name}
-                    </span>
-                  </div>
+                )}
+                <div className={"flex flex-col text-sm font-medium min-w-0"}>
+                  {/* Truncate instead of overflowing the button: role names
+                      can be longer than the column they sit in. */}
+                  <span className={"text-nb-gray-200 truncate capitalize"}>
+                    {selectedRole?.name ?? value?.replace(/_/g, " ")}
+                  </span>
+                </div>
+              </div>
+
+              {!disabled && (
+                <div className={"pl-2 shrink-0"}>
+                  <ChevronsUpDown size={18} className={"shrink-0"} />
                 </div>
               )}
-
-              <div className={"pl-2 shrink-0"}>
-                <ChevronsUpDown size={18} className={"shrink-0"} />
-              </div>
             </div>
           </Button>
         )}
@@ -342,14 +261,8 @@ export function UserRoleSelector({
         className="w-full p-0 shadow-sm dark:shadow-nb-gray-950"
         style={{
           width: popoverWidth === "auto" ? width : popoverWidth,
-          // The tab row needs more room than the trigger usually offers.
-          minWidth: showTabs ? 320 : undefined,
         }}
-        // When the popover is wider than the trigger, anchor it to the
-        // trigger's right edge so the extra width grows inwards — the role
-        // selector sits in a right-hand column, so growing to the right would
-        // run off the screen.
-        align={showTabs ? "end" : align}
+        align={align}
         side={side}
         sideOffset={10}
         collisionPadding={12}
@@ -365,47 +278,7 @@ export function UserRoleSelector({
           }}
         >
           <CommandList className={"w-full"}>
-            {showTabs ? (
-              <Tabs value={activeTab} onValueChange={setTab}>
-                <TabsList justify={"start"} className={"px-3"}>
-                  {categories.map((category) => (
-                    <TabsTrigger
-                      key={category.value}
-                      value={category.value}
-                      className={"text-[.8rem] font-normal"}
-                      data-testid={`user-role-selector-tab-${category.value}`}
-                    >
-                      <category.icon
-                        size={14}
-                        className={
-                          "text-nb-gray-500 group-data-[state=active]/trigger:text-netbird transition-all"
-                        }
-                      />
-                      {category.name}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-                {categories.map((category) => (
-                  <TabsContent
-                    key={category.value}
-                    value={category.value}
-                    className={"p-0 my-0 pt-0"}
-                  >
-                    <RoleList
-                      roles={category.roles}
-                      onSelect={toggle}
-                      useShortNames={true}
-                      fixedHeight={true}
-                    />
-                  </TabsContent>
-                ))}
-              </Tabs>
-            ) : (
-              <RoleList
-                roles={categories.flatMap((category) => category.roles)}
-                onSelect={toggle}
-              />
-            )}
+            <RoleList roles={roles} onSelect={toggle} />
           </CommandList>
         </Command>
       </PopoverContent>

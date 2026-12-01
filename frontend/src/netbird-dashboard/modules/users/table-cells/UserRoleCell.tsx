@@ -9,17 +9,19 @@ import {
   NetworkIcon,
   User2,
 } from "lucide-react";
-import React from "react";
 import AgentNetworkIcon from "@nb/assets/icons/AgentNetworkIcon";
 import NetBirdIcon from "@nb/assets/icons/NetBirdIcon";
-import { Role, User } from "@nb/interfaces/User";
+import { Role } from "@nb/interfaces/User";
+import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
+import type { NbUser } from "@/lib/types";
 
 type Props = {
-  user: User;
+  user: NbUser;
 };
 
 export default function UserRoleCell({ user }: Readonly<Props>) {
   const role = user.role;
+  if (!role) return <EmptyRow />;
 
   return (
     <div className={cn("flex gap-3 items-center text-nb-gray-200")}>

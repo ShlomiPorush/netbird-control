@@ -1,22 +1,12 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
-import Card from "@nb/components/Card";
-import FullTooltip from "@nb/components/FullTooltip";
 import InlineLink from "@nb/components/InlineLink";
 import SquareIcon from "@nb/components/SquareIcon";
 import { DataTable } from "@nb/components/table/DataTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
 import DataTableRefreshButton from "@nb/components/table/DataTableRefreshButton";
 import DataTableResetFilterButton from "@nb/components/table/DataTableResetFilterButton";
-import {
-  CheckboxListPicker,
-  CheckboxOption,
-  formatCheckboxChip,
-} from "@nb/components/table/filters/CheckboxListPicker";
-import {
-  formatGroupsChip,
-  GroupsPicker,
-} from "@nb/components/table/filters/GroupsPicker";
+import { DataTableRowsPerPage } from "@nb/components/table/DataTableRowsPerPage";
 import {
   formatRadioChip,
   RadioOption,
@@ -28,48 +18,61 @@ import {
   TableFiltersButton,
 } from "@nb/components/table/TableFilters";
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
-import { NotificationCountBadge } from "@nb/components/ui/NotificationCountBadge";
-import {
-  ColumnDef,
-  Row,
-  RowSelectionState,
-  SortingState,
-  Table,
-} from "@tanstack/react-table";
-import useFetchApi from "@nb/utils/api";
-import { isNetBirdCloud } from "@nb/utils/netbird";
-import dayjs from "dayjs";
-import { ExternalLinkIcon, Link2, MailPlus } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
-import React, { useMemo, useState } from "react";
-import { useSWRConfig } from "swr";
+import MultipleGroups from "@nb/components/ui/MultipleGroups";
+import { ColumnDef, FilterFn, SortingState } from "@tanstack/react-table";
+import { IconSettings2 } from "@tabler/icons-react";
+import { AlertTriangle, ExternalLinkIcon, MailPlus, RefreshCcw } from "lucide-react";
+import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import TeamIcon from "@nb/assets/icons/TeamIcon";
-import { useGroups } from "@nb/contexts/GroupsProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
-import { Group } from "@nb/interfaces/Group";
-import { User, UserInvite } from "@nb/interfaces/User";
-import { useAccount } from "@nb/modules/account/useAccount";
-import { useAgentNetworkMode } from "@nb/modules/agent-network/useAgentNetworkMode";
+import type { Group } from "@nb/interfaces/Group";
 import LastTimeRow from "@nb/modules/common-table-rows/LastTimeRow";
-import { PendingApprovalFilter } from "@nb/modules/users/PendingApprovalFilter";
+import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
 import UserActionCell from "@nb/modules/users/table-cells/UserActionCell";
-import UserGroupCell from "@nb/modules/users/table-cells/UserGroupCell";
 import UserNameCell from "@nb/modules/users/table-cells/UserNameCell";
 import UserRoleCell from "@nb/modules/users/table-cells/UserRoleCell";
 import UserStatusCell from "@nb/modules/users/table-cells/UserStatusCell";
 import UserInviteModal from "@nb/modules/users/UserInviteModal";
-import UserInvitesTable from "@nb/modules/users/UserInvitesTable";
+import type { UsersTab } from "@nb/modules/users/UsersTabs";
+import { UserCards } from "@/components/users/UserCards";
+import {
+  isOwner,
+  isViewerUser,
+  neverLoggedIn,
+  userStatus,
+} from "@/components/users/userRules";
+import { useViewer } from "@/contexts/ViewerContext";
+import type { NbGroup, NbUser } from "@/lib/types";
 
-export const UsersTableColumns: ColumnDef<User>[] = [
+export type UserRow = NbUser & {
+  is_current: boolean;
+  can_delete: boolean;
+  group_badges: Group[];
+};
+
+const searchFilter: FilterFn<UserRow> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  const user = row.original;
+  return [user.name, user.email, user.role].some((field) =>
+    (field || "").toLowerCase().includes(query),
+  );
+};
+
+const ROW_CLICK_IGNORED = new Set(["status", "auto_groups", "id"]);
+
+export const UsersTableColumns: ColumnDef<UserRow>[] = [
   {
     accessorKey: "name",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
-    accessorFn: (row) => row.name + " " + row.email,
+    accessorFn: (row) => row.name || row.email || "",
     sortingFn: "text",
-    cell: ({ row }) => <UserNameCell user={row.original} />,
+    cell: ({ row }) => (
+      <UserNameCell user={row.original} isCurrent={row.original.is_current} />
+    ),
   },
   {
     accessorKey: "is_current",
@@ -80,20 +83,14 @@ export const UsersTableColumns: ColumnDef<User>[] = [
     header: ({ column }) => {
       return <DataTableHeader column={column}>Role</DataTableHeader>;
     },
+    accessorFn: (row) => row.role || "",
     sortingFn: "text",
     cell: ({ row }) => <UserRoleCell user={row.original} />,
   },
   {
     id: "status",
-    // Derive a semantic status that matches what UserStatusCell renders so
-    // the filter and the visible label stay in sync. `pending_approval`
-    // is a separate bucket from `invited` (the cell renders the former as
-    // "Pending" and the latter as "Invited").
-    accessorFn: (row) => {
-      if (row.pending_approval) return "pending";
-      if (row.status === "invited") return "invited";
-      return row.status ?? "";
-    },
+    accessorFn: (row) => userStatus(row).key,
+    filterFn: "exactMatch",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Status</DataTableHeader>;
     },
@@ -102,102 +99,77 @@ export const UsersTableColumns: ColumnDef<User>[] = [
   },
 
   {
-    accessorKey: "auto_groups",
+    id: "auto_groups",
+    accessorFn: (row) => row.groups?.length ?? 0,
     header: ({ column }) => {
       return <DataTableHeader column={column}>Groups</DataTableHeader>;
     },
-    sortingFn: "text",
-    cell: ({ row }) => <UserGroupCell user={row.original} />,
+    sortingFn: "basic",
+    cell: ({ row }) => (
+      <MultipleGroups
+        groups={row.original.group_badges}
+        label={"Auto-assigned Groups"}
+        countOnly={true}
+      />
+    ),
   },
 
   {
-    accessorKey: "last_login",
+    id: "last_login",
+    accessorFn: (row) => (neverLoggedIn(row.last_login) ? "" : row.last_login),
     header: ({ column }) => {
       return <DataTableHeader column={column}>Last Login</DataTableHeader>;
     },
     sortingFn: "text",
-    cell: ({ row }) => (
-      <LastTimeRow
-        date={dayjs(row.original.last_login).toDate()}
-        text={"Last login on"}
-      />
-    ),
-  },
-  {
-    id: "approval_required",
-    accessorKey: "approval_required",
-    sortingFn: "basic",
-    accessorFn: (u) => u?.pending_approval,
-  },
-  {
-    id: "role_filter",
-    accessorFn: (u) => [u?.role],
-    filterFn: "arrIncludesSome",
-  },
-  {
-    id: "group_names_filter",
-    accessorFn: (row) =>
-      (row as User & { _group_names?: string[] })._group_names ?? [],
-    filterFn: "arrIncludesSome",
+    cell: ({ row }) =>
+      neverLoggedIn(row.original.last_login) ? (
+        <EmptyRow className={"px-3"} />
+      ) : (
+        <LastTimeRow
+          date={row.original.last_login as string}
+          text={"Last login on"}
+        />
+      ),
   },
   {
     accessorKey: "id",
     header: "",
     sortingFn: "text",
-    cell: ({ row }) => <UserActionCell user={row.original} />,
+    cell: ({ row }) => (
+      <UserActionCell
+        user={row.original}
+        canDelete={row.original.can_delete}
+      />
+    ),
   },
 ];
 
 type Props = {
-  users?: User[];
+  tab: UsersTab;
+  users?: NbUser[];
+  groups?: NbGroup[];
   isLoading?: boolean;
+  loadError?: string;
   headingTarget?: HTMLHeadingElement | null;
-  minimal?: boolean;
-  rightSide?: (table: Table<User>) => React.ReactNode;
-  getStartedCard?: React.ReactNode;
-  columns?: ColumnDef<User>[];
-  selectedRows?: RowSelectionState;
-  setSelectedRows?: (updater: React.SetStateAction<RowSelectionState>) => void;
-  onRowClick?: (row: Row<User>) => void;
-  keepStateInLocalStorage?: boolean;
+  onRefresh: () => void;
 };
 
 export default function UsersTable({
+  tab,
   users,
+  groups,
   isLoading,
+  loadError,
   headingTarget,
-  minimal,
-  rightSide,
-  getStartedCard,
-  columns = UsersTableColumns,
-  selectedRows,
-  setSelectedRows,
-  onRowClick,
-  keepStateInLocalStorage = true,
+  onRefresh,
 }: Readonly<Props>) {
-  useFetchApi("/groups");
-  const { groups } = useGroups();
-  const { mutate } = useSWRConfig();
-  const path = usePathname();
-  const account = useAccount();
-
-  const isCloud = isNetBirdCloud();
-  const embeddedIdpEnabled = account?.settings.embedded_idp_enabled;
-  const showInvitesToggle = !isCloud && embeddedIdpEnabled;
-
-  const { data: invites } = useFetchApi<UserInvite[]>(
-    "/users/invites",
-    false,
-    true,
-    showInvitesToggle,
-  );
-  const validInvitesCount = invites?.filter((i) => !i.expired).length ?? 0;
-
-  const [showInvites, setShowInvites] = useState(false);
+  const navigate = useNavigate();
+  const { viewer, tenantAdmin } = useViewer();
+  const serviceUsers = tab === "service-users";
 
   // Default sorting state of the table
   const [sorting, setSorting] = useLocalStorage<SortingState>(
-    "netbird-table-sort" + path,
+    "netbird-table-sort/" + tab,
     [
       {
         id: "is_current",
@@ -205,35 +177,32 @@ export default function UsersTable({
       },
       {
         id: "name",
-        desc: true,
+        desc: false,
       },
     ],
-    keepStateInLocalStorage,
   );
 
-  const router = useRouter();
-  const { permission } = usePermissions();
-  const { enabled: agentNetworkEnabled } = useAgentNetworkMode();
-
-  const usersWithGroupNames = useMemo(() => {
+  const rows = useMemo<UserRow[] | undefined>(() => {
     if (!users) return undefined;
-    return users.map((u) => ({
-      ...u,
-      _group_names: (u.auto_groups ?? [])
-        .map((id) => groups?.find((g) => g.id === id)?.name)
-        .filter((n): n is string => !!n),
-    }));
-  }, [users, groups]);
-
-  const tableGroups = useMemo(() => {
-    const map = new Map<string, { id?: string; name: string }>();
-    for (const u of usersWithGroupNames ?? []) {
-      for (const name of u._group_names) {
-        if (name && !map.has(name)) map.set(name, { name });
-      }
-    }
-    return Array.from(map.values());
-  }, [usersWithGroupNames]);
+    const groupById = new Map((groups ?? []).map((g) => [g.id, g]));
+    return users.map((user) => {
+      const current = isViewerUser(user, viewer);
+      return {
+        ...user,
+        is_current: current,
+        can_delete: tenantAdmin && !isOwner(user) && !current,
+        group_badges: (user.groups ?? []).map((ref) => {
+          const group = groupById.get(ref.id);
+          return {
+            id: ref.id,
+            name: group?.name ?? ref.name,
+            issued: group?.issued as Group["issued"],
+            peers_count: group?.peers_count,
+          };
+        }),
+      };
+    });
+  }, [users, groups, viewer, tenantAdmin]);
 
   const statusOptions = useMemo<RadioOption<string | undefined>[]>(
     () => [
@@ -244,29 +213,6 @@ export default function UsersTable({
       { value: "blocked", label: "Blocked", dotClass: "bg-red-500" },
     ],
     [],
-  );
-
-  const roleOptions = useMemo<CheckboxOption<string>[]>(
-    () => [
-      { value: "owner", label: "Owner" },
-      { value: "admin", label: "Admin" },
-      { value: "user", label: "User" },
-      { value: "network_admin", label: "Network Admin" },
-      // Agent Network roles can only be assigned where the surface exists, so
-      // don't offer them as filters elsewhere.
-      ...(agentNetworkEnabled
-        ? [
-            {
-              value: "agent_network_admin",
-              label: "Agent Network Admin",
-            },
-            { value: "usage_viewer", label: "Usage Viewer" },
-          ]
-        : []),
-      { value: "billing_admin", label: "Billing Admin" },
-      { value: "auditor", label: "Auditor" },
-    ],
-    [agentNetworkEnabled],
   );
 
   const filterDefs = useMemo<TableFilterDef[]>(
@@ -285,253 +231,185 @@ export default function UsersTable({
         formatChip: (v) =>
           formatRadioChip(v as string | undefined, statusOptions),
       },
-      {
-        id: "role_filter",
-        label: "Role",
-        renderPicker: (p) => (
-          <CheckboxListPicker
-            value={p.value as string[] | undefined}
-            onChange={p.onChange}
-            close={p.close}
-            options={roleOptions}
-          />
-        ),
-        formatChip: (v) =>
-          formatCheckboxChip(v as string[] | undefined, roleOptions, "roles"),
-      },
-      {
-        id: "group_names_filter",
-        label: "Groups",
-        renderPicker: (p) => (
-          <GroupsPicker
-            value={p.value as string[] | undefined}
-            onChange={p.onChange}
-            close={p.close}
-            groups={tableGroups}
-          />
-        ),
-        formatChip: (v) => formatGroupsChip(v as string[] | undefined),
-      },
     ],
-    [statusOptions, roleOptions, tableGroups],
+    [statusOptions],
   );
 
-  if (showInvites) {
-    return (
-      <UserInvitesTable
-        headingTarget={headingTarget}
-        onShowUsers={() => setShowInvites(false)}
-      />
-    );
-  }
-
-  // Filter the consolidated filter defs to only those whose backing column
-  // exists in the current `columns` set. Callers can override `columns`
-  // (e.g. GroupUsersSection), so a hardcoded filter for `role_filter` /
-  // `group_names_filter` would silently no-op when those columns aren't
-  // registered.
-  const columnIds = new Set<string>();
-  for (const c of columns) {
-    const id =
-      (c as { id?: string }).id ?? (c as { accessorKey?: string }).accessorKey;
-    if (id) columnIds.add(String(id));
-  }
-  const activeFilterDefs = filterDefs.filter((f) => columnIds.has(f.id));
+  const noUsers = !users || users.length === 0;
 
   return (
-    <DataTable
-      headingTarget={headingTarget}
-      isLoading={isLoading}
-      keepStateInLocalStorage={keepStateInLocalStorage}
-      text={"Users"}
-      sorting={sorting}
-      setSorting={setSorting}
-      columns={columns}
-      wrapperComponent={minimal ? Card : undefined}
-      wrapperProps={minimal && { className: "mt-6 w-full" }}
-      minimal={minimal}
-      data={usersWithGroupNames}
-      rowSelection={selectedRows}
-      setRowSelection={setSelectedRows}
-      tableClassName={minimal ? "mt-0" : ""}
-      initialPageSize={25}
-      showResetFilterButton={false}
-      aboveTable={(table) => (
-        <TableFilterChips table={table} filters={activeFilterDefs} />
-      )}
-      columnVisibility={{
-        select: permission?.groups?.update,
-        is_current: false,
-        approval_required: false,
-        role_filter: false,
-        group_names_filter: false,
-      }}
-      onRowClick={
-        !onRowClick
-          ? (row) => {
-              router.push(`/team/user?id=${row.original.id}`);
-            }
-          : onRowClick
-      }
-      searchPlaceholder={"Search by name, email or role..."}
-      getStartedCard={
-        !getStartedCard ? (
-          <GetStartedTest
-            icon={
-              <SquareIcon
-                icon={<TeamIcon className={"fill-nb-gray-200"} size={20} />}
-                color={"gray"}
-                size={"large"}
-              />
-            }
-            title={"Add New Users"}
-            description={
-              "It looks like you don't have any users yet. Get started by inviting users to your account."
-            }
-            button={
-              <div className={"flex flex-col items-center justify-center"}>
-                <InviteUserButton show={true} />
-              </div>
-            }
-            learnMore={
-              <>
-                Learn more about
-                <InlineLink
-                  href={
-                    "https://docs.netbird.io/how-to/add-users-to-your-network"
+      <DataTable
+        key={tab}
+        uniqueKey={tab}
+        headingTarget={headingTarget}
+        isLoading={isLoading}
+        keepFiltersInLocalStorage={false}
+        text={serviceUsers ? "Service Users" : "Users"}
+        sorting={sorting}
+        setSorting={setSorting}
+        columns={UsersTableColumns}
+        data={rows}
+        initialPageSize={25}
+        paginationPaddingClassName={
+          "px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"
+        }
+        globalFilterFn={searchFilter}
+        showResetFilterButton={false}
+        noResultsTitle={serviceUsers ? "No Service Users" : "No Users"}
+        noResultsDescription={
+          serviceUsers
+            ? "No service users match your filters."
+            : "No users match your filters."
+        }
+        aboveTable={(table) => (
+          <TableFilterChips table={table} filters={filterDefs} />
+        )}
+        columnVisibility={{
+          is_current: false,
+          id: tenantAdmin,
+        }}
+        onRowClick={(row, cell) => {
+          if (ROW_CLICK_IGNORED.has(cell)) return;
+          navigate(`/users/${encodeURIComponent(row.original.id)}`);
+        }}
+        mobileRows={(table) => <UserCards table={table} />}
+        searchPlaceholder={"Search by name, email or role..."}
+        getStartedCard={
+          loadError !== undefined ? (
+            <GetStartedTest
+              icon={
+                <SquareIcon
+                  icon={
+                    <AlertTriangle size={20} className={"text-nb-gray-200"} />
                   }
-                  target={"_blank"}
-                >
-                  Users
-                  <ExternalLinkIcon size={12} />
-                </InlineLink>
-              </>
-            }
-          />
-        ) : (
-          getStartedCard
-        )
-      }
-      rightSide={
-        !rightSide
-          ? () => (
-              <InviteUserButton
-                show={users && users?.length > 0}
-                className={"ml-auto"}
-              />
-            )
-          : rightSide
-      }
-    >
-      {(table) => {
-        return (
-          <>
-            {activeFilterDefs.length > 0 && (
+                  color={"gray"}
+                  size={"large"}
+                />
+              }
+              title={
+                serviceUsers
+                  ? "Couldn't Load Service Users"
+                  : "Couldn't Load Users"
+              }
+              description={`The user list couldn't be loaded (${loadError}). Refresh to try again.`}
+              button={
+                <Button variant={"primary"} onClick={onRefresh}>
+                  <RefreshCcw size={14} />
+                  Refresh
+                </Button>
+              }
+            />
+          ) : serviceUsers ? (
+            <GetStartedTest
+              icon={
+                <SquareIcon
+                  icon={
+                    <IconSettings2 size={20} className={"text-nb-gray-200"} />
+                  }
+                  color={"gray"}
+                  size={"large"}
+                />
+              }
+              title={"No Service Users"}
+              description={
+                "This account has no service users. Service users created in NetBird appear here."
+              }
+              learnMore={
+                <>
+                  Learn more about
+                  <InlineLink
+                    href={
+                      "https://docs.netbird.io/how-to/access-netbird-public-api"
+                    }
+                    target={"_blank"}
+                  >
+                    Service Users
+                    <ExternalLinkIcon size={12} />
+                  </InlineLink>
+                </>
+              }
+            />
+          ) : (
+            <GetStartedTest
+              icon={
+                <SquareIcon
+                  icon={<TeamIcon className={"fill-nb-gray-200"} size={20} />}
+                  color={"gray"}
+                  size={"large"}
+                />
+              }
+              title={"Add New Users"}
+              description={
+                "It looks like you don't have any users yet. Get started by inviting users to your account."
+              }
+              button={
+                tenantAdmin && (
+                  <div className={"flex flex-col items-center justify-center"}>
+                    <InviteUserButton />
+                  </div>
+                )
+              }
+              learnMore={
+                <>
+                  Learn more about
+                  <InlineLink
+                    href={
+                      "https://docs.netbird.io/how-to/add-users-to-your-network"
+                    }
+                    target={"_blank"}
+                  >
+                    Users
+                    <ExternalLinkIcon size={12} />
+                  </InlineLink>
+                </>
+              }
+            />
+          )
+        }
+        rightSide={() =>
+          !serviceUsers &&
+          tenantAdmin &&
+          !noUsers && (
+            <InviteUserButton className={"ml-auto"} />
+          )
+        }
+      >
+        {(table) => {
+          return (
+            <>
               <TableFiltersButton
                 table={table}
-                filters={activeFilterDefs}
-                disabled={users?.length == 0}
+                filters={filterDefs}
+                disabled={noUsers}
               />
-            )}
-            <PendingApprovalFilter
-              table={table}
-              data={users}
-              count={users?.filter((u) => u?.pending_approval)?.length}
-            />
-            <DataTableRefreshButton
-              isDisabled={users?.length == 0}
-              onClick={() => {
-                mutate("/users?service_user=false").then();
-                mutate("/groups").then();
-              }}
-            />
-            <DataTableResetFilterButton
-              table={table}
-              onClick={() => {
-                table.setPageIndex(0);
-                table.resetColumnFilters();
-                table.resetGlobalFilter();
-              }}
-            />
-            {showInvitesToggle && (
-              <Button
-                variant={"secondary"}
-                onClick={() => setShowInvites(true)}
-              >
-                <Link2 size={14} />
-                Show Invites
-                <NotificationCountBadge count={validInvitesCount} />
-              </Button>
-            )}
-          </>
-        );
-      }}
-    </DataTable>
+              <DataTableRowsPerPage table={table} disabled={noUsers} />
+              <DataTableRefreshButton onClick={onRefresh} />
+              <DataTableResetFilterButton
+                table={table}
+                onClick={() => {
+                  table.setPageIndex(0);
+                  table.resetColumnFilters(true);
+                  table.setGlobalFilter("");
+                }}
+              />
+            </>
+          );
+        }}
+      </DataTable>
   );
 }
 
 type InviteUserButtonProps = {
-  show?: boolean;
   className?: string;
-  groups?: Group[];
 };
 
-export const InviteUserButton = ({
-  show = false,
-  className,
-  groups,
-}: InviteUserButtonProps) => {
-  const { permission } = usePermissions();
-  const account = useAccount();
-
-  if (!show) return null;
-
-  // On cloud: always show "Invite User"
-  // On self-hosted: only show when embedded_idp_enabled is true
-  const isCloud = isNetBirdCloud();
-  const embeddedIdpEnabled = account?.settings.embedded_idp_enabled;
-  const localAuthDisabled = account?.settings.local_auth_disabled;
-
-  if (!isCloud && !embeddedIdpEnabled) return null;
-
-  const isDisabled = !permission.users.create || localAuthDisabled;
-
-  const button = (
-    <Button variant={"primary"} className={className} disabled={isDisabled}>
-      <MailPlus size={16} />
-      {isCloud ? "Invite User" : "Add User"}
-    </Button>
+export const InviteUserButton = ({ className }: InviteUserButtonProps) => {
+  return (
+    <UserInviteModal>
+      <Button variant={"primary"} className={className}>
+        <MailPlus size={16} />
+        Invite User
+      </Button>
+    </UserInviteModal>
   );
-
-  if (localAuthDisabled) {
-    return (
-      <FullTooltip
-        className={className}
-        interactive={true}
-        content={
-          <div className={"flex flex-col"}>
-            <p className={"max-w-[200px] text-xs"}>
-              Local authentication is disabled. Use your IdP for authentication.
-            </p>
-            <div className={"text-xs mt-1.5"}>
-              <InlineLink
-                href={
-                  "https://docs.netbird.io/selfhosted/identity-providers/disable-local-authentication"
-                }
-                target={"_blank"}
-                className={"flex gap-1 items-center"}
-              >
-                Learn more
-                <ExternalLinkIcon size={12} />
-              </InlineLink>
-            </div>
-          </div>
-        }
-      >
-        {button}
-      </FullTooltip>
-    );
-  }
-
-  return <UserInviteModal groups={groups}>{button}</UserInviteModal>;
 };

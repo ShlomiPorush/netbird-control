@@ -1,32 +1,44 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
-import { notify } from "@nb/components/Notification";
-import { useApiCall } from "@nb/utils/api";
 import { cn } from "@nb/utils/helpers";
-import { Loader2, MailIcon } from "lucide-react";
+import { CheckIcon, Loader2, MailIcon } from "lucide-react";
 import * as React from "react";
-import { useState } from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { User } from "@nb/interfaces/User";
+import { useEffect, useRef, useState } from "react";
+import { useResendInvite } from "@/lib/mutations";
 
 type Props = {
-  user: User;
+  userId: string;
+  email?: string;
+  label?: string;
+  size?: "xs" | "sm";
 };
-export const UserResendInviteButton = ({ user }: Props) => {
-  const userRequest = useApiCall<User>("/users", true);
-  const [isLoading, setIsLoading] = useState(false);
-  const { permission } = usePermissions();
+export const UserResendInviteButton = ({
+  userId,
+  email,
+  label = "Resend",
+  size = "xs",
+}: Props) => {
+  const resend = useResendInvite();
+  const [sent, setSent] = useState(false);
+  const [failure, setFailure] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  const inviteUser = async () => {
-    setIsLoading(true);
-    notify({
-      title: "Resend Invite",
-      description: `The invitation is being sent to ${user.email}`,
-      promise: userRequest
-        .post("", `/${user.id}/invite`)
-        .finally(() => setIsLoading(false)),
-      loadingMessage: "Sending invitation...",
-    });
+  const inviteUser = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    clearTimeout(timer.current);
+    setSent(false);
+    setFailure("");
+    try {
+      await resend.mutateAsync(userId);
+      setSent(true);
+      timer.current = setTimeout(() => setSent(false), 2000);
+    } catch (error) {
+      setFailure(
+        (error as Error).message || "Failed to resend the invitation.",
+      );
+      timer.current = setTimeout(() => setFailure(""), 4000);
+    }
   };
 
   const LoadingMessage = () => (
@@ -36,24 +48,51 @@ export const UserResendInviteButton = ({ user }: Props) => {
     </>
   );
 
+  const SentMessage = () => (
+    <>
+      <CheckIcon size={14} className={"text-green-500"} />
+      Sent
+    </>
+  );
+
   const DefaultMessage = () => (
     <>
       <MailIcon size={13} />
-      Resend
+      {label}
     </>
   );
 
   return (
-    user.status == "invited" && (
-      <Button
-        disabled={!permission.users.create}
-        variant={"secondary"}
-        size={"xs"}
-        onClick={inviteUser}
-        className={cn("!px-3", isLoading && "animate-pulse")}
-      >
-        {isLoading ? <LoadingMessage /> : <DefaultMessage />}
-      </Button>
-    )
+    <Button
+      disabled={resend.isPending}
+      variant={"secondary"}
+      size={size}
+      onClick={inviteUser}
+      title={
+        failure ||
+        (sent
+          ? "Invitation sent"
+          : `Resend the invitation to ${email || "this user"}`)
+      }
+      aria-label={"Resend Invitation"}
+      className={cn(
+        "!px-3",
+        resend.isPending && "animate-pulse",
+        failure && "!border-red-500/50 !text-red-500",
+      )}
+    >
+      {resend.isPending ? (
+        <LoadingMessage />
+      ) : failure ? (
+        <>
+          <MailIcon size={13} />
+          Failed
+        </>
+      ) : sent ? (
+        <SentMessage />
+      ) : (
+        <DefaultMessage />
+      )}
+    </Button>
   );
 };

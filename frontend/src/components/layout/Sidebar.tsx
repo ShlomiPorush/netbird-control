@@ -5,7 +5,7 @@ import { TROUBLESHOOT_ITEM, useNavSections } from './navigation';
 import { useSourceLink } from './shellState';
 
 function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
-  const sections = useNavSections();
+  const sections = useNavSections('legacy');
   const source = useSourceLink();
   const TroubleshootIcon = TROUBLESHOOT_ITEM.icon;
   return (

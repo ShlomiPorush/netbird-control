@@ -6,36 +6,36 @@ import DataTableHeader from "@nb/components/table/DataTableHeader";
 import DataTableRefreshButton from "@nb/components/table/DataTableRefreshButton";
 import { DataTableRowsPerPage } from "@nb/components/table/DataTableRowsPerPage";
 import NoResults from "@nb/components/ui/NoResults";
-import {
-  ColumnDef,
-  Row,
-  RowSelectionState,
-  SortingState,
-  Table,
-} from "@tanstack/react-table";
+import { ColumnDef, FilterFn, SortingState } from "@tanstack/react-table";
 import * as React from "react";
 import { useState } from "react";
-import { useSWRConfig } from "swr";
+import { useNavigate } from "react-router-dom";
 import PeerIcon from "@nb/assets/icons/PeerIcon";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { Peer } from "@nb/interfaces/Peer";
 import PeerAddressCell from "@nb/modules/peers/PeerAddressCell";
 import PeerLastSeenCell from "@nb/modules/peers/PeerLastSeenCell";
 import PeerNameCell from "@nb/modules/peers/PeerNameCell";
-import { PeerOSCell } from "@nb/modules/peers/PeerOSCell";
+import PeerVersionCell from "@nb/modules/peers/PeerVersionCell";
+import { MinimalPeerCards } from "@/components/users/MinimalPeerCards";
+import type { Peer } from "@/lib/types";
 
 type Props = {
   peers?: Peer[];
-  peerID?: string;
   isLoading: boolean;
   headingTarget?: HTMLHeadingElement | null;
-  rightSide?: (table: Table<Peer>) => React.ReactNode;
   getStartedCard?: React.ReactNode;
-  columns?: ColumnDef<Peer>[];
-  selectedRows?: RowSelectionState;
-  setSelectedRows?: (updater: React.SetStateAction<RowSelectionState>) => void;
-  onRowClick?: (row: Row<Peer>) => void;
+  onRefresh: () => void;
 };
+
+const searchFilter: FilterFn<Peer> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  const peer = row.original;
+  return [peer.name, peer.ip, peer.dns_label].some((field) =>
+    (field || "").toLowerCase().includes(query),
+  );
+};
+
+const ROW_CLICK_IGNORED = new Set(["dns_label"]);
 
 const MinimalPeersTableColumns: ColumnDef<Peer>[] = [
   {
@@ -48,20 +48,13 @@ const MinimalPeersTableColumns: ColumnDef<Peer>[] = [
   },
   {
     id: "connected",
-    accessorKey: "connected",
-    accessorFn: (peer) => peer.connected,
+    accessorFn: (peer) => !!peer.connected,
+    filterFn: (row, _id, value) =>
+      value === undefined || !!row.original.connected === value,
   },
   {
     accessorKey: "ip",
     sortingFn: "text",
-  },
-  {
-    id: "user_name",
-    accessorFn: (peer) => (peer.user ? peer.user?.name : "Unknown"),
-  },
-  {
-    id: "user_email",
-    accessorFn: (peer) => (peer.user ? peer.user?.email : "Unknown"),
   },
   {
     accessorKey: "dns_label",
@@ -79,11 +72,18 @@ const MinimalPeersTableColumns: ColumnDef<Peer>[] = [
     cell: ({ row }) => <PeerLastSeenCell peer={row.original} />,
   },
   {
-    accessorKey: "os",
+    accessorKey: "version",
+    meta: { minWidth: 150 },
     header: ({ column }) => {
-      return <DataTableHeader column={column}>OS</DataTableHeader>;
+      return <DataTableHeader column={column}>Version</DataTableHeader>;
     },
-    cell: ({ row }) => <PeerOSCell os={row.original.os} />,
+    sortingFn: "text",
+    cell: ({ row }) => (
+      <PeerVersionCell
+        version={row.original.version || ""}
+        os={row.original.os || ""}
+      />
+    ),
   },
 ];
 
@@ -91,16 +91,10 @@ export default function MinimalPeersTable({
   peers,
   isLoading,
   headingTarget,
-  peerID,
-  rightSide,
-  columns = MinimalPeersTableColumns,
-  selectedRows,
-  setSelectedRows,
-  onRowClick,
   getStartedCard,
+  onRefresh,
 }: Props) {
-  const { mutate } = useSWRConfig();
-  const { permission } = usePermissions();
+  const navigate = useNavigate();
 
   // Default sorting state of the table
   const [sorting, setSorting] = useState<SortingState>([
@@ -121,31 +115,38 @@ export default function MinimalPeersTable({
   return (
     <DataTable
       wrapperComponent={Card}
-      wrapperProps={{ className: "mt-6 w-full" }}
+      wrapperProps={{ className: "mt-6 w-full max-md:border-0 max-md:bg-transparent" }}
       headingTarget={headingTarget}
       useRowId={true}
       sorting={sorting}
       setSorting={setSorting}
-      rowSelection={selectedRows}
-      setRowSelection={setSelectedRows}
-      onRowClick={onRowClick}
+      onRowClick={(row, cell) => {
+        if (ROW_CLICK_IGNORED.has(cell)) return;
+        navigate(`/peers/${encodeURIComponent(row.original.id)}`);
+      }}
       minimal={true}
       showSearchAndFilters={true}
       inset={false}
       tableClassName={"mt-0"}
       text={"Peers"}
-      columns={columns}
+      columns={MinimalPeersTableColumns}
       keepStateInLocalStorage={false}
       data={peers}
-      searchPlaceholder={"Search by name, IP, owner or group..."}
+      initialPageSize={25}
+      globalFilterFn={searchFilter}
+      showResetFilterButton={false}
+      searchPlaceholder={"Search by name or IP..."}
       isLoading={isLoading}
+      noResultsTitle={"No Peers"}
+      noResultsDescription={"No peers match your filters."}
+      mobileRows={(table) => <MinimalPeerCards table={table} />}
       getStartedCard={
         !getStartedCard ? (
           <NoResults
             className={"py-4"}
-            title={"This peer has no accessible peers"}
+            title={"This user has no registered peers"}
             description={
-              "Add more peers to your network or check your access control policies."
+              "Install NetBird and sign in as this user to register peers."
             }
             icon={<PeerIcon size={20} className={"fill-nb-gray-300"} />}
           />
@@ -153,15 +154,11 @@ export default function MinimalPeersTable({
           getStartedCard
         )
       }
-      rightSide={rightSide}
       columnVisibility={{
-        select: permission?.groups?.update && permission?.peers?.update,
         connected: false,
         ip: false,
-        user_name: false,
-        user_email: false,
       }}
-      paginationPaddingClassName={"px-0 pt-8"}
+      paginationPaddingClassName={"px-0 pt-8 flex-wrap gap-4"}
     >
       {(table) => (
         <>
@@ -227,17 +224,7 @@ export default function MinimalPeersTable({
 
           <DataTableRowsPerPage table={table} disabled={peers?.length == 0} />
 
-          <DataTableRefreshButton
-            isDisabled={peers?.length == 0}
-            onClick={() => {
-              mutate("/users").then();
-              if (peerID) {
-                mutate(`/peers/${peerID}/accessible-peers`).then();
-                return;
-              }
-              mutate(`/peers`).then();
-            }}
-          />
+          <DataTableRefreshButton onClick={onRefresh} />
         </>
       )}
     </DataTable>

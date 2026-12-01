@@ -140,6 +140,7 @@
     "src/hooks/useLocalStorage.tsx": "2026-12-01",
     "src/hooks/useOperatingSystem.ts": "2026-12-01",
     "src/hooks/useOverflowTooltip.ts": "2026-12-01",
+    "src/hooks/usePortalElement.tsx": "2026-12-02",
     "src/hooks/usePrevious.ts": "2026-12-01",
     "src/hooks/useScrollEdges.ts": "2026-12-01",
     "src/hooks/useSearch.ts": "2026-12-01",

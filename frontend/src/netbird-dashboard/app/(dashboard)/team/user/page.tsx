@@ -6,16 +6,10 @@ import Button from "@nb/components/Button";
 import Card from "@nb/components/Card";
 import HelpText from "@nb/components/HelpText";
 import { Label } from "@nb/components/Label";
-import { notify } from "@nb/components/Notification";
-import Paragraph from "@nb/components/Paragraph";
-import { PeerGroupSelector } from "@nb/components/PeerGroupSelector";
 import Separator from "@nb/components/Separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nb/components/Tabs";
-import FullScreenLoading from "@nb/components/ui/FullScreenLoading";
-import { RestrictedAccess } from "@nb/components/ui/RestrictedAccess";
-import useRedirect from "@nb/hooks/useRedirect";
-import { IconCirclePlus, IconSettings2 } from "@tabler/icons-react";
-import useFetchApi, { useApiCall } from "@nb/utils/api";
+import GroupBadge from "@nb/components/ui/GroupBadge";
+import { PageNotFound } from "@nb/components/ui/PageNotFound";
+import { IconSettings2 } from "@tabler/icons-react";
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromString } from "@nb/utils/helpers";
 import dayjs from "dayjs";
@@ -23,242 +17,263 @@ import {
   Ban,
   GalleryHorizontalEnd,
   History,
-  KeyRoundIcon,
+  Loader2,
   Mail,
-  MonitorSmartphoneIcon,
+  Trash2,
   User2,
+  UserSearch,
 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
-import React, { useMemo, useState } from "react";
-import { useSWRConfig } from "swr";
+import { useMemo } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { UserMfaListItem } from "@nb/cloud/mfa/UserMFAListItem";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { useLoggedInUser } from "@nb/contexts/UsersProvider";
-import { useHasChanges } from "@nb/hooks/useHasChanges";
-import { Group } from "@nb/interfaces/Group";
-import { Role, User } from "@nb/interfaces/User";
-import PageContainer from "@nb/layouts/PageContainer";
-import AccessTokensTable from "@nb/modules/access-tokens/AccessTokensTable";
-import CreateAccessTokenModal from "@nb/modules/access-tokens/CreateAccessTokenModal";
-import useGroupHelper from "@nb/modules/groups/useGroupHelper";
-import { useGroupIdsToGroups } from "@nb/modules/groups/useGroupIdsToGroups";
+import type { Group } from "@nb/interfaces/Group";
+import { Role } from "@nb/interfaces/User";
 import UserBlockCell from "@nb/modules/users/table-cells/UserBlockCell";
 import UserStatusCell from "@nb/modules/users/table-cells/UserStatusCell";
 import { UserPeersSection } from "@nb/modules/users/UserPeersSection";
+import { UserResendInviteButton } from "@nb/modules/users/UserResendInviteButton";
 import { UserRoleSelector } from "@nb/modules/users/UserRoleSelector";
+import {
+  isOwner,
+  isViewerUser,
+  neverLoggedIn,
+  userLabel,
+  userStatus,
+} from "@/components/users/userRules";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useViewer } from "@/contexts/ViewerContext";
+import { useDeleteUser, useNetbirdRefresh } from "@/lib/mutations";
+import { useGroups, useUserDetail } from "@/lib/queries";
+import type { UserDetail } from "@/lib/types";
 
 export default function UserPage() {
-  const queryParameter = useSearchParams();
-  const userId = queryParameter.get("id");
-  const { permission } = usePermissions();
-  const isServiceUser = queryParameter.get("service_user") === "true";
-  const { data: users, isLoading } = useFetchApi<User[]>(
-    `/users?service_user=${isServiceUser}`,
-  );
-  const { isOwnerOrAdmin } = useLoggedInUser();
+  const { id = "" } = useParams();
+  const { data: user, isPending, isError, refetch } = useUserDetail(id);
 
-  const user = useMemo(() => {
-    return users?.find((u) => u.id === userId);
-  }, [users, userId]);
-
-  useRedirect("/team/users", false, !userId);
-
-  const userGroups = useGroupIdsToGroups(user?.auto_groups);
-
-  if (!permission.users.read) {
+  if (isPending) {
     return (
-      <PageContainer>
-        <RestrictedAccess page={"User Information"} />
-      </PageContainer>
+      <div className={"flex justify-center py-16 text-nb-gray-400"}>
+        <Loader2 size={20} className={"animate-spin"} />
+      </div>
     );
   }
 
-  if (!isOwnerOrAdmin && user && !isLoading) {
-    return <UserOverview user={user} initialGroups={[]} />;
+  if (isError || !user) {
+    return (
+      <PageNotFound
+        title={"User Not Found"}
+        description={"This user may no longer exist."}
+      />
+    );
   }
 
-  if (isOwnerOrAdmin && user && !isLoading && userGroups) {
-    return <UserOverview user={user} initialGroups={userGroups} />;
-  }
-
-  return <FullScreenLoading />;
+  return <UserOverview user={user} refetch={refetch} />;
 }
 
 type Props = {
-  user: User;
-  initialGroups: Group[];
+  user: UserDetail;
+  refetch: () => void;
 };
 
-function UserOverview({ user, initialGroups }: Readonly<Props>) {
-  const router = useRouter();
-  const userRequest = useApiCall<User>("/users");
+function UserOverview({ user, refetch }: Readonly<Props>) {
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const deleteUser = useDeleteUser();
+  const refresh = useNetbirdRefresh();
+  const { viewer, tenantAdmin, canCheckAccess } = useViewer();
+  const { data: groups } = useGroups(tenantAdmin);
   const isServiceUser = !!user?.is_service_user;
-  const { mutate } = useSWRConfig();
-  const { loggedInUser, isOwner, isOwnerOrAdmin, isUser } = useLoggedInUser();
-  const isLoggedInUser = loggedInUser ? loggedInUser?.id === user.id : false;
-  const { permission } = usePermissions();
 
-  // The management API rejects taking the owner role away from a user unless
-  // the caller is an owner themselves ("only owners can remove owner role from
-  // their user"), so don't offer the change to anyone else.
-  const cannotChangeOwnerRole = user.role === Role.Owner && !isOwner;
+  const isSelf = isViewerUser(user, viewer);
+  const canDelete = tenantAdmin && !isOwner(user) && !isSelf;
+  const canBlock = tenantAdmin && !isOwner(user) && !isSelf;
+  const canResetMfa = tenantAdmin && !isServiceUser;
+  const canResend = tenantAdmin && userStatus(user).key === "invited";
+  const showCheckAccess = canCheckAccess && !isServiceUser;
 
-  const [selectedGroups, setSelectedGroups, { save: saveGroups }] =
-    useGroupHelper({
-      initial: initialGroups,
+  const userGroups = useMemo<Group[]>(() => {
+    const groupById = new Map((groups ?? []).map((g) => [g.id, g]));
+    return user.groups.map((ref) => ({
+      id: ref.id,
+      name: groupById.get(ref.id)?.name ?? ref.name,
+      issued: groupById.get(ref.id)?.issued as Group["issued"],
+    }));
+  }, [user.groups, groups]);
+
+  const openDeleteConfirm = async () => {
+    const choice = await confirm({
+      title: "Delete User?",
+      message: `Deleting "${userLabel(user)}" will remove their devices and remove dashboard access. This action cannot be undone.`,
+      confirmText: "Delete",
     });
-
-  const [role, setRole] = useState(user.role || Role.User);
-  const { hasChanges, updateRef: updateChangesRef } = useHasChanges([
-    role,
-    selectedGroups,
-  ]);
-
-  const save = async () => {
-    const groups = await saveGroups();
-    const groupIds = groups.map((group) => group.id) as string[];
-
-    notify({
-      title: user.name,
-      description: "Changes successfully saved.",
-      promise: userRequest
-        .put(
-          {
-            role: role,
-            auto_groups: groupIds,
-            is_blocked: user.is_blocked,
-          },
-          `/${user.id}`,
-        )
-        .then(() => {
-          mutate(`/users?service_user=${isServiceUser}`);
-          mutate(`/integrations/msp/switcher`);
-          updateChangesRef([role, selectedGroups]);
-        }),
-      loadingMessage: "Saving changes...",
-    });
+    if (!choice) return;
+    try {
+      await deleteUser.mutateAsync(user.id);
+      navigate("/users");
+    } catch (error) {
+      await confirm({
+        title: "Delete Failed",
+        message: (error as Error).message,
+        confirmText: "OK",
+      });
+    }
   };
 
-  const isProfilePage = !!user?.is_current && !isServiceUser;
-  const canViewTokens = permission?.pats?.read;
-  const canViewPeers = permission?.peers?.read;
-
-  const showAccessTokens = (user?.is_current || isServiceUser) && canViewTokens;
-  const showPeers = !isServiceUser && canViewPeers;
-  const showTabs = isProfilePage && showPeers && showAccessTokens;
-  const showSeparator = !showTabs;
-
-  const [tab, setTab] = useState(isServiceUser ? "access-tokens" : "peers");
+  const displayName = user.name || user.email || user.id;
 
   return (
-    <PageContainer>
+    <>
       <div className={"p-default py-6 mb-4"}>
         <Breadcrumbs>
-          <Breadcrumbs.Item
-            href={isServiceUser ? "/team/service-users" : "/team/users"}
-            label={isServiceUser ? "Service Users" : "Users"}
-            disabled={!permission.users.read}
-            icon={
-              isServiceUser ? <IconSettings2 size={17} /> : <User2 size={16} />
-            }
-          />
-          <Breadcrumbs.Item label={user.name || user.id} active />
+          {tenantAdmin ? (
+            <Breadcrumbs.Item
+              href={isServiceUser ? "/users?tab=service-users" : "/users"}
+              label={isServiceUser ? "Service Users" : "Users"}
+              icon={
+                isServiceUser ? (
+                  <IconSettings2 size={17} />
+                ) : (
+                  <User2 size={16} />
+                )
+              }
+            />
+          ) : (
+            <Breadcrumbs.Item
+              label={"My Account"}
+              icon={<User2 size={16} />}
+            />
+          )}
+          <Breadcrumbs.Item label={displayName} active />
         </Breadcrumbs>
 
-        <div className={"flex justify-between max-w-6xl"}>
-          <div>
-            <div className={"flex items-center gap-3"}>
+        <div
+          className={
+            "flex justify-between max-w-6xl gap-x-6 gap-y-4 flex-wrap items-start"
+          }
+        >
+          <div className={"min-w-0"}>
+            <div className={"flex items-center gap-3 min-w-0"}>
               <div
                 className={cn(
-                  "w-10 h-10 rounded-full relative flex items-center justify-center text-nb-gray-100 dark:text-white uppercase text-md font-medium bg-nb-gray-900",
+                  "w-10 h-10 shrink-0 rounded-full relative flex items-center justify-center text-nb-gray-100 dark:text-white uppercase text-md font-medium bg-nb-gray-900",
                   !isServiceUser && "initials-avatar",
                 )}
                 style={
                   isServiceUser
                     ? undefined
-                    : getAvatarStyle(user?.name
+                    : getAvatarStyle(
+                        user?.name
                           ? generateColorFromString(
                               user?.name || user?.id || "System User",
                             )
-                          : "#808080")
+                          : "#808080",
+                      )
                 }
               >
                 {isServiceUser ? (
                   <IconSettings2 size={16} />
                 ) : (
-                  user?.name?.charAt(0) || user?.id?.charAt(0)
+                  displayName.charAt(0)
                 )}
               </div>
-              <h1 className={"flex items-center gap-3"} title={user?.id}>
-                {user.name || user.id}
+              <h1
+                className={"flex items-center gap-3 min-w-0 break-words"}
+                title={user?.id}
+              >
+                <span className={"min-w-0 break-all sm:break-normal"}>
+                  {displayName}
+                </span>
               </h1>
             </div>
           </div>
-          {!isUser && (
-            <div className={"flex gap-4"}>
-              <Button
-                variant={"default"}
-                className={"w-full"}
-                onClick={() => {
-                  isServiceUser
-                    ? router.push("/team/service-users")
-                    : router.push("/team/users");
-                }}
-              >
-                Cancel
-              </Button>
-
-              <Button
-                variant={"primary"}
-                className={"w-full"}
-                disabled={!hasChanges || !permission.users.update}
-                onClick={save}
-                data-testid={"save-changes"}
-              >
-                Save Changes
-              </Button>
+          {(showCheckAccess || canResend || canDelete) && (
+            <div className={"flex gap-3 flex-wrap"}>
+              {showCheckAccess && (
+                <Button
+                  variant={"secondary"}
+                  onClick={() =>
+                    navigate(
+                      `/access?section=check&user=${encodeURIComponent(user.id)}`,
+                    )
+                  }
+                >
+                  <UserSearch size={16} />
+                  Check Access
+                </Button>
+              )}
+              {canResend && (
+                <UserResendInviteButton
+                  userId={user.id}
+                  email={user.email}
+                  label={"Resend Invitation"}
+                  size={"sm"}
+                />
+              )}
+              {canDelete && (
+                <Button
+                  variant={"danger-outline"}
+                  onClick={openDeleteConfirm}
+                  disabled={deleteUser.isPending}
+                >
+                  <Trash2 size={16} />
+                  Delete User
+                </Button>
+              )}
             </div>
           )}
         </div>
 
-        <div className={"flex gap-10 w-full mt-8 max-w-6xl items-start"}>
-          <UserInformationCard user={user} />
-          <div className={"flex flex-col gap-8 w-1/2 "}>
-            {!isServiceUser && isOwnerOrAdmin && (
-              <div>
-                <Label>Auto-assigned groups</Label>
-                <HelpText>
-                  Groups will be assigned to peers added by this user.
-                </HelpText>
-                <PeerGroupSelector
-                  disabled={isUser}
-                  onChange={setSelectedGroups}
-                  values={selectedGroups}
-                  hideAllGroup={true}
-                  data-testid={"user-group-selector"}
-                />
+        <div
+          className={
+            "flex flex-col lg:flex-row gap-10 w-full mt-8 max-w-6xl items-start"
+          }
+        >
+          <div className={"w-full lg:w-1/2 min-w-0"}>
+            <UserInformationCard
+              user={user}
+              canBlock={canBlock}
+              canResetMfa={canResetMfa}
+            />
+          </div>
+          <div className={"flex flex-col gap-8 w-full lg:w-1/2 min-w-0"}>
+            <div>
+              <Label>Auto-assigned groups</Label>
+              <HelpText>
+                Groups assigned to peers added by this user.
+              </HelpText>
+              <div
+                className={cn(
+                  "min-h-[46px] w-full flex items-center gap-2 flex-wrap py-2 px-3",
+                  "border border-neutral-200 dark:border-nb-gray-700 rounded-md bg-white dark:bg-nb-gray-900/40 text-sm",
+                )}
+                data-testid={"user-group-list"}
+              >
+                {userGroups.length > 0 ? (
+                  userGroups.map((group) => (
+                    <GroupBadge
+                      key={group.id}
+                      group={group}
+                      className={"py-[3px]"}
+                      redirectToGroupPage={tenantAdmin}
+                    />
+                  ))
+                ) : (
+                  <span className={"pl-1 text-nb-gray-400"}>
+                    Not a member of any group.
+                  </span>
+                )}
               </div>
-            )}
+            </div>
             <div>
               <Label>User Role</Label>
-              <HelpText>
-                {cannotChangeOwnerRole
-                  ? "Only the account owner can change the owner's role."
-                  : "Set a role for the user to assign access permissions."}
-              </HelpText>
+              <HelpText>The access permissions assigned to this user.</HelpText>
               {/* 320px: enough for the longest role name and for the tab row
                   in the dropdown, without stretching across the column. */}
               <div className={"max-w-[320px]"}>
                 <UserRoleSelector
-                  value={role}
-                  onChange={setRole}
-                  hideOwner={isServiceUser}
-                  currentUser={user}
-                  disabled={
-                    isLoggedInUser ||
-                    !permission.users.update ||
-                    cannotChangeOwnerRole
-                  }
+                  value={(user.role || Role.User) as Role}
+                  onChange={() => undefined}
+                  disabled={true}
                 />
               </div>
             </div>
@@ -266,81 +281,32 @@ function UserOverview({ user, initialGroups }: Readonly<Props>) {
         </div>
       </div>
 
-      {showSeparator && <Separator />}
+      <Separator />
 
-      <Tabs
-        defaultValue={tab}
-        onValueChange={setTab}
-        value={tab}
-        className={"pb-0 mb-0"}
-      >
-        <TabsList justify={"start"} className={"px-8"} hidden={!showTabs}>
-          {showPeers && (
-            <TabsTrigger value={"peers"} data-testid={"user-tab-peers"}>
-              <MonitorSmartphoneIcon size={16} />
-              Peers
-            </TabsTrigger>
-          )}
-          {showAccessTokens && (
-            <TabsTrigger
-              value={"access-tokens"}
-              data-testid={"user-tab-access-tokens"}
-            >
-              <KeyRoundIcon size={16} />
-              Access Tokens
-            </TabsTrigger>
-          )}
-        </TabsList>
-        {showPeers && (
-          <TabsContent value={"peers"} className={"pb-8"}>
-            <UserPeersSection user={user} />
-          </TabsContent>
-        )}
-        {showAccessTokens && (
-          <TabsContent value={"access-tokens"} className={"pb-8"}>
-            <div className={"px-8"}>
-              <div className={"max-w-6xl"}>
-                <div className={"flex justify-between items-center"}>
-                  <div>
-                    <h2>Access Tokens</h2>
-                    <Paragraph>
-                      Access tokens give access to NetBird API.
-                    </Paragraph>
-                  </div>
-                  <div className={"inline-flex gap-4 justify-end"}>
-                    <div>
-                      <CreateAccessTokenModal user={user}>
-                        <Button
-                          variant={"primary"}
-                          data-testid={"access-token-open-modal"}
-                          disabled={!permission.pats.create}
-                        >
-                          <IconCirclePlus size={16} />
-                          Create Access Token
-                        </Button>
-                      </CreateAccessTokenModal>
-                    </div>
-                  </div>
-                </div>
-                <AccessTokensTable user={user} />
-              </div>
-            </div>
-          </TabsContent>
-        )}
-      </Tabs>
-    </PageContainer>
+      <div className={"pt-8"}>
+        <UserPeersSection
+          peers={user.peers}
+          onRefresh={() => {
+            refresh
+              .mutateAsync()
+              .catch(() => undefined)
+              .then(() => refetch());
+          }}
+        />
+      </div>
+    </>
   );
 }
 
-function UserInformationCard({ user }: Readonly<{ user: User }>) {
-  const isServiceUser = user.is_service_user || false;
-  const neverLoggedIn = dayjs(user.last_login).isBefore(
-    dayjs().subtract(1000, "years"),
-  );
-  const isPendingApproval = user?.pending_approval;
+function UserInformationCard({
+  user,
+  canBlock,
+  canResetMfa,
+}: Readonly<{ user: UserDetail; canBlock: boolean; canResetMfa: boolean }>) {
+  const lastLogin = user.last_login;
 
   return (
-    <Card>
+    <Card className={"w-full"}>
       <Card.List>
         <Card.ListItem
           label={
@@ -352,17 +318,15 @@ function UserInformationCard({ user }: Readonly<{ user: User }>) {
           value={user.name || user.id}
         />
 
-        {!isServiceUser && (
-          <Card.ListItem
-            label={
-              <>
-                <Mail size={16} />
-                E-Mail
-              </>
-            }
-            value={user.email || "-"}
-          />
-        )}
+        <Card.ListItem
+          label={
+            <>
+              <Mail size={16} />
+              E-Mail
+            </>
+          }
+          value={user.email || "-"}
+        />
 
         <Card.ListItem
           tooltip={false}
@@ -375,43 +339,38 @@ function UserInformationCard({ user }: Readonly<{ user: User }>) {
           value={<UserStatusCell user={user} />}
         />
 
-        {!isServiceUser && user && <UserMfaListItem userId={user.id} />}
+        {canResetMfa && <UserMfaListItem user={user} />}
 
-        {!isServiceUser && (
-          <>
-            {!user.is_current &&
-              user.role != Role.Owner &&
-              !isPendingApproval && (
-                <Card.ListItem
-                  tooltip={false}
-                  label={
-                    <>
-                      <Ban size={16} />
-                      Block User
-                    </>
-                  }
-                  value={<UserBlockCell user={user} isUserPage={true} />}
-                />
-              )}
-
-            <Card.ListItem
-              label={
-                <>
-                  <History size={16} />
-                  Last login
-                </>
-              }
-              value={
-                neverLoggedIn
-                  ? "Never"
-                  : dayjs(user.last_login).format("D MMMM, YYYY [at] h:mm A") +
-                    " (" +
-                    dayjs().to(user.last_login) +
-                    ")"
-              }
-            />
-          </>
+        {canBlock && (
+          <Card.ListItem
+            tooltip={false}
+            label={
+              <>
+                <Ban size={16} />
+                Block User
+              </>
+            }
+            value={<UserBlockCell user={user} />}
+          />
         )}
+
+        <Card.ListItem
+          tooltip={false}
+          label={
+            <>
+              <History size={16} />
+              Last login
+            </>
+          }
+          value={
+            neverLoggedIn(lastLogin)
+              ? "Never"
+              : dayjs(lastLogin).format("D MMMM, YYYY [at] h:mm A") +
+                " (" +
+                dayjs().to(lastLogin) +
+                ")"
+          }
+        />
       </Card.List>
     </Card>
   );

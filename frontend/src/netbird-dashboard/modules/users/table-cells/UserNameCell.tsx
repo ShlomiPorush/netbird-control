@@ -1,44 +1,20 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromUser } from "@nb/utils/helpers";
-import useFetchApi from "@nb/utils/api";
 import { Ban, Clock, Cog } from "lucide-react";
-import React, { useMemo } from "react";
-import { User } from "@nb/interfaces/User";
-import { SSOIdentityProvider } from "@nb/interfaces/IdentityProvider";
-import { useAccount } from "@nb/modules/account/useAccount";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@nb/components/Tooltip";
-import { idpIcon } from "@nb/assets/icons/IdentityProviderIcons";
+import { userStatus } from "@/components/users/userRules";
+import type { NbUser } from "@/lib/types";
 
 type Props = {
-  user: User;
+  user: NbUser;
+  isCurrent?: boolean;
 };
 
-export default function UserNameCell({ user }: Readonly<Props>) {
-  const account = useAccount();
-  const embeddedIdpEnabled = account?.settings.embedded_idp_enabled;
-
-  const { data: identityProviders } = useFetchApi<SSOIdentityProvider[]>(
-    "/identity-providers",
-    false,
-    true,
-    embeddedIdpEnabled === true,
-  );
-
-  const userIdp = useMemo(() => {
-    if (!user.idp_id || !identityProviders) return null;
-    return identityProviders.find((idp) => idp.id === user.idp_id);
-  }, [user.idp_id, identityProviders]);
-  const status = user.status;
-  const isCurrent = user.is_current;
+export default function UserNameCell({ user, isCurrent }: Readonly<Props>) {
+  const status = userStatus(user).key;
 
   const getStatusIcon = () => {
-    if (user?.pending_approval) {
+    if (status === "pending") {
       return {
         color: "bg-netbird text-netbird-950",
         icon: <Clock size={12} />,
@@ -60,17 +36,17 @@ export default function UserNameCell({ user }: Readonly<Props>) {
 
   return (
     <div
-      className={cn("flex gap-4 px-2 py-1 items-center")}
+      className={cn("flex gap-4 px-2 py-1 items-center min-w-0 max-w-[300px]")}
       data-testid={"user-name-cell"}
     >
       <div
         className={
-          "initials-avatar w-10 h-10 rounded-full relative flex items-center justify-center text-neutral-700 dark:text-white uppercase text-md font-medium bg-nb-gray-900"
+          "initials-avatar w-10 h-10 shrink-0 rounded-full relative flex items-center justify-center text-neutral-700 dark:text-white uppercase text-md font-medium bg-nb-gray-900"
         }
         style={getAvatarStyle(generateColorFromUser(user))}
       >
         {!user?.name && !user?.id && <Cog size={12} />}
-        {user?.name?.charAt(0) || user?.id?.charAt(0)}
+        {user?.name?.charAt(0) || user?.email?.charAt(0) || user?.id?.charAt(0)}
         {(status == "invited" || status == "blocked") && (
           <div
             className={cn(
@@ -81,35 +57,23 @@ export default function UserNameCell({ user }: Readonly<Props>) {
             {icon}
           </div>
         )}
-        {userIdp && status !== "invited" && status !== "blocked" && (
-          <TooltipProvider>
-            <Tooltip delayDuration={0}>
-              <TooltipTrigger asChild>
-                <div className="w-5 h-5 absolute -right-1 -bottom-1 bg-nb-gray-930 rounded-full flex items-center justify-center border-2 border-nb-gray-950 text-nb-gray-50">
-                  {idpIcon(userIdp.type, 14)}
-                </div>
-              </TooltipTrigger>
-              <TooltipContent side="right" sideOffset={5}>
-                <span className="text-xs">{userIdp.name}</span>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        )}
       </div>
-      <div className={"flex flex-col justify-center"}>
-        <span className={cn("text-base font-medium flex items-center gap-3")}>
-          {user.name || user.id}
+      <div className={"flex flex-col justify-center min-w-0"}>
+        <span className={cn("text-base font-medium flex items-center gap-3 min-w-0")}>
+          <span className={"truncate"}>{user.name || user.email || user.id}</span>
           {isCurrent && (
             <span
               className={
-                "bg-sky-100 border border-sky-700 text-sky-800 dark:bg-sky-900 dark:text-sky-200 rounded-full text-[9px] uppercase tracking-wider px-2 py-2 leading-[0]"
+                "shrink-0 bg-sky-100 border border-sky-700 text-sky-800 dark:bg-sky-900 dark:text-sky-200 rounded-full text-[9px] uppercase tracking-wider px-2 py-2 leading-[0]"
               }
             >
               You
             </span>
           )}
         </span>
-        <span className={cn("text-sm text-nb-gray-400")}>{user.email}</span>
+        {user.name && user.email && (
+          <span className={cn("text-sm text-nb-gray-400 truncate")}>{user.email}</span>
+        )}
       </div>
     </div>
   );

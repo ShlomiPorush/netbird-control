@@ -1,78 +1,59 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
-import { notify } from "@nb/components/Notification";
 import { ToggleSwitch } from "@nb/components/ToggleSwitch";
-import { useApiCall } from "@nb/utils/api";
-import React, { useMemo } from "react";
-import { useSWRConfig } from "swr";
-import { useDialog } from "@nb/contexts/DialogProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { User } from "@nb/interfaces/User";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useSetUserBlocked } from "@/lib/mutations";
+import type { UserDetail } from "@/lib/types";
 
 type Props = {
-  user: User;
-  isUserPage?: boolean;
+  user: UserDetail;
 };
-export default function UserBlockCell({ user, isUserPage = false }: Props) {
-  const userRequest = useApiCall<User>("/users");
-  const { mutate } = useSWRConfig();
-  const { confirm } = useDialog();
-  const { permission } = usePermissions();
+export default function UserBlockCell({ user }: Props) {
+  const confirm = useConfirm();
+  const setBlocked = useSetUserBlocked();
 
-  const isChecked = useMemo(() => {
-    return user.is_blocked;
-  }, [user]);
-
-  const disabled = user.is_current || user.role === "owner";
+  const isChecked = !!user.is_blocked;
 
   const update = async (blocked: boolean) => {
-    const name = user.name || "User";
+    const name = user.name || user.email || "User";
 
-    if (blocked) {
-      const choice = await confirm({
-        title: `Block '${name}'?`,
-        description:
-          "This action will immediately revoke the user's access and disconnect all of their active peers.",
-        confirmText: "Block",
-        cancelText: "Cancel",
-        type: "danger",
-      });
-      if (!choice) return;
-    }
-
-    notify({
-      title: blocked ? "User blocked" : "User unblocked",
-      description:
-        name + " was successfully " + (blocked ? "blocked." : "unblocked."),
-      promise: userRequest
-        .put(
-          {
-            role: user.role,
-            auto_groups: user.auto_groups,
-            is_blocked: blocked,
+    const choice = await confirm(
+      blocked
+        ? {
+            title: `Block '${name}'?`,
+            message:
+              "This action will immediately revoke the user's access and disconnect all of their active peers.",
+            confirmText: "Block",
+          }
+        : {
+            title: `Unblock '${name}'?`,
+            message: `${name} will be able to sign in again.`,
+            confirmText: "Unblock",
+            danger: false,
           },
-          `/${user.id}`,
-        )
-        .then(() => {
-          mutate(`/users?service_user=false`);
-          if (isUserPage) mutate(`/users`);
-        }),
-      loadingMessage: blocked
-        ? "Blocking the user..."
-        : "Unblocking the user...",
-    });
+    );
+    if (!choice) return;
+
+    try {
+      await setBlocked.mutateAsync({ id: user.id, blocked });
+    } catch (error) {
+      await confirm({
+        title: "Action Failed",
+        message: (error as Error).message,
+        confirmText: "OK",
+      });
+    }
   };
 
-  if (user?.pending_approval) return;
-
-  return !disabled ? (
+  return (
     <div className={"flex"}>
       <ToggleSwitch
-        disabled={!permission.users.update}
+        disabled={setBlocked.isPending}
         variant={"red"}
         checked={isChecked}
         size={"small"}
+        aria-label={isChecked ? "Unblock User" : "Block User"}
         onClick={() => update(!isChecked)}
       />
     </div>
-  ) : null;
+  );
 }

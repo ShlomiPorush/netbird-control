@@ -14,12 +14,13 @@ import type { ReactNode } from 'react';
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Activity = lazy(() => import('@/pages/Activity'));
 const Admin = lazy(() => import('@/pages/Admin'));
-const Users = lazy(() => import('@/pages/Users'));
-const UserDetail = lazy(() => import('@/pages/UserDetail'));
+const Groups = lazy(() => import('@/pages/Groups'));
 const GroupDetail = lazy(() => import('@/pages/GroupDetail'));
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
 const NbPeers = lazy(() => import('@nb/app/(dashboard)/peers/page'));
 const NbPeer = lazy(() => import('@nb/app/(dashboard)/peer/page'));
+const NbUsers = lazy(() => import('@nb/app/(dashboard)/team/users/page'));
+const NbUser = lazy(() => import('@nb/app/(dashboard)/team/user/page'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
 const Policies = lazy(() => import('@/pages/Policies'));
@@ -91,14 +92,14 @@ export default function App() {
       <Route element={<Suspense fallback={<div className="min-h-screen" />}><NbLayout /></Suspense>}>
         <Route path="peers" element={<NbPeers />} />
         <Route path="peers/:id" element={<NbPeer />} />
+        <Route path="users" element={<AdminRoute><NbUsers /></AdminRoute>} />
+        <Route path="users/:id" element={<NbUser />} />
+        <Route path="groups" element={<AdminRoute><Groups /></AdminRoute>} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="activity" element={<Activity />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><Admin /></PermRoute>} />
-        <Route path="users" element={<AdminRoute><Users /></AdminRoute>} />
-        {/* Accessible to non-admins for their OWN profile; the backend enforces self-or-admin. */}
-        <Route path="users/:id" element={<UserDetail />} />
         <Route path="groups/:id" element={<AdminRoute><GroupDetail /></AdminRoute>} />
         <Route path="policies" element={<AdminRoute><Policies /></AdminRoute>} />
         <Route path="networks" element={<NetworksList />} />
