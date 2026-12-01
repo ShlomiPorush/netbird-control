@@ -3,6 +3,7 @@ import Button from "@nb/components/Button";
 import ButtonGroup from "@nb/components/ButtonGroup";
 import { Checkbox } from "@nb/components/Checkbox";
 import FullTooltip from "@nb/components/FullTooltip";
+import SquareIcon from "@nb/components/SquareIcon";
 import { NoPeersGettingStarted } from "@nb/components/NoPeersGettingStarted";
 import { DataTable } from "@nb/components/table/DataTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
@@ -39,6 +40,7 @@ import {
 } from "@nb/components/table/TableFilters";
 import AddPeerDropdown from "@nb/components/ui/AddPeerDropdown";
 import MultipleGroups from "@nb/components/ui/MultipleGroups";
+import GetStartedTest from "@nb/components/ui/GetStartedTest";
 import { NotificationCountBadge } from "@nb/components/ui/NotificationCountBadge";
 import {
   ColumnDef,
@@ -48,7 +50,13 @@ import {
   Table,
 } from "@tanstack/react-table";
 import { uniqBy } from "lodash";
-import { AlertTriangle, ShieldCheck, TagIcon, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  RefreshCcw,
+  ShieldCheck,
+  TagIcon,
+  Trash2,
+} from "lucide-react";
 import {
   createContext,
   ReactNode,
@@ -59,7 +67,6 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
-import { Group } from "@nb/interfaces/Group";
 import PeerActionCell from "@nb/modules/peers/PeerActionCell";
 import PeerAddressCell from "@nb/modules/peers/PeerAddressCell";
 import PeerLastSeenCell from "@nb/modules/peers/PeerLastSeenCell";
@@ -68,6 +75,8 @@ import PeerVersionCell from "@nb/modules/peers/PeerVersionCell";
 import { BulkTagModal } from "@/components/peers/BulkTagModal";
 import { PeerCards } from "@/components/peers/PeerCards";
 import {
+  assignedGroups,
+  groupsOf,
   INACTIVE_OPTIONS,
   isInactive,
   isNonCompliant,
@@ -117,7 +126,7 @@ function PeerGroupsCell({ peer }: { peer: Peer }) {
       onClick={(e) => e.stopPropagation()}
     >
       <MultipleGroups
-        groups={peer.groupRefs ?? []}
+        groups={assignedGroups(peer.groupRefs)}
         countOnly={true}
         disableRedirect={!linkGroups}
       />
@@ -239,7 +248,7 @@ const PeersTableColumns: ColumnDef<Peer>[] = [
     enableGlobalFilter: false,
   },
   {
-    accessorFn: (peer) => peer.group_count ?? peer.groups?.length ?? 0,
+    accessorFn: (peer) => assignedGroups(peer.groupRefs).length,
     id: "groups",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Groups</DataTableHeader>;
@@ -296,6 +305,7 @@ const PeersTableColumns: ColumnDef<Peer>[] = [
 type Props = {
   peers?: Peer[];
   isLoading: boolean;
+  loadError?: string;
   kind?: PeerKind;
   onKindChange?: (kind: PeerKind) => void;
   canManage: boolean;
@@ -307,6 +317,7 @@ type Props = {
 export default function PeersTable({
   peers,
   isLoading,
+  loadError,
   kind,
   onKindChange,
   canManage,
@@ -349,9 +360,9 @@ export default function PeersTable({
   const tableGroups = useMemo(
     () =>
       uniqBy(
-        (kindFilteredPeers ?? []).flatMap((p) => p.groupRefs ?? []),
+        (kindFilteredPeers ?? []).flatMap((p) => groupsOf(p.groupRefs)),
         "name",
-      ).sort((a, b) => a.name.localeCompare(b.name)) as Group[],
+      ).sort((a, b) => a.name.localeCompare(b.name)),
     [kindFilteredPeers],
   );
 
@@ -673,7 +684,31 @@ export default function PeersTable({
         hasServerSideFilters={!noPeers}
         noResultsTitle={"No Peers"}
         noResultsDescription={"No peers match your filters."}
-        getStartedCard={<NoPeersGettingStarted showBackground={true} />}
+        getStartedCard={
+          loadError !== undefined ? (
+            <GetStartedTest
+              icon={
+                <SquareIcon
+                  icon={
+                    <AlertTriangle size={20} className={"text-nb-gray-200"} />
+                  }
+                  color={"gray"}
+                  size={"large"}
+                />
+              }
+              title={"Couldn't Load Peers"}
+              description={`The peer list couldn't be loaded (${loadError}). Refresh to try again.`}
+              button={
+                <Button variant={"primary"} onClick={onRefresh}>
+                  <RefreshCcw size={14} />
+                  Refresh
+                </Button>
+              }
+            />
+          ) : (
+            <NoPeersGettingStarted showBackground={true} />
+          )
+        }
         onRowClick={(row, cell) => {
           if (ROW_CLICK_IGNORED.has(cell)) return;
           navigate(`/peers/${encodeURIComponent(row.original.id)}`);
@@ -771,10 +806,7 @@ export default function PeersTable({
 
             <DataTableRowsPerPage table={table} disabled={noPeers} />
 
-            <DataTableRefreshButton
-              isDisabled={noPeers}
-              onClick={onRefresh}
-            />
+            <DataTableRefreshButton onClick={onRefresh} />
 
             <DataTableResetFilterButton
               table={table}

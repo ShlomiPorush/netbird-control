@@ -20,7 +20,7 @@ export default function PeerCountBadge({
 }: Props) {
   const peerCount = group?.peers_count ?? 0;
 
-  const canRedirect = !!group?.id && group?.name !== "All" && !disableRedirect;
+  const canRedirect = !!group?.id && !disableRedirect;
 
   const badge = (
     <Badge

@@ -28,6 +28,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Added the app's compliance callout with a Revoke Bypass button for admins and the device's owner.
   - The information card shows the app's rows: NetBird and public IP, IPv6, network interfaces, domain name, hostname, region, operating system, kernel, SSH server, serial number, registration, last login, session expiry for user devices, last seen and the agent and UI versions. Below `sm` long values wrap in full instead of being cut with a tooltip. Removed the IP edit modals.
   - The second column shows the expiration settings read-only, the assigned groups as badges (links for admins) and the app's notes and tags. Removed the group selector, the SSH toggle and the remote access buttons.
+  - The assigned groups leave out the `All` group, as upstream's `hideAllGroup` does, and carry the group's `issued` value for its icon.
   - Uses React Router instead of `next/link` and `next/navigation`.
 - `app/(dashboard)/peers/page.tsx` (2026-12-01):
   - The heading shows no count until the peers have loaded.
@@ -35,6 +36,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The heading shows the count and the kind ("N User Devices", "N Servers", or "N Devices" for a device owner) with the app's descriptions.
   - The kind is `?kind=user-device|server`, user devices by default. A device owner sees all their devices without kinds. `?status=online|offline` sets the first status filter once.
   - Removed the page container (the shell provides it), the distributor redirect and the restricted-user install view.
+  - Passes the error of a failed first load to the table, which then shows it instead of the getting-started card.
 - `app/globals.css` (2026-12-01):
   - Removed `@import 'tailwindcss'` and `@custom-variant dark`. The app's stylesheet imports Tailwind once, defines its own dark variant, and imports this file.
   - Removed the tokens whose values equal the app's: the text line heights and the `netbird` and `nb-blue` palettes. Removed the Tailwind v3 base rules that the app already has.
@@ -60,39 +62,39 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/InlineLink.tsx` (2026-12-01): An internal address uses React Router's `Link`, and an external one a plain `a` with `rel="noopener noreferrer"` for a new tab, instead of `next/link`.
 - `components/modal/Modal.tsx` (2026-12-01):
   - Removed the Matomo `ModalInsights` and the `flow` prop.
+  - Removed the assistant panel handling: the non-modal mode beside the panel, the focus return and Tab handling, the outside-click and Escape guards, and the overlay marker. Radix Dialog's own focus, outside-click and Escape behaviour applies.
   - Renders its portal into the shell's overlay container, and locks the page scroll with the app's `useScrollLock` while open.
   - The overlay uses `fixed inset-0` instead of `nb-overlay-inset`, whose rule is not included, and the comment about that class is removed.
-  - Removed the assistant panel handling: the non-modal mode beside the panel, the focus return and Tab handling, the outside-click and Escape guards, and the overlay marker. Radix Dialog's own focus, outside-click and Escape behaviour applies.
   - Uses index access instead of `Array.at`, which the app's TypeScript target does not include.
+- `components/CopyToClipboardText.tsx` (2026-12-01): Renders a button instead of a `div`, so the keyboard reaches it, and shows its icon on keyboard focus as on hover.
 - `components/NetBirdLogo.tsx` (2026-12-01): Uses `img` instead of `next/image`. Removed the unused React import.
 - `components/SidebarItem.tsx` (2026-12-01):
   - Uses React Router's `useLocation` and `useNavigate` instead of `next/navigation` and the navigation guard.
-- `components/CopyToClipboardText.tsx` (2026-12-01): Renders a button instead of a `div`, so the keyboard reaches it, and shows its icon on keyboard focus as on hover.
   - A non-exact item is active on its own path and the paths below it, instead of on every path that contains its text.
   - A click is ignored only on the item's own path, so an item still opens its page from a page below it.
   - An item with a page renders as a React Router link, so middle-click and "open in new tab" work. A plain click on the item's own path does nothing, and a click in the mobile drawer closes it.
-- `components/skeletons/SkeletonPeerDetail.tsx` (2026-12-01): The title and header skeletons shrink to the screen width.
-- `components/table/DataTable.tsx` (2026-12-01):
   - In the collapsed rail, the label, the chevron and the child dot follow keyboard focus inside the rail as they follow hover.
 - `components/SidebarItemGroup.tsx` (2026-12-01): In the collapsed rail, the section heading and its divider follow keyboard focus inside the rail as they follow hover.
+- `components/skeletons/SkeletonPeerDetail.tsx` (2026-12-01): The title and header skeletons shrink to the screen width.
+- `components/table/DataTable.tsx` (2026-12-01):
   - Uses React Router's `useLocation` instead of `next/navigation`. Removed the match-sorter `itemRank` filter meta and the unused `addMeta` parameter.
   - New props: `keepFiltersInLocalStorage` (the Peers page keeps only sorting and paging between visits), `globalFilterFn`, `noResultsTitle` and `noResultsDescription`, and `mobileRows`, which renders a list from the same row model below `md` and hides the table there.
   - The page index moves to the last page whenever the rows shrink below it, for example after a delete.
   - A search that does not change the text keeps the page index, so the page kept in local storage survives the search box mounting.
   - The toolbar wraps onto more lines when it does not fit.
+  - Setting the search to empty through the table, as a Reset button does, also remounts the search box, so the typed text and a pending debounced search are dropped.
 - `components/table/DataTableGlobalSearch.tsx` (2026-12-01): Removed the Mod+K shortcut and its label, because Mod+K opens the app's search.
 - `components/table/DataTableHeader.tsx` (2026-12-01): Removed the server-pagination sort sync and its `name` prop. Imports `Column` from `@tanstack/react-table`.
-  - Setting the search to empty through the table, as a Reset button does, also remounts the search box, so the typed text and a pending debounced search are dropped.
 - `components/table/DataTableRowsPerPage.tsx` (2026-12-01): Offers 10, 25, 50 and 100 rows. The items sit in a `CommandList`, and opening the menu focuses the command root, so the arrow keys and Enter work.
 - `components/ui/AddPeerDropdown.tsx` (2026-12-01): Offers User Device and Server only. Removed the peers fetch, the OIDC user and the first-run flag. The menu closes when an item opens the modal, so Escape and the trigger act on the modal and the menu as expected. Closing the modal asks the app to refresh and reloads the peers.
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
 - `components/ui/GroupBadge.tsx` (2026-12-01): The group page is a React Router link to `/groups/:id` (with `?tab=`) instead of a push to `/group?id=`. The click handler runs only when one is given.
-- `components/ui/GroupBadgeIcon.tsx` (2026-12-01): Always shows the folder icon. Removed the identity provider icons, the groups provider and the group identification, because the rows do not carry the group's issuer.
+- `components/ui/GroupBadgeIcon.tsx` (2026-12-01): Identifies the group from the `id` and `issued` it is given. Removed the groups provider lookup and the unused React import.
 - `components/ui/LoginExpiredBadge.tsx` (2026-12-01): Reads "Login Required".
 - `components/ui/MultipleGroups.tsx` (2026-12-01): Links follow `disableRedirect` instead of the permissions provider. Removed the users stack, the resources count and the description prop. On a device without hover the list opens on tap in a popover.
 - `components/ui/NoResults.tsx` (2026-12-01): The reset button calls `onResetFilters` only, without rewriting the address.
 - `components/ui/PageNotFound.tsx` (2026-12-01): Renders in the page flow without its own page container. Go Back uses React Router and opens the home page when there is no page to go back to. The card is full width below `md`.
-- `components/ui/PeerCountBadge.tsx` (2026-12-01): Shows the group's `peers_count` and links to `/groups/:id?tab=peers` through React Router. Removed the groups provider and the resource count.
+- `components/ui/PeerCountBadge.tsx` (2026-12-01): Shows the group's `peers_count` and links to `/groups/:id?tab=peers` through React Router. Removed the groups provider, the resource count and the exception that kept the `All` group from linking.
 - `components/ui/TextWithTooltip.tsx` (2026-12-01): Removed the unused React default import.
 - `components/ui/UserAvatar.tsx` (2026-12-01): Removed the external profile picture, so the initials avatar always shows.
 - `components/ui/UserDropdown.tsx` (2026-12-01):
@@ -123,6 +125,8 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `modules/peers/PeersTable.tsx` (2026-12-01):
   - Takes the rows, the kind and the viewer's rights as props, and calls the app's delete, bulk delete and revoke-bypass mutations with the app's confirm dialogs. Removed SWR, the peer, users, permissions and bypass providers, the integrations hook and the browser-client toggle.
   - Columns: the select column for admins, name, address, groups, last seen (a connected peer counts as now) and version, with the row menu. A row click opens the peer.
+  - The groups column leaves out the `All` group, as upstream's peer group cell does, and sorts by the remaining count. The groups carry their `issued` value for the icon.
+  - The refresh button is always enabled. When the first load fails, the table shows the error with a Refresh button instead of the getting-started card.
   - The header checkbox selects the current page only, and selection clears when the kind or a filter changes and after a bulk action.
   - Filters: status, OS, groups, tags, inactive days and owner, plus the Non-Compliant and Bypassed toggles, each of which sets only its own filter. Search covers name, IP, DNS label, owner, groups, tags, note and MAC.
   - The kind switch always has one kind selected and resets the status, OS, groups and compliance filters. Rows per page sit in the toolbar, and the Add Peer menu always shows.

@@ -10,6 +10,7 @@ import { usePeerIssueIcon } from '@nb/modules/peer/PeerIssueIcon';
 import PeerAddressCell from '@nb/modules/peers/PeerAddressCell';
 import { PeerTags } from '@nb/modules/peers/PeerNameCell';
 import { PeerOperatingSystemIcon } from '@nb/modules/peers/PeerOperatingSystemIcon';
+import { assignedGroups } from '@/components/peers/peerFilters';
 import { cn } from '@nb/utils/helpers';
 import type { Peer } from '@/lib/types';
 import { SessionTag } from './SessionTag';
@@ -92,7 +93,7 @@ function PeerCard({ peer, selected, onSelect, linkGroups, actions }: {
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-nb-gray-400">
         <span onClick={stop}>
-          <MultipleGroups groups={peer.groupRefs || []} countOnly disableRedirect={!linkGroups} />
+          <MultipleGroups groups={assignedGroups(peer.groupRefs)} countOnly disableRedirect={!linkGroups} />
         </span>
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><History size={13} /> {lastSeen}</span>
         {(peer.version || peer.os) && (

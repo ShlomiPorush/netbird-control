@@ -1236,7 +1236,7 @@ export interface Peer {
   owner_name?: string;
   owner_email?: string;
   groups?: string[];
-  groupRefs?: { id: string; name: string; peers_count: number }[];
+  groupRefs?: (PeerGroupRef & { peers_count: number })[];
   group_count?: number;
   disapproval_reason?: string;
   connected?: boolean;
@@ -1268,6 +1268,7 @@ export interface Peer {
 }
 
 export interface GroupRef { id: string; name: string }
+export interface PeerGroupRef extends GroupRef { issued: 'api' | 'integration' | 'jwt' }
 
 // Recurring access: a standing weekday + daily-window schedule that spawns a normal
 // temporary grant at each window start (expires at the window end on its own).
@@ -1327,7 +1328,7 @@ export interface PeerDetail {
   note?: string;
   disapproval_reason?: string;
   raw?: Record<string, unknown>;
-  groups: GroupRef[];
+  groups: PeerGroupRef[];
   user_id?: string;
   owner_name?: string;
   owner_email?: string;

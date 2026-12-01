@@ -1,5 +1,6 @@
 import { macMatches, macQueryKey } from '@/lib/str';
-import type { Peer, PeerKind } from '@/lib/types';
+import { type Group, GroupIssued } from '@nb/interfaces/Group';
+import type { Peer, PeerGroupRef, PeerKind } from '@/lib/types';
 
 export const PEER_KINDS: PeerKind[] = ['user-device', 'server'];
 
@@ -68,6 +69,17 @@ export function peerMatchesSearch(peer: Peer, search: string): boolean {
     || (peer.tags || []).some((t) => t.toLowerCase().includes(q))
     || (peer.note || '').toLowerCase().includes(q)
     || (!!macKey && (peer.network_addresses || []).some((a) => macMatches(a.mac, macKey)));
+}
+
+export function groupsOf(groups: PeerGroupRef[] | undefined): Group[] {
+  return (groups ?? []).map((group) => ({
+    ...group,
+    issued: Object.values(GroupIssued).find((issued) => issued === group.issued),
+  }));
+}
+
+export function assignedGroups(groups: PeerGroupRef[] | undefined): Group[] {
+  return groupsOf(groups).filter((group) => group.name !== 'All');
 }
 
 export function lastSeenSortValue(peer: Peer): number {

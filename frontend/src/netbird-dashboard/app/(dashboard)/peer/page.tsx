@@ -50,6 +50,7 @@ import { RawModal } from "@/components/logs/RawModal";
 import { complianceInfo } from "@/components/peers/Compliance";
 import { PeerNotesTags } from "@/components/peers/PeerNotesTags";
 import { PeerTrafficEvents } from "@/components/peers/PeerTrafficEvents";
+import { assignedGroups } from "@/components/peers/peerFilters";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { useViewer } from "@/contexts/ViewerContext";
 import { formatMaybeDate } from "@/lib/logfmt";
@@ -305,11 +306,11 @@ function PeerOverviewTabContent({ peer }: Readonly<{ peer: PeerDetail }>) {
                 "flex flex-wrap gap-2 rounded-md border border-nb-gray-700 dark:border-nb-gray-900 bg-nb-gray-940 px-3 py-2.5 min-h-[42px] items-center"
               }
             >
-              {peer.groups.length ? (
-                peer.groups.map((group) => (
+              {assignedGroups(peer.groups).length ? (
+                assignedGroups(peer.groups).map((group) => (
                   <GroupBadge
                     key={group.id || group.name}
-                    group={{ id: group.id || undefined, name: group.name }}
+                    group={{ ...group, id: group.id || undefined }}
                     redirectToGroupPage={tenantAdmin}
                   />
                 ))

@@ -5148,7 +5148,7 @@ async function getAllPeers(viewerOid) {
             groups: Array.isArray(raw.groups) ? raw.groups.map(g => (g && g.name) ? g.name : g).filter(Boolean) : [],
             // Full group refs with peer counts for the "Assigned Groups" hover popover.
             groupRefs: Array.isArray(raw.groups)
-                ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || '', peers_count: (g && g.peers_count) || 0 })).filter(g => g.name)
+                ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || '', peers_count: (g && g.peers_count) || 0, issued: (g && g.issued) || 'api' })).filter(g => g.name)
                 : [],
             group_count: Array.isArray(raw.groups) ? raw.groups.length : 0,
             user_id: userId,
@@ -5245,7 +5245,7 @@ async function getPeerDetail(peerId) {
         ssh_enabled: !!raw.ssh_enabled,
         ephemeral: !!raw.ephemeral,
         groups: Array.isArray(raw.groups)
-            ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || (typeof g === 'string' ? g : '') })).filter(g => g.name)
+            ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || (typeof g === 'string' ? g : ''), issued: (g && g.issued) || 'api' })).filter(g => g.name)
             : [],
         user_id: userId,
         owner_name: row.owner_name || '',
