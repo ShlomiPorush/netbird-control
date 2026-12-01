@@ -79,7 +79,7 @@ export default function SidebarItemGroup({
         canToggle &&
           !active &&
           "hover:text-gray-700 dark:hover:text-nb-gray-200",
-        iconOnly && "opacity-0 group-hover/navigation:opacity-100",
+        iconOnly && "opacity-0 group-hover/navigation:opacity-100 group-has-[:focus-visible]/navigation:opacity-100",
       )}
     >
       <span className={"truncate"}>{label}</span>
@@ -117,7 +117,7 @@ export default function SidebarItemGroup({
             <span
               aria-hidden
               className={
-                "absolute inset-x-0 top-1/2 h-px bg-gray-200 dark:bg-zinc-700/40 group-hover/navigation:opacity-0"
+                "absolute inset-x-0 top-1/2 h-px bg-gray-200 dark:bg-zinc-700/40 group-hover/navigation:opacity-0 group-has-[:focus-visible]/navigation:opacity-0"
               }
             />
           )}

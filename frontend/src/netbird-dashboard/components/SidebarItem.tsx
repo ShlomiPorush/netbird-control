@@ -177,7 +177,7 @@ export default function SidebarItem({
             {isChild && isNavigationCollapsed && !mobileNavOpen && (
               <div
                 className={
-                  "absolute left-0 top-0 w-full h-full flex items-center justify-center group-hover/navigation:hidden text-[10px]"
+                  "absolute left-0 top-0 w-full h-full flex items-center justify-center group-hover/navigation:hidden group-has-[:focus-visible]/navigation:hidden text-[10px]"
                 }
               >
                 <DotIcon size={14} className={"shrink-0"} />
@@ -212,7 +212,7 @@ export default function SidebarItem({
                   labelClassName,
                   isNavigationCollapsed &&
                     !mobileNavOpen &&
-                    "opacity-0 group-hover/navigation:opacity-100",
+                    "opacity-0 group-hover/navigation:opacity-100 group-has-[:focus-visible]/navigation:opacity-100",
                 )}
               >
                 {label}
@@ -225,7 +225,7 @@ export default function SidebarItem({
                       "shrink-0",
                       isNavigationCollapsed &&
                         !mobileNavOpen &&
-                        "opacity-0 group-hover/navigation:opacity-100",
+                        "opacity-0 group-hover/navigation:opacity-100 group-has-[:focus-visible]/navigation:opacity-100",
                     )}
                   />
                 ) : (
@@ -235,7 +235,7 @@ export default function SidebarItem({
                       "shrink-0",
                       isNavigationCollapsed &&
                         !mobileNavOpen &&
-                        "opacity-0 group-hover/navigation:opacity-100",
+                        "opacity-0 group-hover/navigation:opacity-100 group-has-[:focus-visible]/navigation:opacity-100",
                     )}
                   />
                 ))}

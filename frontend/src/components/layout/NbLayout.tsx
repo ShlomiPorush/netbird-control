@@ -156,7 +156,7 @@ function NavigationFooter() {
         <div
           className={cn(
             'px-4 py-4 animate-fade-in',
-            isNavigationCollapsed && !mobileNavOpen && 'max-md:hidden md:invisible md:w-56 md:group-hover/navigation:visible',
+            isNavigationCollapsed && !mobileNavOpen && 'max-md:hidden md:w-56 md:opacity-0 md:group-hover/navigation:opacity-100 md:group-has-[:focus-visible]/navigation:opacity-100',
           )}
         >
           <a
@@ -167,6 +167,7 @@ function NavigationFooter() {
             className={cn(
               'w-full rounded-md text-xs flex items-center justify-between gap-2 whitespace-normal border text-left',
               'bg-nb-gray-900/20 py-3 px-3 border-nb-gray-800/30 text-nb-gray-400 hover:text-nb-gray-200 transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-netbird focus-visible:text-nb-gray-200',
             )}
           >
             <span className="shrink-0">Version</span>

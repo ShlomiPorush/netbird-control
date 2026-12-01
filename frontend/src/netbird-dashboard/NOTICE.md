@@ -73,6 +73,8 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - An item with a page renders as a React Router link, so middle-click and "open in new tab" work. A plain click on the item's own path does nothing, and a click in the mobile drawer closes it.
 - `components/skeletons/SkeletonPeerDetail.tsx` (2026-12-01): The title and header skeletons shrink to the screen width.
 - `components/table/DataTable.tsx` (2026-12-01):
+  - In the collapsed rail, the label, the chevron and the child dot follow keyboard focus inside the rail as they follow hover.
+- `components/SidebarItemGroup.tsx` (2026-12-01): In the collapsed rail, the section heading and its divider follow keyboard focus inside the rail as they follow hover.
   - Uses React Router's `useLocation` instead of `next/navigation`. Removed the match-sorter `itemRank` filter meta and the unused `addMeta` parameter.
   - New props: `keepFiltersInLocalStorage` (the Peers page keeps only sorting and paging between visits), `globalFilterFn`, `noResultsTitle` and `noResultsDescription`, and `mobileRows`, which renders a list from the same row model below `md` and hides the table there.
   - The page index moves to the last page whenever the rows shrink below it, for example after a delete.
@@ -103,7 +105,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The header takes the app's content in `start` and `end` slots, and sticks to the top of the scrolling window.
 - `layouts/Navigation.tsx` (2026-12-01):
   - The caller passes the items and the footer, instead of upstream's product sections, permission checks, agent network, billing and version info.
-  - The desktop rail sticks below the header in the scrolling window. When collapsed, it still widens over the page on hover.
+  - The desktop rail sticks below the header in the scrolling window. When collapsed, it still widens over the page on hover, and also while an element inside it has keyboard focus.
 - `layouts/PageContainer.tsx` (2026-12-01):
   - Removed the inner `overflow-auto`, because the window scrolls.
   - Removed the padding for the collapsed rail, because the rail keeps its width in the layout.
