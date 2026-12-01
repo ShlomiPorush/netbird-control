@@ -38,7 +38,7 @@ export default function PeersPage() {
     );
   };
 
-  const { data: peers, isLoading, error, refetch } = usePeers();
+  const { data: peers, isPending, error, refetch } = usePeers();
   const refresh = useNetbirdRefresh();
 
   const count = peers
@@ -72,7 +72,7 @@ export default function PeersPage() {
         </Paragraph>
       </div>
       <PeersTable
-        isLoading={isLoading}
+        isLoading={isPending}
         loadError={peers || !error ? undefined : error.message}
         peers={peers}
         kind={limited ? undefined : kind}

@@ -36,7 +36,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The heading shows the count and the kind ("N User Devices", "N Servers", or "N Devices" for a device owner) with the app's descriptions.
   - The kind is `?kind=user-device|server`, user devices by default. A device owner sees all their devices without kinds. `?status=online|offline` sets the first status filter once.
   - Removed the page container (the shell provides it), the distributor redirect and the restricted-user install view.
-  - Passes the error of a failed first load to the table, which then shows it instead of the getting-started card.
+  - Shows the loading state until the first load answers, also while it waits offline, and passes the error of a failed first load to the table, which then shows it instead of the getting-started card.
 - `app/globals.css` (2026-12-01):
   - Removed `@import 'tailwindcss'` and `@custom-variant dark`. The app's stylesheet imports Tailwind once, defines its own dark variant, and imports this file.
   - Removed the tokens whose values equal the app's: the text line heights and the `netbird` and `nb-blue` palettes. Removed the Tailwind v3 base rules that the app already has.
