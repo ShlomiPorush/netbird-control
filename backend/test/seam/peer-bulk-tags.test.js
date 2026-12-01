@@ -48,3 +48,23 @@ test('a bulk tag write that fails for one device changes no device', { skip: sea
     );
     assert.deepEqual(await tagsOf(app), { p3: ['old'] });
 });
+
+test('saving only the note keeps tags that bulk tagging added, even past the editor limit', { skip: seamSkipReason() }, async (t) => {
+    const app = await startApp(t);
+    const many = Array.from({ length: 20 }, (_, i) => `t${i}`);
+    await app.call('db', { fn: 'setPeerMeta', args: ['p1', { note: 'old', tags: many }, { email: 'admin@example.com' }] });
+    await app.call('db', { fn: 'bulkTagPeers', args: [['p1'], ['extra'], { email: 'admin@example.com' }] });
+    const out = await app.call('db', { fn: 'setPeerMeta', args: ['p1', { note: 'new' }, { email: 'admin@example.com' }] });
+    assert.equal(out.note, 'new');
+    assert.equal(out.tags.length, 21);
+    assert.equal((await tagsOf(app)).p1.length, 21);
+    const kept = await app.call('db', { fn: 'setPeerMeta', args: ['p1', { tags: ['a'] }, { email: 'admin@example.com' }] });
+    assert.deepEqual(kept, { note: 'new', tags: ['a'] });
+});
+
+test('saving more than 20 tags is refused instead of cutting the list', { skip: seamSkipReason() }, async (t) => {
+    const app = await startApp(t);
+    const many = Array.from({ length: 21 }, (_, i) => `t${i}`);
+    await assert.rejects(app.call('db', { fn: 'setPeerMeta', args: ['p1', { tags: many }, { email: 'admin@example.com' }] }), /at most 20 tags/);
+    assert.deepEqual(await tagsOf(app), {});
+});

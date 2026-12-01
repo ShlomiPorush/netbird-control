@@ -9506,25 +9506,33 @@ function fetchPeersFromApi() {
 // ─── Device tags & notes - operational metadata, app-only (NetBird has no such field) ───
 // Tags are free-form, deduped, capped (20 tags × 40 chars); the note is capped at 2000.
 async function setPeerMeta(peerId, { note, tags } = {}, actor) {
-    const cleanTags = [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))].slice(0, 20);
-    const cleanNote = String(note || '').trim().slice(0, 2000);
-    await pool.query(`
+    const cleanTags = tags === undefined ? null : [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))];
+    if (cleanTags && cleanTags.length > 20) throw new Error('A device can have at most 20 tags - remove some before saving.');
+    const cleanNote = note === undefined ? null : String(note || '').trim().slice(0, 2000);
+    const r = await pool.query(`
         INSERT INTO peer_meta (tenant, peer_id, note, tags, updated_by, updated_at)
-        VALUES ($5, $1, $2, $3, $4, NOW())
-        ON CONFLICT (tenant, peer_id) DO UPDATE SET note = EXCLUDED.note, tags = EXCLUDED.tags, updated_by = EXCLUDED.updated_by, updated_at = NOW()
-    `, [peerId, cleanNote, JSON.stringify(cleanTags), (actor && (actor.email || actor.name)) || '', tnt()]);
+        VALUES ($5, $1, COALESCE($2, ''), COALESCE($3::jsonb, '[]'::jsonb), $4, NOW())
+        ON CONFLICT (tenant, peer_id) DO UPDATE SET
+            note = COALESCE($2, peer_meta.note),
+            tags = COALESCE($3::jsonb, peer_meta.tags),
+            updated_by = EXCLUDED.updated_by, updated_at = NOW()
+        RETURNING note, tags
+    `, [peerId, cleanNote, cleanTags && JSON.stringify(cleanTags), (actor && (actor.email || actor.name)) || '', tnt()]);
+    const stored = r.rows[0] || { note: '', tags: [] };
+    const storedTags = Array.isArray(stored.tags) ? stored.tags : [];
+    const storedNote = stored.note || '';
     const nameRow = await pool.query(`SELECT name FROM peers WHERE tenant = $2 AND peer_id=$1`, [peerId, tnt()]).catch(() => ({ rows: [] }));
     recordAudit({
         actorId: (actor && (actor.user_id || actor.oid)) || '', actorEmail: (actor && actor.email) || '', actorName: (actor && actor.name) || '',
         action: 'peer.meta', target: (nameRow.rows[0] && nameRow.rows[0].name) || peerId,
-        meta: { tags: cleanTags.join(', ') || 'none', note: cleanNote ? `${cleanNote.length} chars` : 'none' },
+        meta: { tags: storedTags.join(', ') || 'none', note: storedNote ? `${storedNote.length} chars` : 'none' },
     }).catch(() => { });
-    return { note: cleanNote, tags: cleanTags };
+    return { note: storedNote, tags: storedTags };
 }
 // Bulk-add tags to many devices at once. MERGE semantics: existing tags are kept and
 // deduped, notes are untouched - so tagging a batch can never erase per-device data.
 async function bulkTagPeers(ids, tags, actor) {
-    const peerIds = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))];
+    const peerIds = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))].sort();
     const cleanTags = [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))].slice(0, 20);
     if (!peerIds.length) throw new Error('no devices selected');
     if (!cleanTags.length) throw new Error('add at least one tag');

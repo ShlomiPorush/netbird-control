@@ -61,9 +61,11 @@ function TagList({ tags, onRemove, disabled = false }: { tags: string[]; onRemov
 function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string; savedTags: string[]; savedNote: string }) {
   const save = useSavePeerMeta();
   const { data: peers } = usePeers();
-  const [tags, setTags] = useState<string[]>(savedTags);
-  const [note, setNote] = useState(savedNote);
-  const [baseline, setBaseline] = useState({ tags: savedTags, note: savedNote });
+  const [draftTags, setDraftTags] = useState<string[] | null>(null);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
+  const tags = draftTags ?? savedTags;
+  const note = draftNote ?? savedNote;
+  const setTags = (update: (current: string[]) => string[]) => setDraftTags((current) => update(current ?? savedTags));
   const [tagInput, setTagInput] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -80,7 +82,9 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
   const suggestions = full
     ? []
     : knownTags.filter((tag) => !tags.includes(tag) && (!query || tag.toLowerCase().includes(query))).slice(0, MAX_SUGGESTIONS);
-  const dirty = note !== baseline.note || JSON.stringify(tags) !== JSON.stringify(baseline.tags);
+  const tagsChanged = draftTags !== null && JSON.stringify(draftTags) !== JSON.stringify(savedTags);
+  const noteChanged = draftNote !== null && draftNote !== savedNote;
+  const dirty = tagsChanged || noteChanged;
 
   const addTag = (raw: string) => {
     const tag = raw.trim();
@@ -92,10 +96,9 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
   const onSave = async () => {
     setError('');
     try {
-      const result = await save.mutateAsync({ id: peerId, note, tags });
-      setTags(result.tags);
-      setNote(result.note);
-      setBaseline(result);
+      await save.mutateAsync({ id: peerId, ...(noteChanged ? { note: draftNote } : {}), ...(tagsChanged ? { tags: draftTags } : {}) });
+      setDraftTags(null);
+      setDraftNote(null);
       setSaved(true);
       setTimeout(() => setSaved(false), SAVED_MESSAGE_MS);
     } catch (e) {
@@ -141,7 +144,7 @@ function PeerNotesTagsEditor({ peerId, savedTags, savedNote }: { peerId: string;
           value={note}
           maxLength={MAX_NOTE_LENGTH}
           disabled={saving}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => setDraftNote(e.target.value)}
           rows={3}
           placeholder="Free-form note - e.g. client X's server, loaner laptop until August..."
           aria-label="Note"
