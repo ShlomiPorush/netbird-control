@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatTimestamp } from '@/lib/logfmt';
 import type { IngestionProblem } from '@/lib/types';
+import { useIngestionHealth } from '@/lib/queries';
 import { Badge } from '@/components/ui';
 
 export const INGESTION_SETTINGS_PATH = '/settings?tab=webhook';
@@ -21,9 +22,19 @@ export function ingestionProblemText(p: IngestionProblem): { title: string; deta
   };
 }
 
-export function IngestionProblemRows({ problems, unavailable, rowClass, neutralRowClass }: { problems: IngestionProblem[]; unavailable: boolean; rowClass: string; neutralRowClass: string }) {
+export function useIngestionAttention(enabled: boolean) {
+  const query = useIngestionHealth(enabled);
+  const problems = query.data?.problems || [];
+  const unavailable = enabled && query.isError;
+  const checking = enabled && query.isPending;
+  return { problems, unavailable, checking, settled: !enabled || query.isSuccess, count: problems.length + (unavailable ? 1 : 0) };
+}
+
+export function IngestionProblemRows({ attention, rowClass, neutralRowClass }: { attention: ReturnType<typeof useIngestionAttention>; rowClass: string; neutralRowClass: string }) {
+  const { problems, unavailable, checking } = attention;
   return (
     <>
+      {checking && <p className="text-[0.78rem] text-nb-gray-500">Checking whether NetBird events are arriving…</p>}
       {problems.map((p) => {
         const { title, detail } = ingestionProblemText(p);
         return (

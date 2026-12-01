@@ -125,7 +125,7 @@ function IngestionCard() {
   const value = w.silent ? `No Deliveries ${w.quietHours}h`
     : pullFailing ? 'Pull Failing'
       : webhookOff ? (pulling ? 'API Pull' : 'Not Configured')
-        : w.lastDeliveryAt ? 'Receiving'
+        : w.lastDeliveryAt ? (w.quietHours < 1 ? 'Receiving' : `Quiet ${w.quietHours}h`)
           : w.status ? 'Waiting'
             : 'Unknown';
   const sub = [

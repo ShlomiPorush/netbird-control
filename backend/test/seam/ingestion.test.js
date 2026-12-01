@@ -136,7 +136,7 @@ test('a pull outcome is stored, read by another instance, raised only while the 
     await a.call('db', { fn: 'setTrafficPullConfig', args: [{ enabled: false }] });
     assert.ok(!(await health()).problems.some((p) => p.kind === 'traffic_pull_error'));
     await a.call('db', { fn: 'setTrafficPullConfig', args: [{ enabled: true }] });
-    assert.equal((await a.call('db', { fn: 'getTrafficPullStatus' })).lastRunAt, null, 'enabling again starts clean');
+    assert.match((await a.call('db', { fn: 'getTrafficPullStatus' })).lastError, /HTTP 500/, 'the last run stays until the next run replaces it');
 
     nb.state.fixed[TRAFFIC] = { status: 200, body: { data: [], total_pages: 1 } };
     await a.call('db', { fn: 'syncTrafficEvents' });

@@ -51,10 +51,9 @@ function DeliveryHealth({ delivery, silenceHours }: { delivery?: WebhookDelivery
   const valid = Number.isInteger(parsed) && parsed >= 0 && parsed <= 168;
   const dirty = draft !== null && valid && parsed !== silenceHours;
 
-  const onSave = async () => {
-    if (!dirty) return;
-    await save.mutateAsync(parsed);
-    setDraft(null);
+  const onSave = () => {
+    if (!dirty || save.isPending) return;
+    save.mutate(parsed, { onSuccess: () => setDraft(null) });
   };
 
   return (
@@ -76,12 +75,11 @@ function DeliveryHealth({ delivery, silenceHours }: { delivery?: WebhookDelivery
             : 'Waiting for the first delivery.'}
       </p>
       <Field label="Warn After No Deliveries For (Hours)" hint="0 turns the warning off. The warning shows on Home, Troubleshoot and System Health.">
-        <div className="flex items-center gap-2">
-          <Input value={value} inputMode="numeric" className="w-24"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') onSave(); }} />
-          <Button size="sm" variant="secondary" disabled={!dirty || save.isPending} onClick={onSave}>Save</Button>
-        </div>
+        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
+          <Input value={value} inputMode="numeric" className="w-24" disabled={save.isPending}
+            onChange={(e) => setDraft(e.target.value)} />
+          <Button type="submit" size="sm" variant="secondary" disabled={!dirty || save.isPending}>Save</Button>
+        </form>
         {!valid && <span className="mt-1 block text-[0.76rem] text-red-500">Enter a whole number from 0 to 168.</span>}
         {save.isError && <span className="mt-1 block text-[0.76rem] text-red-500">{(save.error as Error).message}</span>}
       </Field>

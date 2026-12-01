@@ -21,7 +21,8 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 ### Fixed
 - **Settings → Webhook no longer shows another account's integration as Active.** The check now
   matches this account's exact receiver path, so a tenant whose integration points at the main
-  account, or another app on the same NetBird account, is not counted. A NetBird error now shows
+  account is not counted. An integration on another host is watched for silence only after it has
+  delivered, so another app on the same NetBird account does not warn. A NetBird error now shows
   **Unknown** instead of **Not Configured**.
 - **The last result of the Traffic and Audit Events API pulls survives a restart** and is the same
   on every instance.

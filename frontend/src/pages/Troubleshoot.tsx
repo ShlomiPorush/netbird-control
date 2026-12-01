@@ -195,8 +195,8 @@ export default function Troubleshoot() {
   // Grouped picker: the viewer's own devices first, then everyone else's (support view).
   // Subtitle = owner (or Server + IP) - shown as a second line AND searchable, so support
   // can find a device by typing the user's name.
-  const { viewer, isAdmin } = useViewer();
-  const ingestionProblems = useIngestionHealth(isAdmin).data?.problems || [];
+  const { viewer, isAdmin, tenantAdmin } = useViewer();
+  const ingestionProblems = useIngestionHealth(tenantAdmin).data?.problems || [];
   const dismissNotice = useDismissNbNotice();
   const deviceOptions = useMemo(() => {
     const email = (viewer?.email || '').toLowerCase();

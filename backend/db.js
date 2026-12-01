@@ -380,7 +380,7 @@ async function setWebhookSilenceHours(value) {
     const n = parseSilenceHours(value);
     if (n === null) throw new Error(`silenceHours must be a whole number from 0 to ${WEBHOOK_SILENCE_MAX_HOURS}`);
     await setSetting(whSilenceKey(), String(n));
-    return getWebhookSilenceHours();
+    return n;
 }
 
 async function noteWebhookDelivery() {
@@ -403,10 +403,6 @@ async function recordPullOutcome(kind, result) {
 async function readIngestRow(kind) {
     const r = await pool.query(`SELECT at, outcome, count, error FROM ingest_status WHERE tenant = $1 AND kind = $2`, [tnt(), kind]);
     return r.rows[0] || null;
-}
-
-async function forgetPullOutcome(kind) {
-    await pool.query(`DELETE FROM ingest_status WHERE tenant = $1 AND kind = $2`, [tnt(), kind]);
 }
 
 function pullStatusFromRow(enabled, row, unsupportedTtlMs) {
@@ -1394,10 +1390,7 @@ async function setTrafficPullConfig({ enabled }) {
     await setSetting(trafficPullKey(), JSON.stringify({ enabled: enabled === true }));
     // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
     // (e.g. the plan was upgraded) - the next run asks NetBird again.
-    if (enabled === true) {
-        _trafficUnsupported.delete(tnt());
-        await forgetPullOutcome('traffic_pull');
-    }
+    if (enabled === true) _trafficUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
@@ -1439,7 +1432,7 @@ async function syncTrafficEvents() {
             if (r.status < 200 || r.status >= 300) throw new Error(`NetBird traffic events HTTP ${r.status || 'request failed'}`);
             const body = r.body;
             const list = Array.isArray(body) ? body : (body && Array.isArray(body.data)) ? body.data : null;
-            if (!list) { result = noteTrafficUnsupported(inserted); return; } // 200 but not the documented envelope
+            if (!list) { result = noteTrafficUnsupported(inserted); return; }
 
             for (const e of list) {
                 const payload = mapApiTrafficEvent(e);
@@ -1512,10 +1505,7 @@ async function setAuditPullConfig({ enabled }) {
     await setSetting(auditPullKey(), JSON.stringify({ enabled: enabled === true }));
     // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
     // (e.g. the plan was upgraded) - the next run asks NetBird again.
-    if (enabled === true) {
-        _auditUnsupported.delete(tnt());
-        await forgetPullOutcome('audit_pull');
-    }
+    if (enabled === true) _auditUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
@@ -1578,7 +1568,7 @@ async function syncAuditEvents() {
             // { data, total_pages } envelope - handle both, and tell them apart for the stop logic.
             const isEnvelope = body && !Array.isArray(body) && Array.isArray(body.data);
             const list = Array.isArray(body) ? body : (isEnvelope ? body.data : null);
-            if (!list) { result = noteAuditUnsupported(inserted); return; } // 200 but neither shape
+            if (!list) { result = noteAuditUnsupported(inserted); return; }
 
             let newOnPage = 0;
             for (const e of list) {
