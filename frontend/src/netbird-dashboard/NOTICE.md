@@ -37,7 +37,8 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/NetBirdLogo.tsx` (2026-12-01): Uses `img` instead of `next/image`. Removed the unused React import.
 - `components/SidebarItem.tsx` (2026-12-01):
   - Uses React Router's `useLocation` and `useNavigate` instead of `next/navigation` and the navigation guard.
-  - A non-exact item matches its own path and the paths below it, instead of every path that contains its text.
+  - A non-exact item is active on its own path and the paths below it, instead of on every path that contains its text.
+  - A click is ignored only on the item's own path, so an item still opens its page from a page below it.
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
 - `components/ui/TextWithTooltip.tsx` (2026-12-01): Removed the unused React default import.
 - `components/ui/UserAvatar.tsx` (2026-12-01): Removed the external profile picture, so the initials avatar always shows.

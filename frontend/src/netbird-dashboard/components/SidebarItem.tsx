@@ -95,11 +95,7 @@ export default function SidebarItem({
     useApplicationContext();
 
   const handleClick = () => {
-    const preventRedirect = href
-      ? exactPathMatch
-        ? path == href
-        : path === href || path.startsWith(href + "/")
-      : false;
+    const preventRedirect = href ? path == href : false;
     if (collapsible && href) return;
     if (collapsible && mobileNavOpen) return;
     if (collapsible && open) return;

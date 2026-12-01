@@ -73,9 +73,6 @@
   }
 }
 
-/* The dashboard's own values for the theme tokens netbird-control also
-   uses. Utilities read these variables where they are used, so they apply
-   inside .nb-shell (and the overlay container inside it) and nowhere else. */
 .nb-shell {
   color-scheme: light;
 
