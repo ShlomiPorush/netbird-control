@@ -62,6 +62,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the Matomo `ModalInsights` and the `flow` prop.
   - Renders its portal into the shell's overlay container, and locks the page scroll with the app's `useScrollLock` while open.
   - The overlay uses `fixed inset-0` instead of `nb-overlay-inset`, whose rule is not included, and the comment about that class is removed.
+  - Removed the assistant panel handling: the non-modal mode beside the panel, the focus return and Tab handling, the outside-click and Escape guards, and the overlay marker. Radix Dialog's own focus, outside-click and Escape behaviour applies.
   - Uses index access instead of `Array.at`, which the app's TypeScript target does not include.
 - `components/NetBirdLogo.tsx` (2026-12-01): Uses `img` instead of `next/image`. Removed the unused React import.
 - `components/SidebarItem.tsx` (2026-12-01):
