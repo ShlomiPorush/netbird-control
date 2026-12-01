@@ -112,10 +112,6 @@ export function useRetention(enabled = true) {
   return useQuery({ queryKey: ['data-retention'], queryFn: () => api.get<RetentionStatus>('/api/data-retention'), enabled });
 }
 
-export function usePeerTags(enabled = true) {
-  return useQuery({ queryKey: ['peer-tags'], queryFn: () => api.get<string[]>('/api/peer-tags'), enabled });
-}
-
 // Admin only.
 export function useRecertification(enabled = true) {
   return useQuery({ queryKey: ['recertification'], queryFn: () => api.get<Recertification>('/api/recertification'), enabled });

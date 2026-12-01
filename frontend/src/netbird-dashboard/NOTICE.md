@@ -21,6 +21,14 @@ To move to a newer upstream commit, run the script for the old commit and for th
 
 ## Changes made by hand after the import
 
+- `app/(dashboard)/peer/page.tsx` (2026-12-01):
+  - The page is `/peers/:id` and reads the app's peer detail and viewer instead of the peer, permissions, countries, routes and reverse proxy providers. A failed request shows "Peer Not Found", and loading shows the peer skeleton.
+  - The tabs are Overview and Traffic Events, chosen by `?tab=overview|traffic`. Traffic Events shows the app's own traffic view inside an element with the `nb-legacy` class. Removed the network routes, accessible peers, services and remote jobs tabs.
+  - The header shows the status dot, the peer's name (or hostname, IP or id), the Login Required and Ephemeral badges, the owner of a user device as a link to `/users/:id`, and Diagnose and View Raw buttons. Removed the rename modal, the Cancel and Save Changes buttons and the settings context.
+  - Added the app's compliance callout with a Revoke Bypass button for admins and the device's owner.
+  - The information card shows the app's rows: NetBird and public IP, IPv6, network interfaces, domain name, hostname, region, operating system, kernel, SSH server, serial number, registration, last login, session expiry for user devices, last seen and the agent and UI versions. Removed the IP edit modals.
+  - The second column shows the expiration settings read-only, the assigned groups as badges (links for admins) and the app's notes and tags. Removed the group selector, the SSH toggle and the remote access buttons.
+  - Uses React Router instead of `next/link` and `next/navigation`.
 - `app/(dashboard)/peers/page.tsx` (2026-12-01):
   - The heading shows no count until the peers have loaded.
   - Reads the app's peers list and viewer instead of the peers, users, permissions and bypass providers, and renders the table directly instead of lazily.
@@ -34,6 +42,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Scoped the element rules under `.nb-shell`: the page background, `h1`, `h2`, `p`, the dark heading and paragraph colours, `outline-none`, `[placeholder]`, `.sticky` and `.animate-fade-in`.
   - Added a text colour and colour scheme on `.nb-shell`, and a scoped `shadow-sm` rule, because Tailwind writes the `--shadow-sm` value into the utility.
   - Renamed the `pulse` keyframes to `nb-slow-pulse`. Removed the `ping` keyframes, which equal Tailwind's.
+  - Excluded elements inside an element with the `nb-legacy` class from the scoped element rules, so the app's own components keep their look there.
   - Removed the rules for modules that are not included: sonner toasts, VNC, xterm, React Flow and the control center, assistant markdown, timescape, the stepper, the animated gradient, and the overlay inset with its `:root` variables.
 - `assets/countries/RoundedFlag.tsx` (2026-12-01): Uses `img` with the app's `/flags/4x3` files instead of `next/image`. Removed the unused React import.
 - `assets/icons/CircleIcon.tsx`, `components/NoPeersGettingStarted.tsx`, `components/skeletons/SkeletonTable.tsx`, `components/table/DataTableHeadingPortal.tsx`, `components/table/DataTableRefreshButton.tsx`, `components/table/DataTableResetFilterButton.tsx`, `components/table/filters/CheckboxListPicker.tsx`, `components/table/filters/GroupsPicker.tsx`, `components/table/filters/RadioPicker.tsx`, `components/table/filters/StatusPicker.tsx`, `components/table/filters/UsersPicker.tsx`, `components/ui/MemoizedNetBirdIcon.tsx`, `components/ui/NotificationCountBadge.tsx`, `modules/peers/PeerOperatingSystemIcon.tsx`, `modules/users/SmallUserAvatar.tsx` (2026-12-01): Removed the unused React import.
@@ -43,7 +52,10 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Defines `TenantListItem` locally.
   - Removed the trial-expired badge, its tooltip and the subscription lookup.
   - Below `sm` the trigger shows only the avatar and the chevron.
+- `components/Breadcrumbs.tsx` (2026-12-01): Uses React Router's `Link` instead of `next/link`.
+- `components/Card.tsx` (2026-12-01): Below `sm` a list item shows its value under its label, aligned left.
 - `components/DropdownMenu.tsx`, `components/Popover.tsx`, `components/Tooltip.tsx` (2026-12-01): Render their portals into the shell's overlay container (`useNbPortalContainer`).
+- `components/FancyToggleSwitch.tsx` (2026-12-01): Passes `disabled` to the switch, which then keeps its full opacity.
 - `components/HoverCard.tsx` (2026-12-01): Renders its portal into the shell's overlay container (`useNbPortalContainer`).
 - `components/InlineLink.tsx` (2026-12-01): An internal address uses React Router's `Link`, and an external one a plain `a` with `rel="noopener noreferrer"` for a new tab, instead of `next/link`.
 - `components/modal/Modal.tsx` (2026-12-01):
@@ -57,6 +69,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - A non-exact item is active on its own path and the paths below it, instead of on every path that contains its text.
   - A click is ignored only on the item's own path, so an item still opens its page from a page below it.
   - An item with a page renders as a React Router link, so middle-click and "open in new tab" work. A plain click on the item's own path does nothing, and a click in the mobile drawer closes it.
+- `components/skeletons/SkeletonPeerDetail.tsx` (2026-12-01): The title and header skeletons shrink to the screen width.
 - `components/table/DataTable.tsx` (2026-12-01):
   - Uses React Router's `useLocation` instead of `next/navigation`. Removed the match-sorter `itemRank` filter meta and the unused `addMeta` parameter.
   - New props: `keepFiltersInLocalStorage` (the Peers page keeps only sorting and paging between visits), `globalFilterFn`, `noResultsTitle` and `noResultsDescription`, and `mobileRows`, which renders a list from the same row model below `md` and hides the table there.
@@ -70,8 +83,10 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
 - `components/ui/GroupBadge.tsx` (2026-12-01): The group page is a React Router link to `/groups/:id` (with `?tab=`) instead of a push to `/group?id=`. The click handler runs only when one is given.
 - `components/ui/GroupBadgeIcon.tsx` (2026-12-01): Always shows the folder icon. Removed the identity provider icons, the groups provider and the group identification, because the rows do not carry the group's issuer.
+- `components/ui/LoginExpiredBadge.tsx` (2026-12-01): Reads "Login Required".
 - `components/ui/MultipleGroups.tsx` (2026-12-01): Links follow `disableRedirect` instead of the permissions provider. Removed the users stack, the resources count and the description prop. On a device without hover the list opens on tap in a popover.
 - `components/ui/NoResults.tsx` (2026-12-01): The reset button calls `onResetFilters` only, without rewriting the address.
+- `components/ui/PageNotFound.tsx` (2026-12-01): Renders in the page flow without its own page container. Go Back uses React Router and opens the home page when there is no page to go back to. The card is full width below `md`.
 - `components/ui/PeerCountBadge.tsx` (2026-12-01): Shows the group's `peers_count` and links to `/groups/:id?tab=peers` through React Router. Removed the groups provider and the resource count.
 - `components/ui/TextWithTooltip.tsx` (2026-12-01): Removed the unused React default import.
 - `components/ui/UserAvatar.tsx` (2026-12-01): Removed the external profile picture, so the initials avatar always shows.
@@ -92,10 +107,12 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the padding for the collapsed rail, because the rail keeps its width in the layout.
   - Added `min-w-0`.
 - `modules/common-table-rows/LastTimeRow.tsx` (2026-12-01): Accepts a date string.
+- `modules/peer/PeerExpirationSettings.tsx` (2026-12-01): Shows the peer's Session Expiration and Require login after disconnect settings read-only, with the app's descriptions. Removed the update request, the toasts, the account settings and the permissions provider.
+- `modules/peer/PeerExpirationToggle.tsx` (2026-12-01): A read-only switch that takes the value, title and description. Removed the permission, setup-key and global-setting tooltips.
 - `modules/peer/PeerIssueIcon.tsx` (2026-12-01): Takes the state and message from the app's compliance rules, with the bypass expiry, the temporary device note and the reason. Removed the bypass, integrations and disapproval-reason modules.
 - `modules/peers/PeerActionCell.tsx` (2026-12-01): Takes the row and the allowed actions as props. Offers View Details, Diagnose (`/troubleshoot?peer=`), Revoke Bypass and Delete. Removed approval, bypass, SSH, RDP, VNC, session expiration and exit node items with their providers and dialogs.
 - `modules/peers/PeerAddressCell.tsx` (2026-12-01): Uses the app's peer type. On a device without hover the details open on tap in a popover.
-- `modules/peers/PeerAddressTooltipContent.tsx` (2026-12-01): The region is the row's `geo`, or the country name from `Intl.DisplayNames` with the city. Removed the IPv6 and extra DNS label rows and the country provider.
+- `modules/peers/PeerAddressTooltipContent.tsx` (2026-12-01): The region is the row's `geo`, or the country name from `Intl.DisplayNames` with the city. Removed the IPv6 and extra DNS label rows and the country provider. Exports `countryName`.
 - `modules/peers/PeerLastSeenCell.tsx` (2026-12-01): Uses the app's peer type, shows "-" for a peer never seen, and shows the session expiry tag of a user device below.
 - `modules/peers/PeerNameCell.tsx` (2026-12-01): Shows the owner from the row, up to three tags with "+N" and the note as their tooltip, and "Blocked: reason" for a non-compliant peer. Opens `/peers/:id`. Removed the users provider and the exit node, ephemeral and expiration indicators. Exports `PeerTags`.
 - `modules/peers/PeersTable.tsx` (2026-12-01):

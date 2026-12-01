@@ -9,7 +9,7 @@ type Props = {
   peer: Peer;
 };
 
-const countryName = (code?: string) => {
+export const countryName = (code?: string) => {
   if (!code) return "";
   try {
     return (

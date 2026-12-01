@@ -5,10 +5,20 @@ export default function SkeletonPeerDetail() {
   return (
     <div className={"w-full mt-6 p-default"}>
       <div className={"flex flex-wrap w-full justify-between max-w-6xl "}>
-        <Skeleton height={24} width={300} className={"rounded-md"} />
+        <Skeleton
+          height={24}
+          width={"100%"}
+          className={"rounded-md"}
+          containerClassName={"w-[300px] max-w-full"}
+        />
       </div>
       <div className={"flex flex-wrap w-full justify-between mt-4 max-w-6xl "}>
-        <Skeleton height={42} width={400} className={"rounded-md"} />
+        <Skeleton
+          height={42}
+          width={"100%"}
+          className={"rounded-md"}
+          containerClassName={"w-[400px] max-w-full"}
+        />
         <div className={"flex gap-3"}>
           <Skeleton height={42} width={80} className={"rounded-md"} />
           <Skeleton height={42} width={120} className={"rounded-md"} />

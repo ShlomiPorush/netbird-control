@@ -542,11 +542,10 @@ export function useSavePeerMeta() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, note, tags }: { id: string; note: string; tags: string[] }) =>
-      api.put(`/api/peers/${encodeURIComponent(id)}/meta`, { note, tags }),
+      api.put<{ note: string; tags: string[] }>(`/api/peers/${encodeURIComponent(id)}/meta`, { note, tags }),
     onSuccess: (_r, vars) => {
       qc.invalidateQueries({ queryKey: ['peers'] });
       qc.invalidateQueries({ queryKey: ['peer-detail', vars.id] });
-      qc.invalidateQueries({ queryKey: ['peer-tags'] });
     },
   });
 }
@@ -559,7 +558,6 @@ export function useBulkTagPeers() {
       api.post<{ updated: number }>('/api/peers/bulk-tags', { ids, tags }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['peers'] });
-      qc.invalidateQueries({ queryKey: ['peer-tags'] });
     },
   });
 }

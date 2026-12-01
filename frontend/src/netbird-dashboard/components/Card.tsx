@@ -52,11 +52,12 @@ function CardListItem({
     <li
       className={cn(
         "flex justify-between px-4 border-b border-nb-gray-800 dark:border-nb-gray-900 py-3.5 last:border-b-0 items-center h-full",
+        "max-sm:flex-col max-sm:items-start max-sm:gap-1.5",
         className,
       )}
     >
       <div className={"flex gap-2.5 items-center text-[0.84rem]"}>{label}</div>
-      <div className={"flex flex-col gap-2"}>
+      <div className={"flex flex-col gap-2 min-w-0 max-sm:w-full"}>
         <CardTextItem
           label={label}
           value={value}
@@ -102,6 +103,7 @@ const CardTextItem = ({
     <div
       className={cn(
         "text-right text-nb-gray-400 text-[0.84rem] flex items-center justify-end gap-2",
+        "min-w-0 max-sm:text-left max-sm:justify-start",
         copy && "cursor-pointer hover:text-nb-gray-300 transition-all",
       )}
       onClick={() =>

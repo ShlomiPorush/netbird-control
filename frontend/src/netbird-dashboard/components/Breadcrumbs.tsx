@@ -1,8 +1,8 @@
 // Modified by netbird-control on 2026-12-01. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
 import { ChevronRightIcon } from "lucide-react";
-import Link from "next/link";
 import React from "react";
+import { Link } from "react-router-dom";
 
 type Props = {
   children: React.ReactNode;
@@ -45,7 +45,7 @@ export const Item = ({
       >
         {icon && icon}
         {href ? (
-          <Link href={href} data-testid={"breadcrumb-item"}>
+          <Link to={href} data-testid={"breadcrumb-item"}>
             {label}
           </Link>
         ) : (

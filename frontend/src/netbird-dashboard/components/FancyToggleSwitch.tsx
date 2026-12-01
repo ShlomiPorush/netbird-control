@@ -103,6 +103,8 @@ export default function FancyToggleSwitch({
           <ToggleSwitch
             checked={value}
             onCheckedChange={onChange}
+            disabled={disabled}
+            className={"disabled:opacity-100"}
             data-testid={dataTestId}
             aria-labelledby={label ? labelId : undefined}
           />

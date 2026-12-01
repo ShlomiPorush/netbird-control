@@ -12,7 +12,7 @@ export default function LoginExpiredBadge({ loginExpired }: Props) {
       <TooltipTrigger>
         <Badge variant={"yellow"} className={"px-2"}>
           <Clock size={12} />
-          Login required
+          Login Required
         </Badge>
       </TooltipTrigger>
       <TooltipContent>
