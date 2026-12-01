@@ -11,6 +11,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 ## [Unreleased]
 
 ### Added
+- **An email when a user signs in to NetBird.** When a user signs in on a device or adds a new
+  device, they get an email with the device, location, IP address and time, so they can spot a
+  sign-in that wasn't theirs. A device reconnecting does not send it. It is off by default: turn
+  it on in **Settings → Email → Email users when they sign in to NetBird**.
 - **A warning when NetBird events stop arriving.** The webhook receiver now records when it last
   accepted a delivery. When the Event Streaming integration is on but no delivery has arrived for
   12 hours, Home, Troubleshoot, System Health and Settings → Webhook say so. Change the number of
@@ -19,6 +23,12 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   events for hours while the page still said **Active** and System Health said **All Healthy**.
 
 ### Fixed
+- **Emails stay left to right in a right-to-left mail client.** Outlook on the web with a Hebrew
+  interface showed them right to left, with labels on the wrong side and full stops at the start of
+  sentences. Dates and addresses that a mail client turns into links keep the text colour, and the
+  card borders are neutral greys that stay visible in Outlook's dark mode.
+- **Settings → Email can be saved when SMTP comes from `SMTP_*` environment variables.** Before,
+  the page hid **Save**, so the notification switches could not be changed.
 - **Settings → Webhook no longer shows another account's integration as Active.** The check now
   matches this account's exact receiver path, so a tenant whose integration points at the main
   account is not counted. An integration on another host is watched for silence only after it has

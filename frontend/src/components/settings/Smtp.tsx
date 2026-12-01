@@ -21,6 +21,7 @@ export function Smtp() {
   const [showPass, setShowPass] = useState(false);
   const [from, setFrom] = useState('');
   const [complianceEmail, setComplianceEmail] = useState(true);
+  const [signInEmail, setSignInEmail] = useState(false);
   const [testTo, setTestTo] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -35,11 +36,12 @@ export function Smtp() {
       setUser(data.user || '');
       setFrom(data.from || '');
       setComplianceEmail(data.complianceBlockedEmail !== false);
+      setSignInEmail(data.signInEmail === true);
     }
   }, [data]);
 
   const envManaged = !!data?.envManaged;
-  const payload = (): SmtpConfigInput => ({ enabled, host: host.trim(), port: Number(port) || 587, secure, user: user.trim(), from: from.trim(), pass: pass.trim() || undefined, complianceBlockedEmail: complianceEmail });
+  const payload = (): SmtpConfigInput => ({ enabled, host: host.trim(), port: Number(port) || 587, secure, user: user.trim(), from: from.trim(), pass: pass.trim() || undefined, complianceBlockedEmail: complianceEmail, signInEmail });
   const onSave = async () => {
     setError(''); setTestMsg('');
     try { await save.mutateAsync(payload()); setPass(''); setSaved(true); setTimeout(() => setSaved(false), 2000); }
@@ -48,7 +50,7 @@ export function Smtp() {
   const onTest = async () => {
     setError(''); setTestMsg('');
     try {
-      if (!envManaged) { await save.mutateAsync(payload()); setPass(''); } // save first so the test uses the latest values
+      if (!envManaged) { await save.mutateAsync(payload()); setPass(''); }
       const r = await test.mutateAsync(testTo.trim() || undefined);
       setTestMsg(r.ok ? '✅ Test email sent.' : `❌ ${r.error || 'Failed to send'}`);
     } catch (e) { setError((e as Error).message || 'Test failed'); }
@@ -123,6 +125,14 @@ export function Smtp() {
           </span>
         </label>
 
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input type="checkbox" className="h-4 w-4 mt-0.5 accent-netbird" checked={signInEmail} onChange={(e) => setSignInEmail(e.target.checked)} />
+          <span className="text-sm">
+            <span className="font-medium text-nb-gray-800 dark:text-nb-gray-100">Email users when they sign in to NetBird</span>
+            <span className="block text-nb-gray-500 text-[0.8rem]">Sent when a user signs in on a device or adds a new one - not when a device reconnects. Shows the device, location, IP address and time, so a user can spot a sign-in that wasn't theirs.</span>
+          </span>
+        </label>
+
         <div className="rounded-md border border-dashed border-nb-gray-200 dark:border-nb-gray-800 px-3.5 py-3 flex flex-col gap-2">
           <Field label="Send a Test Email" hint="Leave blank to send it to your own address.">
             <Input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@example.com" />
@@ -135,7 +145,7 @@ export function Smtp() {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          {!envManaged && <Button variant="primary" onClick={onSave} disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>}
+          <Button variant="primary" onClick={onSave} disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
           {saved && <span className="text-sm text-green-600 dark:text-green-500">Saved</span>}
           {testMsg && <span className="text-sm text-nb-gray-600 dark:text-nb-gray-300">{testMsg}</span>}
           {error && <span className="text-sm text-red-500">{error}</span>}
