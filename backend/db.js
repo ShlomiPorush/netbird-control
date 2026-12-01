@@ -677,7 +677,7 @@ async function notifyComplianceBlockedEmail({ to, name, device, reason }) {
     const appUrl = process.env.BASE_URL || '';
     const font = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
     const btn = appUrl
-        ? `<p style="margin:18px 0 0;"><a href="${htmlEsc(appUrl)}/request-access" style="display:inline-block;background-color:#f68330;color:#ffffff;font-family:${font};font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:8px;">Open Request Access</a></p>`
+        ? `<p style="margin:18px 0 0;"><a href="${htmlEsc(appUrl)}/request-access" style="display:inline-block;background-color:#f68330;color:#ffffff !important;font-family:${font};font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:8px;">Open Request Access</a></p>`
         : '';
     const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
         + `<p>Your device <b>${htmlEsc(device)}</b> just tried to connect to the network and was <b>blocked</b> - it does not pass the compliance checks, so it has no network access right now.</p>`

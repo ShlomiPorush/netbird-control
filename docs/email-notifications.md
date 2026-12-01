@@ -39,7 +39,7 @@ Two ways, mutually exclusive:
 
 ## Formatting
 
-Emails use a small branded HTML card (heading + a label/value table) and, when `BASE_URL` is set, a link back to the app. Times are rendered in the app's configured **time zone / format** (the same as everywhere else).
+Emails use a small branded HTML card (heading + a label/value table) and, when `BASE_URL` is set, a link back to the app. Times are rendered in the app's configured **time zone / format** (the same as everywhere else). Every email declares left to right on the `<html>`, the `<body>` and the outer tables, because Outlook on the web drops the first two and would otherwise follow its interface direction. Links that a mail client adds to dates or addresses take the text colour; the app's own links set their colour with `!important`.
 
 ## Security & gotchas
 

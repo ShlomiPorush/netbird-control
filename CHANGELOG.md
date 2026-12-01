@@ -23,6 +23,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   events for hours while the page still said **Active** and System Health said **All Healthy**.
 
 ### Fixed
+- **Emails stay left to right in a right-to-left mail client.** Outlook on the web with a Hebrew
+  interface showed them right to left, with labels on the wrong side and full stops at the start of
+  sentences. Dates and addresses that a mail client turns into links keep the text colour, and the
+  card borders are neutral greys that stay visible in Outlook's dark mode.
 - **Settings → Email can be saved when SMTP comes from `SMTP_*` environment variables.** Before,
   the page hid **Save**, so the notification switches could not be changed.
 - **Settings → Webhook no longer shows another account's integration as Active.** The check now
