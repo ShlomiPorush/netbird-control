@@ -66,7 +66,7 @@ function PeerCard({ peer, selected, onSelect, linkGroups, actions }: {
         if (e.key === 'Enter' && e.target === e.currentTarget) navigate(`/peers/${encodeURIComponent(peer.id)}`);
       }}
       className={cn(
-        'rounded-lg border p-3.5 cursor-pointer transition-colors',
+        'min-w-0 rounded-lg border p-3.5 cursor-pointer transition-colors',
         selected ? 'border-netbird/50 bg-netbird/5 dark:bg-netbird/10' : 'border-nb-gray-900 bg-white dark:bg-nb-gray-940 active:bg-nb-gray-930',
       )}
     >
@@ -88,7 +88,7 @@ function PeerCard({ peer, selected, onSelect, linkGroups, actions }: {
         </div>
         <div className="shrink-0 -mt-1 -mr-4" onClick={stop}>{actions}</div>
       </div>
-      <div className="mt-1.5 -ml-3" onClick={stop}>
+      <div className="mt-1.5 -ml-3 min-w-0" onClick={stop}>
         <PeerAddressCell peer={peer} fluid />
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-nb-gray-400">

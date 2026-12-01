@@ -428,6 +428,12 @@
     width: 100%;
 }
 
+@media (max-width: 47.99rem) {
+    .table-fixed-scroll {
+        display: block;
+    }
+}
+
 .webkit-scroll{
     -webkit-overflow-scrolling: touch;
     -webkit-transform: translate3d(0, 0, 0);
