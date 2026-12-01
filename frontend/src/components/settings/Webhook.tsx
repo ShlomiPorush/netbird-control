@@ -2,8 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Eye, EyeOff, Copy, Check, Zap } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useWebhookConfig, useNetbirdWebhookStatus, useTrafficPull, useAuditPull } from '@/lib/queries';
-import { useSaveWebhook, useAutoConfigureNbNotifications, useAutoConfigureNbEvents, useSetTrafficPull, useSetAuditPull } from '@/lib/mutations';
-import type { AutoConfigureNbResult, NetbirdFeatureStatus } from '@/lib/types';
+import { useSaveWebhook, useSaveWebhookSilence, useAutoConfigureNbNotifications, useAutoConfigureNbEvents, useSetTrafficPull, useSetAuditPull } from '@/lib/mutations';
+import type { AutoConfigureNbResult, NetbirdFeatureStatus, WebhookDelivery } from '@/lib/types';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { formatTimestamp } from '@/lib/logfmt';
 import { Button, Card, LoadingState, Input, Field } from '@/components/ui';
@@ -27,14 +27,12 @@ function Pill({ tone, dot, children, title }: {
   );
 }
 
-// Header status pill for an ingestion card. The HONEST on/off signal is NetBird's own integration
-// state (`status`), NOT whether rows arrived - traffic events can also come via the API pull, so data
-// presence alone is no proof the streaming integration exists. `lastAt` is only a freshness note in
-// the tooltip. States: loading → "Checking…"; null (couldn't read NetBird) → "Unknown"; configured &
-// enabled → green "Active"; configured but disabled → amber "Disabled In NetBird"; else "Not Configured".
-function IngestStatus({ status, loading, lastAt }: { status: NetbirdFeatureStatus | undefined; loading: boolean; lastAt: string | null }) {
+function IngestStatus({ status, loading, lastAt, delivery }: { status: NetbirdFeatureStatus | undefined; loading: boolean; lastAt: string | null; delivery?: WebhookDelivery }) {
   const lastNote = lastAt ? ` Last data received ${formatTimestamp(lastAt)}.` : '';
   if (loading || status === undefined) return <Pill tone="gray" dot="muted">Checking…</Pill>;
+  if (delivery?.silent) {
+    return <Pill tone="amber" dot="solid" title={`No delivery reached this app for ${delivery.quietHours} hours.`}>No Deliveries</Pill>;
+  }
   if (status === null) return <Pill tone="gray" dot="muted" title="Could not read the integration status from NetBird.">Unknown</Pill>;
   if (status.configured && status.enabled) {
     return <Pill tone="green" dot="pulse" title={`Configured and enabled in NetBird.${lastNote}`}>Active</Pill>;
@@ -43,6 +41,54 @@ function IngestStatus({ status, loading, lastAt }: { status: NetbirdFeatureStatu
     return <Pill tone="amber" dot="solid" title={`The integration exists in NetBird but is disabled.${lastNote}`}>Disabled In NetBird</Pill>;
   }
   return <Pill tone="gray" dot="muted" title="No matching integration is set up in NetBird.">Not Configured</Pill>;
+}
+
+function DeliveryHealth({ delivery, silenceHours }: { delivery?: WebhookDelivery; silenceHours: number | null }) {
+  const save = useSaveWebhookSilence();
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? String(silenceHours ?? '');
+  const parsed = /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  const valid = Number.isInteger(parsed) && parsed >= 0 && parsed <= 168;
+  const dirty = draft !== null && valid && parsed !== silenceHours;
+
+  const onSave = () => {
+    if (!dirty || save.isPending) return;
+    save.mutate(parsed, { onSuccess: () => setDraft(null) });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {delivery?.silent && (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-[0.82rem] text-amber-700 dark:text-amber-300">
+          <div className="font-semibold">No Deliveries For {delivery.quietHours} Hours</div>
+          <div className="mt-0.5">
+            NetBird has not delivered any event to this app since {formatTimestamp(delivery.lastDeliveryAt || delivery.trackingSince || '')}.
+            Check the Event Streaming integration in NetBird, and anything in front of the app that could block or redirect /api/webhook.
+          </div>
+        </div>
+      )}
+      <p className="text-[0.8rem] text-nb-gray-500">
+        {!delivery
+          ? 'Delivery status is unavailable.'
+          : delivery.lastDeliveryAt
+            ? `Last delivery accepted ${formatTimestamp(delivery.lastDeliveryAt)}.`
+            : 'Waiting for the first delivery.'}
+      </p>
+      <Field label="Warn After No Deliveries For (Hours)" hint="0 turns the warning off. The warning shows on Home, Troubleshoot and System Health.">
+        {silenceHours === null ? (
+          <span className="block text-[0.8rem] text-red-500">The current setting could not be read. Reload the page to try again.</span>
+        ) : (
+          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
+            <Input value={value} inputMode="numeric" className="w-24" disabled={save.isPending}
+              onChange={(e) => setDraft(e.target.value)} />
+            <Button type="submit" size="sm" variant="secondary" disabled={!dirty || save.isPending}>Save</Button>
+          </form>
+        )}
+        {silenceHours !== null && !valid && <span className="mt-1 block text-[0.76rem] text-red-500">Enter a whole number from 0 to 168.</span>}
+        {save.isError && <span className="mt-1 block text-[0.76rem] text-red-500">{(save.error as Error).message}</span>}
+      </Field>
+    </div>
+  );
 }
 
 // One self-contained token editor (input + generate + save/disable + status dot).
@@ -262,7 +308,7 @@ function TrafficPullCard({ className }: { className: string }) {
             </span>
           </label>
 
-          {data.unsupported ? (
+          {data.enabled && data.unsupported ? (
             <p className="text-[0.8rem] text-amber-600 dark:text-amber-500">
               NetBird reported that the traffic events API is not available on this account&apos;s plan. The app stops
               asking for an hour, then retries - no events are pulled meanwhile.
@@ -274,7 +320,7 @@ function TrafficPullCard({ className }: { className: string }) {
                 : !data.lastRunAt
                   ? 'Enabled - waiting for the first pull.'
                   : `Last pull ${formatTimestamp(data.lastRunAt)} - ${data.lastCount.toLocaleString()} ${data.lastCount === 1 ? 'event' : 'events'} ingested.`}
-              {data.lastError && <span className="text-red-500"> Last error: {data.lastError}</span>}
+              {data.enabled && data.lastError && <span className="text-red-500"> Last error: {data.lastError}</span>}
             </p>
           )}
         </>
@@ -339,7 +385,7 @@ function AuditPullCard({ className }: { className: string }) {
             </span>
           </label>
 
-          {data.unsupported ? (
+          {data.enabled && data.unsupported ? (
             <p className="text-[0.8rem] text-amber-600 dark:text-amber-500">
               NetBird reported that the audit events API is not available on this account&apos;s plan. The app stops
               asking for an hour, then retries - no events are pulled meanwhile.
@@ -351,7 +397,7 @@ function AuditPullCard({ className }: { className: string }) {
                 : !data.lastRunAt
                   ? 'Enabled - waiting for the first pull.'
                   : `Last pull ${formatTimestamp(data.lastRunAt)} - ${data.lastCount.toLocaleString()} ${data.lastCount === 1 ? 'event' : 'events'} ingested.`}
-              {data.lastError && <span className="text-red-500"> Last error: {data.lastError}</span>}
+              {data.enabled && data.lastError && <span className="text-red-500"> Last error: {data.lastError}</span>}
             </p>
           )}
         </>
@@ -362,7 +408,6 @@ function AuditPullCard({ className }: { className: string }) {
 
 export function Webhook() {
   const { data, isLoading } = useWebhookConfig();
-  // Live NetBird integration state - the authoritative on/off signal for the header badges.
   const { data: nbStatus, isLoading: nbStatusLoading } = useNetbirdWebhookStatus();
   const save = useSaveWebhook();
   const autoEvents = useAutoConfigureNbEvents();
@@ -409,8 +454,9 @@ export function Webhook() {
                   Traffic + admin activity. Point NetBird → Settings → Event Streaming (Generic HTTP) here.
                 </p>
               </div>
-              <IngestStatus status={nbStatus?.eventStreaming} loading={nbStatusLoading} lastAt={data.eventsLastAt} />
+              <IngestStatus status={nbStatus?.eventStreaming} loading={nbStatusLoading} lastAt={data.eventsLastAt} delivery={nbStatus?.delivery} />
             </div>
+            {!nbStatusLoading && <DeliveryHealth delivery={nbStatus?.delivery} silenceHours={data.silenceHours} />}
             <AutoConfigureCard
               mutation={autoEvents}
               confirmMessage={eventsConfirm}

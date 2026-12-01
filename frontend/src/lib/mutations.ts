@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { PolicyInput, PolicyEditInput, Template, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, ExposeDockerInput, UpdateProxyServiceInput, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus } from './types';
+import type { PolicyInput, PolicyEditInput, Template, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, ExposeDockerInput, UpdateProxyServiceInput, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -894,13 +894,29 @@ export function useSaveWebhook() {
   });
 }
 
+export function useSaveWebhookSilence() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (silenceHours: number) => api.put<{ silenceHours: number }>('/api/integrations/webhook/silence-hours', { silenceHours }),
+    onSuccess: (saved) => {
+      qc.setQueryData<WebhookConfig>(['webhook-config'], (old) => (old ? { ...old, silenceHours: saved.silenceHours } : old));
+      qc.invalidateQueries({ queryKey: ['webhook-config'] });
+      qc.invalidateQueries({ queryKey: ['webhook-nb-status'] });
+      qc.invalidateQueries({ queryKey: ['ingestion-health'] });
+    },
+  });
+}
+
 // ── Traffic Events API pull (opt-in polling; the alternative to webhook event streaming) ──
 // Enabling also kicks one immediate server-side pull, so the status line fills in shortly after.
 export function useSetTrafficPull() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (enabled: boolean) => api.put<TrafficPullStatus>('/api/traffic-pull', { enabled }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['traffic-pull'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['traffic-pull'] });
+      qc.invalidateQueries({ queryKey: ['ingestion-health'] });
+    },
   });
 }
 
@@ -910,7 +926,10 @@ export function useSetAuditPull() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (enabled: boolean) => api.put<AuditPullStatus>('/api/audit-pull', { enabled }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['audit-pull'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['audit-pull'] });
+      qc.invalidateQueries({ queryKey: ['ingestion-health'] });
+    },
   });
 }
 

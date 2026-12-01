@@ -17,6 +17,7 @@ import { ucLabel } from '@/lib/str';
 import { Badge, Card, LinkButton, PageHeader } from '@/components/ui';
 import { TargetChips } from '@/components/access/targets';
 import { CloudStatusBanner } from '@/components/admin/CloudStatus';
+import { IngestionProblemRows, useIngestionAttention } from '@/components/IngestionProblems';
 import { ACTION_LABELS } from '@/pages/Admin';
 
 /** Home: an overview dashboard. Admins get fleet health + "needs attention" + recent activity;
@@ -123,7 +124,7 @@ function HourlyChart({ data }: { data: HourlyStat[] }) {
 /* ─── Admin dashboard ─── */
 
 function AdminDashboard() {
-  const { canApprove, isAdmin } = useViewer();
+  const { canApprove, isAdmin, tenantAdmin } = useViewer();
   // Access requests are a main-account feature (customers have no app login) - don't fire the
   // request query in tenant mode (its route is main-only → 403). Billing + notices stay: they
   // are per-tenant. Peers/users/networks/grants/automations/conflicts all run in tenant context.
@@ -162,7 +163,8 @@ function AdminDashboard() {
   const conflicts = useResourceConflicts().data?.conflicts || [];
   // Still-relevant NetBird account notifications (routing peer down / integration issues).
   const nbNotices = useDiagNotices().data?.notices || [];
-  const allClear = !pending.length && !expiring.length && !nonCompliant.length && !failedAutomations.length && !conflicts.length && !nbNotices.length;
+  const ingestion = useIngestionAttention(tenantAdmin);
+  const allClear = !pending.length && !expiring.length && !nonCompliant.length && !failedAutomations.length && !conflicts.length && !nbNotices.length && ingestion.settled && !ingestion.count;
 
   return (
     <div className="min-w-0">
@@ -200,6 +202,7 @@ function AdminDashboard() {
             </p>
           ) : (
             <div className="flex flex-col gap-2.5">
+              <IngestionProblemRows attention={ingestion} rowClass={cn(ROW, ROW_DANGER)} neutralRowClass={cn(ROW, ROW_NEUTRAL)} />
               {pending.slice(0, 4).map((r) => (
                 <Link key={r.id} to="/access-requests" className={cn(ROW, ROW_NEUTRAL)}>
                   <Inbox size={15} className="shrink-0 text-netbird" />
@@ -361,12 +364,20 @@ function PersonalDashboard() {
 
   const online = peers.filter((p) => p.connected).length;
   const myPending = myRequests.filter((r) => r.status === 'pending').length;
+  const { tenantAdmin } = useViewer();
+  const ingestion = useIngestionAttention(tenantAdmin);
 
   return (
     <div className="min-w-0">
       <PageHeader title="My Overview" icon={<Home size={19} />}
         description="Your devices, your access requests, and your recent traffic."
         actions={<LinkButton to="/request-access" variant="primary" size="sm"><KeyRound size={14} /> Request Access</LinkButton>} />
+
+      {ingestion.count > 0 && (
+        <div className="flex flex-col gap-2.5 mb-6">
+          <IngestionProblemRows attention={ingestion} rowClass={cn(ROW, ROW_DANGER)} neutralRowClass={cn(ROW, ROW_NEUTRAL)} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
         <StatTile icon={<MonitorSmartphone size={14} />} label="My Devices" value={<>{online}<span className="text-base font-normal text-nb-gray-400"> / {peers.length}</span></>} sub="online now" to="/peers" />

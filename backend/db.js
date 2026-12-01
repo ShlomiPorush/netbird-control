@@ -286,36 +286,172 @@ async function getWebhookConfig() {
         hasNotifToken: !!nTok, notifAuthEnabled: !!nTok,
         eventsLastAt: (evLast.rows[0] && evLast.rows[0].at) || null,
         notifLastAt: (nLast.rows[0] && nLast.rows[0].at) || null,
+        silenceHours: await getWebhookSilenceHours().catch(() => null),
     };
 }
 
-// Live "is the feature actually set up in NetBird" probe for the CURRENT account. This is the honest
-// on/off signal the Webhook page badges use: it reads NetBird's own integration state, independent of
-// whether any rows have arrived (traffic events can also come via the API pull, so data presence alone
-// is not proof the Generic HTTP streaming integration exists). Matches by our receiver PATH (the host
-// may differ behind a reverse proxy). Each probe is independent and returns null when it cannot be
-// determined (API not configured, plan lacks the feature, or a transient error) so the UI degrades to
-// "Unknown" rather than lying. Runs in whatever account context the caller is in.
+function receiverPathname(path) {
+    const base = (process.env.BASE_URL || '').replace(/\/$/, '');
+    if (!base) return { pathname: path, host: null };
+    try {
+        const u = new URL(base + path);
+        return { pathname: u.pathname.replace(/\/+$/, ''), host: u.host.toLowerCase() };
+    } catch { return { pathname: path, host: null }; }
+}
+
+function accountReceiverPath(prefix) {
+    return prefix + (tnt() ? `/t/${encodeURIComponent(tnt())}` : '');
+}
+
+function matchReceiver(items, path, urlOf) {
+    const want = receiverPathname(path);
+    const matches = [];
+    for (const item of items) {
+        let u;
+        try { u = new URL(String(urlOf(item) || '')); } catch { continue; }
+        if (u.pathname.replace(/\/+$/, '') !== want.pathname) continue;
+        matches.push({ enabled: item.enabled !== false, hostMatches: want.host === null || u.host.toLowerCase() === want.host });
+    }
+    if (!matches.length) return { configured: false, enabled: false, hostMatches: false };
+    const best = matches.find((m) => m.enabled && m.hostMatches) || matches.find((m) => m.enabled) || matches[0];
+    return { configured: true, ...best };
+}
+
+async function probeNetbirdList(apiPath) {
+    const r = await netbirdReq('GET', apiPath);
+    if (!r || r.status < 200 || r.status >= 300 || !Array.isArray(r.body)) return null;
+    return r.body;
+}
+
+async function probeEventStreaming() {
+    const list = await probeNetbirdList('/api/integrations/event-streaming');
+    if (!list) return null;
+    return matchReceiver(list.filter((x) => x && x.platform === 'generic_http'), accountReceiverPath('/api/webhook'), (x) => x.config && x.config.url);
+}
+
+async function probeNotificationChannel() {
+    const list = await probeNetbirdList('/api/integrations/notifications/channels');
+    if (!list) return null;
+    return matchReceiver(list.filter((x) => x && x.type === 'webhook'), accountReceiverPath('/api/integrations/netbird-notifications'), (x) => x.target && x.target.url);
+}
+
+const STREAM_PROBE_TTL_MS = 5 * 60 * 1000;
+const _streamProbe = new Map();
+
+function rememberStreamProbe(status) {
+    const prev = _streamProbe.get(tnt());
+    _streamProbe.set(tnt(), { at: Date.now(), status: status || (prev ? prev.status : null) });
+    return _streamProbe.get(tnt()).status;
+}
+
+async function decisiveStreamProbe() {
+    const cached = _streamProbe.get(tnt());
+    if (cached && Date.now() - cached.at < STREAM_PROBE_TTL_MS) return cached.status;
+    if (!netbirdApiConfigured()) return rememberStreamProbe(null);
+    return rememberStreamProbe(await probeEventStreaming().catch(() => null));
+}
+
 async function getNetbirdWebhookStatus() {
     if (!netbirdApiConfigured()) return { eventStreaming: null, notifications: null };
-    const probeEvents = async () => {
-        try {
-            const list = await netbirdGet('/api/integrations/event-streaming');
-            const i = (Array.isArray(list) ? list : []).find(x => x && x.platform === 'generic_http'
-                && x.config && typeof x.config.url === 'string' && x.config.url.includes('/api/webhook'));
-            return i ? { configured: true, enabled: i.enabled !== false } : { configured: false, enabled: false };
-        } catch { return null; }
-    };
-    const probeNotifs = async () => {
-        try {
-            const channels = await netbirdGet('/api/integrations/notifications/channels');
-            const c = (Array.isArray(channels) ? channels : []).find(x => x && x.type === 'webhook'
-                && x.target && typeof x.target.url === 'string' && x.target.url.includes('/api/integrations/netbird-notifications'));
-            return c ? { configured: true, enabled: c.enabled !== false } : { configured: false, enabled: false };
-        } catch { return null; }
-    };
-    const [eventStreaming, notifications] = await Promise.all([probeEvents(), probeNotifs()]);
+    const [eventStreaming, notifications] = await Promise.all([
+        probeEventStreaming().catch(() => null),
+        probeNotificationChannel().catch(() => null),
+    ]);
+    rememberStreamProbe(eventStreaming);
     return { eventStreaming, notifications };
+}
+
+const WEBHOOK_SILENCE_DEFAULT_HOURS = 12;
+const WEBHOOK_SILENCE_MAX_HOURS = 168;
+const whSilenceKey = () => tnt() ? `webhook_silence_hours:${tnt()}` : 'webhook_silence_hours';
+
+function parseSilenceHours(value) {
+    const n = typeof value === 'number' ? value : (typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : NaN);
+    return Number.isInteger(n) && n >= 0 && n <= WEBHOOK_SILENCE_MAX_HOURS ? n : null;
+}
+
+async function getWebhookSilenceHours() {
+    const n = parseSilenceHours(await getSetting(whSilenceKey()));
+    return n === null ? WEBHOOK_SILENCE_DEFAULT_HOURS : n;
+}
+
+async function setWebhookSilenceHours(value) {
+    const n = parseSilenceHours(value);
+    if (n === null) throw new Error(`silenceHours must be a whole number from 0 to ${WEBHOOK_SILENCE_MAX_HOURS}`);
+    await setSetting(whSilenceKey(), String(n));
+    return n;
+}
+
+async function noteWebhookDelivery() {
+    const updated = await pool.query(
+        `UPDATE ingest_status SET at = NOW() WHERE tenant = $1 AND kind = 'webhook' AND at < NOW() - interval '60 seconds'`, [tnt()]);
+    if (updated.rowCount) return;
+    await pool.query(
+        `INSERT INTO ingest_status (tenant, kind, at) VALUES ($1, 'webhook', NOW()) ON CONFLICT (tenant, kind) DO NOTHING`, [tnt()]);
+}
+
+async function recordPullOutcome(kind, result) {
+    await pool.query(
+        `INSERT INTO ingest_status (tenant, kind, at, outcome, count, error) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (tenant, kind) DO UPDATE SET at = EXCLUDED.at, outcome = EXCLUDED.outcome, count = EXCLUDED.count, error = EXCLUDED.error
+         WHERE ingest_status.at <= EXCLUDED.at`,
+        [tnt(), kind, result.at, result.outcome, result.count, result.error || '']
+    ).catch((e) => console.error(`[Ingest] could not record the ${kind} outcome:`, e.message));
+}
+
+async function readIngestRow(kind) {
+    const r = await pool.query(`SELECT at, outcome, count, error FROM ingest_status WHERE tenant = $1 AND kind = $2`, [tnt(), kind]);
+    return r.rows[0] || null;
+}
+
+function pullStatusFromRow(enabled, row, unsupportedTtlMs) {
+    const at = row ? new Date(row.at).toISOString() : null;
+    return {
+        enabled,
+        lastRunAt: at,
+        lastCount: row ? row.count : 0,
+        unsupported: !!row && row.outcome === 'unsupported' && Date.now() - Date.parse(at) < unsupportedTtlMs,
+        lastError: row && row.outcome === 'error' ? (row.error || 'failed') : null,
+    };
+}
+
+let _ingestTrackingSince = null;
+async function ingestTrackingSince() {
+    if (_ingestTrackingSince) return _ingestTrackingSince;
+    const r = await pool.query(`SELECT applied_at FROM schema_migrations WHERE id = 'm7'`);
+    if (r.rows[0]) _ingestTrackingSince = new Date(r.rows[0].applied_at).toISOString();
+    return _ingestTrackingSince;
+}
+
+async function lastStoredEventAt() {
+    const r = await pool.query(
+        `SELECT GREATEST(
+            (SELECT MAX(timestamp) FROM events WHERE tenant = $1 AND COALESCE(source_type, '') <> 'BROWSER_GATEWAY' AND COALESCE(reference, '') <> 'remote-access:web-connection'),
+            (SELECT MAX(timestamp) FROM admin_events WHERE tenant = $1)) AS at`, [tnt()]);
+    return r.rows[0] && r.rows[0].at ? new Date(r.rows[0].at).toISOString() : null;
+}
+
+async function getIngestionHealth() {
+    const status = await decisiveStreamProbe();
+    const [delivery, silenceHours, trackingSince, lastEventAt, trafficPull, auditPull] = await Promise.all([
+        readIngestRow('webhook'), getWebhookSilenceHours(), ingestTrackingSince(), lastStoredEventAt(),
+        getTrafficPullStatus(), getAuditPullStatus(),
+    ]);
+    const lastDeliveryAt = delivery ? new Date(delivery.at).toISOString() : null;
+    const armed = status
+        ? status.configured && status.enabled && (status.hostMatches || !!lastDeliveryAt)
+        : !!lastDeliveryAt;
+    const reference = lastDeliveryAt || trackingSince;
+    const quietHours = reference ? Math.max(0, (Date.now() - Date.parse(reference)) / 3600_000) : 0;
+    const silent = armed && silenceHours > 0 && quietHours > silenceHours;
+    const problems = [];
+    if (silent) problems.push({ kind: 'webhook_silent', hours: Math.floor(quietHours), since: reference, error: '' });
+    if (trafficPull.enabled && trafficPull.lastError) problems.push({ kind: 'traffic_pull_error', hours: 0, since: trafficPull.lastRunAt, error: trafficPull.lastError });
+    if (auditPull.enabled && auditPull.lastError) problems.push({ kind: 'audit_pull_error', hours: 0, since: auditPull.lastRunAt, error: auditPull.lastError });
+    return {
+        webhook: { status, lastDeliveryAt, trackingSince, silent, quietHours: Math.floor(quietHours) },
+        lastEventAt, trafficPull, auditPull, problems,
+    };
 }
 
 // Set or clear either webhook token for the current account. The env-managed MAIN events token
@@ -1028,6 +1164,7 @@ const TG_ACTION_LABELS = {
     'settings.app_config': 'Updated general settings', 'settings.netbird_api': 'Updated the NetBird API connection',
     'settings.webhook': 'Updated webhook authentication', 'settings.telegram': 'Updated Telegram notifications',
     'settings.traffic_pull': 'Changed the Traffic Events API pull',
+    'settings.webhook_silence': 'Changed the webhook silence warning',
     'settings.approvers': 'Updated access-request approvers', 'settings.smtp': 'Updated email (SMTP) settings',
     'settings.permissions': 'Updated feature permissions', 'settings.security': 'Updated security settings',
     'settings.edr_auto_bypass': 'Updated automatic EDR bypass rules',
@@ -1238,7 +1375,6 @@ const TRAFFIC_PULL_FIRST_RUN_MS = 48 * 60 * 60 * 1000;
 // A plan/permission refusal is a STANDING answer, not a blip - stop asking for an hour.
 const TRAFFIC_UNSUPPORTED_TTL_MS = 60 * 60 * 1000;
 
-const _trafficPull = new Map();        // tnt() → { at, count, error }; absent = never ran
 const _trafficUnsupported = new Map(); // tnt() → epoch ms until which the API is known unavailable
 
 async function getTrafficPullConfig() {
@@ -1251,29 +1387,19 @@ async function getTrafficPullConfig() {
 
 async function setTrafficPullConfig({ enabled }) {
     await setSetting(trafficPullKey(), JSON.stringify({ enabled: enabled === true }));
-    // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
-    // (e.g. the plan was upgraded) - the next run asks NetBird again.
     if (enabled === true) _trafficUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
-// Config + last-run facts for the CURRENT account, for the Settings card.
 async function getTrafficPullStatus() {
     const { enabled } = await getTrafficPullConfig();
-    const s = _trafficPull.get(tnt()) || null;
-    return {
-        enabled,
-        lastRunAt: (s && s.at) || null,
-        lastCount: (s && s.count) || 0,
-        unsupported: (_trafficUnsupported.get(tnt()) || 0) > Date.now(),
-        lastError: (s && s.error) || null,
-    };
+    return pullStatusFromRow(enabled, await readIngestRow('traffic_pull'), TRAFFIC_UNSUPPORTED_TTL_MS);
 }
 
 // The account's plan/permissions do not expose the endpoint. Record it, stay quiet for an hour.
 function noteTrafficUnsupported(inserted) {
     _trafficUnsupported.set(tnt(), Date.now() + TRAFFIC_UNSUPPORTED_TTL_MS);
-    _trafficPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+    return { at: new Date(), outcome: 'unsupported', count: inserted, error: '' };
 }
 
 async function syncTrafficEvents() {
@@ -1289,6 +1415,7 @@ async function syncTrafficEvents() {
     const startDate = new Date(startMs).toISOString();
 
     let inserted = 0, newest = cursor, capped = false;
+    let result = null;
     try {
         for (let page = 1; page <= TRAFFIC_PULL_MAX_PAGES; page++) {
             // netbirdReq (not netbirdGet) because the STATUS is the signal here: netbirdGet
@@ -1297,11 +1424,11 @@ async function syncTrafficEvents() {
             const r = await netbirdReq('GET', `/api/events/network-traffic?page=${page}&page_size=${TRAFFIC_PULL_PAGE_SIZE}&start_date=${encodeURIComponent(startDate)}`);
             // 402 payment required / 403 forbidden / 404 not found / 501 not implemented - every
             // shape a lower plan or a self-hosted deployment answers with.
-            if ([402, 403, 404, 501].includes(r.status)) { noteTrafficUnsupported(inserted); return; }
+            if ([402, 403, 404, 501].includes(r.status)) { result = noteTrafficUnsupported(inserted); return; }
             if (r.status < 200 || r.status >= 300) throw new Error(`NetBird traffic events HTTP ${r.status || 'request failed'}`);
             const body = r.body;
             const list = Array.isArray(body) ? body : (body && Array.isArray(body.data)) ? body.data : null;
-            if (!list) { noteTrafficUnsupported(inserted); return; } // 200 but not the documented envelope
+            if (!list) { result = noteTrafficUnsupported(inserted); return; }
 
             for (const e of list) {
                 const payload = mapApiTrafficEvent(e);
@@ -1328,10 +1455,12 @@ async function syncTrafficEvents() {
         // free). It advances even on a capped run: NetBird does not promise a page ORDER, so
         // freezing the cursor could otherwise stall an oldest-first backlog forever.
         if (newest && newest !== cursor) await setSetting(trafficCursorKey(), newest);
-        _trafficPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+        result = { at: new Date(), outcome: 'ok', count: inserted, error: '' };
     } catch (e) {
-        _trafficPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: e.message });
-        throw e; // let the tracked() wrapper surface it on System Health
+        result = { at: new Date(), outcome: 'error', count: inserted, error: e.message };
+        throw e;
+    } finally {
+        if (result) await recordPullOutcome('traffic_pull', result);
     }
 }
 
@@ -1358,7 +1487,6 @@ const AUDIT_PULL_MAX_PAGES = 50;
 // A plan/permission refusal is a STANDING answer, not a blip - stop asking for an hour.
 const AUDIT_UNSUPPORTED_TTL_MS = 60 * 60 * 1000;
 
-const _auditPull = new Map();        // tnt() → { at, count, error }; absent = never ran
 const _auditUnsupported = new Map(); // tnt() → epoch ms until which the API is known unavailable
 
 async function getAuditPullConfig() {
@@ -1371,29 +1499,19 @@ async function getAuditPullConfig() {
 
 async function setAuditPullConfig({ enabled }) {
     await setSetting(auditPullKey(), JSON.stringify({ enabled: enabled === true }));
-    // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
-    // (e.g. the plan was upgraded) - the next run asks NetBird again.
     if (enabled === true) _auditUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
-// Config + last-run facts for the CURRENT account, for the Settings card.
 async function getAuditPullStatus() {
     const { enabled } = await getAuditPullConfig();
-    const s = _auditPull.get(tnt()) || null;
-    return {
-        enabled,
-        lastRunAt: (s && s.at) || null,
-        lastCount: (s && s.count) || 0,
-        unsupported: (_auditUnsupported.get(tnt()) || 0) > Date.now(),
-        lastError: (s && s.error) || null,
-    };
+    return pullStatusFromRow(enabled, await readIngestRow('audit_pull'), AUDIT_UNSUPPORTED_TTL_MS);
 }
 
 // The account's plan/permissions do not expose the endpoint. Record it, stay quiet for an hour.
 function noteAuditUnsupported(inserted) {
     _auditUnsupported.set(tnt(), Date.now() + AUDIT_UNSUPPORTED_TTL_MS);
-    _auditPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+    return { at: new Date(), outcome: 'unsupported', count: inserted, error: '' };
 }
 
 // Shape the GET /api/events/audit row into the payload addAdminEvent expects. `Message` MUST carry
@@ -1425,6 +1543,7 @@ async function syncAuditEvents() {
     const notify = seeded;
 
     let inserted = 0, capped = false;
+    let result = null;
     try {
         // Newest first; walk pages until a whole page brings nothing new (caught up). See the stop
         // conditions after the loop for the bare-array and total_pages cases.
@@ -1435,14 +1554,14 @@ async function syncAuditEvents() {
             const r = await netbirdReq('GET', `/api/events/audit?page=${page}&page_size=${AUDIT_PULL_PAGE_SIZE}&sort_by=timestamp&sort_order=descending`);
             // 402 payment required / 403 forbidden / 404 not found / 501 not implemented - every
             // shape a lower plan or a self-hosted deployment answers with.
-            if ([402, 403, 404, 501].includes(r.status)) { noteAuditUnsupported(inserted); return; }
+            if ([402, 403, 404, 501].includes(r.status)) { result = noteAuditUnsupported(inserted); return; }
             if (r.status < 200 || r.status >= 300) throw new Error(`NetBird audit events HTTP ${r.status || 'request failed'}`);
             const body = r.body;
             // The endpoint answers either a bare array (whole set, unpaginated) or the documented
             // { data, total_pages } envelope - handle both, and tell them apart for the stop logic.
             const isEnvelope = body && !Array.isArray(body) && Array.isArray(body.data);
             const list = Array.isArray(body) ? body : (isEnvelope ? body.data : null);
-            if (!list) { noteAuditUnsupported(inserted); return; } // 200 but neither shape
+            if (!list) { result = noteAuditUnsupported(inserted); return; }
 
             let newOnPage = 0;
             for (const e of list) {
@@ -1468,10 +1587,12 @@ async function syncAuditEvents() {
         if (capped) {
             console.warn(`[AuditPull] ${tnt() || 'main'}: hit the ${AUDIT_PULL_MAX_PAGES}-page cap - the rest is picked up by the next run`);
         }
-        _auditPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+        result = { at: new Date(), outcome: 'ok', count: inserted, error: '' };
     } catch (e) {
-        _auditPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: e.message });
-        throw e; // let the tracked() wrapper surface it on System Health
+        result = { at: new Date(), outcome: 'error', count: inserted, error: e.message };
+        throw e;
+    } finally {
+        if (result) await recordPullOutcome('audit_pull', result);
     }
 }
 
@@ -13091,6 +13212,7 @@ module.exports = {
     // Opt-in Audit Events API pull (the no-streaming alternative for admin/audit events).
     syncAuditEvents, getAuditPullConfig, setAuditPullConfig, getAuditPullStatus,
     getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, setWebhookConfig, getWebhookToken, getNotifWebhookToken,
+    getIngestionHealth, noteWebhookDelivery, setWebhookSilenceHours,
     getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics,
     getSmtpConfig, setSmtpConfig, smtpTest,
     getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms,

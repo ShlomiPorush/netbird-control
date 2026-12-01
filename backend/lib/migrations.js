@@ -145,6 +145,24 @@ const MIGRATIONS = [
             },
         }],
     },
+    {
+        id: 7,
+        overlapSafe: true,
+        ops: [{
+            createTable: {
+                name: 'ingest_status',
+                columns: [
+                    { name: 'tenant', type: 'TEXT', notNull: true, default: '' },
+                    { name: 'kind', type: 'TEXT', notNull: true },
+                    { name: 'at', type: 'TIMESTAMPTZ', notNull: true },
+                    { name: 'outcome', type: 'TEXT', notNull: true, default: 'ok' },
+                    { name: 'count', type: 'INTEGER', notNull: true, default: 0 },
+                    { name: 'error', type: 'TEXT', notNull: true, default: '' },
+                ],
+                primaryKey: ['tenant', 'kind'],
+            },
+        }],
+    },
 ];
 
 function literal(v) {

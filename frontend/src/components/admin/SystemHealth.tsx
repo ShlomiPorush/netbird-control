@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
-import { useSystemHealth } from '@/lib/queries';
+import { useIngestionHealth, useSystemHealth } from '@/lib/queries';
 import type { SystemHealth } from '@/lib/types';
 import { useTableSort } from '@/lib/useTableSort';
 import { formatTimestamp } from '@/lib/logfmt';
@@ -114,6 +114,27 @@ function TelegramCard({ tg }: { tg: SystemHealth['integrations']['telegram'] }) 
   );
 }
 
+function IngestionCard() {
+  const { data, isLoading, isError } = useIngestionHealth();
+  if (isLoading) return <HealthCard label="Event Ingestion" value="Checking…" />;
+  if (isError || !data) return <HealthCard label="Event Ingestion" warn value="Unavailable" sub="Could not read the ingestion status" />;
+  const w = data.webhook;
+  const pullFailing = data.problems.some((p) => p.kind !== 'webhook_silent');
+  const pulling = data.trafficPull.enabled || data.auditPull.enabled;
+  const webhookOff = !!w.status && (!w.status.configured || !w.status.enabled);
+  const value = w.silent ? `No Deliveries ${w.quietHours}h`
+    : pullFailing ? 'Pull Failing'
+      : webhookOff ? (pulling ? 'API Pull' : 'Not Configured')
+        : w.lastDeliveryAt ? (w.quietHours < 1 ? 'Receiving' : `Quiet ${w.quietHours}h`)
+          : w.status ? 'Waiting'
+            : 'Unknown';
+  const sub = [
+    w.lastDeliveryAt ? `last delivery ${formatTimestamp(w.lastDeliveryAt)}` : 'no delivery yet',
+    data.lastEventAt ? `last event ${formatTimestamp(data.lastEventAt)}` : '',
+  ].filter(Boolean).join(' · ');
+  return <HealthCard label="Event Ingestion" value={value} warn={w.silent || pullFailing} sub={sub} />;
+}
+
 export function SystemHealthTab() {
   const { data, isLoading } = useSystemHealth();
   // Compute + sort the jobs before any early return so the hook runs on every render.
@@ -135,19 +156,19 @@ export function SystemHealthTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Top row: liveness at a glance */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         <HealthCard label="Uptime" value={fmtUptime(data.uptimeSec)} sub={`v${data.version || '?'} · Node ${data.node}`} />
         {leader && !leader.ready ? (
           <HealthCard label="Schedulers" warn value={leader.role === 'leader' ? 'Starting' : 'Standby'}
             sub={leader.role === 'leader' ? 'Recovering before the jobs start' : 'Background jobs run on another instance'} />
         ) : (
-          <HealthCard label="Schedulers" value={failing ? `${failing} Failing` : 'All Healthy'} warn={failing > 0}
+          <HealthCard label="Schedulers" value={failing ? `${failing} Failing` : 'All Running'} warn={failing > 0}
             sub={`${schedEntries.length} tracked jobs`} />
         )}
         <HealthCard label="NetBird API" warn={!nb.configured || !nb.lastOkAt}
           value={!nb.configured ? 'Not Configured' : nb.lastOkAt ? 'Connected' : 'No Contact Yet'}
           sub={nb.lastOkAt ? `last OK ${formatTimestamp(nb.lastOkAt)}${nb.readonly ? ' · read-only' : ''}` : nb.readonly ? 'read-only' : undefined} />
+        <IngestionCard />
         <HealthCard label="Open Exposure" value={`${data.activeGrants + data.bypassedPeers}`}
           sub={`${data.activeGrants} active grants · ${data.bypassedPeers} bypassed devices · ${data.pendingRequests} pending requests`} />
       </div>

@@ -434,6 +434,7 @@ export interface WebhookConfig {
    * NOT the on/off signal - traffic can also arrive via the API pull. Use NetbirdWebhookStatus for on/off. */
   eventsLastAt: string | null;
   notifLastAt: string | null;
+  silenceHours: number | null;
 }
 
 /** One feature's live state in NetBird, or null when it could not be determined (API not configured,
@@ -447,6 +448,30 @@ export interface NetbirdWebhookStatus {
   eventStreaming: NetbirdFeatureStatus;
   /** The account-notifications webhook channel. */
   notifications: NetbirdFeatureStatus;
+  delivery?: WebhookDelivery;
+}
+
+export interface WebhookDelivery {
+  status: NetbirdFeatureStatus;
+  lastDeliveryAt: string | null;
+  trackingSince: string | null;
+  silent: boolean;
+  quietHours: number;
+}
+
+export interface IngestionProblem {
+  kind: 'webhook_silent' | 'traffic_pull_error' | 'audit_pull_error';
+  hours: number;
+  since: string | null;
+  error: string;
+}
+
+export interface IngestionHealth {
+  webhook: WebhookDelivery;
+  lastEventAt: string | null;
+  trafficPull: TrafficPullStatus;
+  auditPull: AuditPullStatus;
+  problems: IngestionProblem[];
 }
 
 export interface TrafficPullStatus {
