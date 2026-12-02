@@ -7,18 +7,8 @@ import { Modal, ModalClose, ModalContent, ModalFooter } from '@nb/components/mod
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { PostureCheckChecksCell } from '@nb/modules/posture-checks/table/cells/PostureCheckChecksCell';
 import { useCaCertInspection, useCountries } from '@/lib/queries';
-import type { CaCertInfo, OsVersionCheck, PostureCheck } from '@/lib/types';
-import { CERT_MOBILE_NOTE, CERT_VERSION_NOTE, CHECK_TITLES, checkKeyTitle, type KnownCheckKey, unknownCheckKeys } from './postureCheckKinds';
-
-const OS_ROWS: { key: keyof OsVersionCheck; label: string; kernel: boolean }[] = [
-  { key: 'android', label: 'Android', kernel: false },
-  { key: 'darwin', label: 'macOS', kernel: false },
-  { key: 'ios', label: 'iOS', kernel: false },
-  { key: 'linux', label: 'Linux', kernel: true },
-  { key: 'windows', label: 'Windows', kernel: true },
-];
-
-const versionOrAny = (version?: string) => (!version || version === '0' ? 'Any version' : version);
+import type { CaCertInfo, PostureCheck } from '@/lib/types';
+import { CERT_MOBILE_NOTE, CERT_VERSION_NOTE, CHECK_TITLES, checkKeyTitle, type KnownCheckKey, osVersionRows, unknownCheckKeys, versionOrAny } from './postureCheckKinds';
 
 function Section({ kind, title, action, children }: {
   kind?: KnownCheckKey;
@@ -104,15 +94,12 @@ function PostureCheckDetails({ check }: { check: PostureCheck }) {
       {checks.os_version_check && (
         <Section kind="os_version_check">
           <div className="flex flex-col gap-1.5">
-            {OS_ROWS.map((row) => {
-              const entry = checks.os_version_check![row.key] as { min_version?: string; min_kernel_version?: string } | undefined;
-              return (
-                <div key={row.key} className="flex items-center justify-between gap-4">
-                  <span>{row.label}{row.kernel ? ' (Kernel)' : ''}</span>
-                  <Chip>{entry ? versionOrAny(row.kernel ? entry.min_kernel_version : entry.min_version) : 'Blocked'}</Chip>
-                </div>
-              );
-            })}
+            {osVersionRows(checks.os_version_check).map((row) => (
+              <div key={row.key} className="flex items-center justify-between gap-4">
+                <span>{row.label}</span>
+                <Chip>{row.value}</Chip>
+              </div>
+            ))}
           </div>
         </Section>
       )}

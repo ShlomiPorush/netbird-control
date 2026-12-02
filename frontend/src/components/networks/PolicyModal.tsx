@@ -10,6 +10,7 @@ import { writePolicyClipboard, readPolicyClipboard } from '@/lib/policyClipboard
 import { useSavePolicy } from '@/lib/mutations';
 import type { Policy, PolicyGroupRef, PolicyInput, AccessProfile, PostureCheck } from '@/lib/types';
 import { cn } from '@/lib/cn';
+import { osVersionRows, versionOrAny } from '@/components/policies/postureCheckKinds';
 
 type Tab = 'policy' | 'posture' | 'general';
 
@@ -488,15 +489,6 @@ function BrowseChecksModal({ checks, selected, onToggle, onView, onClose }: {
   );
 }
 
-// ─── Read-only detail view of one posture check's configuration ───
-const OS_LABELS: { key: keyof NonNullable<PostureCheck['checks']['os_version_check']>; label: string; kernel?: boolean }[] = [
-  { key: 'android', label: 'Android' },
-  { key: 'darwin', label: 'macOS' },
-  { key: 'ios', label: 'iOS' },
-  { key: 'linux', label: 'Linux', kernel: true },
-  { key: 'windows', label: 'Windows', kernel: true },
-];
-
 function ActionPill({ action }: { action: 'allow' | 'deny' }) {
   return action === 'allow' ? (
     <span className="inline-flex items-center rounded-full border border-green-500/30 bg-green-500/10 px-2.5 py-0.5 text-[0.72rem] font-medium text-green-600 dark:text-green-400">Allow Only</span>
@@ -529,7 +521,6 @@ function PostureCheckDetailModal({ check, onClose }: { check: PostureCheck; onCl
   const c = check.checks || {};
   const countriesQ = useCountries(!!c.geo_location_check);
   const countryName = (code: string) => (countriesQ.data || []).find((x) => x.country_code === code)?.country_name || code;
-  const verOrAny = (v?: string) => (!v || v === '0' ? 'Any version' : v);
   const certPems = c.certificate_check?.ca_certificates || [];
   const certInfo = useCaCertInspection(certPems);
 
@@ -545,23 +536,19 @@ function PostureCheckDetailModal({ check, onClose }: { check: PostureCheck; onCl
       <div className="flex flex-col gap-3">
         {c.nb_version_check && (
           <DetailSection meta={META.nb}>
-            Minimum client version: <b className="text-nb-gray-900 dark:text-nb-gray-100">{verOrAny(c.nb_version_check.min_version)}</b>
+            Minimum client version: <b className="text-nb-gray-900 dark:text-nb-gray-100">{versionOrAny(c.nb_version_check.min_version)}</b>
           </DetailSection>
         )}
 
         {c.os_version_check && (
           <DetailSection meta={META.os}>
             <div className="flex flex-col gap-1.5">
-              {OS_LABELS.filter((o) => c.os_version_check?.[o.key]).map((o) => {
-                const entry = c.os_version_check![o.key] as { min_version?: string; min_kernel_version?: string };
-                const v = o.kernel ? entry.min_kernel_version : entry.min_version;
-                return (
-                  <div key={o.key} className="flex items-center justify-between gap-4">
-                    <span>{o.label}{o.kernel ? ' (Kernel)' : ''}</span>
-                    <MonoChip>{verOrAny(v)}</MonoChip>
-                  </div>
-                );
-              })}
+              {osVersionRows(c.os_version_check).map((row) => (
+                <div key={row.key} className="flex items-center justify-between gap-4">
+                  <span>{row.label}</span>
+                  <MonoChip>{row.value}</MonoChip>
+                </div>
+              ))}
             </div>
           </DetailSection>
         )}

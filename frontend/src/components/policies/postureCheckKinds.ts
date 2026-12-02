@@ -1,4 +1,4 @@
-import type { PostureChecks } from '@/lib/types';
+import type { OsVersionCheck, PostureChecks } from '@/lib/types';
 
 export const KNOWN_CHECK_KEYS = [
   'nb_version_check',
@@ -46,4 +46,22 @@ export function withCheck<K extends KnownCheckKey>(checks: PostureChecks, key: K
   if (value === undefined) delete next[key];
   else next[key] = value;
   return next;
+}
+
+const OS_PLATFORMS: { key: keyof OsVersionCheck; label: string; kernel: boolean }[] = [
+  { key: 'android', label: 'Android', kernel: false },
+  { key: 'darwin', label: 'macOS', kernel: false },
+  { key: 'ios', label: 'iOS', kernel: false },
+  { key: 'linux', label: 'Linux (Kernel)', kernel: true },
+  { key: 'windows', label: 'Windows (Kernel)', kernel: true },
+];
+
+export const versionOrAny = (version?: string) => (!version || version === '0' ? 'Any version' : version);
+
+export function osVersionRows(check: OsVersionCheck): { key: string; label: string; value: string }[] {
+  return OS_PLATFORMS.map((platform) => {
+    const entry = check[platform.key] as { min_version?: string; min_kernel_version?: string } | undefined;
+    const version = platform.kernel ? entry?.min_kernel_version : entry?.min_version;
+    return { key: platform.key, label: platform.label, value: entry ? versionOrAny(version) : 'Blocked' };
+  });
 }
