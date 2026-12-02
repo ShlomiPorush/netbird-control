@@ -1100,6 +1100,7 @@ app.get('/version.txt', (req, res) => {
 // content-hashed /assets/* are safe to cache forever.
 app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res, filePath) => {
+        if (/[\\/](LICENSE|NOTICE)$/.test(filePath)) res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {

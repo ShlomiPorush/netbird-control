@@ -87,7 +87,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/DropdownMenu.tsx`, `components/Popover.tsx`, `components/Tooltip.tsx` (2026-12-01): Render their portals into the shell's overlay container (`useNbPortalContainer`).
 - `components/FancyToggleSwitch.tsx` (2026-12-01): Passes `disabled` to the switch, which then keeps its full opacity.
 - `components/HoverCard.tsx` (2026-12-01): Renders its portal into the shell's overlay container (`useNbPortalContainer`).
-- `components/InlineLink.tsx` (2026-12-01): An internal address uses React Router's `Link`, and an external one a plain `a` with `rel="noopener noreferrer"` for a new tab, instead of `next/link`.
+- `components/InlineLink.tsx` (2026-12-02): An internal address uses React Router's `Link`, and an external one a plain `a` with `rel="noopener noreferrer"` for a new tab, instead of `next/link`.
 - `components/modal/Modal.tsx` (2026-12-01):
   - Removed the Matomo `ModalInsights` and the `flow` prop.
   - Removed the assistant panel handling: the non-modal mode beside the panel, the focus return and Tab handling, the outside-click and Escape guards, and the overlay marker. Radix Dialog's own focus, outside-click and Escape behaviour applies.
@@ -126,9 +126,10 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/ui/PeerCountBadge.tsx` (2026-12-02): Shows the group's `peers_count` and links to `/groups/:id?tab=peers` through React Router, or with `tab="resources"` shows `resources_count` and links to the Resources tab. Removed the groups provider and the exception that kept the `All` group from linking.
 - `components/ui/TextWithTooltip.tsx` (2026-12-01): Removed the unused React default import.
 - `components/ui/UserAvatar.tsx` (2026-12-01): Removed the external profile picture, so the initials avatar always shows.
-- `components/ui/UserDropdown.tsx` (2026-12-01):
+- `components/ui/UserDropdown.tsx` (2026-12-02):
   - Takes the profile path and the logout address as props, and reads the user from the application context. The name and email show only for a signed-in user.
   - Removed the "New: Light Mode" badge, Plans & Billing, Change Password, and the logout hotkey with its shortcut label.
+  - Below the theme toggle, a Credits item opens the app's credits page and a Version item opens the source code of the running version, instead of the version info in the navigation.
 - `contexts/ApplicationProvider.tsx` (2026-12-01): Reduced to a context that the shell fills: the mobile navigation, the collapsed sidebar and the user. Removed the OIDC user, the users preload, the latest-release fetch and the API parameters.
 - `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter. Copies with the app's `copyText`, which falls back to a hidden text area where the clipboard API is not available, and reports a copy only when it worked. The wrapper's element type is a type parameter.
 - `interfaces/User.ts` (2026-12-02): Reduced to the `Role` enum. The app's own user types describe the data.

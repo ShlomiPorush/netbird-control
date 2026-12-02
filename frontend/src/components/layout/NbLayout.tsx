@@ -21,11 +21,10 @@ import { TooltipProvider } from '@nb/components/Tooltip';
 import { UserAvatar } from '@nb/components/ui/UserAvatar';
 import UserDropdown from '@nb/components/ui/UserDropdown';
 import { MSPTenantsSwitcher, type TenantListItem } from '@nb/cloud/msp/MSPTenantsSwitcher';
-import ApplicationProvider, { useApplicationContext } from '@nb/contexts/ApplicationProvider';
+import ApplicationProvider from '@nb/contexts/ApplicationProvider';
 import Header from '@nb/layouts/Header';
 import Navigation from '@nb/layouts/Navigation';
 import PageContainer from '@nb/layouts/PageContainer';
-import { cn } from '@nb/utils/helpers';
 import { TopProgress } from '@/components/ui';
 import { switchAccount } from '@/lib/api';
 import { GlobalSearch } from './GlobalSearch';
@@ -141,43 +140,16 @@ function NavigationLabel({ item }: { item: VisibleNavItem }) {
 }
 
 function NavigationFooter() {
-  const source = useSourceLink();
-  const { isNavigationCollapsed, mobileNavOpen } = useApplicationContext();
   const TroubleshootIcon = TROUBLESHOOT_ITEM.icon;
   return (
-    <>
-      <SidebarItemGroup>
-        <SidebarItem
-          icon={<TroubleshootIcon size={16} />}
-          label={TROUBLESHOOT_ITEM.label}
-          href={TROUBLESHOOT_ITEM.to}
-          visible
-        />
-      </SidebarItemGroup>
-      {source && (
-        <div
-          className={cn(
-            'px-4 py-4 animate-fade-in',
-            isNavigationCollapsed && !mobileNavOpen && 'max-md:hidden md:w-56 md:opacity-0 md:group-hover/navigation:opacity-100 md:group-has-[:focus-visible]/navigation:opacity-100',
-          )}
-        >
-          <a
-            href={source.href}
-            target="_blank"
-            rel="noreferrer"
-            title={source.title}
-            className={cn(
-              'w-full rounded-md text-xs flex items-center justify-between gap-2 whitespace-normal border text-left',
-              'bg-nb-gray-900/20 py-3 px-3 border-nb-gray-800/30 text-nb-gray-400 hover:text-nb-gray-200 transition-colors',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-netbird focus-visible:text-nb-gray-200',
-            )}
-          >
-            <span className="shrink-0">Version</span>
-            <span className="text-nb-gray-300 font-medium truncate">v{source.version}</span>
-          </a>
-        </div>
-      )}
-    </>
+    <SidebarItemGroup>
+      <SidebarItem
+        icon={<TroubleshootIcon size={16} />}
+        label={TROUBLESHOOT_ITEM.label}
+        href={TROUBLESHOOT_ITEM.to}
+        visible
+      />
+    </SidebarItemGroup>
   );
 }
 
@@ -214,6 +186,7 @@ function ManagingTenant() {
 
 function HeaderActions() {
   const account = useAccount();
+  const source = useSourceLink();
   return (
     <>
       <Button variant="default-outline" className="!px-3" onClick={openGlobalSearch} title="Search (Ctrl/⌘ K)">
@@ -224,6 +197,8 @@ function HeaderActions() {
       <UserDropdown
         profilePath={account.signedIn ? account.profilePath : undefined}
         logoutHref={account.signedIn ? account.logoutHref : undefined}
+        creditsPath="/credits"
+        version={source ? { label: `v${source.version}`, href: source.href, title: source.title } : undefined}
       />
     </>
   );

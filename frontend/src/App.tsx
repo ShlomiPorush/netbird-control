@@ -21,6 +21,7 @@ const NbUsers = lazy(() => import('@nb/app/(dashboard)/team/users/page'));
 const NbUser = lazy(() => import('@nb/app/(dashboard)/team/user/page'));
 const NbGroups = lazy(() => import('@nb/app/(dashboard)/groups/page'));
 const NbGroup = lazy(() => import('@nb/app/(dashboard)/group/page'));
+const Credits = lazy(() => import('@/pages/Credits'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
 const Policies = lazy(() => import('@/pages/Policies'));
@@ -96,6 +97,7 @@ export default function App() {
         <Route path="users/:id" element={<NbUser />} />
         <Route path="groups" element={<AdminRoute><NbGroups /></AdminRoute>} />
         <Route path="groups/:id" element={<AdminRoute><NbGroup /></AdminRoute>} />
+        <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
