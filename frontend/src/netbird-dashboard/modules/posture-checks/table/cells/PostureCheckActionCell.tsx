@@ -1,14 +1,15 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
-import { Trash2 } from "lucide-react";
+import { PencilLineIcon, Trash2 } from "lucide-react";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { useDeletePostureCheck } from "@/lib/mutations";
 import type { PostureCheck } from "@/lib/types";
 
 type Props = {
   check: PostureCheck;
+  onEdit?: (check: PostureCheck) => void;
 };
-export const PostureCheckActionCell = ({ check }: Props) => {
+export const PostureCheckActionCell = ({ check, onEdit }: Props) => {
   const confirm = useConfirm();
   const deleteCheck = useDeletePostureCheck();
 
@@ -32,9 +33,21 @@ export const PostureCheckActionCell = ({ check }: Props) => {
 
   return (
     <div
-      className={"flex justify-end pr-4"}
+      className={"flex justify-end gap-2 pr-4"}
       onClick={(e) => e.stopPropagation()}
     >
+      {onEdit && (
+        <Button
+          variant={"secondary"}
+          size={"sm"}
+          onClick={() => onEdit(check)}
+          data-testid={"posture-edit"}
+          aria-label={`Edit ${check.name}`}
+        >
+          <PencilLineIcon size={16} />
+          Edit
+        </Button>
+      )}
       <Button
         variant={"danger-outline"}
         size={"sm"}

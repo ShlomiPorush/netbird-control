@@ -26,7 +26,7 @@ import {
   RefreshCcw,
   ShieldCheck,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import PostureCheckModal from "@nb/modules/posture-checks/modal/PostureCheckModal";
 import { PostureCheckActionCell } from "@nb/modules/posture-checks/table/cells/PostureCheckActionCell";
@@ -60,6 +60,7 @@ const ROW_CLICK_IGNORED = new Set<string>(["id", "access_control_usage"]);
 
 const Columns = (
   onOpenPolicy: (policy: Policy) => void,
+  onEdit: (check: PostureCheck) => void,
 ): ColumnDef<PostureCheckRow>[] => [
   {
     accessorKey: "name",
@@ -107,7 +108,9 @@ const Columns = (
     header: "",
     enableSorting: false,
     meta: { fit: true },
-    cell: ({ row }) => <PostureCheckActionCell check={row.original} />,
+    cell: ({ row }) => (
+      <PostureCheckActionCell check={row.original} onEdit={onEdit} />
+    ),
   },
 ];
 
@@ -135,12 +138,15 @@ export default function PostureCheckTable({
   const [postureCheckModal, setPostureCheckModal] = useState(false);
   const [currentRow, setCurrentRow] = useState<PostureCheck>();
 
-  const openCheck = (check?: PostureCheck) => {
+  const openCheck = useCallback((check?: PostureCheck) => {
     setCurrentRow(check);
     setPostureCheckModal(true);
-  };
+  }, []);
 
-  const columns = useMemo(() => Columns(onOpenPolicy), [onOpenPolicy]);
+  const columns = useMemo(
+    () => Columns(onOpenPolicy, openCheck),
+    [onOpenPolicy, openCheck],
+  );
 
   const statusOptions = useMemo<RadioOption<boolean | undefined>[]>(
     () => [
