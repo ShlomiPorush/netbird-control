@@ -95,7 +95,6 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The overlay uses `fixed inset-0` instead of `nb-overlay-inset`, whose rule is not included, and the comment about that class is removed.
   - Uses index access instead of `Array.at`, which the app's TypeScript target does not include.
 - `components/CopyToClipboardText.tsx` (2026-12-01): Renders a button instead of a `div`, so the keyboard reaches it, and shows its icon on keyboard focus as on hover.
-- `components/NetBirdLogo.tsx` (2026-12-01): Uses `img` instead of `next/image`. Removed the unused React import.
 - `components/PeerGroupSelector.tsx` (2026-12-02): Reduced to the groups list. It takes the groups as a prop and selects existing groups only. Removed the peers, resources and clusters tabs, the type-and-Enter group creation, the groups provider, the peers and resources requests, the policy, user and route counters, the peer-count badges and the disabled-group tooltip. The search placeholder reads "Search groups...".
 - `components/SidebarItem.tsx` (2026-12-01):
   - Uses React Router's `useLocation` and `useNavigate` instead of `next/navigation` and the navigation guard.
@@ -133,9 +132,10 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `contexts/ApplicationProvider.tsx` (2026-12-01): Reduced to a context that the shell fills: the mobile navigation, the collapsed sidebar and the user. Removed the OIDC user, the users preload, the latest-release fetch and the API parameters.
 - `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter. Copies with the app's `copyText`, which falls back to a hidden text area where the clipboard API is not available, and reports a copy only when it worked. The wrapper's element type is a type parameter.
 - `interfaces/User.ts` (2026-12-02): Reduced to the `Role` enum. The app's own user types describe the data.
-- `layouts/Header.tsx` (2026-12-01):
+- `layouts/Header.tsx` (2026-12-02):
+  - Shows the caller's `brand` (the app's icon and name) instead of the NetBird logo, so the app is not mistaken for the NetBird dashboard and each instance shows its own name.
   - Removed the announcement banner, the help and support menu, the MSP and distributor transfer modals and the assistant button.
-  - The logo opens the home page through React Router, and the collapse button shows for every user.
+  - The brand opens the home page through React Router, and the collapse button shows for every user.
   - The header takes the app's content in `start` and `end` slots, and sticks to the top of the scrolling window.
 - `layouts/Navigation.tsx` (2026-12-01):
   - The caller passes the items and the footer, instead of upstream's product sections, permission checks, agent network, billing and version info.
@@ -233,7 +233,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 ## Assets
 
 - `assets/avatars/009.jpg`, `assets/avatars/030.jpg`, `assets/avatars/063.jpg`, `assets/avatars/086.jpg` (2026-12-02): the avatar pictures of the Invite User modal, from the same commit, unchanged.
-- `assets/netbird.svg`, `assets/netbird-full.svg`, `assets/netbird-full-light.svg`: the NetBird logo files from the same commit, unchanged. "NetBird" and its logo belong to their owner.
+- `assets/netbird.svg`: the NetBird logo file from the same commit, unchanged. "NetBird" and its logo belong to their owner.
 - `assets/app-store-badge.png`, `assets/google-play-badge.png`, `assets/os-icons/apple.svg`, `assets/os-icons/FreeBSD.png`: the store badges and operating system logos from the same commit, unchanged. They belong to their owners.
 - Font: the dashboard's Inter font file is not included. The app uses the Inter font it already bundles (see the root `NOTICE`).
 - Flags: `RoundedFlag` shows the app's own flag files in `frontend/public/flags`, which hold the same 270 country flags as the dashboard, under their own license in that folder. No flag files from the dashboard are included.
