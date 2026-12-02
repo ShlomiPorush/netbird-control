@@ -1049,6 +1049,11 @@ function canEditNetwork(viewer, networkId, grants) {
     return viewer.isAdmin || managesNetworks(viewer) || hasGrant(viewer, networkId, grants, true);
 }
 
+function peerListOwner(viewer) {
+    const p = viewer.perms || {};
+    return (viewer.isAdmin || p['peers.all'] || p['networks.manage']) ? null : (viewer.oid || '__no_match__');
+}
+
 // Middleware: network editors - admins, 'networks.manage' holders, or members of a group with an
 // 'edit' grant on at least one existing network - plus holders of any feature permission given.
 function requireNetworkEditor(...perms) {
@@ -3343,11 +3348,8 @@ app.get('/api/peers', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         await ensurePeersFresh();
-        const p = viewer.perms || {};
-        const seesAll = viewer.isAdmin || p['peers.all'] || p['networks.manage']
-            || (String(req.query.own || '') === '1' && p['troubleshoot.all']);
-        const viewerOid = seesAll ? null : (viewer.oid || '__no_match__');
-        const peers = await getAllPeers(viewerOid);
+        const troubleshootsAll = String(req.query.own || '') === '1' && !!(viewer.perms || {})['troubleshoot.all'];
+        const peers = await getAllPeers(troubleshootsAll ? null : peerListOwner(viewer));
         res.json(peers.map((peer) => ({ ...peer, viewer_owns: viewerOwnsPeer(viewer, peer) })));
     } catch (err) {
         console.error('Error listing peers:', err.message);
@@ -4862,7 +4864,6 @@ app.get('/api/network-grants', requireAdmin, async (req, res) => {
     }
 });
 
-// Add a routing peer (router) to a network - peer or peer group(s)
 app.post('/api/networks/:id/routers', async (req, res) => {
     try {
         const viewer = await getViewer(req);
@@ -4871,6 +4872,17 @@ app.post('/api/networks/:id/routers', async (req, res) => {
         const { peer, peerGroups, metric, masquerade, enabled } = req.body || {};
         if (!peer && !(Array.isArray(peerGroups) && peerGroups.length)) {
             return res.status(400).json({ error: 'a peer or at least one peer group is required' });
+        }
+        if (peer) {
+            const owner = peerListOwner(viewer);
+            if (owner !== null) {
+                await ensurePeersFresh();
+                if (!(await getAllPeers(owner)).some(x => x.id === String(peer))) {
+                    return res.status(403).json({ error: 'You can only add your own devices as routing peers.' });
+                }
+            }
+        } else if (!viewer.isAdmin && !managesNetworks(viewer)) {
+            return res.status(403).json({ error: 'Only admins and network managers can add a peer group as a routing peer.' });
         }
         const out = await createNetworkRouter(req.params.id, { peer, peerGroups, metric, masquerade, enabled }, { linkWrite: !!viewer.isAdmin });
         audit(viewer, 'router.create', peer || (peerGroups || []).join(', '), { network: await netLabel(req.params.id) });
