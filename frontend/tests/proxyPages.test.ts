@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { clampPageIndex, deleteServiceConfirm, logFiltersFromColumns, pairColumnFilters, withoutPairFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
+
+const base = { status: 'failed', method: 'GET', userId: '', location: '10.0.0', from: '2026-12-01T00:00:00.000Z' };
+
+test('old Reverse Proxy tab addresses open their new page', () => {
+  assert.equal(legacyProxyPath(null), '/reverse-proxy/services');
+  assert.equal(legacyProxyPath('services'), '/reverse-proxy/services');
+  assert.equal(legacyProxyPath('infra'), '/reverse-proxy/clusters');
+  assert.equal(legacyProxyPath('logs'), '/reverse-proxy/logs');
+  assert.equal(legacyProxyPath('nothing'), '/reverse-proxy/services');
+  assert.equal(legacyProxyPath('toString'), '/reverse-proxy/services');
+});
+
+test('a pair with a service and a user filters on both ids and keeps the base filters', () => {
+  assert.deepEqual(pairLogFilters(base, { serviceId: 'svc-1', userId: 'u-1' }), {
+    ...base, serviceId: 'svc-1', serviceEmpty: false, userId: 'u-1', userEmpty: false,
+  });
+});
+
+test('a pair without a service id asks for requests without a service, not for every service', () => {
+  const f = pairLogFilters(base, { serviceId: '', userId: 'u-1' });
+  assert.equal(f.serviceId, undefined);
+  assert.equal(f.serviceEmpty, true);
+});
+
+test('an anonymous pair asks for requests without a user', () => {
+  const f = pairLogFilters({ ...base, userId: 'u-9' }, { serviceId: 'svc-1', userId: '' });
+  assert.equal(f.userId, '');
+  assert.equal(f.userEmpty, true);
+});
+
+test('the page index stays inside the pages that exist', () => {
+  assert.equal(lastPageIndex(0, 25), 0);
+  assert.equal(lastPageIndex(25, 25), 0);
+  assert.equal(lastPageIndex(26, 25), 1);
+  assert.equal(clampPageIndex(4, 60, 25), 2);
+  assert.equal(clampPageIndex(1, 60, 25), 1);
+  assert.equal(clampPageIndex(3, 0, 25), 0);
+  assert.equal(clampPageIndex(-1, 60, 25), 0);
+});
+
+test('Load More grows the pair list by ten up to the expansion limit', () => {
+  assert.equal(nextPairLimit(5), 15);
+  assert.equal(nextPairLimit(195), PAIR_EXPANSION_LIMIT);
+  assert.equal(nextPairLimit(PAIR_EXPANSION_LIMIT), PAIR_EXPANSION_LIMIT);
+});
+
+const svc = { id: 'svc-1', name: 'wiki', domain: 'wiki.example.com', enabled: true, status: 'active', cluster: 'eu.proxy', targetList: ['10.0.0.5:8080'] };
+
+test('service status labels follow enabled first, then the NetBird status', () => {
+  assert.deepEqual(serviceStatus({ enabled: false, status: 'error' }), { label: 'Disabled', tone: 'gray' });
+  assert.equal(serviceStatus({ enabled: true, status: 'certificate_pending' }).label, 'Issuing Certificate…');
+  assert.equal(serviceStatus({ enabled: true, status: 'pending' }).tone, 'orange');
+  assert.equal(serviceStatus({ enabled: true, status: 'tunnel_not_created' }).label, 'Tunnel Not Created');
+  assert.equal(serviceStatus({ enabled: true, status: 'certificate_failed' }).label, 'Error');
+  assert.deepEqual(serviceStatus({ enabled: true, status: '' }), { label: 'Active', tone: 'green' });
+});
+
+test('service search covers name, domain, cluster, id and targets', () => {
+  for (const q of ['WIKI', 'example.com', 'eu.proxy', 'svc-1', '10.0.0.5', '  ']) assert.equal(serviceMatches(svc, q), true, q);
+  assert.equal(serviceMatches(svc, 'nothing'), false);
+});
+
+test('the disable and delete confirms keep resources another service uses, enable has no exception', () => {
+  const disable = toggleServiceConfirm(svc);
+  assert.equal(disable.title, 'Disable Service?');
+  assert.match(disable.message, /disabled too, unless another enabled service still uses them/);
+  const enable = toggleServiceConfirm({ ...svc, enabled: false });
+  assert.equal(enable.title, 'Enable Service?');
+  assert.equal(enable.danger, false);
+  assert.doesNotMatch(enable.message, /unless/);
+  const del = deleteServiceConfirm({ domain: '', name: 'wiki' });
+  assert.match(del.message, /^"wiki" stops serving/);
+  assert.match(del.message, /deleted too, unless another service still uses them/);
+  for (const t of [disable, enable, del]) assert.doesNotMatch(t.title + t.message, /[–—]/);
+});
+
+test('log column filters become the server filters', () => {
+  assert.deepEqual(logFiltersFromColumns([], ''), { status: 'all', method: 'all', userId: '', userEmpty: undefined, location: '', serviceId: undefined, serviceEmpty: undefined, from: undefined, to: undefined });
+  const f = logFiltersFromColumns([
+    { id: 'status_filter', value: 'failed' },
+    { id: 'method', value: 'POST' },
+    { id: 'user', value: 'u-1' },
+    { id: 'service', value: { id: 'svc-1', name: 'wiki' } },
+  ], '10.0', { from: '2026-12-01T00:00:00.000Z' });
+  assert.equal(f.status, 'failed');
+  assert.equal(f.method, 'POST');
+  assert.equal(f.userId, 'u-1');
+  assert.equal(f.serviceId, 'svc-1');
+  assert.equal(f.serviceEmpty, undefined);
+  assert.equal(f.location, '10.0');
+  assert.equal(f.from, '2026-12-01T00:00:00.000Z');
+});
+
+test('a summary pair opens Detailed with its exact service and user, empty ones included', () => {
+  const base = [{ id: 'status_filter', value: 'failed' }, { id: 'user', value: 'u-old' }, { id: 'anonymous', value: true }];
+  const named = pairColumnFilters(base, { serviceId: 'svc-1', serviceName: 'wiki', userId: 'u-1' });
+  assert.deepEqual(named, [
+    { id: 'status_filter', value: 'failed' },
+    { id: 'service', value: { id: 'svc-1', name: 'wiki' } },
+    { id: 'user', value: 'u-1' },
+  ]);
+  const empty = logFiltersFromColumns(pairColumnFilters(base, { serviceId: '', serviceName: 'Unknown Service', userId: '' }), '');
+  assert.equal(empty.serviceId, undefined);
+  assert.equal(empty.serviceEmpty, true);
+  assert.equal(empty.userId, '');
+  assert.equal(empty.userEmpty, true);
+  assert.deepEqual(withoutPairFilters(named), [{ id: 'status_filter', value: 'failed' }, { id: 'user', value: 'u-1' }]);
+});

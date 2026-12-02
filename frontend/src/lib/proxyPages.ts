@@ -1,0 +1,170 @@
+import type { ProxyLogFilters } from './queries';
+
+export const PROXY_SERVICES_PATH = '/reverse-proxy/services';
+
+const LEGACY_TABS = new Map([
+  ['services', PROXY_SERVICES_PATH],
+  ['infra', '/reverse-proxy/clusters'],
+  ['logs', '/reverse-proxy/logs'],
+]);
+
+export function legacyProxyPath(tab: string | null): string {
+  return (tab && LEGACY_TABS.get(tab)) || PROXY_SERVICES_PATH;
+}
+
+export interface ProxyLogPair {
+  serviceId: string;
+  userId: string;
+}
+
+export function pairLogFilters(base: ProxyLogFilters, pair: ProxyLogPair): ProxyLogFilters {
+  return {
+    ...base,
+    serviceId: pair.serviceId || undefined,
+    serviceEmpty: !pair.serviceId,
+    userId: pair.userId || '',
+    userEmpty: !pair.userId,
+  };
+}
+
+export function lastPageIndex(totalRows: number, pageSize: number): number {
+  return Math.max(0, Math.ceil(totalRows / Math.max(1, pageSize)) - 1);
+}
+
+export function clampPageIndex(pageIndex: number, totalRows: number, pageSize: number): number {
+  return Math.min(Math.max(0, pageIndex), lastPageIndex(totalRows, pageSize));
+}
+
+export const PAIR_EXPANSION_LIMIT = 200;
+
+export function nextPairLimit(limit: number): number {
+  return Math.min(limit + 10, PAIR_EXPANSION_LIMIT);
+}
+
+export interface ServiceLike {
+  id: string;
+  name: string;
+  domain: string;
+  enabled: boolean;
+  status: string;
+  cluster: string;
+  targetList?: string[];
+}
+
+export type ServiceStatusTone = 'gray' | 'orange' | 'red' | 'green';
+
+export function serviceStatus(s: Pick<ServiceLike, 'enabled' | 'status'>): { label: string; tone: ServiceStatusTone } {
+  const st = String(s.status || '').toLowerCase();
+  if (s.enabled === false) return { label: 'Disabled', tone: 'gray' };
+  if (st === 'certificate_pending') return { label: 'Issuing Certificate…', tone: 'orange' };
+  if (st === 'pending') return { label: 'Setting Up Service…', tone: 'orange' };
+  if (st === 'tunnel_not_created') return { label: 'Tunnel Not Created', tone: 'red' };
+  if (st === 'error' || st === 'certificate_failed') return { label: 'Error', tone: 'red' };
+  return { label: 'Active', tone: 'green' };
+}
+
+export function serviceMatches(s: ServiceLike, query: string): boolean {
+  const q = query.toLowerCase().trim();
+  if (!q) return true;
+  return [s.name, s.domain, s.cluster, s.id, ...(s.targetList || [])]
+    .some((v) => (v || '').toLowerCase().includes(q));
+}
+
+export interface ConfirmText {
+  title: string;
+  message: string;
+  confirmText: string;
+  danger: boolean;
+}
+
+const serviceLabel = (s: Pick<ServiceLike, 'domain' | 'name'>) => `"${s.domain || s.name}"`;
+
+export function toggleServiceConfirm(s: Pick<ServiceLike, 'domain' | 'name' | 'enabled'>): ConfirmText {
+  if (s.enabled === false) {
+    return {
+      title: 'Enable Service?',
+      message: `${serviceLabel(s)} starts serving again. The network resources it targets are enabled too.`,
+      confirmText: 'Enable',
+      danger: false,
+    };
+  }
+  return {
+    title: 'Disable Service?',
+    message: `${serviceLabel(s)} stops serving right away. The network resources it targets are disabled too, unless another enabled service still uses them.`,
+    confirmText: 'Disable',
+    danger: true,
+  };
+}
+
+export function deleteServiceConfirm(s: Pick<ServiceLike, 'domain' | 'name'>): ConfirmText {
+  return {
+    title: 'Delete Service?',
+    message: `${serviceLabel(s)} stops serving right away and is removed from NetBird. The network resources it targets are deleted too, unless another service still uses them. This can't be undone.`,
+    confirmText: 'Delete',
+    danger: true,
+  };
+}
+
+export interface LogColumnFilter {
+  id: string;
+  value: unknown;
+}
+
+export interface LogServiceFilter {
+  id: string;
+  name: string;
+}
+
+export const LOG_FILTER = {
+  status: 'status_filter',
+  method: 'method',
+  user: 'user',
+  location: 'location_ip',
+  service: 'service',
+  anonymous: 'anonymous',
+} as const;
+
+const PAIR_ONLY = new Set<string>([LOG_FILTER.service, LOG_FILTER.anonymous]);
+
+function filterValue(filters: LogColumnFilter[], id: string): unknown {
+  return filters.find((f) => f.id === id)?.value;
+}
+
+export function logFiltersFromColumns(
+  filters: LogColumnFilter[],
+  location: string,
+  range?: { from?: string; to?: string },
+): ProxyLogFilters {
+  const str = (id: string) => {
+    const v = filterValue(filters, id);
+    return typeof v === 'string' ? v : '';
+  };
+  const service = filterValue(filters, LOG_FILTER.service) as LogServiceFilter | undefined;
+  return {
+    status: str(LOG_FILTER.status) || 'all',
+    method: str(LOG_FILTER.method) || 'all',
+    userId: str(LOG_FILTER.user),
+    userEmpty: filterValue(filters, LOG_FILTER.anonymous) === true || undefined,
+    location,
+    serviceId: service?.id || undefined,
+    serviceEmpty: service ? !service.id || undefined : undefined,
+    from: range?.from,
+    to: range?.to,
+  };
+}
+
+export function withoutPairFilters(filters: LogColumnFilter[]): LogColumnFilter[] {
+  return filters.filter((f) => !PAIR_ONLY.has(f.id));
+}
+
+export function pairColumnFilters(
+  filters: LogColumnFilter[],
+  pair: { serviceId: string; serviceName: string; userId: string },
+): LogColumnFilter[] {
+  const rest = withoutPairFilters(filters).filter((f) => f.id !== LOG_FILTER.user);
+  return [
+    ...rest,
+    { id: LOG_FILTER.service, value: { id: pair.serviceId, name: pair.serviceName } satisfies LogServiceFilter },
+    pair.userId ? { id: LOG_FILTER.user, value: pair.userId } : { id: LOG_FILTER.anonymous, value: true },
+  ];
+}
