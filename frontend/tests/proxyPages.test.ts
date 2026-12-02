@@ -232,11 +232,12 @@ test('a toggle result names its notice from the enabled value that was sent', ()
 
 test('the Expose wizard trusts only a routers read made after it opened or the network was chosen', () => {
   const listed = { routersListed: true };
-  const read = (over: Partial<{ isFetchedAfterMount: boolean; isFetching: boolean; isSuccess: boolean; data: { routersListed?: boolean } }>) =>
-    ({ isFetchedAfterMount: true, isFetching: false, isSuccess: true, data: listed, ...over });
+  const read = (over: Partial<{ isFetchedAfterMount: boolean; fetchStatus: 'fetching' | 'paused' | 'idle'; isSuccess: boolean; data: { routersListed?: boolean } }>) =>
+    ({ isFetchedAfterMount: true, fetchStatus: 'idle' as const, isSuccess: true, data: listed, ...over });
   assert.equal(networkRoutersState(false, read({})), 'none');
   assert.equal(networkRoutersState(true, read({ isFetchedAfterMount: false })), 'loading');
-  assert.equal(networkRoutersState(true, read({ isFetching: true })), 'loading');
+  assert.equal(networkRoutersState(true, read({ fetchStatus: 'fetching' })), 'loading');
+  assert.equal(networkRoutersState(true, read({ fetchStatus: 'paused' })), 'loading');
   assert.equal(networkRoutersState(true, read({})), 'listed');
   assert.equal(networkRoutersState(true, read({ isSuccess: false })), 'failed');
   assert.equal(networkRoutersState(true, read({ data: { routersListed: false } })), 'failed');

@@ -265,13 +265,13 @@ export type NetworkRoutersState = 'none' | 'loading' | 'failed' | 'listed';
 
 export interface NetworkRoutersRead {
   isFetchedAfterMount: boolean;
-  isFetching: boolean;
+  fetchStatus: 'fetching' | 'paused' | 'idle';
   isSuccess: boolean;
   data?: { routersListed?: boolean };
 }
 
 export function networkRoutersState(networkListed: boolean, read: NetworkRoutersRead): NetworkRoutersState {
   if (!networkListed) return 'none';
-  if (!read.isFetchedAfterMount || read.isFetching) return 'loading';
+  if (!read.isFetchedAfterMount || read.fetchStatus !== 'idle') return 'loading';
   return read.isSuccess && read.data && read.data.routersListed !== false ? 'listed' : 'failed';
 }
