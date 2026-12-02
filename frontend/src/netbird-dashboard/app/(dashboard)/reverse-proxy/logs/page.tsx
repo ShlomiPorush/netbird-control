@@ -3,7 +3,11 @@ import InlineLink from "@nb/components/InlineLink";
 import Paragraph from "@nb/components/Paragraph";
 import SquareIcon from "@nb/components/SquareIcon";
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
-import type { ColumnFiltersState } from "@tanstack/react-table";
+import {
+  type ColumnFiltersState,
+  functionalUpdate,
+  type Updater,
+} from "@tanstack/react-table";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLinkIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -137,8 +141,10 @@ export default function ReverseProxyLogsPage() {
     setPage(1);
   }, []);
   const onColumnFiltersChange = useCallback(
-    (next: ColumnFiltersState) => {
-      setFilterState((s) => changeLogFilters(s, view, next));
+    (next: Updater<ColumnFiltersState>) => {
+      setFilterState((s) =>
+        changeLogFilters(s, view, functionalUpdate(next, viewLogFilters(s, view))),
+      );
       setPage(1);
     },
     [view],
