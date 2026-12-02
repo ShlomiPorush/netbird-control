@@ -35,6 +35,7 @@ import { useEditorConfirm } from './EditorConfirm';
 import { ProxyNetworkPicker } from './ProxyTargetPicker';
 import { useExposeDocker } from '@/lib/mutations';
 import { clusterForDomain, DOMAIN_RE, emptyProtection, exposeConfirm, fullProtection, rulesHaveErrors, type ProtectionState } from '@/lib/proxyEditor';
+import { networkRoutersState } from '@/lib/proxyPages';
 import { useNetworkDetail, useProxyDomains } from '@/lib/queries';
 import type { ProxyCluster } from '@/lib/types';
 
@@ -73,11 +74,12 @@ export default function ExposeDockerModal({ clusters, onClose }: { clusters: Pro
 
   const editableNetworks = networks.filter((n) => n.canEdit);
   const networkListed = !!netId && editableNetworks.some((n) => n.id === netId);
-  const detail = useNetworkDetail(networkListed ? netId : undefined);
+  const detail = useNetworkDetail(networkListed ? netId : undefined, { fresh: true });
   const routers = detail.data?.routers || [];
-  const routersListed = networkListed && detail.isSuccess && detail.data.routersListed !== false;
-  const routersFailed = networkListed && !detail.isFetching && !routersListed;
-  const routersLoading = networkListed && detail.isFetching && !routersListed;
+  const routersState = networkRoutersState(networkListed, detail);
+  const routersListed = routersState === 'listed';
+  const routersFailed = routersState === 'failed';
+  const routersLoading = routersState === 'loading';
   const needsRouter = routersListed && routers.length === 0;
   const peers = options?.peersLoaded ? options.peers : [];
   const peersFailed = !optionsState.loading && !options?.peersLoaded;

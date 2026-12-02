@@ -552,11 +552,12 @@ export function useNetworks() {
   return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks') });
 }
 
-export function useNetworkDetail(id: string | undefined) {
+export function useNetworkDetail(id: string | undefined, { fresh = false } = {}) {
   return useQuery({
     queryKey: ['network-detail', id],
     queryFn: () => api.get<NetworkDetail>(`/api/networks/${encodeURIComponent(id!)}/detail`),
     enabled: !!id,
+    ...(fresh ? { staleTime: 0, refetchOnMount: 'always' as const } : {}),
   });
 }
 

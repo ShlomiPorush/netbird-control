@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANONYMOUS_USER, changeLogFilters, enabledChangeConfirm, toggleResultNotice, proxyLogParams, proxyPageState, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
+import { ANONYMOUS_USER, changeLogFilters, enabledChangeConfirm, networkRoutersState, toggleResultNotice, proxyLogParams, proxyPageState, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
 
 const base = { status: 'failed', method: 'GET', userId: '', location: '10.0.0', from: '2026-12-01T00:00:00.000Z' };
 
@@ -228,4 +228,16 @@ test('a toggle result names its notice from the enabled value that was sent', ()
   assert.equal(toggleResultNotice({ name: 'x' }, { failedResources: ['a.internal'] }), null);
   assert.equal(toggleResultNotice({ enabled: true }, { failedResources: [] }), null);
   assert.equal(toggleResultNotice({ enabled: true }, {}), null);
+});
+
+test('the Expose wizard trusts only a routers read made after it opened or the network was chosen', () => {
+  const listed = { routersListed: true };
+  const read = (over: Partial<{ isFetchedAfterMount: boolean; isFetching: boolean; isSuccess: boolean; data: { routersListed?: boolean } }>) =>
+    ({ isFetchedAfterMount: true, isFetching: false, isSuccess: true, data: listed, ...over });
+  assert.equal(networkRoutersState(false, read({})), 'none');
+  assert.equal(networkRoutersState(true, read({ isFetchedAfterMount: false })), 'loading');
+  assert.equal(networkRoutersState(true, read({ isFetching: true })), 'loading');
+  assert.equal(networkRoutersState(true, read({})), 'listed');
+  assert.equal(networkRoutersState(true, read({ isSuccess: false })), 'failed');
+  assert.equal(networkRoutersState(true, read({ data: { routersListed: false } })), 'failed');
 });
