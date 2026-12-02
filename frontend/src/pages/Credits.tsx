@@ -58,7 +58,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={cn(linkVariants(), 'break-all')}>
+    <a href={href} target="_blank" rel="noreferrer" className={cn(linkVariants({ variant: 'default' }), 'break-all')}>
       {children}
       <ExternalLinkIcon size={12} className="shrink-0" />
     </a>
