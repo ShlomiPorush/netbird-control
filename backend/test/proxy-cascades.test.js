@@ -224,3 +224,12 @@ test('a 404 on the service delete ends as already gone, without touching its res
     assert.deepEqual(out.cleanedResources, []);
     assert.deepEqual(resourceWrites(), []);
 });
+
+test('a resource whose delete fails after the service was deleted is reported, not swallowed', async () => {
+    reset({ services: [svcWith('s1', ['resA', 'resB'])] });
+    answers['DELETE /api/networks/netA/resources/resA'] = { status: 403, body: { message: 'in use' } };
+    const out = await deleteProxyService('s1', editAll);
+    assert.ok(writes().includes('DELETE /api/reverse-proxies/services/s1'));
+    assert.deepEqual(out.cleanedResources, ['b.internal']);
+    assert.deepEqual(out.failedResources, ['a.internal']);
+});

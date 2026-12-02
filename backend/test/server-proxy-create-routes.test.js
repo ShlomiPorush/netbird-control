@@ -133,6 +133,37 @@ test('a refusal masks every sent secret before it is shortened, longest first, s
     for (const piece of [...fragments(long), ...fragments(short)]) assert.ok(!seen.includes(piece), `fragment ${piece} leaked: ${seen}`);
 });
 
+test('delete: a resource left behind is answered and audited, and a 404 on the delete is not audited', async () => {
+    const stored = { id: 'svc-d', domain: 'd.example.com', mode: 'http', enabled: true, proxy_cluster: 'c1', targets: [{ target_type: 'domain', target_id: 'r-left', port: 80, protocol: 'http', enabled: true }], auth: {} };
+    let deleteAnswer = { status: 200, body: {} };
+    const keep = h.netbird.answers[SERVICES];
+    h.netbird.answers[SERVICES] = [];
+    h.netbird.answers[`${SERVICES}/svc-d`] = (method) => (method === 'GET' ? { status: 200, body: stored } : deleteAnswer);
+    h.netbird.answers['/api/networks'] = [{ id: 'n-left', name: 'Left', resources: ['r-left'] }];
+    h.netbird.answers['/api/networks/n-left/resources/r-left'] = (method) => (method === 'GET'
+        ? { status: 200, body: { id: 'r-left', name: 'left.internal', address: 'left.internal', groups: [] } }
+        : { status: 403, body: { message: 'in use' } });
+    try {
+        audits.length = 0;
+        const r = await h.call('admin', 'DELETE', '/api/reverse-proxy-services/svc-d');
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual({ cleaned: r.json.cleanedResources, failed: r.json.failedResources }, { cleaned: [], failed: ['left.internal'] });
+        const entry = audits.find(a => a.action === 'proxy.delete');
+        assert.ok(entry, 'the delete is audited');
+        assert.equal(entry.meta.failedResources, 'left.internal');
+
+        audits.length = 0;
+        deleteAnswer = { status: 404, body: { message: 'not found' } };
+        const gone = await h.call('admin', 'DELETE', '/api/reverse-proxy-services/svc-d');
+        assert.equal(gone.status, 200, gone.text);
+        assert.equal(gone.json.alreadyGone, true);
+        assert.equal(audits.filter(a => a.action === 'proxy.delete').length, 0);
+    } finally {
+        h.netbird.answers[SERVICES] = keep;
+        for (const k of [`${SERVICES}/svc-d`, '/api/networks', '/api/networks/n-left/resources/r-left']) delete h.netbird.answers[k];
+    }
+});
+
 test('domains: a failed read is an error, a confirmed list keeps its array shape', async () => {
     h.netbird.answers['/api/reverse-proxies/domains'] = () => ({ status: 500, body: { message: 'boom' } });
     const failed = await h.call('admin', 'GET', '/api/reverse-proxy-domains');

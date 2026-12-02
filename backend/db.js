@@ -2071,7 +2071,7 @@ async function updateProxyService(id, patch = {}, opts = {}) {
         throw e;
     }
     bustReverseProxyCache();
-    const syncedResources = toggled ? await syncLinkedProxyResources(linked, mode) : [];
+    const syncedResources = toggled ? (await syncLinkedProxyResources(linked, mode)).done : [];
     return { id, syncedResources };
 }
 
@@ -2112,29 +2112,26 @@ async function linkedProxyResourceChanges(svc, mode) {
 
 async function syncLinkedProxyResources(changes, mode) {
     const done = [];
+    const failed = [];
     for (const { rid, networkId, r } of changes) {
+        const name = (r && r.name) || rid;
         try {
-            if (mode === 'delete') {
-                let name = rid;
-                try { name = ((await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`)) || {}).name || rid; } catch { /* keep id */ }
-                await deleteResource(networkId, rid);
-                done.push(name);
-            } else {
-                // Read again and write under the target lock (setResourceEnabled), never from the
-                // earlier read: the groups may have changed since.
-                await setResourceEnabled(networkId, rid, mode === 'enable');
-                done.push(r.name || rid);
-            }
-        } catch (e) { console.error('[proxy] linked resource sync failed:', mode, rid, e.message); }
+            if (mode === 'delete') await deleteResource(networkId, rid);
+            else await setResourceEnabled(networkId, rid, mode === 'enable');
+            done.push(name);
+        } catch (e) {
+            console.error('[proxy] linked resource sync failed:', mode, rid, e.message);
+            failed.push(name);
+        }
     }
     if (done.length) bustNbCaches('policies', 'gref', 'usage');
-    return done;
+    return { done, failed };
 }
 
 async function deleteProxyService(id, opts = {}) {
     const alreadyGone = () => {
         bustReverseProxyCache();
-        return { ok: true, alreadyGone: true, domain: '', cleanedResources: [] };
+        return { ok: true, alreadyGone: true, domain: '', cleanedResources: [], failedResources: [] };
     };
     const svc = await readProxyService(id);
     if (!svc) return alreadyGone();
@@ -2144,8 +2141,8 @@ async function deleteProxyService(id, opts = {}) {
     if (resp && resp.status === 404) return alreadyGone();
     if (!nbWriteOk(resp)) throw proxyWriteFailed(resp, "Couldn't delete the service in NetBird.", PROXY_UNCONFIRMED_CHANGE);
     bustReverseProxyCache();
-    const cleanedResources = await syncLinkedProxyResources(linked, 'delete');
-    return { ok: true, domain: svc.domain || '', cleanedResources };
+    const { done, failed } = await syncLinkedProxyResources(linked, 'delete');
+    return { ok: true, domain: svc.domain || '', cleanedResources: done, failedResources: failed };
 }
 
 async function exposeDockerService(cfg = {}, opts = {}) {

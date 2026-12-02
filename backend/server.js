@@ -3068,8 +3068,11 @@ app.delete('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async
         const viewer = await getViewer(req);
         const out = await deleteProxyService(req.params.id, { canEditNetwork: networkEditCheck(viewer) });
         if (!out.alreadyGone) {
-            audit(viewer, 'proxy.delete', out.domain || req.params.id,
-                out.cleanedResources.length ? { deletedResources: out.cleanedResources.join(', ') } : undefined);
+            const meta = {
+                ...(out.cleanedResources.length ? { deletedResources: out.cleanedResources.join(', ') } : {}),
+                ...(out.failedResources.length ? { failedResources: out.failedResources.join(', ') } : {}),
+            };
+            audit(viewer, 'proxy.delete', out.domain || req.params.id, Object.keys(meta).length ? meta : undefined);
         }
         res.json(out);
     } catch (err) {
