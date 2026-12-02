@@ -12,7 +12,7 @@ export function ProfileBadge({ profileName }: { profileName: string }) {
         </div>
       }
     >
-      <Badge variant="blue" className="gap-1.5 shrink-0" data-testid="policy-profile-badge">
+      <Badge variant="blueDark" className="gap-1.5 shrink-0" data-testid="policy-profile-badge">
         <Layers size={11} />
         Profile
       </Badge>

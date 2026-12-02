@@ -128,7 +128,7 @@ export function TidyNamesModal({ onClose }: { onClose: () => void }) {
                       </span>
                       <span className="block text-xs text-nb-gray-400 truncate">{it.resourceName}</span>
                     </span>
-                    {it.shared && <Badge variant="blue" className="shrink-0">Shared</Badge>}
+                    {it.shared && <Badge variant="blueDark" className="shrink-0">Shared</Badge>}
                     <Badge variant="gray" className="shrink-0 uppercase">{it.protocol}</Badge>
                   </label>
                 ))}
