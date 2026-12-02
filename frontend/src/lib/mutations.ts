@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { PolicyInput, PolicyEditInput, Template, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, ExposeDockerInput, UpdateProxyServiceInput, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig } from './types';
+import type { PolicyInput, PolicyEditInput, Template, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, ExposeDockerInput, UpdateProxyServiceInput, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -537,29 +537,27 @@ export function useDryRunAutomation() {
   });
 }
 
-// Admin only.
 export function useSavePeerMeta() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, note, tags }: { id: string; note: string; tags: string[] }) =>
-      api.put(`/api/peers/${encodeURIComponent(id)}/meta`, { note, tags }),
-    onSuccess: (_r, vars) => {
+    mutationFn: ({ id, note, tags }: { id: string; note?: string; tags?: string[] }) =>
+      api.put<{ note: string; tags: string[] }>(`/api/peers/${encodeURIComponent(id)}/meta`, { note, tags }),
+    onSuccess: (saved, vars) => {
+      qc.setQueryData<PeerDetail>(['peer-detail', vars.id], (old) => (old ? { ...old, note: saved.note, tags: saved.tags } : old));
       qc.invalidateQueries({ queryKey: ['peers'] });
       qc.invalidateQueries({ queryKey: ['peer-detail', vars.id] });
-      qc.invalidateQueries({ queryKey: ['peer-tags'] });
     },
   });
 }
 
-// Merges: existing tags and notes stay.
 export function useBulkTagPeers() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ ids, tags }: { ids: string[]; tags: string[] }) =>
       api.post<{ updated: number }>('/api/peers/bulk-tags', { ids, tags }),
-    onSuccess: () => {
+    onSuccess: (_r, vars) => {
       qc.invalidateQueries({ queryKey: ['peers'] });
-      qc.invalidateQueries({ queryKey: ['peer-tags'] });
+      vars.ids.forEach((id) => qc.invalidateQueries({ queryKey: ['peer-detail', id] }));
     },
   });
 }
@@ -667,7 +665,10 @@ export function useDeletePeer() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del(`/api/peers/${encodeURIComponent(id)}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['peers'] }),
+    onSuccess: (_r, id) => {
+      qc.invalidateQueries({ queryKey: ['peers'] });
+      qc.invalidateQueries({ queryKey: ['peer-detail', id] });
+    },
   });
 }
 
@@ -687,7 +688,10 @@ export function useBulkDeletePeers() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => api.post<BulkDeleteResult>('/api/peers/bulk-delete', { ids }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['peers'] }),
+    onSuccess: (_r, ids) => {
+      qc.invalidateQueries({ queryKey: ['peers'] });
+      ids.forEach((id) => qc.invalidateQueries({ queryKey: ['peer-detail', id] }));
+    },
   });
 }
 

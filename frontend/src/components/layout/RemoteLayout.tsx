@@ -2,9 +2,9 @@ import { Suspense, useEffect } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useViewer } from '@/contexts/ViewerContext';
 import { LoadingState } from '@/components/ui';
-import { AccountMenu, useTenantFallback } from './TopBar';
+import { AccountMenu } from './TopBar';
+import { useTenantFallback } from './tenant';
 import { useAppShell } from './useAppShell';
 
 /** The Remote Access shell: a page of its own, without the portal's sidebar and top bar. Only the
@@ -12,8 +12,6 @@ import { useAppShell } from './useAppShell';
 export function RemoteLayout() {
   const appName = useAppShell()?.appName || 'NetBird Control';
   const { effective, toggle } = useTheme();
-  const { viewer } = useViewer();
-  // A launch link in a tab that still points at a removed tenant goes on in the main account.
   useTenantFallback();
   // No browser menu on a right click anywhere on this page (menus and panels it opens included);
   // text fields keep theirs, for paste.
@@ -40,7 +38,7 @@ export function RemoteLayout() {
             className="flex h-9 w-9 items-center justify-center rounded-md text-nb-gray-500 hover:bg-nb-gray-200 dark:text-nb-gray-400 dark:hover:bg-nb-gray-900 transition-colors">
             {effective === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          {viewer.authEnabled && <AccountMenu />}
+          <AccountMenu />
         </div>
       </header>
 

@@ -9,7 +9,10 @@ import path from 'node:path';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@': path.resolve(__dirname, 'src') },
+    alias: {
+      '@nb': path.resolve(__dirname, 'src/netbird-dashboard'),
+      '@': path.resolve(__dirname, 'src'),
+    },
   },
   server: {
     port: 5173,

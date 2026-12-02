@@ -8,8 +8,11 @@ RUN npm install
 # stays cached, so it's still fast.
 ARG CACHEBUST=0
 COPY frontend/ ./
+# SOURCE_URL: the address of the exact source this image is built from, shown as the version link.
+# Release builds pass the release tag's address. Without it, the link points at the repository's home page.
+ARG SOURCE_URL=
 # vite.config.ts outDir is '../backend/public' → emits to /backend/public
-RUN npm run build:only
+RUN VITE_SOURCE_URL="$SOURCE_URL" npm run build:only
 
 # ── Base: backend dependency layer ──
 FROM node:24-alpine AS base
@@ -27,6 +30,7 @@ COPY backend/lib/ ./lib/
 # The Windows diagnostics script - served as a download by the Troubleshoot page.
 COPY backend/scripts/ ./scripts/
 COPY --from=web /backend/public ./public
+COPY frontend/src/netbird-dashboard/LICENSE frontend/src/netbird-dashboard/NOTICE.md ./licenses/netbird-dashboard/
 # Run as the built-in non-root `node` user (drops root inside the container).
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node
@@ -46,6 +50,7 @@ COPY backend/lib/ ./lib/
 # The Windows diagnostics script - served as a download by the Troubleshoot page.
 COPY backend/scripts/ ./scripts/
 COPY --from=web /backend/public ./public
+COPY frontend/src/netbird-dashboard/LICENSE frontend/src/netbird-dashboard/NOTICE.md ./licenses/netbird-dashboard/
 # Run as the built-in non-root `node` user (drops root inside the container).
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node

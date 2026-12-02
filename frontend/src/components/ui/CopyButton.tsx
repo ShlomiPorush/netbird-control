@@ -2,21 +2,38 @@ import { useState, type ReactNode } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-async function copyText(value: string) {
-  try {
-    if (navigator.clipboard?.writeText) {
+export async function copyText(value: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
       await navigator.clipboard.writeText(value);
-      return;
+      return true;
+    } catch {
+      return copyWithTextarea(value);
     }
-  } catch { /* fall through to legacy path */ }
+  }
+  return copyWithTextarea(value);
+}
+
+function copyWithTextarea(value: string): boolean {
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const host = active?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ?? document.body;
   const ta = document.createElement('textarea');
   ta.value = value;
+  ta.setAttribute('readonly', '');
   ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.left = '0';
   ta.style.opacity = '0';
-  document.body.appendChild(ta);
+  host.appendChild(ta);
   ta.select();
-  try { document.execCommand('copy'); } catch { /* ignore */ }
-  document.body.removeChild(ta);
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    host.removeChild(ta);
+    active?.focus({ preventScroll: true });
+  }
 }
 
 /** A small icon button that copies `value` to the clipboard, with a brief check on success. */
@@ -25,7 +42,7 @@ export function CopyButton({ value, className, title = 'Copy', size = 13 }: { va
   const onCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    await copyText(value);
+    if (!(await copyText(value))) return;
     setDone(true);
     setTimeout(() => setDone(false), 1200);
   };

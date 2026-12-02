@@ -1,0 +1,107 @@
+import { Home, Activity, ShieldCheck, Shield, Users, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay } from 'lucide-react';
+import { useViewer } from '@/contexts/ViewerContext';
+import { usePendingRequestCount, useMspStatus } from '@/lib/queries';
+import { getTenantMode } from '@/lib/api';
+import { useRemoteSessions } from '@/components/remote/RemoteSessions';
+
+export type NavIcon = typeof Activity;
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: NavIcon;
+  adminOnly?: boolean;
+  perm?: string;
+  accessHub?: boolean;
+  mspOnly?: boolean;
+  visibleInTenantMode?: boolean;
+  end?: boolean;
+  badge?: 'pendingRequests' | 'remoteSessions';
+  remoteAccess?: boolean;
+}
+
+interface NavSection {
+  title?: string;
+  items: NavItem[];
+}
+
+export interface VisibleNavItem {
+  to: string;
+  label: string;
+  icon: NavIcon;
+  end?: boolean;
+  count: number;
+}
+
+export interface VisibleNavSection {
+  title?: string;
+  items: VisibleNavItem[];
+}
+
+const NAV: NavSection[] = [
+  {
+    items: [
+      { to: '/', label: 'Home', icon: Home, end: true, visibleInTenantMode: true },
+      { to: '/activity', label: 'Activity', icon: Activity, visibleInTenantMode: true },
+    ],
+  },
+  {
+    title: 'Identity',
+    items: [
+      { to: '/peers', label: 'Peers', icon: MonitorSmartphone, visibleInTenantMode: true },
+      { to: '/users', label: 'Users & Groups', icon: Users, adminOnly: true, visibleInTenantMode: true },
+    ],
+  },
+  {
+    title: 'Network',
+    items: [
+      { to: '/policies', label: 'Policies', icon: Shield, adminOnly: true, visibleInTenantMode: true },
+      { to: '/networks', label: 'Networks', icon: Network, visibleInTenantMode: true },
+      { to: '/reverse-proxy', label: 'Reverse Proxy', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true },
+    ],
+  },
+  {
+    title: 'Access',
+    items: [
+      { to: '/remote-access', label: 'Remote Access', icon: MonitorPlay, remoteAccess: true, badge: 'remoteSessions' },
+      { to: '/request-access', label: 'Request Access', icon: KeyRound },
+      { to: '/access', label: 'Access Management', icon: ClipboardCheck, accessHub: true, badge: 'pendingRequests', visibleInTenantMode: true },
+    ],
+  },
+  {
+    title: 'Administration',
+    items: [
+      { to: '/admin', label: 'Admin', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true },
+      { to: '/tenants', label: 'Tenants', icon: Building2, adminOnly: true, mspOnly: true },
+      { to: '/operations', label: 'Operations', icon: Wrench, adminOnly: true, visibleInTenantMode: true },
+      { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true, visibleInTenantMode: true },
+    ],
+  },
+];
+
+export const TROUBLESHOOT_ITEM = { to: '/troubleshoot', label: 'Troubleshoot', icon: Stethoscope };
+
+export function useNavSections(): VisibleNavSection[] {
+  const { restricted, tenantAdmin, canApprove, can, canCheckAccess, viewer } = useViewer();
+  const mspAvailable = !!useMspStatus(!restricted).data?.available;
+  const inTenantMode = !!getTenantMode();
+  const pending = usePendingRequestCount(canApprove && !inTenantMode).data?.count || 0;
+  const openSessions = useRemoteSessions().count;
+
+  const visible = (n: NavItem) => {
+    if (inTenantMode && !n.visibleInTenantMode) return false;
+    if (n.mspOnly && (!mspAvailable || restricted)) return false;
+    if (n.remoteAccess) return !!viewer?.remoteAccess;
+    if (n.accessHub) return !restricted || canApprove || can('temp.manage') || tenantAdmin || canCheckAccess;
+    if (n.adminOnly && !tenantAdmin && !(n.perm && can(n.perm))) return false;
+    return true;
+  };
+  const countOf = (n: NavItem) => (n.badge === 'pendingRequests' ? pending : n.badge === 'remoteSessions' ? openSessions : 0);
+
+  return NAV
+    .map((s) => ({
+      title: s.title,
+      items: s.items.filter(visible).map((n) => ({ to: n.to, label: n.label, icon: n.icon, end: n.end, count: countOf(n) })),
+    }))
+    .filter((s) => s.items.length > 0);
+}

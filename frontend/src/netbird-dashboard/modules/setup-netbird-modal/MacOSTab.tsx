@@ -1,0 +1,206 @@
+// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@nb/components/Accordion";
+import Button from "@nb/components/Button";
+import Code from "@nb/components/Code";
+import Separator from "@nb/components/Separator";
+import Steps from "@nb/components/Steps";
+import TabsContentPadding, { TabsContent } from "@nb/components/Tabs";
+import { GRPC_API_ORIGIN, pkgsDownloadUrl } from "@nb/utils/netbird";
+import {
+  BeerIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  PackageOpenIcon,
+  TerminalSquareIcon,
+} from "lucide-react";
+import React from "react";
+import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
+import {
+  ManagementUrlStep,
+  NetBirdUpCommand,
+  RoutingPeerSetupKeyInfo,
+} from "@nb/modules/setup-netbird-modal/SetupModal";
+
+type Props = {
+  setupKey?: string;
+  setupKeyContent?: React.ReactNode;
+  setupKeyPlaceholder?: string;
+  showSetupKeyInfo?: boolean;
+  hostname?: string;
+};
+export default function MacOSTab({
+  setupKey,
+  setupKeyContent,
+  setupKeyPlaceholder,
+  showSetupKeyInfo,
+  hostname,
+}: Readonly<Props>) {
+  // Mirrors WindowsTab: server flow (setupKeyContent present) forces
+  // the CLI run branch so the netbird up command stays visible while
+  // the operator generates a key.
+  const useCliRun = !!setupKey || !!setupKeyContent;
+  const baseMgmtStep = 2;
+  const keyStep = GRPC_API_ORIGIN ? 3 : 2;
+  const runStep = keyStep + (setupKeyContent ? 1 : 0);
+  const usingSetupKeyParam = !!setupKey || !!setupKeyPlaceholder;
+  return (
+    <TabsContent value={String(OperatingSystem.APPLE)}>
+      <TabsContentPadding>
+        <p className={"font-medium flex gap-3 items-center text-base"}>
+          <PackageOpenIcon size={16} />
+          Install on macOS
+        </p>
+        <Steps>
+          <Steps.Step step={1}>
+            <div className={"flex items-center gap-1 text-sm font-light"}>
+              Download and run macOS Installer
+            </div>
+            <div className={"flex gap-4 mt-1 flex-wrap"}>
+              <a
+                href={pkgsDownloadUrl("macos/universal")}
+                target={"_blank"} rel={"noopener noreferrer"}
+              >
+                <Button variant={"primary"}>
+                  <DownloadIcon size={14} />
+                  Download NetBird
+                </Button>
+              </a>
+            </div>
+          </Steps.Step>
+
+          {GRPC_API_ORIGIN && (
+            <Steps.Step step={baseMgmtStep}>
+              <ManagementUrlStep trayName={"menu bar"} />
+            </Steps.Step>
+          )}
+
+          {setupKeyContent && (
+            <Steps.Step step={keyStep}>{setupKeyContent}</Steps.Step>
+          )}
+
+          {useCliRun ? (
+            <Steps.Step step={runStep} line={false}>
+              <p>
+                Open Terminal and run NetBird{" "}
+                {showSetupKeyInfo && <RoutingPeerSetupKeyInfo />}
+              </p>
+
+              <NetBirdUpCommand
+                setupKey={setupKey}
+                setupKeyPlaceholder={setupKeyPlaceholder}
+                hostname={hostname}
+              />
+            </Steps.Step>
+          ) : (
+            <>
+              <Steps.Step step={runStep}>
+                <p>
+                  {/* eslint-disable-next-line react/no-unescaped-entities */}
+                  Click on "Connect" from the NetBird icon in your menu bar
+                </p>
+              </Steps.Step>
+              <Steps.Step step={runStep + 1} line={false}>
+                <p>Sign up using your email address</p>
+              </Steps.Step>
+            </>
+          )}
+        </Steps>
+      </TabsContentPadding>
+      <Separator />
+      <TabsContentPadding>
+        <Accordion type="single" collapsible>
+          <AccordionItem value="item-1">
+            <AccordionTrigger>
+              <TerminalSquareIcon size={16} />
+              Install manually with Terminal
+            </AccordionTrigger>
+            <AccordionContent>
+              <Steps>
+                <Steps.Step step={1}>
+                  <Code>
+                    curl -fsSL https://pkgs.netbird.io/install.sh | sh
+                  </Code>
+                </Steps.Step>
+                <Steps.Step step={2} line={false}>
+                  <p>
+                    Run NetBird {!usingSetupKeyParam && "and log in the browser"}
+                    {showSetupKeyInfo && <RoutingPeerSetupKeyInfo />}
+                  </p>
+                  <NetBirdUpCommand
+                    setupKey={setupKey}
+                    setupKeyPlaceholder={setupKeyPlaceholder}
+                    hostname={hostname}
+                  />
+                </Steps.Step>
+              </Steps>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </TabsContentPadding>
+      <Separator />
+      <TabsContentPadding>
+        <Accordion type="single" collapsible>
+          <AccordionItem value="item-1">
+            <AccordionTrigger>
+              <BeerIcon size={16} /> Install manually with HomeBrew
+            </AccordionTrigger>
+            <AccordionContent>
+              <Steps>
+                <Steps.Step step={1}>
+                  <p>Download and install HomeBrew</p>
+                  <div className={"flex gap-4"}>
+                    <a href={"https://brew.sh/"} target={"_blank"} rel={"noopener noreferrer"}>
+                      <Button variant={"primary"}>
+                        <ExternalLinkIcon size={14} />
+                        HomeBrew Installation Guide
+                      </Button>
+                    </a>
+                  </div>
+                </Steps.Step>
+                <Steps.Step step={2}>
+                  <p>Install NetBird </p>
+                  <Code
+                    codeToCopy={[
+                      `brew install netbirdio/tap/netbird`,
+                      `brew install --cask netbirdio/tap/netbird-ui`,
+                    ].join("\n")}
+                  >
+                    <Code.Comment># for CLI only</Code.Comment>
+                    <Code.Line>brew install netbirdio/tap/netbird</Code.Line>
+                    <Code.Comment># for GUI package</Code.Comment>
+                    <Code.Line>
+                      brew install --cask netbirdio/tap/netbird-ui
+                    </Code.Line>
+                  </Code>
+                </Steps.Step>
+                <Steps.Step step={3}>
+                  <p>Start NetBird daemon</p>
+                  <Code>
+                    <Code.Line>sudo netbird service install</Code.Line>
+                    <Code.Line>sudo netbird service start</Code.Line>
+                  </Code>
+                </Steps.Step>
+                <Steps.Step step={4} line={false}>
+                  <p>
+                    Run NetBird {!usingSetupKeyParam && "and log in the browser"}
+                    {showSetupKeyInfo && <RoutingPeerSetupKeyInfo />}
+                  </p>
+                  <NetBirdUpCommand
+                    setupKey={setupKey}
+                    setupKeyPlaceholder={setupKeyPlaceholder}
+                    hostname={hostname}
+                  />
+                </Steps.Step>
+              </Steps>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </TabsContentPadding>
+    </TabsContent>
+  );
+}
