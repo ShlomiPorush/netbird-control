@@ -14,7 +14,7 @@ import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
 import { getAvatarStyle } from '@nb/utils/avatar';
 import { generateColorFromUser } from '@nb/utils/helpers';
 import { type EventColumnContext, makeEventsColumns } from '@nb/modules/reverse-proxy/events/ReverseProxyEventsTable';
-import { HIDDEN_PAIR_COLUMNS, hiddenFilterColumns } from '@/components/proxy/ProxyLogsFilters';
+import { HIDDEN_PAIR_COLUMNS, hiddenFilterColumns, SyncPageSize } from '@/components/proxy/ProxyLogsFilters';
 import { formatBytes, formatTimestamp } from '@/lib/logfmt';
 import { LOG_FILTER, nextPairLimit, PAIR_EXPANSION_LIMIT, pairLogFilters } from '@/lib/proxyPages';
 import { type ProxyLogFilters, useProxyAccessLogs } from '@/lib/queries';
@@ -187,6 +187,8 @@ type Props = {
   rows: SummaryRow[];
   isLoading: boolean;
   hasFilters: boolean;
+  perPage: number;
+  onPerPage: (n: number) => void;
   search: string;
   onSearch: (value: string) => void;
   filters: ProxyLogFilters;
@@ -203,7 +205,7 @@ type Props = {
 };
 
 export function ProxyLogsSummary({
-  rows, isLoading, hasFilters, search, onSearch, filters, columnFilters, onColumnFiltersChange,
+  rows, isLoading, hasFilters, perPage, onPerPage, search, onSearch, filters, columnFilters, onColumnFiltersChange,
   menuFilters, chipFilters, columnContext, onDrill, onRefresh, onResetFilters, toolbarStart, headingTarget,
 }: Props) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'lastSeen', desc: true }]);
@@ -219,7 +221,7 @@ export function ProxyLogsSummary({
       columns={summaryColumns}
       keepStateInLocalStorage={false}
       keepFiltersInLocalStorage={false}
-      initialPageSize={25}
+      initialPageSize={perPage}
       paginationPaddingClassName="px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"
       manualFiltering={true}
       globalFilter={search}
@@ -249,6 +251,7 @@ export function ProxyLogsSummary({
     >
       {(table) => (
         <>
+          <SyncPageSize table={table} perPage={perPage} onPerPage={onPerPage} />
           {toolbarStart}
           <TableFiltersButton table={table} filters={menuFilters} />
           <DataTableRowsPerPage table={table} />

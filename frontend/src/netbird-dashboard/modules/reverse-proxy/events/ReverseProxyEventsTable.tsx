@@ -16,10 +16,9 @@ import type {
   ColumnDef,
   ColumnFiltersState,
   SortingState,
-  Table,
 } from "@tanstack/react-table";
 import { ExternalLinkIcon } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import ReverseProxyIcon from "@nb/assets/icons/ReverseProxyIcon";
 import ReverseProxyEventExpandedRow from "@nb/modules/reverse-proxy/events/ReverseProxyEventExpandedRow";
 import { ReverseProxyEventsAuthMethodCell } from "@nb/modules/reverse-proxy/events/ReverseProxyEventsAuthMethodCell";
@@ -36,6 +35,7 @@ import { ReverseProxyEventsUserCell } from "@nb/modules/reverse-proxy/events/Rev
 import {
   HIDDEN_PAIR_COLUMNS,
   hiddenFilterColumns,
+  SyncPageSize,
 } from "@/components/proxy/ProxyLogsFilters";
 import { ProxyLogCards } from "@/components/proxy/ProxyLogCells";
 import { LOG_FILTER } from "@/lib/proxyPages";
@@ -136,22 +136,6 @@ export const makeEventsColumns = ({
   ]),
 ];
 
-function SyncPageSize({
-  table,
-  perPage,
-  onPerPage,
-}: {
-  table: Table<ProxyAccessLog>;
-  perPage: number;
-  onPerPage: (n: number) => void;
-}) {
-  const size = table.getState().pagination.pageSize;
-  useEffect(() => {
-    if (size !== perPage) onPerPage(size);
-  }, [size, perPage, onPerPage]);
-  return null;
-}
-
 type Props = {
   logs: ProxyAccessLog[];
   isLoading: boolean;
@@ -237,7 +221,14 @@ export default function ReverseProxyEventsTable({
         renderExpandedRow={(event) => (
           <ReverseProxyEventExpandedRow event={event} onViewRaw={onViewRaw} />
         )}
-        mobileRows={(table) => <ProxyLogCards table={table} />}
+        mobileRows={(table) => (
+          <ProxyLogCards
+            table={table}
+            renderExpanded={(event) => (
+              <ReverseProxyEventExpandedRow event={event} onViewRaw={onViewRaw} />
+            )}
+          />
+        )}
         searchPlaceholder={"Search by IP, host, path, user..."}
         noResultsTitle={"No Matching Requests"}
         noResultsDescription={"Try different filters."}

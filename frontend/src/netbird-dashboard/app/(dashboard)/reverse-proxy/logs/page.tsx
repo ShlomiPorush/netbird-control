@@ -25,6 +25,7 @@ import {
   ProxyLogsSummary,
   type SummaryRow,
 } from "@/components/proxy/ProxyLogsSummary";
+import { LogLoader, useSettledDelay } from "@/components/ui/LogLoader";
 import { Pagination } from "@/components/ui/Pagination";
 import { api } from "@/lib/api";
 import {
@@ -180,6 +181,9 @@ export default function ReverseProxyLogsPage() {
   );
 
   const logs = logsQ.data?.logs ?? [];
+  const loader = useSettledDelay(
+    view === "detailed" ? logsQ.isLoading : summaryQ.isLoading,
+  );
   const notAvailable =
     view === "detailed" && !!logsQ.data && !logsQ.data.available && !logs.length;
 
@@ -196,7 +200,11 @@ export default function ReverseProxyLogsPage() {
         </Paragraph>
       </div>
 
-      {notAvailable ? (
+      {loader.visible ? (
+        <div className={"nb-legacy"}>
+          <LogLoader done={loader.done} label={"Loading Access Logs…"} />
+        </div>
+      ) : notAvailable ? (
         <GetStartedTest
           icon={
             <SquareIcon
@@ -217,6 +225,8 @@ export default function ReverseProxyLogsPage() {
           rows={summaryRows}
           isLoading={summaryQ.isPending}
           hasFilters={hasFilters}
+          perPage={perPage}
+          onPerPage={onPerPage}
           search={search}
           onSearch={onSearch}
           filters={filters}

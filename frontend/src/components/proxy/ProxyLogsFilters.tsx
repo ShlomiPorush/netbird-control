@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import type { ColumnDef } from '@tanstack/react-table';
+import { useEffect, useMemo } from 'react';
+import type { ColumnDef, Table } from '@tanstack/react-table';
 import ButtonGroup from '@nb/components/ButtonGroup';
 import { formatRadioChip, type RadioOption, RadioPicker } from '@nb/components/table/filters/RadioPicker';
 import { TextInputPicker } from '@nb/components/table/filters/TextInputPicker';
@@ -8,6 +8,14 @@ import type { TableFilterDef } from '@nb/components/table/TableFilters';
 import { LOG_FILTER, type LogServiceFilter } from '@/lib/proxyPages';
 
 export type LogsView = 'summary' | 'detailed';
+
+export function SyncPageSize<T>({ table, perPage, onPerPage }: { table: Table<T>; perPage: number; onPerPage: (n: number) => void }) {
+  const size = table.getState().pagination.pageSize;
+  useEffect(() => {
+    if (size !== perPage) onPerPage(size);
+  }, [size, perPage, onPerPage]);
+  return null;
+}
 
 const STATUS_OPTIONS: RadioOption<string | undefined>[] = [
   { value: undefined, label: 'All', dotClass: 'bg-nb-gray-500' },

@@ -1,3 +1,4 @@
+import { type ReactNode, useState } from 'react';
 import type { Table } from '@tanstack/react-table';
 import { ShieldAlert } from 'lucide-react';
 import Badge from '@nb/components/Badge';
@@ -31,28 +32,41 @@ export function CrowdSecBadge({ event }: { event: ProxyAccessLog }) {
   );
 }
 
-export function ProxyLogCards({ table }: { table: Table<ProxyAccessLog> }) {
+export function ProxyLogCards({ table, renderExpanded }: { table: Table<ProxyAccessLog>; renderExpanded: (e: ProxyAccessLog) => ReactNode }) {
   return (
     <div className="p-default flex flex-col gap-2.5">
-      {table.getRowModel().rows.map(({ original: e, id }) => {
-        const code = Number(e.status_code) || 0;
-        const ok = code >= 200 && code < 400;
-        return (
-          <div key={id} className="min-w-0 rounded-lg border border-nb-gray-900 bg-nb-gray-940 p-3" data-log-card>
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="min-w-0 flex-1 truncate font-mono text-[0.82rem] text-nb-gray-100">{e.host || '-'}{e.path || ''}</span>
-              {isL4Event(e) ? <Badge variant="gray" size="xs" className="uppercase">{e.protocol}</Badge> : <Badge variant={ok ? 'green' : 'red'} size="xs">{code || '-'}</Badge>}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-nb-gray-400">
-              <ReverseProxyEventsTimeCell timestamp={e.timestamp} className="min-w-0 [&>div]:p-0 [&>div]:flex-row [&>div]:gap-1.5" />
-              {e.country_code && <RoundedFlag country={e.country_code} size={11} />}
-              <span className="font-mono">{e.source_ip || ''}</span>
-              {e.userName && <span className="truncate">{e.userName}</span>}
-            </div>
-            <CrowdSecLine event={e} />
-          </div>
-        );
-      })}
+      {table.getRowModel().rows.map(({ original: e, id }) => (
+        <ProxyLogCard key={id} event={e} renderExpanded={renderExpanded} />
+      ))}
+    </div>
+  );
+}
+
+function ProxyLogCard({ event: e, renderExpanded }: { event: ProxyAccessLog; renderExpanded: (e: ProxyAccessLog) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const code = Number(e.status_code) || 0;
+  const ok = code >= 200 && code < 400;
+  return (
+    <div className="min-w-0 overflow-hidden rounded-lg border border-nb-gray-900 bg-nb-gray-940" data-log-card>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="block w-full min-w-0 p-3 text-left active:bg-nb-gray-930 transition-colors"
+      >
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <span className="min-w-0 flex-1 truncate font-mono text-[0.82rem] text-nb-gray-100">{e.host || '-'}{e.path || ''}</span>
+          {isL4Event(e) ? <Badge variant="gray" size="xs" className="uppercase">{e.protocol}</Badge> : <Badge variant={ok ? 'green' : 'red'} size="xs">{code || '-'}</Badge>}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-nb-gray-400">
+          <ReverseProxyEventsTimeCell timestamp={e.timestamp} className="min-w-0 [&>div]:p-0 [&>div]:flex-row [&>div]:gap-1.5" />
+          {e.country_code && <RoundedFlag country={e.country_code} size={11} />}
+          <span className="font-mono">{e.source_ip || ''}</span>
+          {e.userName && <span className="truncate">{e.userName}</span>}
+        </div>
+        <CrowdSecLine event={e} />
+      </button>
+      {open && renderExpanded(e)}
     </div>
   );
 }
