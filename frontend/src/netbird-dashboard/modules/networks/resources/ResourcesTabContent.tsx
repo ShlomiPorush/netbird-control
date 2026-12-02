@@ -101,6 +101,7 @@ export const ResourcesTabContent = ({
       (prev) => {
         const next = new URLSearchParams(prev);
         next.delete("resource");
+        next.set("tab", "resources");
         return next;
       },
       { replace: true },
