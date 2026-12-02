@@ -2042,15 +2042,15 @@ async function updateProxyService(id, patch = {}, opts = {}) {
     const body = { ...raw };
     applyProtection(body, patch, raw);
     if (patch.name !== undefined) body.name = String(patch.name).trim() || raw.name;
-    const toggled = patch.enabled !== undefined;
-    if (toggled) body.enabled = !!patch.enabled;
+    const setsEnabled = patch.enabled !== undefined;
+    if (setsEnabled) body.enabled = !!patch.enabled;
     const mode = patch.enabled ? 'enable' : 'disable';
     let linked = [];
     let created = [];
     if (patch.targets !== undefined) {
         if (!Array.isArray(patch.targets) || !patch.targets.length) throw new Error('at least one target is required');
         const plan = await planContainerTargets(patch.targets, canEdit);
-        if (toggled) {
+        if (setsEnabled) {
             const planned = plan.filter(p => !p.networkId || p.resourceId).map(p => buildProxyTarget(p.networkId
                 ? { ...p.t, type: 'domain', target_type: 'domain', id: p.resourceId, target_id: p.resourceId } : p.t));
             linked = await linkedProxyResourceChanges({ id, targets: planned }, mode);
@@ -2058,7 +2058,7 @@ async function updateProxyService(id, patch = {}, opts = {}) {
         }
         const materialized = await materializeContainerTargets(plan);
         created = materialized.created;
-        if (toggled && mode === 'disable') linked = linked.concat(created.map(c => ({ rid: c.resourceId, networkId: c.networkId, r: { name: c.address } })));
+        if (setsEnabled && mode === 'disable') linked = linked.concat(created.map(c => ({ rid: c.resourceId, networkId: c.networkId, r: { name: c.address } })));
         try { body.targets = keepStoredUpstream(raw.targets, patch.targets, mergeProxyTargets(raw.targets, materialized.targets.map(buildProxyTarget))); }
         catch (e) { await rollbackContainerResources(created); throw e; }
     }
@@ -2069,7 +2069,7 @@ async function updateProxyService(id, patch = {}, opts = {}) {
         await rollbackContainerResources(created);
         throw badRequest(accessErr);
     }
-    if (toggled && patch.targets === undefined) {
+    if (setsEnabled && patch.targets === undefined) {
         linked = await linkedProxyResourceChanges({ id, targets: body.targets }, mode);
         await assertCanEditLinked(linked, canEdit);
     }
@@ -2080,7 +2080,7 @@ async function updateProxyService(id, patch = {}, opts = {}) {
         throw e;
     }
     bustReverseProxyCache();
-    const { done, failed } = toggled ? await syncLinkedProxyResources(linked, mode) : { done: [], failed: [] };
+    const { done, failed } = setsEnabled ? await syncLinkedProxyResources(linked, mode) : { done: [], failed: [] };
     return { id, syncedResources: done, failedResources: failed };
 }
 
