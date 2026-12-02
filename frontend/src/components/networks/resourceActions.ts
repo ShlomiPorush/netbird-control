@@ -7,6 +7,7 @@ export type ResourceRowActions = {
   onEdit?: (resource: Resource, tab: ResourceEditorTab) => void;
   onDuplicate?: (resource: Resource) => void;
   duplicateDisabled?: string;
+  policiesUnknown?: boolean;
   onToggle?: (resource: Resource) => void;
   onDelete?: (resource: Resource) => void;
 };

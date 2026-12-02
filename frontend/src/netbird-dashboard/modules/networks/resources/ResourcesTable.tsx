@@ -201,6 +201,7 @@ const resourceColumns = (
     cell: ({ row }) => (
       <ResourcePolicyCell
         resource={row.original}
+        unknown={actions.policiesUnknown}
         onConfigure={
           actions.onEdit
             ? () => actions.onEdit?.(row.original, "access")
@@ -308,22 +309,26 @@ export default function ResourcesTable({
         ),
         formatChip: (v) => formatGroupsChip(v as string[] | undefined),
       },
-      {
-        id: "has_policies",
-        label: "Policies",
-        renderPicker: (p) => (
-          <RadioPicker
-            value={p.value as boolean | undefined}
-            onChange={p.onChange}
-            close={p.close}
-            options={policyOptions}
-          />
-        ),
-        formatChip: (v) =>
-          formatRadioChip(v as boolean | undefined, policyOptions),
-      },
+      ...(actions.policiesUnknown
+        ? []
+        : [
+            {
+              id: "has_policies",
+              label: "Policies",
+              renderPicker: (p) => (
+                <RadioPicker
+                  value={p.value as boolean | undefined}
+                  onChange={p.onChange}
+                  close={p.close}
+                  options={policyOptions}
+                />
+              ),
+              formatChip: (v) =>
+                formatRadioChip(v as boolean | undefined, policyOptions),
+            } satisfies TableFilterDef,
+          ]),
     ],
-    [statusOptions, policyOptions, tableGroups],
+    [statusOptions, policyOptions, tableGroups, actions.policiesUnknown],
   );
 
   return (

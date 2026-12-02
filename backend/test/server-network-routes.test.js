@@ -204,7 +204,7 @@ test('the network detail answers with the lists it could read and flags the one 
     }
 });
 
-test('the network detail answers 404 when NetBird returns no network', async () => {
+test('the network detail answers 502 when NetBird returns no network body', async () => {
     Object.assign(h.netbird.answers, {
         '/api/networks/n1': null,
         '/api/networks/n1/resources': [],
@@ -213,8 +213,8 @@ test('the network detail answers 404 when NetBird returns no network', async () 
     });
     try {
         const r = await h.call('editor', 'GET', '/api/networks/n1/detail');
-        assert.equal(r.status, 404, r.text);
-        assert.equal(r.json.error, "This network couldn't be found in NetBird. It may have been deleted, or NetBird didn't answer.");
+        assert.equal(r.status, 502, r.text);
+        assert.equal(r.json.error, "NetBird didn't answer for this network.");
     } finally {
         for (const k of ['/api/networks/n1', '/api/networks/n1/resources', '/api/networks/n1/routers', '/api/policies']) delete h.netbird.answers[k];
     }

@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import NetworkResourceModal from "@nb/modules/networks/resources/NetworkResourceModal";
 import ResourcesTable from "@nb/modules/networks/resources/ResourcesTable";
@@ -96,21 +96,24 @@ export const ResourcesTabContent = ({
   );
 
   const resourceParam = searchParams.get("resource") ?? undefined;
-  const openedRef = useRef<string | null>(null);
+  const clearResourceParam = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("resource");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+
   useEffect(() => {
-    if (!canEditResources || !resourceParam || openedRef.current === resourceParam) return;
+    if (!canEditResources || !resourceParam) return;
     const resource = resources.find((r) => r.id === resourceParam);
     if (!resource) return;
-    openedRef.current = resourceParam;
     setEditor({ resource, tab: "resource", policiesLoaded: detail.policiesListed });
-  }, [canEditResources, resourceParam, resources, detail.policiesListed]);
-
-  const clearResourceParam = () => {
-    if (!resourceParam) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("resource");
-    setSearchParams(next, { replace: true });
-  };
+    clearResourceParam();
+  }, [canEditResources, resourceParam, resources, detail.policiesListed, clearResourceParam]);
 
   const actions = useMemo<ResourceRowActions>(
     () => ({
@@ -122,6 +125,7 @@ export const ResourcesTabContent = ({
         ? (resource) => setEditor({ resource, tab: "resource", duplicate: true, policiesLoaded: true })
         : undefined,
       duplicateDisabled: detail.policiesListed ? undefined : POLICIES_NOT_LOADED,
+      policiesUnknown: !detail.policiesListed,
       onToggle: canEditResources
         ? async (resource) => {
             try {

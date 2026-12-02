@@ -53,8 +53,8 @@ after(async () => {
     await new Promise((r) => deadDb.close(r));
 });
 
-const answer = ({ resources = ok(RESOURCES), routers = ok(ROUTERS), policies = ok(POLICIES) } = {}) => {
-    answers = { '/api/networks/n1/resources': resources, '/api/networks/n1/routers': routers, '/api/policies': policies };
+const answer = ({ network = ok(NETWORK), resources = ok(RESOURCES), routers = ok(ROUTERS), policies = ok(POLICIES) } = {}) => {
+    answers = { '/api/networks/n1': network, '/api/networks/n1/resources': resources, '/api/networks/n1/routers': routers, '/api/policies': policies };
 };
 
 test('every list read: the detail carries the lists and all three flags are true', async () => {
@@ -94,6 +94,18 @@ test('each failed list is flagged on its own while the other lists are still ret
     assert.deepEqual([d.resourcesListed, d.routersListed, d.policiesListed], [true, true, false]);
     assert.deepEqual(d.resources[0].policies, []);
     assert.ok(d.policies.every((p) => p.missing === true && p.enabled === false));
+});
+
+test('a network NetBird answers 404 for is missing, not listed', async () => {
+    answer({ network: { status: 404, body: { message: 'network not found', code: 404 }, raw: '{"message":"network not found","code":404}' } });
+    const d = await getNetworkDetail('n1');
+    assert.deepEqual([d.networkListed, d.networkMissing, d.name], [false, true, '']);
+});
+
+test('a network read without an answer is neither listed nor missing', async () => {
+    answer({ network: UNANSWERED });
+    const d = await getNetworkDetail('n1');
+    assert.deepEqual([d.networkListed, d.networkMissing], [false, false]);
 });
 
 test('network policies carry their id and each rule its resources and merged port ranges', async () => {

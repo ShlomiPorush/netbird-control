@@ -43,10 +43,18 @@ export default function NetworkModal({
   network,
   onCreated,
 }: Readonly<Props>) {
+  const [busy, setBusy] = useState(false);
   return (
-    <Modal open={open} onOpenChange={setOpen}>
+    <Modal
+      open={open}
+      onOpenChange={(next) => {
+        if (next || !busy) setOpen(next);
+      }}
+    >
       {open && (
         <NetworkModalContent
+          busy={busy}
+          setBusy={setBusy}
           network={network}
           onClose={() => setOpen(false)}
           onCreated={(id, notice) => {
@@ -60,6 +68,8 @@ export default function NetworkModal({
 }
 
 type ContentProps = {
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   network?: EditedNetwork;
   onClose: () => void;
   onCreated: (id: string, notice?: string) => void;
@@ -69,6 +79,8 @@ const UNCONFIRMED_CREATE =
   "NetBird didn't confirm the network was created. Check the network list before you try again.";
 
 export const NetworkModalContent = ({
+  busy,
+  setBusy,
   network,
   onClose,
   onCreated,
@@ -79,7 +91,6 @@ export const NetworkModalContent = ({
     !!network?.allowDuplicates,
   );
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const submitting = useRef(false);
   const create = useCreateNetwork();
@@ -130,6 +141,7 @@ export const NetworkModalContent = ({
         notice = `The network was created, but Allow Duplicate Addresses wasn't confirmed saved: ${(e as Error).message}. Check it in Edit Network.`;
       }
     }
+    setBusy(false);
     onCreated(id, notice);
   };
 

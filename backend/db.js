@@ -6237,12 +6237,14 @@ const readNbList = async (apiPath) => nbListBody(await netbirdReq('GET', apiPath
 
 async function getNetworkDetail(id) {
     const base = '/api/networks/' + encodeURIComponent(id);
-    const [net, resources, routers, rawPolicies] = await Promise.all([
-        netbirdGet(base),
+    const [netRes, resources, routers, rawPolicies] = await Promise.all([
+        netbirdReq('GET', base),
         readNbList(base + '/resources'),
         readNbList(base + '/routers'),
         readNbList('/api/policies'),
     ]);
+    const netAnswered = !!netRes && netRes.status >= 200 && netRes.status < 300;
+    const net = netAnswered && netRes.body && typeof netRes.body === 'object' && !Array.isArray(netRes.body) ? netRes.body : null;
     await Promise.all([ensureGroupsFresh(), ensurePoliciesFresh()]);
 
     const routerArr = routers || [];
@@ -6341,6 +6343,7 @@ async function getNetworkDetail(id) {
     return {
         id,
         networkListed: !!net,
+        networkMissing: !!netRes && netRes.status === 404,
         name: net ? (net.name || '') : '',
         description: net ? (net.description || '') : '',
         resources: resourceList,

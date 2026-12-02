@@ -96,6 +96,7 @@ function ResourceCard({ resource, actions, selected, onSelect }: {
         />
         <ResourcePolicyCell
           resource={resource}
+          unknown={actions.policiesUnknown}
           onConfigure={edit ? () => edit(resource, 'access') : undefined}
         />
       </div>

@@ -29,7 +29,12 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import NetworkRoutesIcon from "@nb/assets/icons/NetworkRoutesIcon";
 import { NetworkInformationSquare } from "@nb/modules/networks/misc/NetworkInformationSquare";
 import NetworkModal from "@nb/modules/networks/NetworkModal";
@@ -119,7 +124,19 @@ function NetworkOverview({
   onRetry: () => Promise<NetworkDetail | undefined>;
 }>) {
   const { tenantAdmin, canManage } = useNetworkRights();
-  const [tab, setTab] = useUrlTab(TABS, "resources");
+  const [urlTab] = useUrlTab(TABS, "resources");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.has("resource") ? "resources" : urlTab;
+  const selectTab = (next: (typeof TABS)[number]) =>
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        params.set("tab", next);
+        params.delete("resource");
+        return params;
+      },
+      { replace: true },
+    );
   const [editing, setEditing] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -225,7 +242,7 @@ function NetworkOverview({
 
       <Tabs
         defaultValue={tab}
-        onValueChange={(v) => setTab(v as (typeof TABS)[number])}
+        onValueChange={(v) => selectTab(v as (typeof TABS)[number])}
         value={tab}
         className={"pb-0 mb-0"}
       >

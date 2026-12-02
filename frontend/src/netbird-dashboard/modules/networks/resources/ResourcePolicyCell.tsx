@@ -10,14 +10,22 @@ import type { Resource } from "@/lib/types";
 
 type Props = {
   resource: Resource;
+  unknown?: boolean;
   onConfigure?: () => void;
 };
-export const ResourcePolicyCell = ({ resource, onConfigure }: Props) => {
+export const ResourcePolicyCell = ({ resource, unknown, onConfigure }: Props) => {
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const resourcePolicies = resource.policies || [];
   const policyCount = resourcePolicies.length;
   const enabledCount = resourcePolicies.filter((p) => p.enabled !== false).length;
-  const displayCount = enabledCount > 0 ? enabledCount : policyCount;
+
+  if (unknown) {
+    return (
+      <span className={"text-xs text-nb-gray-400"} title={"Policies couldn't be loaded"}>
+        -
+      </span>
+    );
+  }
 
   const configure = () => {
     setTooltipOpen(false);
@@ -50,7 +58,7 @@ export const ResourcePolicyCell = ({ resource, onConfigure }: Props) => {
       ) : (
         <ShieldOff size={12} className="text-red-500" />
       )}
-      <span className={"font-medium text-xs"}>{displayCount}</span>
+      <span className={"font-medium text-xs"}>{policyCount}</span>
     </Badge>
   );
 

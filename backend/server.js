@@ -4941,8 +4941,11 @@ app.get('/api/networks/:id/detail', async (req, res) => {
             return res.status(403).json({ error: 'Forbidden' });
         }
         const detail = await getNetworkDetail(req.params.id);
+        if (detail.networkMissing) {
+            return res.status(404).json({ error: "This network doesn't exist in NetBird. It may have been deleted." });
+        }
         if (!detail.networkListed) {
-            return res.status(404).json({ error: "This network couldn't be found in NetBird. It may have been deleted, or NetBird didn't answer." });
+            return res.status(502).json({ error: "NetBird didn't answer for this network." });
         }
         res.json(detail);
     } catch (err) {

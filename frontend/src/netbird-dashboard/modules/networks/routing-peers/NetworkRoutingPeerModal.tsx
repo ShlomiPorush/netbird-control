@@ -53,10 +53,18 @@ export default function NetworkRoutingPeerModal({
   open,
   setOpen,
 }: Props) {
+  const [busy, setBusy] = useState(false);
   return (
-    <Modal open={open} onOpenChange={setOpen}>
+    <Modal
+      open={open}
+      onOpenChange={(next) => {
+        if (next || !busy) setOpen(next);
+      }}
+    >
       {open && (
         <RoutingPeerModalContent
+          busy={busy}
+          setBusy={setBusy}
           networkId={networkId}
           networkName={networkName}
           onDone={() => setOpen(false)}
@@ -70,12 +78,16 @@ const UNCERTAIN_ADD =
   "Some routing peers may not have been added. Check the routing peers list before you try again.";
 
 type ContentProps = {
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   networkId: string;
   networkName: string;
   onDone: () => void;
 };
 
 function RoutingPeerModalContent({
+  busy,
+  setBusy,
   networkId,
   networkName,
   onDone,
@@ -104,7 +116,6 @@ function RoutingPeerModalContent({
   const [enabled, setEnabled] = useState(true);
   const [metric, setMetric] = useState("9999");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
   const submitting = useRef(false);
 
