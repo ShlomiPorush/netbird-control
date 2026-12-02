@@ -223,8 +223,6 @@ export function useLogSummary(params: LogParams, enabled = true) {
   });
 }
 
-// Reverse-proxy access logs (which host/path each request hit). Paging + search are
-// server-side - NetBird's search covers request id, host, path, source IP and user.
 export function useProxyAccessLogs(page: number, perPage: number, search: string, f: ProxyLogFilters, enabled = true) {
   return useQuery({
     queryKey: ['reverse-proxy-logs', page, perPage, search, f],

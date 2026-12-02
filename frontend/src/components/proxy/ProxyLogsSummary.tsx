@@ -206,19 +206,17 @@ type Props = {
   onRefresh: () => void;
   onResetFilters: () => void;
   toolbarStart: ReactNode;
-  headingTarget?: HTMLHeadingElement | null;
 };
 
 export function ProxyLogsSummary({
   rows, isLoading, hasFilters, perPage, onPerPage, search, onSearch, filters, columnFilters, onColumnFiltersChange,
-  menuFilters, chipFilters, columnContext, onDrill, onViewRaw, onRefresh, onResetFilters, toolbarStart, headingTarget,
+  menuFilters, chipFilters, columnContext, onDrill, onViewRaw, onRefresh, onResetFilters, toolbarStart,
 }: Props) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'lastSeen', desc: true }]);
   const query = JSON.stringify([search, filters, perPage]);
   return (
     <DataTable
       data={rows}
-      headingTarget={headingTarget}
       isLoading={isLoading}
       inset={false}
       text="Pairs"
