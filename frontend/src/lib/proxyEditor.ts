@@ -13,7 +13,7 @@ import { isValidCidr, isValidIp, singleAddressOf, toCidr } from './cidr.ts';
 
 export const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
-export type TargetKind = 'peer' | 'resource' | 'cluster' | 'container';
+type TargetKind = 'peer' | 'resource' | 'cluster' | 'container';
 export type AccessAction = 'inherit' | 'bypass' | 'block';
 
 export interface TargetDraft {
@@ -36,7 +36,7 @@ export interface TargetDraft {
 
 export type TargetPick = Pick<TargetDraft, 'kind' | 'targetType' | 'refId' | 'refLabel' | 'resolvedHost' | 'os' | 'networkId'>;
 
-export const L4_MODES = ['tcp', 'udp', 'tls'];
+const L4_MODES = ['tcp', 'udp', 'tls'];
 export const isL4Mode = (mode: string | undefined) => L4_MODES.includes(mode || 'http');
 
 export const normPath = (p: string) => {
@@ -105,7 +105,7 @@ export function targetDestination(d: TargetDraft, opts: ProxyTargetOptions | und
   return `${d.protocol}://${targetHost(d, opts)}${d.port ? `:${d.port}` : ''}`;
 }
 
-export function draftToInput(d: TargetDraft): ProxyTargetInput & { target_type?: string; direct?: boolean } {
+function draftToInput(d: TargetDraft): ProxyTargetInput & { target_type?: string; direct?: boolean } {
   const location = hasLocation(d.path) ? { path: normPath(d.path) } : {};
   const ref = d.kind === 'cluster'
     ? { type: 'cluster' as const, target_type: 'cluster', id: d.refId, host: d.resolvedHost.trim() }
@@ -130,7 +130,7 @@ export function draftToInput(d: TargetDraft): ProxyTargetInput & { target_type?:
   };
 }
 
-export interface TargetFormInput {
+interface TargetFormInput {
   pick: TargetPick | null;
   clusterHost: string;
   containerNetworkId: string;
@@ -173,7 +173,7 @@ export interface RuleDraft {
   raw?: string;
 }
 
-export interface ProxyAccess {
+interface ProxyAccess {
   allowedCidrs: string[];
   blockedCidrs: string[];
   allowedCountries: string[];
@@ -227,7 +227,7 @@ export function rulesToAccess(rules: RuleDraft[], crowdsec: string): ProxyAccess
   return a;
 }
 
-export interface SecretState { enabled: boolean; value?: string }
+interface SecretState { enabled: boolean; value?: string }
 export interface HeaderDraft { enabled: boolean; header: string; value: string; existing: boolean }
 
 export interface ProtectionState {
@@ -252,7 +252,7 @@ export const emptyProtection = (): ProtectionState => ({
   crowdsec: 'off',
 });
 
-export function protectionFromService(s: EditableProxyService): ProtectionState {
+function protectionFromService(s: EditableProxyService): ProtectionState {
   return {
     isPrivate: s.private,
     accessGroups: s.accessGroups.slice(),
@@ -268,8 +268,8 @@ export function protectionFromService(s: EditableProxyService): ProtectionState 
 export const applySecretEdit = (current: SecretState, next: SecretState): SecretState =>
   next.enabled ? { enabled: true, ...(next.value || current.value ? { value: next.value || current.value } : {}) } : { enabled: false };
 
-export const hasRestrictions = (p: ProtectionState) => p.rules.some((r) => r.value.trim()) || p.crowdsec === 'enforce';
-export const hasProtection = (p: ProtectionState) =>
+const hasRestrictions = (p: ProtectionState) => p.rules.some((r) => r.value.trim()) || p.crowdsec === 'enforce';
+const hasProtection = (p: ProtectionState) =>
   p.isPrivate || p.sso.enabled || p.password.enabled || p.pin.enabled || p.headers.length > 0 || hasRestrictions(p);
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -293,7 +293,7 @@ export function fullProtection(p: ProtectionState): ProxyProtectionInput {
   };
 }
 
-export function changedAuth(p: ProtectionState, base: ProtectionState): UpdateProxyServiceInput['auth'] | undefined {
+function changedAuth(p: ProtectionState, base: ProtectionState): UpdateProxyServiceInput['auth'] | undefined {
   const auth: NonNullable<UpdateProxyServiceInput['auth']> = {};
   if (p.sso.enabled !== base.sso.enabled || !sameSet(p.sso.groups, base.sso.groups)) {
     auth.sso = { enabled: p.sso.enabled, groups: p.sso.groups };
@@ -306,7 +306,7 @@ export function changedAuth(p: ProtectionState, base: ProtectionState): UpdatePr
   return Object.keys(auth).length ? auth : undefined;
 }
 
-export function changedAccess(p: ProtectionState, stored: ProxyAccess): ProxyAccess | undefined {
+function changedAccess(p: ProtectionState, stored: ProxyAccess): ProxyAccess | undefined {
   const next = rulesToAccess(p.rules, p.crowdsec);
   const same = sameList(next.allowedCidrs, stored.allowedCidrs)
     && sameList(next.blockedCidrs, stored.blockedCidrs)
@@ -415,8 +415,7 @@ export function exposeConfirm(p: ProtectionState): ConfirmText | null {
   return hasProtection(p) ? null : { title: 'No Protection Configured', message: NO_PROTECTION };
 }
 
-export interface DomainDraft { sub: string; base: string }
-export const emptyDomain: DomainDraft = { sub: '', base: '' };
+interface DomainDraft { sub: string; base: string }
 
 export function composeDomain(d: DomainDraft, domains: ProxyDomain[]): string {
   if (!d.base) return '';
