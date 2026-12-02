@@ -8,6 +8,7 @@ interface ConfirmOptions {
   message: ReactNode;
   confirmText?: string;
   danger?: boolean;
+  icon?: ReactNode;
 }
 
 type ConfirmFn = (opts: ConfirmOptions) => Promise<boolean>;
@@ -50,7 +51,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         open={!!opts}
         onClose={() => close(false)}
         title={opts?.title || 'Are You Sure?'}
-        icon={<Trash2 size={18} />}
+        icon={opts?.icon ?? <Trash2 size={18} />}
         size="sm"
         footer={
           <>

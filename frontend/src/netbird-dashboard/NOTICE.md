@@ -58,7 +58,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the server pagination provider, the peers provider, the restricted-access view and the default range of seven days; the app shows every stored log until a range is chosen.
 - `app/(dashboard)/reverse-proxy/services/page.tsx` (2026-12-02):
   - The page is `/reverse-proxy/services` and reads the services and clusters from the app's reverse proxy status and the per-service statistics. An account without the reverse proxy shows "Reverse Proxy Not Available". When NetBird can't be reached, a callout with Refresh shows, with the table only when services were read.
-  - Add Service, Expose Docker Container and Edit open the app's existing modals (`components/proxy/ProxyServiceModals.tsx`). Enable, Disable and Delete ask first, say what happens to the network resources the service targets, and show NetBird's message when they fail.
+  - Add Service, Expose Docker Container and Edit open the app's existing modals (`components/proxy/ProxyServiceModals.tsx`). Enable, Disable and Delete ask first, say what happens to the network resources the service targets, and show NetBird's message when they fail. Enable and Disable ask with a power icon, a failure shows a warning icon.
   - Refresh reads the status from NetBird now and reloads the statistics. Removed the beta callout, the reverse proxy provider, the restricted-access view and the lazy loading.
 - `app/(dashboard)/team/user/page.tsx` (2026-12-02):
   - The page is `/users/:id` and reads the app's user detail and viewer instead of the users list, permissions and logged-in user providers. Loading shows a spinner, and a failed request (403 or 404) shows "User Not Found".

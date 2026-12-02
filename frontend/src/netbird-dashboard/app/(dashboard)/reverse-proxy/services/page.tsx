@@ -2,7 +2,7 @@
 import InlineLink from "@nb/components/InlineLink";
 import Paragraph from "@nb/components/Paragraph";
 import { usePortalElement } from "@nb/hooks/usePortalElement";
-import { ExternalLinkIcon } from "lucide-react";
+import { AlertTriangle, ExternalLinkIcon, Power } from "lucide-react";
 import { useMemo, useState } from "react";
 import PageContainer from "@nb/layouts/PageContainer";
 import ReverseProxyTable from "@nb/modules/reverse-proxy/table/ReverseProxyTable";
@@ -50,7 +50,13 @@ export default function ReverseProxyServicesPage() {
     () => ({
       onEdit: (s) => setEditingId(s.id),
       onToggle: async (s) => {
-        if (!(await confirm(toggleServiceConfirm(s)))) return;
+        if (
+          !(await confirm({
+            ...toggleServiceConfirm(s),
+            icon: <Power size={18} />,
+          }))
+        )
+          return;
         try {
           await updateService({
             id: s.id,
@@ -62,6 +68,7 @@ export default function ReverseProxyServicesPage() {
             message: (e as Error).message,
             confirmText: "OK",
             danger: false,
+            icon: <AlertTriangle size={18} />,
           });
         }
       },
@@ -75,6 +82,7 @@ export default function ReverseProxyServicesPage() {
             message: (e as Error).message,
             confirmText: "OK",
             danger: false,
+            icon: <AlertTriangle size={18} />,
           });
         }
       },
