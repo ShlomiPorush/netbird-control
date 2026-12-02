@@ -193,3 +193,25 @@ test('expose rolls back its resource and routing peer on a definite failure only
     await assert.rejects(exposeDockerService(cfg, editAll), (e) => e.code === 'RESOURCE_UNCONFIRMED');
     assert.deepEqual(rolledBack(), [false, false]);
 });
+
+test('a 404 on the services list refuses disable and delete before any write, as a list NetBird did not confirm', async () => {
+    reset({ services: [svcWith('s1', ['resA'])] });
+    answers['GET /api/reverse-proxies/services'] = { status: 404, body: { message: 'not found' } };
+    await assert.rejects(updateProxyService('s1', { enabled: false }, editAll), message(NO_ANSWER));
+    await assert.rejects(deleteProxyService('s1', editAll), message(NO_ANSWER));
+    assert.deepEqual(writes(), []);
+});
+
+test('delete reads each linked resource first: a failed read refuses before any write, a 404 skips that resource', async () => {
+    for (const failed of [FAILS.timeout, FAILS.unavailable]) {
+        reset({ services: [svcWith('s1', ['resA', 'resB'])] });
+        answers['GET /api/networks/netB/resources/resB'] = failed;
+        await assert.rejects(deleteProxyService('s1', editAll), message(NO_ANSWER));
+        assert.deepEqual(writes(), []);
+    }
+    reset({ services: [svcWith('s1', ['resA', 'resB'])] });
+    answers['GET /api/networks/netB/resources/resB'] = { status: 404, body: { message: 'not found' } };
+    const out = await deleteProxyService('s1', editAll);
+    assert.deepEqual(out.cleanedResources, ['a.internal']);
+    assert.ok(!writes().includes('DELETE /api/networks/netB/resources/resB'));
+});

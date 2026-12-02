@@ -2085,7 +2085,7 @@ function proxyResourceTargetIds(svc) {
 async function linkedProxyResourceChanges(svc, mode) {
     const ids = proxyResourceTargetIds(svc);
     if (!ids.length) return [];
-    const services = mode === 'enable' ? [] : await readProxyServices();
+    const services = mode === 'enable' ? [] : nbListBody(await netbirdReq('GET', '/api/reverse-proxies/services'));
     if (!services) throw proxyReadRefused();
     const networks = nbListBody(await netbirdReq('GET', '/api/networks'));
     if (!networks) throw proxyReadRefused();
@@ -2101,11 +2101,10 @@ async function linkedProxyResourceChanges(svc, mode) {
         const networkId = netOf.get(rid);
         if (!networkId) continue;
         if (mode !== 'enable' && usedElsewhere(rid)) continue;
-        if (mode === 'delete') { changes.push({ rid, networkId }); continue; }
         const got = await netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`);
         if (got && got.status === 404) continue;
         if (!nbWriteOk(got) || !got.body || !got.body.id) throw proxyReadRefused();
-        if ((got.body.enabled !== false) === (mode === 'enable')) continue;
+        if (mode !== 'delete' && (got.body.enabled !== false) === (mode === 'enable')) continue;
         changes.push({ rid, networkId, r: got.body });
     }
     return changes;
