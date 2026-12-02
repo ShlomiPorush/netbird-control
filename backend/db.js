@@ -6340,6 +6340,7 @@ async function getNetworkDetail(id) {
 
     return {
         id,
+        networkListed: !!net,
         name: net ? (net.name || '') : '',
         description: net ? (net.description || '') : '',
         resources: resourceList,

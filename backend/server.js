@@ -4940,7 +4940,11 @@ app.get('/api/networks/:id/detail', async (req, res) => {
         if (!canViewNetwork(viewer, req.params.id, grants)) {
             return res.status(403).json({ error: 'Forbidden' });
         }
-        res.json(await getNetworkDetail(req.params.id));
+        const detail = await getNetworkDetail(req.params.id);
+        if (!detail.networkListed) {
+            return res.status(404).json({ error: "This network couldn't be found in NetBird. It may have been deleted, or NetBird didn't answer." });
+        }
+        res.json(detail);
     } catch (err) {
         console.error('Error loading network detail:', err.message);
         res.status(500).json({ error: 'Internal server error' });
