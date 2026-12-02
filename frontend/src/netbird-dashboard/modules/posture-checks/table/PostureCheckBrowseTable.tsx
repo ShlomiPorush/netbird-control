@@ -6,34 +6,57 @@ import DataTableHeader from "@nb/components/table/DataTableHeader";
 import DataTableRefreshButton from "@nb/components/table/DataTableRefreshButton";
 import {
   ColumnDef,
+  FilterFn,
   RowSelectionState,
   SortingState,
+  Table,
 } from "@tanstack/react-table";
-import useFetchApi from "@nb/utils/api";
-import React, { useState } from "react";
-import { useSWRConfig } from "swr";
-import { PostureCheck } from "@nb/interfaces/PostureCheck";
+import { cn } from "@nb/utils/helpers";
+import { useState } from "react";
 import { PostureCheckChecksCell } from "@nb/modules/posture-checks/table/cells/PostureCheckChecksCell";
 import { PostureCheckNameCell } from "@nb/modules/posture-checks/table/cells/PostureCheckNameCell";
+import type { PostureCheck } from "@/lib/types";
 
 type Props = {
-  onAdd: (checks: PostureCheck[]) => void;
+  checks: PostureCheck[];
+  selectedIds: string[];
+  onSave: (ids: string[]) => void;
+  onRefresh: () => void;
+  onView: (check: PostureCheck) => void;
 };
 
-export default function PostureCheckBrowseTable({ onAdd }: Readonly<Props>) {
-  const { data: postureChecks, isLoading } =
-    useFetchApi<PostureCheck[]>("/posture-checks");
-  const { mutate } = useSWRConfig();
+const searchFilter: FilterFn<PostureCheck> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  return (
+    row.original.name.toLowerCase().includes(query) ||
+    (row.original.description || "").toLowerCase().includes(query)
+  );
+};
 
-  // Default sorting state of the table
+const selectedOf = (selection: RowSelectionState) =>
+  Object.keys(selection).filter((id) => selection[id]);
+
+export default function PostureCheckBrowseTable({
+  checks,
+  selectedIds,
+  onSave,
+  onRefresh,
+  onView,
+}: Readonly<Props>) {
   const [sorting, setSorting] = useState<SortingState>([
     {
       id: "name",
-      desc: true,
+      desc: false,
     },
   ]);
 
-  const [selectedRows, setSelectedRows] = useState<RowSelectionState>({});
+  const [selectedRows, setSelectedRows] = useState<RowSelectionState>(() =>
+    Object.fromEntries(selectedIds.map((id) => [id, true])),
+  );
+  const selectedCount = selectedOf(selectedRows).filter((id) =>
+    checks.some((check) => check.id === id),
+  ).length;
 
   return (
     <div className={""}>
@@ -41,36 +64,46 @@ export default function PostureCheckBrowseTable({ onAdd }: Readonly<Props>) {
         showResetFilterButton={false}
         rowSelection={selectedRows}
         setRowSelection={setSelectedRows}
-        isLoading={isLoading}
+        useRowId={true}
         keepStateInLocalStorage={false}
         text={"Posture Check"}
         sorting={sorting}
         wrapperClassName={""}
         setSorting={setSorting}
-        columns={PostureChecksColumns}
+        columns={PostureChecksColumns(onView)}
         showHeader={true}
-        columnVisibility={{
-          description: false,
-        }}
         tableClassName={"mt-6 !border-0"}
         rowClassName={"!border-b-0 px-10"}
-        data={postureChecks}
+        data={checks}
+        globalFilterFn={searchFilter}
         searchPlaceholder={"Search by name and description..."}
+        noResultsTitle={"No Posture Checks"}
+        noResultsDescription={"No posture checks match your search."}
         onRowClick={(row) => row.toggleSelected()}
-        rightSide={(table) => (
+        mobileRows={(table) => (
+          <BrowseCards table={table} onView={onView} />
+        )}
+        getStartedCard={
+          <div className={"px-8 py-10 text-center text-sm text-nb-gray-400"}>
+            There are no posture checks yet. Create them in Operations →
+            Posture Checks.
+          </div>
+        }
+        rightSide={() => (
           <>
-            {postureChecks && postureChecks?.length > 0 && (
+            {checks.length > 0 && (
               <Button
                 variant={"primary"}
                 className={"ml-auto"}
                 onClick={() =>
-                  onAdd(
-                    table.getSelectedRowModel().rows.map((row) => row.original),
+                  onSave(
+                    checks
+                      .filter((check) => selectedRows[check.id])
+                      .map((check) => check.id),
                   )
                 }
-                disabled={table.getSelectedRowModel().rows.length <= 0}
               >
-                Add Posture Checks ({table.getSelectedRowModel().rows.length})
+                Save Selection ({selectedCount})
               </Button>
             )}
           </>
@@ -79,10 +112,8 @@ export default function PostureCheckBrowseTable({ onAdd }: Readonly<Props>) {
         {() => {
           return (
             <DataTableRefreshButton
-              isDisabled={postureChecks?.length == 0}
-              onClick={() => {
-                mutate("/posture-checks");
-              }}
+              isDisabled={checks.length == 0}
+              onClick={onRefresh}
             />
           );
         }}
@@ -91,13 +122,66 @@ export default function PostureCheckBrowseTable({ onAdd }: Readonly<Props>) {
   );
 }
 
-export const PostureChecksColumns: ColumnDef<PostureCheck>[] = [
+function BrowseCards({
+  table,
+  onView,
+}: {
+  table: Table<PostureCheck>;
+  onView: (check: PostureCheck) => void;
+}) {
+  return (
+    <div className={"px-4 pb-6 flex flex-col gap-2"}>
+      {table.getRowModel().rows.map((row) => (
+        <div
+          key={row.id}
+          role={"checkbox"}
+          aria-checked={row.getIsSelected()}
+          tabIndex={0}
+          onClick={() => row.toggleSelected()}
+          onKeyDown={(e) => {
+            if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+              e.preventDefault();
+              row.toggleSelected();
+            }
+          }}
+          className={cn(
+            "flex items-center gap-3 rounded-lg border p-3 cursor-pointer min-w-0 transition-colors",
+            row.getIsSelected()
+              ? "border-netbird/50 bg-netbird/5 dark:bg-netbird/10"
+              : "border-nb-gray-900 bg-white dark:bg-nb-gray-940",
+          )}
+        >
+          <span className={"shrink-0 flex pointer-events-none"}>
+            <Checkbox checked={row.getIsSelected()} variant={"tableCell"} tabIndex={-1} />
+          </span>
+          <div className={"min-w-0 flex-1"}>
+            <PostureCheckNameCell small={true} check={row.original} />
+          </div>
+          <PostureCheckChecksCell
+            check={row.original}
+            onClick={() => onView(row.original)}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export const PostureChecksColumns = (
+  onView: (check: PostureCheck) => void,
+): ColumnDef<PostureCheck>[] => [
   {
     id: "select",
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
-          checked={table.getIsAllPageRowsSelected()}
+          checked={
+            table.getIsAllRowsSelected()
+              ? true
+              : table.getIsSomeRowsSelected()
+              ? "indeterminate"
+              : false
+          }
           onCheckedChange={(value) => table.toggleAllRowsSelected(!!value)}
           aria-label="Select all"
         />
@@ -108,7 +192,8 @@ export const PostureChecksColumns: ColumnDef<PostureCheck>[] = [
         <Checkbox
           checked={row.getIsSelected()}
           onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label="Select row"
+          onClick={(e) => e.stopPropagation()}
+          aria-label={`Select ${row.original.name}`}
           variant={"tableCell"}
         />
       </div>
@@ -126,10 +211,16 @@ export const PostureChecksColumns: ColumnDef<PostureCheck>[] = [
     ),
   },
   {
-    accessorKey: "id",
+    id: "checks",
+    accessorFn: (row) => Object.keys(row.checks || {}).length,
     header: ({ column }) => {
       return <DataTableHeader column={column}>Checks</DataTableHeader>;
     },
-    cell: ({ row }) => <PostureCheckChecksCell check={row.original} />,
+    cell: ({ row }) => (
+      <PostureCheckChecksCell
+        check={row.original}
+        onClick={() => onView(row.original)}
+      />
+    ),
   },
 ];

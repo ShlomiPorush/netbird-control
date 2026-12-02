@@ -1,26 +1,16 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
 import Paragraph from "@nb/components/Paragraph";
-import { IconCirclePlus } from "@tabler/icons-react";
-import useFetchApi from "@nb/utils/api";
 import { cn } from "@nb/utils/helpers";
 import { FolderSearch } from "lucide-react";
-import * as React from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { PostureCheck } from "@nb/interfaces/PostureCheck";
 
 export function PostureCheckNoChecksInfo({
-  onAddClick,
+  hasChecks,
   onBrowseClick,
 }: {
-  onAddClick: () => void;
+  hasChecks: boolean;
   onBrowseClick: () => void;
 }) {
-  const { permission } = usePermissions();
-
-  const { data: postureChecks } =
-    useFetchApi<PostureCheck[]>("/posture-checks");
-
   return (
     <div>
       <div
@@ -36,29 +26,21 @@ export function PostureCheckNoChecksInfo({
           E.g., only clients with a specific NetBird client version, operating
           system or location are allowed to connect.
         </Paragraph>
+        <Paragraph className={cn("text-sm text-center max-w-md mt-2")}>
+          {hasChecks
+            ? "Browse the existing checks to attach one. Create new checks in Operations → Posture Checks."
+            : "There are no posture checks yet. Create them in Operations → Posture Checks."}
+        </Paragraph>
       </div>
       <div className={"flex items-center justify-center gap-4 mt-5"}>
         <Button
           variant={"secondary"}
           size={"xs"}
-          disabled={
-            postureChecks?.length == 0 ||
-            !permission.policies.create ||
-            !permission.policies.update
-          }
+          disabled={!hasChecks}
           onClick={onBrowseClick}
         >
           <FolderSearch size={14} />
           Browse Checks
-        </Button>
-        <Button
-          variant={"primary"}
-          size={"xs"}
-          onClick={onAddClick}
-          disabled={!permission.policies.create || !permission.policies.update}
-        >
-          <IconCirclePlus size={14} />
-          New Posture Check
         </Button>
       </div>
     </div>

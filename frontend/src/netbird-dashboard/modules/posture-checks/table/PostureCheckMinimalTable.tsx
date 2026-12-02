@@ -1,47 +1,35 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@nb/components/DropdownMenu";
 import HelpText from "@nb/components/HelpText";
 import { Label } from "@nb/components/Label";
-import {
-  Edit,
-  FolderSearch,
-  MinusCircleIcon,
-  MoreVertical,
-  PlusCircle,
-} from "lucide-react";
-import React from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { PostureCheck } from "@nb/interfaces/PostureCheck";
+import { FolderSearch, XIcon } from "lucide-react";
 import { PostureCheckChecksCell } from "@nb/modules/posture-checks/table/cells/PostureCheckChecksCell";
 import { PostureCheckNameCell } from "@nb/modules/posture-checks/table/cells/PostureCheckNameCell";
 import { PostureCheckNoChecksInfo } from "@nb/modules/posture-checks/ui/PostureCheckNoChecksInfo";
+import type { PostureCheck } from "@/lib/types";
 
 type Props = {
   data: PostureCheck[];
-  onAddClick: () => void;
+  hasChecks: boolean;
   onBrowseClick: () => void;
   onRemoveClick: (check: PostureCheck) => void;
-  onEditClick: (check: PostureCheck) => void;
+  onViewClick: (check: PostureCheck) => void;
 };
 
 export default function PostureCheckMinimalTable({
   data,
-  onAddClick,
+  hasChecks,
   onBrowseClick,
   onRemoveClick,
-  onEditClick,
+  onViewClick,
 }: Props) {
-  const { permission } = usePermissions();
-
   return data && data.length > 0 ? (
     <div className={""}>
-      <div className={"flex justify-between gap-10 mb-5 items-end"}>
+      <div
+        className={
+          "flex flex-col sm:flex-row sm:justify-between gap-4 sm:gap-10 mb-5 sm:items-end"
+        }
+      >
         <div>
           <Label>
             {data.length}{" "}
@@ -51,28 +39,10 @@ export default function PostureCheckMinimalTable({
             Use posture checks to further restrict access in your network.
           </HelpText>
         </div>
-        <div className={"flex items-center justify-center gap-4"}>
-          <Button
-            variant={"secondary"}
-            size={"xs"}
-            onClick={onBrowseClick}
-            disabled={
-              !permission.policies.create || !permission.policies.update
-            }
-          >
+        <div className={"flex items-center gap-4"}>
+          <Button variant={"secondary"} size={"xs"} onClick={onBrowseClick}>
             <FolderSearch size={14} />
             Browse Checks
-          </Button>
-          <Button
-            variant={"primary"}
-            size={"xs"}
-            onClick={onAddClick}
-            disabled={
-              !permission.policies.create || !permission.policies.update
-            }
-          >
-            <PlusCircle size={14} />
-            New Posture Check
           </Button>
         </div>
       </div>
@@ -86,55 +56,36 @@ export default function PostureCheckMinimalTable({
           return (
             <div
               key={check.id}
+              role={"button"}
+              tabIndex={0}
+              title={"Show what this check enforces"}
               className={
-                "flex justify-between py-2 items-center hover:bg-nb-gray-900/30 rounded-md cursor-pointer px-4 transition-all"
+                "flex justify-between gap-3 py-2 items-center hover:bg-nb-gray-900/30 rounded-md cursor-pointer px-4 transition-all min-w-0"
               }
-              onClick={() =>
-                (permission.policies.update || permission.policies.create) &&
-                onEditClick(check)
-              }
+              onClick={() => onViewClick(check)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.target === e.currentTarget)
+                  onViewClick(check);
+              }}
             >
               <PostureCheckNameCell small={true} check={check} />
-              <div className={"flex gap-4 items-center"}>
-                <PostureCheckChecksCell check={check} />
-                {(permission.policies.update || permission.policies.create) && (
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger
-                      asChild={true}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                      }}
-                    >
-                      <Button variant={"default-outline"} className={"!px-3"}>
-                        <MoreVertical size={16} className={"shrink-0"} />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      className="w-auto min-w-[200px]"
-                      align="end"
-                    >
-                      <DropdownMenuItem
-                        onClick={() => onEditClick(check)}
-                        disabled={!permission.policies.update}
-                      >
-                        <div className={"flex gap-3 items-center"}>
-                          <Edit size={14} className={"shrink-0"} />
-                          Edit Posture Check
-                        </div>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => onRemoveClick(check)}
-                        disabled={!permission.policies.delete}
-                      >
-                        <div className={"flex gap-3 items-center"}>
-                          <MinusCircleIcon size={14} className={"shrink-0"} />
-                          Remove Posture Check
-                        </div>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
+              <div className={"flex gap-3 items-center shrink-0"}>
+                <PostureCheckChecksCell
+                  check={check}
+                  className={"max-sm:hidden"}
+                />
+                <Button
+                  variant={"default-outline"}
+                  className={"!px-3"}
+                  aria-label={`Remove ${check.name} from this policy`}
+                  title={"Remove from this policy"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemoveClick(check);
+                  }}
+                >
+                  <XIcon size={16} className={"shrink-0"} />
+                </Button>
               </div>
             </div>
           );
@@ -143,7 +94,7 @@ export default function PostureCheckMinimalTable({
     </div>
   ) : (
     <PostureCheckNoChecksInfo
-      onAddClick={onAddClick}
+      hasChecks={hasChecks}
       onBrowseClick={onBrowseClick}
     />
   );

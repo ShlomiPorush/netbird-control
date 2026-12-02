@@ -1,58 +1,47 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
+import { Callout } from "@nb/components/Callout";
 import { TabsContent } from "@nb/components/Tabs";
-import { cn } from "@nb/utils/helpers";
-import { Trash2Icon } from "lucide-react";
-import * as React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Skeleton from "react-loading-skeleton";
-import { useIsFeatureLocked } from "@nb/cloud/cloud-hooks/useIsFeatureLocked";
-import { PostureCheck } from "@nb/interfaces/PostureCheck";
-import { LockedFeatureBadge } from "@nb/modules/billing/locked-feature/LockedFeatureBadge";
-import { LockedFeatureOverlay } from "@nb/modules/billing/locked-feature/LockedFeatureOverlay";
 import { PostureCheckBrowseModal } from "@nb/modules/posture-checks/modal/PostureCheckBrowseModal";
-import PostureCheckModal from "@nb/modules/posture-checks/modal/PostureCheckModal";
 import PostureCheckMinimalTable from "@nb/modules/posture-checks/table/PostureCheckMinimalTable";
+import { PostureCheckDetailModal } from "@/components/policies/PostureCheckDetailModal";
+import type { PostureCheck } from "@/lib/types";
 
 type Props = {
-  postureChecks: PostureCheck[];
-  setPostureChecks: React.Dispatch<React.SetStateAction<PostureCheck[]>>;
+  checks: PostureCheck[];
+  attachedIds: string[];
+  setAttachedIds: (ids: string[]) => void;
   isLoading: boolean;
+  loadError?: string;
+  onRefresh: () => void;
 };
 
 export const PostureCheckTab = ({
-  postureChecks,
-  setPostureChecks,
+  checks,
+  attachedIds,
+  setAttachedIds,
   isLoading,
+  loadError,
+  onRefresh,
 }: Props) => {
-  const addPostureChecks = (checks: PostureCheck[]) => {
-    setPostureChecks((prev) => {
-      const previous = prev.map((check) => {
-        const find = checks.find((c) => c.id === check.id);
-        if (find) return find;
-        return check;
-      });
-      const allChecks = [...previous, ...checks];
-      return allChecks.filter(
-        (check, index, self) =>
-          self.findIndex((c) => c.id === check.id) === index,
-      );
-    });
-  };
+  const [browseModal, setBrowseModal] = useState(false);
+  const [detailCheck, setDetailCheck] = useState<PostureCheck | null>(null);
+
+  const attached = useMemo(
+    () =>
+      attachedIds
+        .map((id) => checks.find((check) => check.id === id))
+        .filter((check): check is PostureCheck => !!check),
+    [attachedIds, checks],
+  );
+  const unknownIds = useMemo(
+    () => attachedIds.filter((id) => !checks.some((check) => check.id === id)),
+    [attachedIds, checks],
+  );
 
   const removePostureCheck = (check: PostureCheck) => {
-    setPostureChecks((prev) => {
-      return prev.filter((c) => c.id !== check.id);
-    });
-  };
-
-  const [checkModal, setCheckModal] = useState(false);
-  const [browseModal, setBrowseModal] = useState(false);
-  const [currentEditCheck, setCurrentEditCheck] = useState<PostureCheck>();
-
-  const isLocked = useIsFeatureLocked("POSTURE_CHECKS");
-
-  const removeAllChecks = () => {
-    setPostureChecks([]);
+    setAttachedIds(attachedIds.filter((id) => id !== check.id));
   };
 
   return (
@@ -65,81 +54,47 @@ export const PostureCheckTab = ({
           <Skeleton width={"100%"} height={41} />
         </div>
       )}
-      {isLocked && !isLoading && (
-        <div
-          className={cn(
-            "relative flex  mb-3 justify-center items-center",
-            postureChecks.length > 0
-              ? "absolute left-0 top-0 w-full h-full z-10"
-              : "",
-          )}
-        >
-          <div className={"flex items-center flex-col"}>
-            <LockedFeatureBadge
-              position={"relative"}
-              side={"bottom"}
-              featureText={"Posture Checks"}
-              feature={"POSTURE_CHECKS"}
-            />
-            {postureChecks.length > 0 && (
-              <button
-                onClick={removeAllChecks}
-                className={
-                  "text-center mt-4 text-xs text-red-500 flex items-center leading-none hover:bg-red-900/40 py-2 px-3 rounded-full transition-all border border-transparent hover:border-red-500"
-                }
-              >
-                <Trash2Icon size={13} className={"mr-1"} />
-                Remove Checks
-              </button>
-            )}
-          </div>
-        </div>
+
+      {!isLoading && loadError !== undefined && (
+        <Callout variant={"error"} className={"mb-4"}>
+          {`The posture checks couldn't be loaded (${loadError}). The attached checks are kept.`}{" "}
+          <button
+            type={"button"}
+            className={"underline font-normal"}
+            onClick={onRefresh}
+          >
+            Try again
+          </button>
+        </Callout>
       )}
 
       {!isLoading && (
-        <LockedFeatureOverlay
-          opacity={postureChecks.length > 0 ? 35 : 60}
-          feature={"POSTURE_CHECKS"}
-        >
-          {checkModal && (
-            <PostureCheckModal
-              open={checkModal}
-              onOpenChange={setCheckModal}
-              onSuccess={(check) => {
-                addPostureChecks([check]);
-                setCheckModal(false);
-              }}
-              postureCheck={currentEditCheck}
-            />
-          )}
+        <>
+          <PostureCheckBrowseModal
+            open={browseModal}
+            onOpenChange={setBrowseModal}
+            checks={checks}
+            selectedIds={attached.map((check) => check.id)}
+            onRefresh={onRefresh}
+            onView={setDetailCheck}
+            onSuccess={(ids) => setAttachedIds([...ids, ...unknownIds])}
+          />
 
-          {browseModal && (
-            <PostureCheckBrowseModal
-              open={browseModal}
-              onOpenChange={setBrowseModal}
-              onSuccess={(check) => addPostureChecks(check)}
-            />
-          )}
+          <PostureCheckDetailModal
+            check={detailCheck}
+            onClose={() => setDetailCheck(null)}
+          />
 
           <div className={"flex flex-col gap-3"}>
             <PostureCheckMinimalTable
-              data={postureChecks}
-              onEditClick={(check) => {
-                setCurrentEditCheck(check);
-                setCheckModal(true);
-              }}
-              onAddClick={() => {
-                setCurrentEditCheck(undefined);
-                setCheckModal(true);
-              }}
-              onBrowseClick={() => {
-                setCurrentEditCheck(undefined);
-                setBrowseModal(true);
-              }}
+              data={attached}
+              hasChecks={checks.length > 0}
+              onViewClick={setDetailCheck}
+              onBrowseClick={() => setBrowseModal(true)}
               onRemoveClick={removePostureCheck}
             />
           </div>
-        </LockedFeatureOverlay>
+        </>
       )}
     </TabsContent>
   );

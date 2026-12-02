@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import { TabsTrigger } from "@nb/components/Tabs";
 import { ShieldCheck } from "lucide-react";
-import * as React from "react";
 
 type Props = {
   disabled?: boolean;
