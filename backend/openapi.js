@@ -75,7 +75,7 @@ const META = {
     'GET /api/reverse-proxy-logs/service-stats': 'Per-service totals over the stored proxy-log history',
     'POST /api/reverse-proxy-logs/sync': 'Pull new access logs from NetBird immediately',
     'GET /api/reverse-proxy-domains': 'Custom domains available for new proxy services',
-    'GET /api/reverse-proxy-target-options': 'Flat peers + resources inventory for the target picker',
+    'GET /api/reverse-proxy-target-options': 'Flat peers, resources and group names for the target and group pickers',
     'POST /api/reverse-proxy-services/create': 'Create a reverse-proxy service with its authentication and access rules in one request',
     'GET /api/reverse-proxy-services/:id': 'One reverse-proxy service (auth secrets stripped)',
     'PUT /api/reverse-proxy-services/:id': 'Update a reverse-proxy service (name/enabled/targets/auth/access)',

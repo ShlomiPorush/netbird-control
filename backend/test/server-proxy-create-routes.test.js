@@ -131,3 +131,22 @@ test('target options say which lists were loaded', async () => {
     assert.equal(ok.json.resourcesLoaded, true);
     assert.deepEqual(ok.json.resources, [{ id: 'r1', name: 'App', address: 'app.internal', type: 'domain', network: 'Office' }]);
 });
+
+test('target options carry only the id and name of each group, and say when the groups were not read', async () => {
+    h.netbird.answers['/api/groups'] = [
+        { id: 'g1', name: 'Engineering', peers_count: 4, resources_count: 2, peers: [{ id: 'p1', name: 'laptop' }], issued: 'api' },
+        { id: 'g2', name: '', peers_count: 0 },
+        null,
+    ];
+    const ok = await h.call('admin', 'GET', '/api/reverse-proxy-target-options');
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(ok.json.groupsLoaded, true);
+    assert.deepEqual(ok.json.groups, [{ id: 'g1', name: 'Engineering' }, { id: 'g2', name: 'g2' }]);
+    for (const g of ok.json.groups) assert.deepEqual(Object.keys(g).sort(), ['id', 'name']);
+
+    h.netbird.answers['/api/groups'] = () => ({ status: 503, body: { message: 'unavailable' } });
+    const failed = await h.call('admin', 'GET', '/api/reverse-proxy-target-options');
+    assert.equal(failed.status, 200, failed.text);
+    assert.deepEqual({ groups: failed.json.groups, groupsLoaded: failed.json.groupsLoaded }, { groups: [], groupsLoaded: false });
+    delete h.netbird.answers['/api/groups'];
+});

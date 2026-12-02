@@ -1933,10 +1933,11 @@ async function createProxyService(cfg = {}, opts = {}) {
 }
 
 async function getProxyTargetOptions() {
-    const [peers, resources, networks] = await Promise.all([
+    const [peers, resources, networks, groups] = await Promise.all([
         getAllPeers().catch(() => null),
         netbirdReq('GET', '/api/networks/resources').then(nbListBody),
         netbirdReq('GET', '/api/networks').then(nbListBody),
+        netbirdReq('GET', '/api/groups').then(nbListBody),
     ]);
     const resourcesLoaded = !!(resources && networks);
     const netName = new Map();
@@ -1955,8 +1956,10 @@ async function getProxyTargetOptions() {
             type: (r.type || '').toLowerCase(),
             network: netName.get(resOfNet.get(r.id)) || '',
         })) : [],
+        groups: (groups || []).filter(g => g && g.id).map(g => ({ id: String(g.id), name: String(g.name || g.id) })),
         peersLoaded: !!peers,
         resourcesLoaded,
+        groupsLoaded: !!groups,
     };
 }
 

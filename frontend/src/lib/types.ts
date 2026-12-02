@@ -816,8 +816,10 @@ export interface CreateProxyServiceInput extends ProxyProtectionInput {
 export interface ProxyTargetOptions {
   peers: { id: string; name: string; ip: string; dns: string; os: string }[];
   resources: { id: string; name: string; address: string; type: string; network: string }[];
+  groups: { id: string; name: string }[];
   peersLoaded: boolean;
   resourcesLoaded: boolean;
+  groupsLoaded: boolean;
 }
 
 export interface ExposeDockerInput extends ProxyProtectionInput {
