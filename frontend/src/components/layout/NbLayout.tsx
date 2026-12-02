@@ -220,7 +220,7 @@ function AppBrand({ name }: { name: string }) {
   return (
     <span className="flex items-center gap-2.5 min-w-0">
       <img src="/favicon.svg" alt="" className="h-8 w-8 shrink-0" />
-      <span className="min-w-0 text-left text-sm leading-tight font-semibold line-clamp-2 break-words md:text-base md:line-clamp-1 text-nb-gray-900 dark:text-nb-gray-50">{name}</span>
+      <span className="min-w-0 text-left text-sm leading-tight font-semibold line-clamp-2 break-words md:text-base md:line-clamp-1 text-nb-gray-100">{name}</span>
     </span>
   );
 }
