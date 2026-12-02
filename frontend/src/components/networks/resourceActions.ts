@@ -1,0 +1,11 @@
+import type { Resource } from "@/lib/types";
+
+export type ResourceEditorTab = "resource" | "access";
+
+export type ResourceRowActions = {
+  canOpenGroup: boolean;
+  onEdit?: (resource: Resource, tab: ResourceEditorTab) => void;
+  onDuplicate?: (resource: Resource) => void;
+  onToggle?: (resource: Resource) => void;
+  onDelete?: (resource: Resource) => void;
+};
