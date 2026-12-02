@@ -8,7 +8,7 @@ import Paragraph from "@nb/components/Paragraph";
 import { RadioGroup, RadioGroupItem } from "@nb/components/RadioGroup";
 import { CitySelector } from "@nb/components/ui/CitySelector";
 import { CountrySelector } from "@nb/components/ui/CountrySelector";
-import { isEmpty, uniqueId } from "lodash";
+import { uniqueId } from "lodash";
 import {
   ExternalLinkIcon,
   FlagIcon,
@@ -17,9 +17,8 @@ import {
   ShieldCheck,
   ShieldXIcon,
 } from "lucide-react";
-import * as React from "react";
 import { useState } from "react";
-import { GeoLocation, GeoLocationCheck } from "@nb/interfaces/PostureCheck";
+import type { GeoLocationCheck } from "@/lib/types";
 import { PostureCheckCard } from "@nb/modules/posture-checks/ui/PostureCheckCard";
 
 type Props = {
@@ -46,7 +45,7 @@ export const PostureCheckGeoLocation = ({
       }
       iconClass={"bg-gradient-to-tr from-indigo-500 to-indigo-400"}
       modalWidthClass={"max-w-2xl"}
-      active={value ? value?.locations?.length > 0 : false}
+      active={!!value}
       onReset={() => onChange(undefined)}
       license={
         <div className={"text-xs max-w-xs"}>
@@ -69,12 +68,14 @@ export const PostureCheckGeoLocation = ({
   );
 };
 
+type LocationRow = { id: string; country_code: string; city_name: string };
+
 const CheckContent = ({ value, onChange, disabled }: Props) => {
   const [allowDenyLocation, setAllowDenyLocation] = useState<string>(
     value?.action ? value.action : "allow",
   );
-  const [locations, setLocations] = useState<GeoLocation[]>(
-    value?.locations.map((l) => {
+  const [locations, setLocations] = useState<LocationRow[]>(
+    value?.locations?.map((l) => {
       return {
         id: uniqueId("location"),
         country_code: l.country_code,
@@ -83,12 +84,10 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
     }) || [],
   );
 
-  const updateLocation = (id: string, location: GeoLocation) => {
-    const find = locations.find((l) => l.id === id);
-    if (find) {
-      Object.assign(find, location);
-      setLocations([...locations]);
-    }
+  const updateLocation = (id: string, location: LocationRow) => {
+    setLocations((current) =>
+      current.map((l) => (l.id === id ? location : l)),
+    );
   };
 
   const removeLocation = (id: string) => {
@@ -98,14 +97,14 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
   const addLocation = () => {
     setLocations([
       ...locations,
-      { id: uniqueId("location"), country_code: "AF", city_name: "" },
+      { id: uniqueId("location"), country_code: "", city_name: "" },
     ]);
   };
 
   return (
     <>
       <div className={"flex flex-col px-8 gap-2 pb-6"}>
-        <div className={"flex justify-between items-start gap-10 mt-2"}>
+        <div className={"flex flex-col sm:flex-row justify-between items-start gap-4 sm:gap-10 mt-2"}>
           <div>
             <Label>Allow or Block Location</Label>
             <HelpText className={""}>
@@ -128,13 +127,18 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           <div className={"mb-2 flex flex-col gap-2 w-full "}>
             {locations.map((location) => {
               return (
-                <div key={location.id} className={"flex gap-2"}>
+                <div
+                  key={location.id}
+                  className={"flex gap-2 min-w-0"}
+                  data-testid={"geo-location-row"}
+                >
                   <CountrySelector
                     value={location.country_code}
                     onChange={(value) => {
                       updateLocation(location.id, {
                         ...location,
                         country_code: value,
+                        city_name: "",
                       });
                     }}
                   />
@@ -196,12 +200,17 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           <Button
             variant={"primary"}
             onClick={() => {
-              if (isEmpty(locations)) {
+              const chosen = locations.filter((l) => l.country_code);
+              if (chosen.length === 0) {
                 onChange(undefined);
               } else {
                 onChange({
                   action: allowDenyLocation as "allow" | "deny",
-                  locations: locations,
+                  locations: chosen.map((l) =>
+                    l.city_name
+                      ? { country_code: l.country_code, city_name: l.city_name }
+                      : { country_code: l.country_code },
+                  ),
                 });
               }
             }}

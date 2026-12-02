@@ -1,11 +1,12 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
-import FullTooltip from "@nb/components/FullTooltip";
 import { Modal, ModalContent } from "@nb/components/modal/Modal";
 import { IconCircleFilled } from "@tabler/icons-react";
 import { cn } from "@nb/utils/helpers";
 import { ScaleIcon } from "lucide-react";
 import * as React from "react";
-import { useDialog } from "@nb/contexts/DialogProvider";
+import { useRef, useState } from "react";
+import { TapTooltip } from "@/components/policies/TapTooltip";
+import { InDialogConfirm } from "@/components/posture-checks/InDialogConfirm";
 
 export const PostureCheckCard = ({
   children,
@@ -34,35 +35,25 @@ export const PostureCheckCard = ({
   active?: boolean;
   license?: React.ReactNode;
 }) => {
-  const { confirm } = useDialog();
-
-  const handleReset = async () => {
-    const reset = await confirm({
-      title: `Disable this check?`,
-      description:
-        "Are you sure you want to disable this check? All settings of this check will be lost.",
-      confirmText: "Disable",
-      cancelText: "Cancel",
-      type: "danger",
-    });
-    if (reset) onReset?.();
-  };
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const pillRef = useRef<HTMLButtonElement>(null);
 
   const licenseToolTip = (
-    <FullTooltip content={license}>
+    <TapTooltip content={license} label={"Data license"}>
       <ScaleIcon
         size={14}
         className={
           "text-nb-gray-400 hover:text-nb-gray-200 transition-all cursor-pointer -top-[1px] relative"
         }
       />
-    </FullTooltip>
+    </TapTooltip>
   );
 
   return (
     <div className={"w-full"}>
       <div
         onClick={() => setOpen(true)}
+        data-testid={`posture-card-${title}`}
         className={
           "hover:bg-nb-gray-920/80 border border-transparent hover:border-nb-gray-900 rounded-md flex flex-col items-center transition-all cursor-pointer w-full"
         }
@@ -76,7 +67,7 @@ export const PostureCheckCard = ({
           >
             {icon}
           </div>
-          <div className={" w-full"}>
+          <div className={"w-full min-w-0"}>
             <div
               className={
                 "text-sm font-medium flex gap-2 items-center justify-between"
@@ -92,7 +83,11 @@ export const PostureCheckCard = ({
             </div>
           </div>
           <div>
-            <span
+            <button
+              ref={pillRef}
+              type={"button"}
+              aria-label={active ? `Turn off ${title}` : `Turn on ${title}`}
+              data-testid={`posture-pill-${title}`}
               className={cn(
                 "text-[10px] rounded-full px-1 py-1 flex items-center gap-1 w-[50px] justify-center uppercase font-medium",
                 active
@@ -102,16 +97,29 @@ export const PostureCheckCard = ({
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (active) handleReset().then();
+                if (active) setConfirmOpen(true);
                 else setOpen(true);
               }}
             >
               <IconCircleFilled size={7} className={"mt-[0.1px]"} />
               {active ? "On" : "Off"}
-            </span>
+            </button>
           </div>
         </div>
       </div>
+
+      <InDialogConfirm
+        open={confirmOpen}
+        title={"Disable this check?"}
+        description={"Are you sure? All settings of this check will be lost."}
+        confirmText={"Disable"}
+        returnFocusRef={pillRef}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          onReset?.();
+        }}
+      />
 
       <Modal
         open={open}
@@ -126,6 +134,10 @@ export const PostureCheckCard = ({
         <ModalContent
           maxWidthClass={cn("relative", modalWidthClass)}
           showClose={true}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            pillRef.current?.focus();
+          }}
         >
           <div className={"flex gap-4 items-center px-8 pb-5"}>
             <div
@@ -136,7 +148,7 @@ export const PostureCheckCard = ({
             >
               {icon}
             </div>
-            <div className={"pr-10"}>
+            <div className={"pr-10 min-w-0"}>
               <div className={"text-sm font-medium flex gap-2 items-center"}>
                 {title}
                 {license && licenseToolTip}

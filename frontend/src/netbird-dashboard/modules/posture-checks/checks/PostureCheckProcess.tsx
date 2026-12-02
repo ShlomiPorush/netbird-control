@@ -7,7 +7,7 @@ import { Label } from "@nb/components/Label";
 import { ModalClose, ModalFooter } from "@nb/components/modal/Modal";
 import Paragraph from "@nb/components/Paragraph";
 import { cn, validator } from "@nb/utils/helpers";
-import { isEmpty, uniqueId } from "lodash";
+import { uniqueId } from "lodash";
 import {
   ExternalLinkIcon,
   MinusCircleIcon,
@@ -15,11 +15,10 @@ import {
   ServerCogIcon,
   TerminalIcon,
 } from "lucide-react";
-import * as React from "react";
 import { useMemo, useState } from "react";
 import AppleIcon from "@nb/assets/icons/AppleIcon";
 import WindowsIcon from "@nb/assets/icons/WindowsIcon";
-import { Process, ProcessCheck } from "@nb/interfaces/PostureCheck";
+import type { ProcessCheck } from "@/lib/types";
 import { PostureCheckCard } from "@nb/modules/posture-checks/ui/PostureCheckCard";
 
 type Props = {
@@ -36,7 +35,7 @@ export const PostureCheckProcess = ({ value, onChange, disabled }: Props) => {
       open={open}
       setOpen={setOpen}
       key={open ? 1 : 0}
-      active={value?.processes && value?.processes?.length > 0}
+      active={!!value}
       title={"Process"}
       description={
         "Restrict access in your network based on running processes of a peer."
@@ -58,8 +57,21 @@ export const PostureCheckProcess = ({ value, onChange, disabled }: Props) => {
   );
 };
 
+type ProcessPath = "linux_path" | "mac_path" | "windows_path";
+
+type ProcessRow = {
+  id: string;
+  linux_path: string;
+  mac_path: string;
+  windows_path: string;
+  edited?: ProcessPath[];
+};
+
+const isEditedPath = (p: ProcessRow, path: ProcessPath) =>
+  !!p.edited?.includes(path) && p[path].trim() !== "";
+
 const CheckContent = ({ value, onChange, disabled }: Props) => {
-  const [processes, setProcesses] = useState<Process[]>(
+  const [processes, setProcesses] = useState<ProcessRow[]>(
     value?.processes
       ? value.processes.map((p) => {
           return {
@@ -85,9 +97,14 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
     mac_path: string,
     windows_path: string,
   ) => {
-    const newProcesses = processes.map((p) =>
-      p.id === id ? { ...p, linux_path, mac_path, windows_path } : p,
-    );
+    const newProcesses = processes.map((p) => {
+      if (p.id !== id) return p;
+      const edited = new Set(p.edited);
+      if (linux_path !== p.linux_path) edited.add("linux_path");
+      if (mac_path !== p.mac_path) edited.add("mac_path");
+      if (windows_path !== p.windows_path) edited.add("windows_path");
+      return { ...p, linux_path, mac_path, windows_path, edited: [...edited] };
+    });
     setProcesses(newProcesses);
   };
 
@@ -113,18 +130,18 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
       return processes.map((p) => {
         return {
           id: p.id,
-          errorMacPath: p?.mac_path
-            ? validator.isValidUnixFilePath(p?.mac_path || "")
+          errorMacPath: isEditedPath(p, "mac_path")
+            ? validator.isValidUnixFilePath(p.mac_path.trim())
               ? ""
               : "Please enter a valid macOS file path"
             : "",
-          errorLinuxPath: p?.linux_path
-            ? validator.isValidUnixFilePath(p?.linux_path || "")
+          errorLinuxPath: isEditedPath(p, "linux_path")
+            ? validator.isValidUnixFilePath(p.linux_path.trim())
               ? ""
               : "Please enter a valid Unix file path"
             : "",
-          errorWindowsPath: p?.windows_path
-            ? validator.isValidWindowsFilePath(p?.windows_path || "")
+          errorWindowsPath: isEditedPath(p, "windows_path")
+            ? validator.isValidWindowsFilePath(p.windows_path.trim())
               ? ""
               : "Please enter a valid Windows file path"
             : "",
@@ -136,9 +153,11 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
   }, [processes]);
 
   const hasErrorsOrIsEmpty = useMemo(() => {
-    if (processes.length === 0) return true;
-    const hasOnlyEmptyPaths = processes.some(
-      (p) => p.linux_path === "" && p.mac_path === "" && p.windows_path === "",
+    const hasOnlyEmptyPaths = !processes.some(
+      (p) =>
+        p.linux_path.trim() !== "" ||
+        p.mac_path.trim() !== "" ||
+        p.windows_path.trim() !== "",
     );
     const hasPathErrors = pathErrors.some(
       (e) =>
@@ -295,18 +314,15 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
             variant={"primary"}
             disabled={hasErrorsOrIsEmpty || disabled}
             onClick={() => {
-              if (isEmpty(processes)) {
-                onChange(undefined);
-              } else {
-                onChange({
-                  processes: processes.filter(
-                    (p) =>
-                      p.linux_path !== "" ||
-                      p.mac_path !== "" ||
-                      p.windows_path !== "",
-                  ),
-                });
-              }
+              onChange({
+                processes: processes
+                  .map((p) => ({
+                    linux_path: p.linux_path.trim() || undefined,
+                    mac_path: p.mac_path.trim() || undefined,
+                    windows_path: p.windows_path.trim() || undefined,
+                  }))
+                  .filter((p) => p.linux_path || p.mac_path || p.windows_path),
+              });
             }}
           >
             Save

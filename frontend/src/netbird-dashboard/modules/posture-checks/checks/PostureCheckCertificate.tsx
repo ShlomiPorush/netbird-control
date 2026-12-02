@@ -14,18 +14,20 @@ import {
   MinusCircleIcon,
   PlusCircle,
 } from "lucide-react";
-import * as React from "react";
 import { useMemo, useState } from "react";
-import { CertificateCheck } from "@nb/interfaces/PostureCheck";
+import { CertificateLine } from "@/components/policies/PostureCheckDetailModal";
 import {
-  isValidPEMCertificate,
-  useCertificateFingerprints,
-} from "@nb/modules/posture-checks/helper/CertificateHelper";
+  CERT_MOBILE_NOTE,
+  CERT_VERSION_NOTE,
+} from "@/components/policies/postureCheckKinds";
+import { useCaCertInspection } from "@/lib/queries";
+import type { PostureChecks } from "@/lib/types";
+import { useDebounced } from "@/lib/useDebounced";
 import { PostureCheckCard } from "@nb/modules/posture-checks/ui/PostureCheckCard";
 
 type Props = {
-  value?: CertificateCheck;
-  onChange: (value: CertificateCheck | undefined) => void;
+  value?: PostureChecks["certificate_check"];
+  onChange: (value: PostureChecks["certificate_check"]) => void;
   disabled?: boolean;
 };
 
@@ -41,7 +43,7 @@ export const PostureCheckCertificate = ({
       open={open}
       setOpen={setOpen}
       key={open ? 1 : 0}
-      active={value?.ca_certificates && value.ca_certificates.length > 0}
+      active={!!value}
       title={"Certificate"}
       description={
         "Restrict access to peers holding a certificate issued by your own certificate authority."
@@ -83,23 +85,22 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
       : [newCertificate()],
   );
 
-  const pems = useMemo(() => certificates.map((c) => c.pem), [certificates]);
-  const fingerprints = useCertificateFingerprints(pems);
-
-  const errors = useMemo(
-    () =>
-      certificates.map((c) =>
-        c.pem.trim() !== "" && !isValidPEMCertificate(c.pem)
-          ? "Please paste a valid PEM encoded certificate"
-          : "",
-      ),
-    [certificates],
+  const pemsKey = useDebounced(
+    JSON.stringify(certificates.map((c) => c.pem)),
+    300,
   );
-
-  const hasErrorsOrIsEmpty =
-    certificates.length === 0 ||
-    certificates.some((c) => c.pem.trim() === "") ||
-    errors.some((e) => e !== "");
+  const pems = useMemo(() => JSON.parse(pemsKey) as string[], [pemsKey]);
+  const inspection = useCaCertInspection(pems);
+  const current =
+    pems.length === certificates.length &&
+    pems.every((pem, index) => pem === certificates[index].pem);
+  const infos = current ? inspection.data : undefined;
+  const ready =
+    current &&
+    !inspection.isFetching &&
+    !!infos &&
+    certificates.length > 0 &&
+    certificates.every((c, index) => c.pem.trim() && infos[index]?.ok);
 
   const updateCertificate = (id: string, pem: string) => {
     setCertificates(certificates.map((c) => (c.id === id ? { ...c, pem } : c)));
@@ -119,18 +120,24 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
               Paste the PEM encoded public certificate of the root or
               intermediate CA that issues your device certificates. Peers will
               only be allowed to connect if they hold a certificate issued by
-              one of these CAs and prove possession of its private key.
+              one of these CAs and prove possession of its private key.{" "}
+              {CERT_VERSION_NOTE}
             </HelpText>
           </div>
         </div>
         <Callout variant={"warning"} className={"mb-2"}>
-          This check is not supported on mobile devices. Peers running the
-          NetBird iOS or Android app will always fail this check and be denied
-          access.
+          {CERT_MOBILE_NOTE}
         </Callout>
+        {inspection.isError && (
+          <p className={"text-xs text-red-500"}>
+            Couldn&apos;t check the certificates -{" "}
+            {(inspection.error as Error).message}
+          </p>
+        )}
         {certificates.length > 0 && (
           <div className={"mb-2 flex flex-col gap-4 w-full"}>
             {certificates.map((c, index) => {
+              const info = c.pem.trim() ? infos?.[index] : undefined;
               return (
                 <div key={c.id} className={"flex gap-2 items-start min-w-0"}>
                   <div className={"w-full flex flex-col gap-1.5 min-w-0"}>
@@ -140,22 +147,16 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
                       placeholder={
                         "-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----"
                       }
-                      error={errors[index]}
+                      error={info && !info.ok ? info.error : undefined}
+                      spellCheck={false}
+                      data-testid={"certificate-pem"}
                       className={
                         "w-full font-mono text-xs leading-5 overflow-auto"
                       }
                       onChange={(e) => updateCertificate(c.id, e.target.value)}
                       disabled={disabled}
                     />
-                    {fingerprints[index] && (
-                      <span
-                        className={
-                          "text-xs text-nb-gray-400 font-mono break-all"
-                        }
-                      >
-                        SHA-256 {fingerprints[index]}
-                      </span>
-                    )}
+                    {info?.ok && <CertificateLine info={info} />}
                   </div>
 
                   <Button
@@ -203,10 +204,13 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           </ModalClose>
           <Button
             variant={"primary"}
-            disabled={hasErrorsOrIsEmpty || disabled}
+            disabled={!ready || disabled}
+            data-testid={"certificate-save"}
             onClick={() =>
               onChange({
-                ca_certificates: certificates.map((c) => c.pem.trim()),
+                ca_certificates: certificates
+                  .map((c) => c.pem.replace(/\r\n?/g, "\n").trim())
+                  .filter(Boolean),
               })
             }
           >

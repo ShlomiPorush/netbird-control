@@ -19,47 +19,69 @@ import {
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
 import { IconCirclePlus } from "@tabler/icons-react";
-import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import useFetchApi from "@nb/utils/api";
-import { ExternalLinkIcon, ShieldCheck } from "lucide-react";
-import { usePathname } from "next/navigation";
-import React, { useMemo, useState } from "react";
-import { useSWRConfig } from "swr";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { Policy } from "@nb/interfaces/Policy";
-import { PostureCheck } from "@nb/interfaces/PostureCheck";
-import { LockedFeatureInfoCard } from "@nb/modules/billing/locked-feature/LockedFeatureInfoCard";
-import { LockedFeatureOverlay } from "@nb/modules/billing/locked-feature/LockedFeatureOverlay";
-import { NetworkProvider } from "@nb/modules/networks/NetworkProvider";
+import type { ColumnDef, FilterFn, SortingState } from "@tanstack/react-table";
+import {
+  AlertTriangle,
+  ExternalLinkIcon,
+  RefreshCcw,
+  ShieldCheck,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import PostureCheckModal from "@nb/modules/posture-checks/modal/PostureCheckModal";
 import { PostureCheckActionCell } from "@nb/modules/posture-checks/table/cells/PostureCheckActionCell";
 import { PostureCheckChecksCell } from "@nb/modules/posture-checks/table/cells/PostureCheckChecksCell";
 import { PostureCheckNameCell } from "@nb/modules/posture-checks/table/cells/PostureCheckNameCell";
 import { PostureCheckPolicyUsageCell } from "@nb/modules/posture-checks/table/cells/PostureCheckPolicyUsageCell";
-import PoliciesProvider from "@nb/contexts/PoliciesProvider";
+import { isCheckActive } from "@/components/policies/postureCheckKinds";
+import { PostureCheckCards } from "@/components/posture-checks/PostureCheckCards";
+import type { PostureCheckRow } from "@/components/posture-checks/postureCheckRows";
+import type { Policy, PostureCheck } from "@/lib/types";
 
 type Props = {
   isLoading: boolean;
-  postureChecks: PostureCheck[] | undefined;
+  rows?: PostureCheckRow[];
+  loadError?: string;
   headingTarget?: HTMLHeadingElement | null;
+  onRefresh: () => void;
+  onOpenPolicy: (policy: Policy) => void;
 };
 
-const Columns: ColumnDef<PostureCheck>[] = [
+const searchFilter: FilterFn<PostureCheckRow> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  return (
+    row.original.name.toLowerCase().includes(query) ||
+    (row.original.description || "").toLowerCase().includes(query)
+  );
+};
+
+const ROW_CLICK_IGNORED = new Set<string>(["id", "access_control_usage"]);
+
+const Columns = (
+  onOpenPolicy: (policy: Policy) => void,
+): ColumnDef<PostureCheckRow>[] => [
   {
     accessorKey: "name",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
-    cell: ({ row }) => <PostureCheckNameCell check={row.original} />,
+    cell: ({ row }) => (
+      <PostureCheckNameCell check={row.original} active={row.original.active} />
+    ),
   },
   {
     id: "active",
     accessorKey: "active",
     sortingFn: "basic",
+    filterFn: "equals",
   },
   {
     id: "checks",
-    accessorFn: (row) => Object.keys(row.checks).length,
+    accessorFn: (row) =>
+      Object.keys(row.checks || {}).filter((key) =>
+        isCheckActive(row.checks, key),
+      ).length,
     header: ({ column }) => {
       return <DataTableHeader column={column}>Checks</DataTableHeader>;
     },
@@ -67,49 +89,38 @@ const Columns: ColumnDef<PostureCheck>[] = [
   },
   {
     id: "access_control_usage",
+    accessorFn: (row) => row.policies.length,
+    sortingFn: "basic",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Policies</DataTableHeader>;
     },
-    cell: ({ row }) => <PostureCheckPolicyUsageCell check={row.original} />,
+    cell: ({ row }) => (
+      <PostureCheckPolicyUsageCell
+        check={row.original}
+        onOpenPolicy={onOpenPolicy}
+      />
+    ),
   },
 
   {
     accessorKey: "id",
     header: "",
+    enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) => <PostureCheckActionCell check={row.original} />,
   },
 ];
 
 export default function PostureCheckTable({
-  postureChecks,
+  rows,
   isLoading,
+  loadError,
   headingTarget,
+  onRefresh,
+  onOpenPolicy,
 }: Props) {
-  const { permission } = usePermissions();
-  const { data: policies } = useFetchApi<Policy[]>("/policies");
-  const { mutate } = useSWRConfig();
-  const path = usePathname();
+  const path = useLocation().pathname;
 
-  const data = useMemo(() => {
-    if (!postureChecks) return [];
-    return postureChecks?.map((check) => {
-      const checkId = check.id;
-      if (!policies) return check;
-      const usage = policies?.filter((policy) => {
-        if (!policy.source_posture_checks) return false;
-        let checks = policy.source_posture_checks as string[];
-        return checks.includes(checkId);
-      });
-      const isOnePolicyEnabled = usage.some((policy) => policy.enabled);
-      return {
-        ...check,
-        policies: usage || [],
-        active: isOnePolicyEnabled,
-      };
-    });
-  }, [postureChecks, policies]);
-
-  // Default sorting state of the table
   const [sorting, setSorting] = useLocalStorage<SortingState>(
     "netbird-table-sort" + path,
     [
@@ -122,7 +133,13 @@ export default function PostureCheckTable({
 
   const [postureCheckModal, setPostureCheckModal] = useState(false);
   const [currentRow, setCurrentRow] = useState<PostureCheck>();
-  const [, setCurrentCellClicked] = useState("");
+
+  const openCheck = (check?: PostureCheck) => {
+    setCurrentRow(check);
+    setPostureCheckModal(true);
+  };
+
+  const columns = useMemo(() => Columns(onOpenPolicy), [onOpenPolicy]);
 
   const statusOptions = useMemo<RadioOption<boolean | undefined>[]>(
     () => [
@@ -153,146 +170,150 @@ export default function PostureCheckTable({
     [statusOptions],
   );
 
+  const noChecks = !rows || rows.length === 0;
+
   return (
     <div className={""}>
-      {postureCheckModal && (
-        <PostureCheckModal
-          open={postureCheckModal}
-          key={currentRow ? 1 : 0}
-          onOpenChange={setPostureCheckModal}
-          onSuccess={() => setPostureCheckModal(false)}
-          postureCheck={currentRow}
-        />
-      )}
-
-      <LockedFeatureInfoCard
-        className={"px-4 sm:px-6 md:px-8 mt-0 mb-8"}
-        featureText={"Posture Checks"}
-        feature={"POSTURE_CHECKS"}
+      <PostureCheckModal
+        open={postureCheckModal}
+        key={currentRow ? currentRow.id : "new"}
+        onOpenChange={setPostureCheckModal}
+        postureCheck={currentRow}
       />
 
-      <LockedFeatureOverlay
-        opacity={data?.length > 0 ? 35 : 60}
-        feature={"POSTURE_CHECKS"}
-      >
-        <PoliciesProvider>
-          <DataTable
-            headingTarget={headingTarget}
-            isLoading={isLoading}
-            text={"Posture Check"}
-            sorting={sorting}
-            wrapperClassName={""}
-            setSorting={setSorting}
-            columns={Columns}
-            showHeader={true}
-            initialPageSize={25}
-            showResetFilterButton={false}
-            columnVisibility={{
-              active: false,
-            }}
-            aboveTable={(table) => (
-              <TableFilterChips table={table} filters={filterDefs} />
+      <DataTable
+        headingTarget={headingTarget}
+        isLoading={isLoading}
+        inset={false}
+        keepFiltersInLocalStorage={false}
+        text={"Posture Check"}
+        sorting={sorting}
+        wrapperClassName={""}
+        setSorting={setSorting}
+        columns={columns}
+        globalFilterFn={searchFilter}
+        showHeader={true}
+        initialPageSize={25}
+        showResetFilterButton={false}
+        noResultsTitle={"No Posture Checks"}
+        noResultsDescription={"No posture checks match your filters."}
+        columnVisibility={{
+          active: false,
+        }}
+        aboveTable={(table) => (
+          <TableFilterChips table={table} filters={filterDefs} />
+        )}
+        onRowClick={(row, cell) => {
+          if (ROW_CLICK_IGNORED.has(cell)) return;
+          openCheck(row.original);
+        }}
+        mobileRows={(table) => (
+          <PostureCheckCards
+            table={table}
+            onOpen={openCheck}
+            onOpenPolicy={onOpenPolicy}
+          />
+        )}
+        data={rows}
+        searchPlaceholder={"Search by name and description..."}
+        rightSide={() => (
+          <>
+            {!noChecks && (
+              <Button
+                variant={"primary"}
+                className={"ml-auto"}
+                onClick={() => openCheck(undefined)}
+                data-testid={"open-add-posture-check"}
+              >
+                <IconCirclePlus size={16} />
+                Add Posture Check
+              </Button>
             )}
-            onRowClick={(row, cell) => {
-              setCurrentRow(row.original);
-              setPostureCheckModal(true);
-              setCurrentCellClicked(cell);
-            }}
-            data={data}
-            searchPlaceholder={"Search by name and description..."}
-            rightSide={() => (
-              <>
-                {data && data?.length > 0 && (
-                  <Button
-                    variant={"primary"}
-                    className={"ml-auto"}
-                    disabled={
-                      !permission.policies.create || !permission.policies.update
-                    }
-                    onClick={() => {
-                      setCurrentRow(undefined);
-                      setPostureCheckModal(true);
-                    }}
-                  >
-                    <IconCirclePlus size={16} />
-                    Add Posture Check
-                  </Button>
-                )}
-              </>
-            )}
-            getStartedCard={
-              <GetStartedTest
+          </>
+        )}
+        getStartedCard={
+          <GetStartedTest
+            icon={
+              <SquareIcon
                 icon={
-                  <SquareIcon
-                    icon={
-                      <ShieldCheck size={23} className={"text-nb-gray-200"} />
-                    }
-                    color={"gray"}
-                    size={"large"}
-                  />
+                  loadError !== undefined ? (
+                    <AlertTriangle size={20} className={"text-nb-gray-200"} />
+                  ) : (
+                    <ShieldCheck size={23} className={"text-nb-gray-200"} />
+                  )
                 }
-                title={"Create Posture Check"}
-                description={
-                  "Add posture checks to further restrict access in your network. E.g., only clients with a specific NetBird client version, operating system or location are allowed to connect."
-                }
-                button={
-                  <Button
-                    variant={"primary"}
-                    className={"ml-auto"}
-                    disabled={
-                      !permission.policies.create || !permission.policies.update
-                    }
-                    onClick={() => setPostureCheckModal(true)}
-                  >
-                    <IconCirclePlus size={16} />
-                    Create Posture Check
-                  </Button>
-                }
-                learnMore={
-                  <>
-                    Learn more about
-                    <InlineLink
-                      href={
-                        "https://docs.netbird.io/how-to/manage-posture-checks"
-                      }
-                      target={"_blank"}
-                    >
-                      Posture Checks
-                      <ExternalLinkIcon size={12} />
-                    </InlineLink>
-                  </>
-                }
+                color={"gray"}
+                size={"large"}
               />
             }
-          >
-            {(table) => {
-              return (
+            title={
+              loadError !== undefined
+                ? "Couldn't Load Posture Checks"
+                : "Create Posture Check"
+            }
+            description={
+              loadError !== undefined
+                ? `The posture check list couldn't be loaded (${loadError}). Refresh to try again.`
+                : "Add posture checks to further restrict access in your network. E.g., only clients with a specific NetBird client version, operating system or location are allowed to connect."
+            }
+            button={
+              loadError !== undefined ? (
+                <Button variant={"primary"} onClick={onRefresh}>
+                  <RefreshCcw size={14} />
+                  Refresh
+                </Button>
+              ) : (
+                <Button
+                  variant={"primary"}
+                  className={"ml-auto"}
+                  onClick={() => openCheck(undefined)}
+                  data-testid={"open-add-posture-check"}
+                >
+                  <IconCirclePlus size={16} />
+                  Create Posture Check
+                </Button>
+              )
+            }
+            learnMore={
+              loadError !== undefined ? undefined : (
                 <>
-                  <TableFiltersButton
-                    table={table}
-                    filters={filterDefs}
-                    disabled={data?.length == 0}
-                  />
-                  <DataTableRefreshButton
-                    isDisabled={data?.length == 0}
-                    onClick={() => {
-                      mutate("/posture-checks");
-                    }}
-                  />
-                  <DataTableResetFilterButton
-                    table={table}
-                    onClick={() => {
-                      table.setPageIndex(0);
-                      table.resetColumnFilters();
-                      table.resetGlobalFilter();
-                    }}
-                  />
+                  Learn more about
+                  <InlineLink
+                    href={
+                      "https://docs.netbird.io/how-to/manage-posture-checks"
+                    }
+                    target={"_blank"}
+                  >
+                    Posture Checks
+                    <ExternalLinkIcon size={12} />
+                  </InlineLink>
                 </>
-              );
-            }}
-          </DataTable>
-        </PoliciesProvider>
-      </LockedFeatureOverlay>
+              )
+            }
+          />
+        }
+      >
+        {(table) => {
+          return (
+            <>
+              <TableFiltersButton
+                table={table}
+                filters={filterDefs}
+                disabled={noChecks}
+              />
+              <DataTableRefreshButton onClick={onRefresh} />
+              <DataTableResetFilterButton
+                table={table}
+                onClick={() => {
+                  table.setPageIndex(0);
+                  table.resetColumnFilters();
+                  table.resetGlobalFilter();
+                }}
+              />
+            </>
+          );
+        }}
+      </DataTable>
     </div>
   );
 }

@@ -7,8 +7,7 @@ import { Label } from "@nb/components/Label";
 import { ModalClose, ModalFooter } from "@nb/components/modal/Modal";
 import Paragraph from "@nb/components/Paragraph";
 import { RadioGroup, RadioGroupItem } from "@nb/components/RadioGroup";
-import { isValidIP } from "@nb/utils/ip";
-import { isEmpty, uniqueId } from "lodash";
+import { uniqueId } from "lodash";
 import {
   ExternalLinkIcon,
   MinusCircleIcon,
@@ -17,9 +16,9 @@ import {
   ShieldCheck,
   ShieldXIcon,
 } from "lucide-react";
-import * as React from "react";
 import { useMemo, useState } from "react";
-import { PeerNetworkRangeCheck } from "@nb/interfaces/PostureCheck";
+import { isValidCidr } from "@/lib/cidr";
+import type { PeerNetworkRangeCheck } from "@/lib/types";
 import { PostureCheckCard } from "@nb/modules/posture-checks/ui/PostureCheckCard";
 
 type Props = {
@@ -47,7 +46,7 @@ export const PostureCheckPeerNetworkRange = ({
         "Restrict access by allowing or blocking peer network ranges."
       }
       iconClass={"bg-gradient-to-tr from-blue-500 to-blue-400"}
-      active={value !== undefined}
+      active={!!value}
       onReset={() => onChange(undefined)}
     >
       <CheckContent
@@ -65,6 +64,7 @@ export const PostureCheckPeerNetworkRange = ({
 interface NetworkRange {
   id: string;
   value: string;
+  edited?: boolean;
 }
 
 const CheckContent = ({ value, onChange, disabled }: Props) => {
@@ -85,7 +85,7 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
 
   const handleNetworkRangeChange = (id: string, value: string) => {
     const newRanges = networkRanges.map((r) =>
-      r.id === id ? { ...r, value } : r,
+      r.id === id ? { ...r, value, edited: true } : r,
     );
     setNetworkRanges(newRanges);
   };
@@ -96,12 +96,15 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
   };
 
   const addNetworkRange = () => {
-    setNetworkRanges([...networkRanges, { id: uniqueId("range"), value: "" }]);
+    setNetworkRanges([
+      ...networkRanges,
+      { id: uniqueId("range"), value: "", edited: true },
+    ]);
   };
 
-  const validateNetworkRange = (networkRange: string) => {
-    if (networkRange == "") return "";
-    const validCIDR = isValidIP(networkRange);
+  const validateNetworkRange = (networkRange: NetworkRange) => {
+    if (!networkRange.edited || networkRange.value.trim() == "") return "";
+    const validCIDR = isValidCidr(networkRange.value);
     if (!validCIDR) return "Please enter a valid CIDR, e.g., 192.168.1.0/24";
     return "";
   };
@@ -111,7 +114,7 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
       return networkRanges.map((r) => {
         return {
           id: r.id,
-          error: validateNetworkRange(r.value),
+          error: validateNetworkRange(r),
         };
       });
     } else {
@@ -120,14 +123,14 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
   }, [networkRanges]);
 
   const hasErrorsOrIsEmpty = useMemo(() => {
-    if (networkRanges.length === 0) return true;
+    if (!networkRanges.some((r) => r.value.trim() !== "")) return true;
     return cidrErrors.some((e) => e.error !== "");
   }, [networkRanges, cidrErrors]);
 
   return (
     <>
       <div className={"flex flex-col px-8 gap-2 pb-6"}>
-        <div className={"flex justify-between items-start gap-10 mt-2"}>
+        <div className={"flex flex-col sm:flex-row justify-between items-start gap-4 sm:gap-10 mt-2"}>
           <div>
             <Label>Allow or Block Ranges</Label>
             <HelpText className={""}>
@@ -212,16 +215,12 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
             variant={"primary"}
             disabled={hasErrorsOrIsEmpty || disabled}
             onClick={() => {
-              if (isEmpty(networkRanges)) {
-                onChange(undefined);
-              } else {
-                onChange({
-                  action: allowOrDeny as "allow" | "deny",
-                  ranges: networkRanges
-                    .map((r) => r.value)
-                    .filter((r) => r !== ""),
-                });
-              }
+              onChange({
+                action: allowOrDeny as "allow" | "deny",
+                ranges: networkRanges
+                  .map((r) => r.value.trim())
+                  .filter((r) => r !== ""),
+              });
             }}
           >
             Save

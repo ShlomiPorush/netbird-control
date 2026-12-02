@@ -9,15 +9,14 @@ import Paragraph from "@nb/components/Paragraph";
 import { validator } from "@nb/utils/helpers";
 import { isEmpty } from "lodash";
 import { ExternalLinkIcon } from "lucide-react";
-import * as React from "react";
 import { useMemo, useState } from "react";
 import NetBirdIcon from "@nb/assets/icons/NetBirdIcon";
-import { NetBirdVersionCheck } from "@nb/interfaces/PostureCheck";
+import type { PostureChecks } from "@/lib/types";
 import { PostureCheckCard } from "@nb/modules/posture-checks/ui/PostureCheckCard";
 
 type Props = {
-  value?: NetBirdVersionCheck;
-  onChange: (value: NetBirdVersionCheck | undefined) => void;
+  value?: PostureChecks["nb_version_check"];
+  onChange: (value: PostureChecks["nb_version_check"]) => void;
   disabled?: boolean;
 };
 
@@ -33,7 +32,7 @@ export const PostureCheckNetBirdVersion = ({
       open={open}
       setOpen={setOpen}
       key={open ? 1 : 0}
-      active={value?.min_version !== undefined}
+      active={!!value}
       title={"NetBird Client Version"}
       description={
         "Restrict access to peers with a specific NetBird client version."
@@ -57,21 +56,23 @@ export const PostureCheckNetBirdVersion = ({
 const CheckContent = ({ value, onChange, disabled }: Props) => {
   const [version, setVersion] = useState(value?.min_version || "");
 
+  const trimmed = version.trim();
+
   const versionError = useMemo(() => {
-    if (version == "") return "";
-    const validSemver = validator.isValidVersion(version);
+    if (trimmed == "") return "";
+    const validSemver = validator.isValidVersion(trimmed);
     if (!validSemver)
       return "Please enter a valid version, e.g., 0.2, 0.2.0, 0.2.0-alpha.1";
-  }, [version]);
+  }, [trimmed]);
 
   const canSave = useMemo(() => {
     return (
       !versionError &&
-      version !== value?.min_version &&
-      !isEmpty(version) &&
+      trimmed !== value?.min_version &&
+      !isEmpty(trimmed) &&
       !disabled
     );
-  }, [version, versionError, value, disabled]);
+  }, [trimmed, versionError, value, disabled]);
 
   return (
     <>
@@ -118,11 +119,7 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
             variant={"primary"}
             disabled={!canSave}
             onClick={() => {
-              if (isEmpty(version)) {
-                onChange(undefined);
-              } else {
-                onChange({ min_version: version });
-              }
+              onChange({ min_version: trimmed });
             }}
           >
             Save
