@@ -634,221 +634,223 @@ export default function ReverseProxyModal({
             )}
           </div>
         ) : (
-          <Tabs value={activeTab} onValueChange={(v) => setTab(v as ServiceTab)}>
-            <TabsList justify={"start"} className={"px-4 sm:px-8"}>
-              <TabsTrigger value={"targets"} data-testid="proxy-tab-targets">
-                <ReverseProxyIcon size={14} />
-                Service
-              </TabsTrigger>
-              {!isL4 && (
-                <TabsTrigger
-                  value={"auth"}
-                  disabled={tabLocked}
-                  data-testid="proxy-tab-auth"
-                >
-                  <LockKeyhole size={14} />
-                  Authentication
+          <fieldset disabled={busy} className={"contents"}>
+            <Tabs value={activeTab} onValueChange={(v) => setTab(v as ServiceTab)}>
+              <TabsList justify={"start"} className={"px-4 sm:px-8"}>
+                <TabsTrigger value={"targets"} data-testid="proxy-tab-targets">
+                  <ReverseProxyIcon size={14} />
+                  Service
                 </TabsTrigger>
-              )}
-              <TabsTrigger
-                value={"access-control"}
-                disabled={tabLocked}
-                data-testid="proxy-tab-access-control"
-              >
-                <ShieldCheckIcon size={14} />
-                Access Control
-              </TabsTrigger>
-              <TabsTrigger
-                value={"settings"}
-                disabled={tabLocked}
-                data-testid="proxy-tab-settings"
-              >
-                <Settings size={14} />
-                Advanced Settings
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value={"targets"} className={"pb-8"}>
-              <div className={"px-4 sm:px-8 flex-col flex gap-6"}>
-                {editing ? (
-                  <div>
-                    <Label>Domain</Label>
-                    <div className={"mt-2"}>
-                      <Input
-                        value={serviceDomain}
-                        readOnly={true}
-                        data-testid="service-domain"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <ReverseProxyDomainInput
-                    subdomain={subdomain}
-                    onSubdomainChange={setSubdomain}
-                    baseDomain={baseDomain}
-                    onBaseDomainChange={setBaseDomain}
-                    subdomainRequired={selectedDomain?.requireSubdomain === true}
-                    domains={domains}
-                    clusters={clusters}
-                    domainsLoading={domainsQ.isLoading || settingsPending}
-                    domainsError={
-                      domainsQ.isError ? (domainsQ.error as Error).message : undefined
-                    }
-                    onRetryDomains={() => void domainsQ.refetch()}
-                  />
+                {!isL4 && (
+                  <TabsTrigger
+                    value={"auth"}
+                    disabled={tabLocked}
+                    data-testid="proxy-tab-auth"
+                  >
+                    <LockKeyhole size={14} />
+                    Authentication
+                  </TabsTrigger>
                 )}
+                <TabsTrigger
+                  value={"access-control"}
+                  disabled={tabLocked}
+                  data-testid="proxy-tab-access-control"
+                >
+                  <ShieldCheckIcon size={14} />
+                  Access Control
+                </TabsTrigger>
+                <TabsTrigger
+                  value={"settings"}
+                  disabled={tabLocked}
+                  data-testid="proxy-tab-settings"
+                >
+                  <Settings size={14} />
+                  Advanced Settings
+                </TabsTrigger>
+              </TabsList>
 
-                {!isL4 &&
-                  protection.isPrivate &&
-                  protection.accessGroups.length === 0 && (
-                    <Paragraph className={"!text-amber-600 dark:!text-yellow-400 !text-xs !mt-0"}>
-                      NetBird-only is on but no access groups are set. Open it
-                      on the Authentication tab and pick at least one group.
-                    </Paragraph>
+              <TabsContent value={"targets"} className={"pb-8"}>
+                <div className={"px-4 sm:px-8 flex-col flex gap-6"}>
+                  {editing ? (
+                    <div>
+                      <Label>Domain</Label>
+                      <div className={"mt-2"}>
+                        <Input
+                          value={serviceDomain}
+                          readOnly={true}
+                          data-testid="service-domain"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <ReverseProxyDomainInput
+                      subdomain={subdomain}
+                      onSubdomainChange={setSubdomain}
+                      baseDomain={baseDomain}
+                      onBaseDomainChange={setBaseDomain}
+                      subdomainRequired={selectedDomain?.requireSubdomain === true}
+                      domains={domains}
+                      clusters={clusters}
+                      domainsLoading={domainsQ.isLoading || settingsPending}
+                      domainsError={
+                        domainsQ.isError ? (domainsQ.error as Error).message : undefined
+                      }
+                      onRetryDomains={() => void domainsQ.refetch()}
+                    />
                   )}
 
-                {isL4 ? (
-                  <div data-testid="l4-targets">
-                    <Label>Targets</Label>
-                    <HelpText>
-                      TCP, UDP and TLS targets are edited in the NetBird
-                      dashboard.
-                    </HelpText>
-                    <div
-                      className={
-                        "mt-1 border border-nb-gray-900 bg-nb-gray-920/30 rounded-md divide-y divide-nb-gray-900"
-                      }
-                    >
-                      {form.targets.map((t, i) => (
-                        <div
-                          key={i}
-                          className={"flex items-center gap-3 px-4 py-2.5 min-w-0"}
-                        >
-                          <span
-                            className={
-                              "min-w-0 flex-1 truncate font-mono text-[0.76rem] text-nb-gray-200"
-                            }
-                          >
-                            {targetDestination(t, options)}
-                          </span>
-                          <span className={"text-xs text-nb-gray-400 truncate max-w-[40%]"}>
-                            {targetLabel(t, options)}
-                          </span>
-                        </div>
-                      ))}
-                      {service?.listenPort ? (
-                        <div className={"px-4 py-2.5 text-xs text-nb-gray-400"}>
-                          Listen Port {service.listenPort}
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : (
-                  <ReverseProxyHTTPTargets
-                    targets={form.targets}
-                    destination={(t) => targetDestination(t, options)}
-                    onEditTarget={(index) => setTargetModal({ index })}
-                    onRemoveTarget={(index) =>
-                      setForm((f) => ({
-                        ...f,
-                        targets: f.targets.filter((_, i) => i !== index),
-                      }))
-                    }
-                    onToggleTargetEnabled={(index) =>
-                      setForm((f) => ({
-                        ...f,
-                        targets: f.targets.map((t, i) =>
-                          i === index ? { ...t, enabled: !t.enabled } : t,
-                        ),
-                      }))
-                    }
-                    onAddTarget={() => setTargetModal({ index: null })}
-                  />
-                )}
-              </div>
-            </TabsContent>
+                  {!isL4 &&
+                    protection.isPrivate &&
+                    protection.accessGroups.length === 0 && (
+                      <Paragraph className={"!text-amber-600 dark:!text-yellow-400 !text-xs !mt-0"}>
+                        NetBird-only is on but no access groups are set. Open it
+                        on the Authentication tab and pick at least one group.
+                      </Paragraph>
+                    )}
 
-            {!isL4 && (
-              <TabsContent value={"auth"} className={"pb-8"}>
-                <div className={"px-4 sm:px-8 flex-col flex gap-4"}>
-                  <ReverseProxyAuthSettings
+                  {isL4 ? (
+                    <div data-testid="l4-targets">
+                      <Label>Targets</Label>
+                      <HelpText>
+                        TCP, UDP and TLS targets are edited in the NetBird
+                        dashboard.
+                      </HelpText>
+                      <div
+                        className={
+                          "mt-1 border border-nb-gray-900 bg-nb-gray-920/30 rounded-md divide-y divide-nb-gray-900"
+                        }
+                      >
+                        {form.targets.map((t, i) => (
+                          <div
+                            key={i}
+                            className={"flex items-center gap-3 px-4 py-2.5 min-w-0"}
+                          >
+                            <span
+                              className={
+                                "min-w-0 flex-1 truncate font-mono text-[0.76rem] text-nb-gray-200"
+                              }
+                            >
+                              {targetDestination(t, options)}
+                            </span>
+                            <span className={"text-xs text-nb-gray-400 truncate max-w-[40%]"}>
+                              {targetLabel(t, options)}
+                            </span>
+                          </div>
+                        ))}
+                        {service?.listenPort ? (
+                          <div className={"px-4 py-2.5 text-xs text-nb-gray-400"}>
+                            Listen Port {service.listenPort}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : (
+                    <ReverseProxyHTTPTargets
+                      targets={form.targets}
+                      destination={(t) => targetDestination(t, options)}
+                      onEditTarget={(index) => setTargetModal({ index })}
+                      onRemoveTarget={(index) =>
+                        setForm((f) => ({
+                          ...f,
+                          targets: f.targets.filter((_, i) => i !== index),
+                        }))
+                      }
+                      onToggleTargetEnabled={(index) =>
+                        setForm((f) => ({
+                          ...f,
+                          targets: f.targets.map((t, i) =>
+                            i === index ? { ...t, enabled: !t.enabled } : t,
+                          ),
+                        }))
+                      }
+                      onAddTarget={() => setTargetModal({ index: null })}
+                    />
+                  )}
+                </div>
+              </TabsContent>
+
+              {!isL4 && (
+                <TabsContent value={"auth"} className={"pb-8"}>
+                  <div className={"px-4 sm:px-8 flex-col flex gap-4"}>
+                    <ReverseProxyAuthSettings
+                      protection={protection}
+                      onChange={setProtection}
+                      groups={groups}
+                      groupsStatus={groupsStatus}
+                    />
+                  </div>
+                </TabsContent>
+              )}
+
+              <TabsContent value={"access-control"} className={"pb-8"}>
+                <div className={"px-4 sm:px-8"}>
+                  <ReverseProxyAccessSettings
                     protection={protection}
                     onChange={setProtection}
-                    groups={groups}
-                    groupsStatus={groupsStatus}
                   />
                 </div>
               </TabsContent>
-            )}
 
-            <TabsContent value={"access-control"} className={"pb-8"}>
-              <div className={"px-4 sm:px-8"}>
-                <ReverseProxyAccessSettings
-                  protection={protection}
-                  onChange={setProtection}
-                />
-              </div>
-            </TabsContent>
-
-            <TabsContent value={"settings"} className={"pb-8"}>
-              <div className={"px-4 sm:px-8 flex flex-col gap-4"}>
-                <div>
-                  <Label>Service Name (Optional)</Label>
-                  <div className={"mt-2"}>
-                    <Input
-                      value={form.name}
-                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                      placeholder={"Defaults to the domain"}
-                      maxLength={80}
-                      data-testid="service-name-input"
-                    />
+              <TabsContent value={"settings"} className={"pb-8"}>
+                <div className={"px-4 sm:px-8 flex flex-col gap-4"}>
+                  <div>
+                    <Label>Service Name (Optional)</Label>
+                    <div className={"mt-2"}>
+                      <Input
+                        value={form.name}
+                        onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                        placeholder={"Defaults to the domain"}
+                        maxLength={80}
+                        data-testid="service-name-input"
+                      />
+                    </div>
                   </div>
+                  {!isL4 && (
+                    <>
+                      <FancyToggleSwitch
+                        value={form.passHostHeader}
+                        onChange={(v) => setForm((f) => ({ ...f, passHostHeader: v }))}
+                        data-testid="toggle-pass-host-header"
+                        label={
+                          <>
+                            <GlobeIcon size={15} />
+                            Pass Host Header
+                          </>
+                        }
+                        helpText="Forward the original Host header to the backend instead of rewriting it to the target address."
+                      />
+                      <FancyToggleSwitch
+                        value={form.rewriteRedirects}
+                        onChange={(v) => setForm((f) => ({ ...f, rewriteRedirects: v }))}
+                        data-testid="toggle-rewrite-redirects"
+                        label={
+                          <>
+                            <ArrowRight size={15} />
+                            Rewrite Redirects
+                          </>
+                        }
+                        helpText="Rewrite Location headers in backend responses to use the public domain instead of the internal backend address."
+                      />
+                    </>
+                  )}
+                  {editing && (
+                    <FancyToggleSwitch
+                      value={form.enabled}
+                      onChange={(v) => setForm((f) => ({ ...f, enabled: v }))}
+                      data-testid="toggle-service-enabled"
+                      label={
+                        <>
+                          <Power size={15} />
+                          Service Enabled
+                        </>
+                      }
+                      helpText="A disabled service stops serving requests but keeps its configuration."
+                    />
+                  )}
                 </div>
-                {!isL4 && (
-                  <>
-                    <FancyToggleSwitch
-                      value={form.passHostHeader}
-                      onChange={(v) => setForm((f) => ({ ...f, passHostHeader: v }))}
-                      data-testid="toggle-pass-host-header"
-                      label={
-                        <>
-                          <GlobeIcon size={15} />
-                          Pass Host Header
-                        </>
-                      }
-                      helpText="Forward the original Host header to the backend instead of rewriting it to the target address."
-                    />
-                    <FancyToggleSwitch
-                      value={form.rewriteRedirects}
-                      onChange={(v) => setForm((f) => ({ ...f, rewriteRedirects: v }))}
-                      data-testid="toggle-rewrite-redirects"
-                      label={
-                        <>
-                          <ArrowRight size={15} />
-                          Rewrite Redirects
-                        </>
-                      }
-                      helpText="Rewrite Location headers in backend responses to use the public domain instead of the internal backend address."
-                    />
-                  </>
-                )}
-                {editing && (
-                  <FancyToggleSwitch
-                    value={form.enabled}
-                    onChange={(v) => setForm((f) => ({ ...f, enabled: v }))}
-                    data-testid="toggle-service-enabled"
-                    label={
-                      <>
-                        <Power size={15} />
-                        Service Enabled
-                      </>
-                    }
-                    helpText="A disabled service stops serving requests but keeps its configuration."
-                  />
-                )}
-              </div>
-            </TabsContent>
-          </Tabs>
+              </TabsContent>
+            </Tabs>
+          </fieldset>
         )}
 
         <ProxySaveError message={done ? "" : error} />
