@@ -111,7 +111,6 @@ export function useProxyEditorOptions() {
     if (state?.status === "error" || partial) {
       void targetOptionsQ.refetch({ cancelRefetch: false });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const options = targetOptionsQ.data;
