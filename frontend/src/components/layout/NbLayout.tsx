@@ -71,7 +71,7 @@ export default function NbLayout() {
           <TooltipProvider delayDuration={0}>
             <SkeletonTheme baseColor="rgb(var(--skeleton-base))" highlightColor="rgb(var(--skeleton-highlight))">
             <TopProgress />
-            <Header homeTitle={appName} start={<ManagingTenant />} end={<HeaderActions />} />
+            <Header homeTitle={appName} brand={<AppBrand name={appName} />} start={<ManagingTenant />} end={<HeaderActions />} />
             <div className="relative flex">
               <Navigation hideOnMobile footer={<NavigationFooter />}>
                 <NavigationItems />
@@ -213,6 +213,15 @@ function NavigationFooter() {
         </div>
       )}
     </>
+  );
+}
+
+function AppBrand({ name }: { name: string }) {
+  return (
+    <span className="flex items-center gap-2.5 min-w-0">
+      <img src="/favicon.svg" alt="" className="h-8 w-8 shrink-0" />
+      <span className="min-w-0 truncate font-semibold text-nb-gray-900 dark:text-nb-gray-50">{name}</span>
+    </span>
   );
 }
 
