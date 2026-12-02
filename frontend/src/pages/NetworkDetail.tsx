@@ -1216,7 +1216,7 @@ function PoliciesPanel({ policies }: { policies: Policy[] }) {
   const rows: PolicyRow[] = policies.map((p, i) => {
     const r = (p.rules && p.rules[0]) || {};
     return {
-      id: p.name || String(i),
+      id: p.id || String(i),
       name: p.name || '',
       enabled: p.enabled !== false,
       sources: r.sources || [],

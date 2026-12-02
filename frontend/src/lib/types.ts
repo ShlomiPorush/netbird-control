@@ -411,7 +411,7 @@ export interface ResourceConflict {
   networks: { id: string; name: string }[];
   crossNetwork: boolean;
   address: string;
-  resources: { id: string; name: string; networkId?: string; networkName?: string }[];
+  resources: { id: string; name: string; address: string; networkId?: string; networkName?: string }[];
   /** Number of affected users; -1 = everyone (both sides open to the All group). */
   overlapCount: number;
   overlapUsers: string[];
@@ -1414,6 +1414,7 @@ export interface PolicyRule {
   sources?: PolicyGroupRef[];
   destinations?: PolicyGroupRef[];
   destinationResource?: PolicyResourceRef | null; // single-resource target (vs group destinations)
+  sourceResource?: PolicyResourceRef | null;
   /** The rule holds fields the single-rule editor can't show (SSH authorized groups, source resource, ...). */
   unmodeled?: boolean;
 }
@@ -1427,6 +1428,7 @@ export interface Policy {
   rules?: PolicyRule[];
   /** Set when a shared Access Profile owns this policy - it's managed from the profile. */
   profileName?: string;
+  missing?: boolean;
 }
 
 // Tidy Names: align existing resource-policy names with the admin's naming template.
@@ -1485,8 +1487,17 @@ export interface NetworkDetail {
   resources: Resource[];
   routers: Router[];
   policies: Policy[];
+  resourcesListed: boolean;
+  routersListed: boolean;
+  policiesListed: boolean;
   allowDuplicates?: boolean;
   managedByApi?: boolean;
+}
+
+export interface PolicySourceView {
+  canChoose: boolean;
+  groups: GroupRef[];
+  defaultIds: string[];
 }
 
 export interface PolicyOptions {
@@ -1494,6 +1505,7 @@ export interface PolicyOptions {
   groups: GroupRef[];
   defaultIds: string[];
   defaultProfileIds?: number[]; // network's default Access Profiles (pre-selected on new resources)
+  policySources: PolicySourceView;
 }
 
 // { networkId: [profileId, ...] } - per-network default Access Profiles.

@@ -381,6 +381,8 @@ export function AddFromNetworkModal({ entries, onClose, initialNetworkId, initia
 
         {netId && (detail.isLoading ? (
           <div className="flex items-center justify-center gap-2.5 py-8 text-nb-gray-500 text-sm"><Spinner /> Loading resources…</div>
+        ) : detail.isError || detail.data?.resourcesListed === false ? (
+          <p className="py-6 text-center text-sm text-red-500">The resources of this network couldn't be loaded. Close this and try again.</p>
         ) : !resources.length ? (
           <div className="rounded-md border border-dashed border-nb-gray-300 dark:border-nb-gray-700 px-4 py-6 text-center text-sm text-nb-gray-500">
             This network has no resources with an address.

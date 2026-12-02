@@ -46,13 +46,15 @@ function AddToNetwork({ networkId, address, onCreated, onUncertain, onClose }: {
   onClose: () => void;
 }) {
   const detail = useNetworkDetail(networkId);
-  if (!detail.data) {
+  if (!detail.data || !detail.data.resourcesListed) {
     return (
       <Modal open onClose={onClose} icon={<Share2 size={18} />} title="Add Resource" size="lg"
         subtitle="Add a resource to this network and control which peers can access it.">
-        {detail.isError
-          ? <p className="py-6 text-sm text-red-500">The network couldn't be loaded. Close this and try again.</p>
-          : <div className="flex justify-center py-10"><Spinner /></div>}
+        {detail.data
+          ? <p className="py-6 text-sm text-red-500">The resources of this network couldn't be loaded. Close this and try again.</p>
+          : detail.isError
+            ? <p className="py-6 text-sm text-red-500">The network couldn't be loaded. Close this and try again.</p>
+            : <div className="flex justify-center py-10"><Spinner /></div>}
       </Modal>
     );
   }
