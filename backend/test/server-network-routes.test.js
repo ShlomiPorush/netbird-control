@@ -134,24 +134,19 @@ const ids = (groups) => groups.map((g) => g.id);
 
 test('policy options keep their groups and add the policy sources the save will accept', async () => {
     const admin = await options('admin', 'n1');
-    assert.equal(admin.canChoose, true);
     assert.deepEqual(ids(admin.groups), ids(NB_GROUPS));
-    assert.deepEqual(admin.defaultIds, ['nb-g-edit']);
     assert.deepEqual({ ...admin.policySources, groups: ids(admin.policySources.groups) }, { canChoose: true, groups: ids(NB_GROUPS), defaultIds: ['nb-g-edit'] });
 
     const manager = await options('manager', 'n1');
-    assert.equal(manager.canChoose, true);
     assert.deepEqual(ids(manager.groups), ids(NB_GROUPS));
     assert.deepEqual({ ...manager.policySources, groups: ids(manager.policySources.groups) }, { canChoose: true, groups: ['nb-g-edit', 'nb-g-src'], defaultIds: ['nb-g-edit'] });
     const managerLocked = await options('manager', 'n2');
     assert.deepEqual({ ...managerLocked.policySources, groups: ids(managerLocked.policySources.groups) }, { canChoose: false, groups: ['nb-g-edit'], defaultIds: ['nb-g-edit'] });
 
     const editor = await options('editor', 'n1');
-    assert.equal(editor.canChoose, true);
     assert.deepEqual(ids(editor.groups), ['nb-g-edit', 'nb-g-src']);
     assert.deepEqual({ ...editor.policySources, groups: ids(editor.policySources.groups) }, { canChoose: true, groups: ['nb-g-edit', 'nb-g-src'], defaultIds: ['nb-g-edit'] });
     const editorLocked = await options('editor', 'n2');
-    assert.equal(editorLocked.canChoose, false);
     assert.deepEqual(ids(editorLocked.groups), ['nb-g-edit']);
     assert.deepEqual({ ...editorLocked.policySources, groups: ids(editorLocked.policySources.groups) }, { canChoose: false, groups: ['nb-g-edit'], defaultIds: ['nb-g-edit'] });
 

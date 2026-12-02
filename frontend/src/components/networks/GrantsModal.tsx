@@ -20,22 +20,16 @@ export function GrantsModal({ networkId, networkName, currentGrants, currentDefa
   const saveDefaults = useSaveNetworkDefaultProfiles();
   const [editGroups, setEditGroups] = useState<string[]>(() => currentGrants.filter((g) => g.access === 'edit').map((g) => g.id));
   const [viewGroups, setViewGroups] = useState<string[]>(() => currentGrants.filter((g) => g.access === 'view').map((g) => g.id));
-  // Which edit groups get baked into NEW policies as sources (default: all of them).
   const [policySources, setPolicySources] = useState<string[]>(
     () => currentGrants.filter((g) => g.access === 'edit' && g.policySource !== false).map((g) => g.id),
   );
-  // Grantable-only groups: the network's editors may PICK these as policy sources,
-  // without the groups gaining any edit/view rights on the network.
   const [grantable, setGrantable] = useState<string[]>(() => currentGrants.filter((g) => g.access === 'source').map((g) => g.id));
   const [defaults, setDefaults] = useState<number[]>(currentDefaultProfileIds);
   const [error, setError] = useState('');
 
-  // Only shared profiles can be assigned to a resource (and thus default-selected).
   const sharedProfiles = useMemo(() => (profiles || []).filter((p) => p.shared), [profiles]);
   const pending = saveGrants.isPending || saveDefaults.isPending;
 
-  // Keep policy sources a subset of the edit groups; a NEWLY added edit group is included by
-  // default (the legacy behavior), a removed one drops out.
   const onEditGroupsChange = (next: string[]) => {
     const prev = new Set(editGroups);
     const added = next.filter((id) => !prev.has(id));

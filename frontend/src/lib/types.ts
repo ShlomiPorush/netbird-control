@@ -1501,10 +1501,8 @@ export interface PolicySourceView {
 }
 
 export interface PolicyOptions {
-  canChoose: boolean;
   groups: GroupRef[];
-  defaultIds: string[];
-  defaultProfileIds?: number[]; // network's default Access Profiles (pre-selected on new resources)
+  defaultProfileIds?: number[];
   policySources: PolicySourceView;
 }
 

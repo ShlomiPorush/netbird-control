@@ -67,17 +67,17 @@ export default function NetworkDetailPage() {
   }
 
   const detail = detailQuery.data;
+  const status =
+    detailQuery.error instanceof ApiError ? detailQuery.error.status : 0;
+  if (status === 403 || status === 404) {
+    return (
+      <PageNotFound
+        title={"Network Not Found"}
+        description={detailQuery.error?.message}
+      />
+    );
+  }
   if (!detail) {
-    const status =
-      detailQuery.error instanceof ApiError ? detailQuery.error.status : 0;
-    if (status === 403 || status === 404) {
-      return (
-        <PageNotFound
-          title={"Network Not Found"}
-          description={detailQuery.error?.message}
-        />
-      );
-    }
     return (
       <div className={"p-default py-6"}>
         <Callout

@@ -6150,7 +6150,7 @@ async function releaseLaunchNetwork(viewer) {
 async function deleteNetworkRouter(networkId, routerId, { linkWrite = false } = {}) {
     if (!linkWrite) await refuseLinkNetwork(networkId);
     const resp = await netbirdReq('DELETE', `/api/networks/${encodeURIComponent(networkId)}/routers/${encodeURIComponent(routerId)}`);
-    if (!resp || resp.status >= 300) throw new Error('Failed to delete routing peer: ' + (resp && (resp.raw || resp.error || resp.status)));
+    if (!resp || !(resp.status >= 200 && resp.status < 300)) throw new Error('Failed to delete routing peer: ' + ((resp && (resp.raw || resp.error || resp.status)) || 'no answer'));
     bustNbCaches('usage');
     return { status: 'ok' };
 }

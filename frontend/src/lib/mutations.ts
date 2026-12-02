@@ -121,6 +121,7 @@ export function useCreateNetwork() {
 export function useUpdateNetwork() {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: 'always',
     mutationFn: ({ id, ...payload }: { id: string; name?: string; description?: string; allowDuplicates?: boolean }) =>
       api.put(`/api/networks/${encodeURIComponent(id)}`, payload),
     onSuccess: (_r, v) => {

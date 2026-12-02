@@ -29,7 +29,7 @@ const ROUTERS = [{ id: 'rt-1', peer: 'p-1', enabled: true, masquerade: true, met
 let answers = {};
 let groups = [];
 let usage = null;
-let getNetworkDetail, scanResourceConflicts;
+let getNetworkDetail, scanResourceConflicts, deleteNetworkRouter;
 
 before(async () => {
     const dbPort = await listen(deadDb);
@@ -45,7 +45,7 @@ before(async () => {
     nb.getUsageData = async () => clone(usage);
     const core = require('../lib/core');
     core.pool.query = async () => ({ rows: [], rowCount: 0 });
-    ({ getNetworkDetail, scanResourceConflicts } = require('../db'));
+    ({ getNetworkDetail, scanResourceConflicts, deleteNetworkRouter } = require('../db'));
 });
 
 after(async () => {
@@ -137,4 +137,8 @@ test('a conflict lists the real address of each resource next to the normalised 
     const conflicts = await scanResourceConflicts();
     assert.equal(conflicts.length, 1);
     assert.deepEqual(conflicts[0].resources.map((r) => [r.id, r.address]), [['r-a', '10.0.0.5'], ['r-b', '10.0.0.5/32']]);
+});
+
+test('a routing peer delete NetBird never answered is a failure, not a removal', async () => {
+    await assert.rejects(deleteNetworkRouter('n1', 'rt-1', { linkWrite: true }), /Failed to delete routing peer: timeout/);
 });

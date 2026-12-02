@@ -297,6 +297,7 @@ export const ResourcesTabContent = ({
 
       {detail.resourcesListed ? (
         <ResourcesTable
+          key={`${canEditResources ? "" : resourceParam ?? ""}|${detail.policiesListed}`}
           resources={resources}
           actions={actions}
           canSelect={canBulk}

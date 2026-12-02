@@ -27,7 +27,7 @@ function ruleRows(policies: Policy[]): RuleRow[] {
       name: policy.name || policy.id || '',
       description: policy.description || '',
       profileName: policy.profileName,
-      enabled: policy.enabled !== false && !policy.missing,
+      enabled: policy.enabled !== false && rule.enabled !== false && !policy.missing,
       sources: rule.sources || [],
       destinations: rule.destinations || [],
       destinationResources: rule.destinationResource ? [rule.destinationResource] : [],

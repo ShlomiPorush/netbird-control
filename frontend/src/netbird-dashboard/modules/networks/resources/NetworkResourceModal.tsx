@@ -86,9 +86,7 @@ type Props = ResourceEditorProps & {
 };
 
 const EMPTY_OPTIONS: PolicyOptions = {
-  canChoose: true,
   groups: [],
-  defaultIds: [],
   policySources: { canChoose: true, groups: [], defaultIds: [] },
 };
 
