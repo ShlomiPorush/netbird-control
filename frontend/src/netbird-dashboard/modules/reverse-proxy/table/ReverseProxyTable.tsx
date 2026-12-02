@@ -118,8 +118,14 @@ const columnsFor = (
     },
     cell: ({ row }) => (
       <div className={"flex items-center gap-2"}>
-        <ReverseProxyAuthCell reverseProxy={row.original} />
-        <ReverseProxyAccessControlCell reverseProxy={row.original} />
+        <ReverseProxyAuthCell
+          reverseProxy={row.original}
+          onConfigure={() => actions.onEdit(row.original, "auth")}
+        />
+        <ReverseProxyAccessControlCell
+          reverseProxy={row.original}
+          onConfigure={() => actions.onEdit(row.original, "access-control")}
+        />
       </div>
     ),
   },

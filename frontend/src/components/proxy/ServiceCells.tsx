@@ -94,8 +94,8 @@ function ServiceCard({ service, actions, clusters, stats }: { service: ProxyServ
         <ServiceStatusBadge service={service} />
         <ReverseProxyTypeCell reverseProxy={service} />
         <ReverseProxyTargetsCell reverseProxy={service} />
-        <ReverseProxyAuthCell reverseProxy={service} />
-        <ReverseProxyAccessControlCell reverseProxy={service} />
+        <ReverseProxyAuthCell reverseProxy={service} onConfigure={() => actions.onEdit(service, 'auth')} />
+        <ReverseProxyAccessControlCell reverseProxy={service} onConfigure={() => actions.onEdit(service, 'access-control')} />
       </div>
       {!!stats?.requests && <div className="mt-2.5"><ServiceTrafficCell stats={stats} /></div>}
       {expandable && (

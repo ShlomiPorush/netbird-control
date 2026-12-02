@@ -1,5 +1,6 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Badge from "@nb/components/Badge";
+import Button from "@nb/components/Button";
 import {
   HoverCard,
   HoverCardContent,
@@ -18,9 +19,9 @@ import {
   LucideIcon,
   RectangleEllipsis,
   Users,
+  Settings,
 } from "lucide-react";
 import FullTooltip from "@nb/components/FullTooltip";
-import { cn } from "@nb/utils/helpers";
 import { isL4Service } from "@nb/modules/reverse-proxy/table/ReverseProxyTypeCell";
 import type { ProxyService } from "@/lib/types";
 
@@ -47,10 +48,12 @@ const authValue = (method: AuthMethod) => {
 
 type Props = {
   reverseProxy: ProxyService;
+  onConfigure: () => void;
 };
 
 export default function ReverseProxyAuthCell({
   reverseProxy,
+  onConfigure,
 }: Readonly<Props>) {
   if (isL4Service(reverseProxy)) {
     return (
@@ -79,10 +82,9 @@ export default function ReverseProxyAuthCell({
     <Badge
       variant={"gray"}
       useHover={false}
-      className={cn(
-        "!h-[34px] !px-2 min-w-[50px] transition-all",
-        methods.length > 0 && "cursor-help",
-      )}
+      className={
+        "cursor-pointer !rounded-r-none !border-r-0 !h-[34px] !px-2 min-w-[50px] hover:bg-nb-gray-930 dark:hover:bg-nb-gray-930 transition-all"
+      }
     >
       {authCount > 0 ? (
         <LockKeyhole size={12} className="text-green-500" />
@@ -97,7 +99,10 @@ export default function ReverseProxyAuthCell({
     <div
       className={"flex"}
       data-auth-cell
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onConfigure();
+      }}
     >
       <div className={"flex items-center"}>
         <HoverCard openDelay={200} closeDelay={100}>
@@ -141,6 +146,18 @@ export default function ReverseProxyAuthCell({
             </HoverCardContent>
           )}
         </HoverCard>
+        <Button
+          size={"xs"}
+          variant={"secondary"}
+          className={"!rounded-l-none !px-2 !h-[34px]"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onConfigure();
+          }}
+          aria-label="Configure authentication"
+        >
+          <Settings size={12} />
+        </Button>
       </div>
     </div>
   );

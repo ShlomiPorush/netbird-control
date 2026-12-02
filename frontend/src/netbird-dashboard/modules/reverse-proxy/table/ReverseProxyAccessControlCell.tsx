@@ -1,5 +1,6 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Badge from "@nb/components/Badge";
+import Button from "@nb/components/Button";
 import {
   HoverCard,
   HoverCardContent,
@@ -13,9 +14,9 @@ import {
   ShieldCheck,
   ShieldOff,
   WorkflowIcon,
+  Settings,
 } from "lucide-react";
 import { useMemo } from "react";
-import { cn } from "@nb/utils/helpers";
 import { useCountries } from "@/lib/queries";
 import type { ProxyService } from "@/lib/types";
 
@@ -36,10 +37,12 @@ const ruleIcon = (label: string): LucideIcon => {
 
 type Props = {
   reverseProxy: ProxyService;
+  onConfigure: () => void;
 };
 
 export default function ReverseProxyAccessControlCell({
   reverseProxy,
+  onConfigure,
 }: Readonly<Props>) {
   const aclRules = reverseProxy.aclRules;
   const rules = useMemo(() => aclRules ?? [], [aclRules]);
@@ -67,10 +70,9 @@ export default function ReverseProxyAccessControlCell({
   const rulesBadge = (
     <Badge
       variant={"gray"}
-      className={cn(
-        "!h-[34px] !px-2 min-w-[50px] transition-all",
-        ruleGroups.length > 0 && "cursor-help",
-      )}
+      className={
+        "cursor-pointer !rounded-r-none !border-r-0 !h-[34px] !px-2 min-w-[50px] hover:bg-nb-gray-930 dark:hover:bg-nb-gray-930 transition-all"
+      }
     >
       {ruleCount > 0 ? (
         <ShieldCheck size={12} className="text-green-500" />
@@ -85,7 +87,10 @@ export default function ReverseProxyAccessControlCell({
     <div
       className={"flex"}
       data-access-control-cell
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onConfigure();
+      }}
     >
       <div className={"flex items-center"}>
         <HoverCard openDelay={200} closeDelay={100}>
@@ -126,6 +131,18 @@ export default function ReverseProxyAccessControlCell({
             </HoverCardContent>
           )}
         </HoverCard>
+        <Button
+          size={"xs"}
+          variant={"secondary"}
+          className={"!rounded-l-none !px-2 !h-[34px]"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onConfigure();
+          }}
+          aria-label="Configure access control"
+        >
+          <Settings size={12} />
+        </Button>
       </div>
     </div>
   );
