@@ -40,6 +40,8 @@ export const PostureCheckTab = ({
     [attachedIds, checks],
   );
 
+  const unavailable = loadError !== undefined && checks.length === 0;
+
   const removePostureCheck = (check: PostureCheck) => {
     setAttachedIds(attachedIds.filter((id) => id !== check.id));
   };
@@ -68,7 +70,7 @@ export const PostureCheckTab = ({
         </Callout>
       )}
 
-      {!isLoading && (
+      {!isLoading && !unavailable && (
         <>
           <PostureCheckBrowseModal
             open={browseModal}
