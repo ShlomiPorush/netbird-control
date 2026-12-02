@@ -53,7 +53,7 @@ function ssoServer() {
     const nbServer = http.createServer((req, res) => {
         netbird.seen.push(`${req.method} ${req.url}`);
         const path = req.url.split('?')[0];
-        const a = netbird.answers[path];
+        const a = Object.hasOwn(netbird.answers, path) ? netbird.answers[path] : undefined;
         const out = typeof a === 'function' ? a(req.method) : { status: 200, body: a === undefined ? [] : a };
         res.statusCode = out.status;
         res.setHeader('content-type', 'application/json');
