@@ -168,7 +168,10 @@ export function useSaveGrants() {
   return useMutation({
     mutationFn: ({ networkId, grants }: { networkId: string; grants: { id: string; access: 'edit' | 'view' | 'source'; policySource?: boolean }[] }) =>
       api.put(`/api/networks/${encodeURIComponent(networkId)}/grants`, { grants }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['networks'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['networks'] });
+      qc.invalidateQueries({ queryKey: ['policy-options'] });
+    },
   });
 }
 

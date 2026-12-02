@@ -28,6 +28,7 @@ export function GrantsModal({ networkId, networkName, currentGrants, currentDefa
   // without the groups gaining any edit/view rights on the network.
   const [grantable, setGrantable] = useState<string[]>(() => currentGrants.filter((g) => g.access === 'source').map((g) => g.id));
   const [defaults, setDefaults] = useState<number[]>(currentDefaultProfileIds);
+  const [error, setError] = useState('');
 
   // Only shared profiles can be assigned to a resource (and thus default-selected).
   const sharedProfiles = useMemo(() => (profiles || []).filter((p) => p.shared), [profiles]);
@@ -47,8 +48,6 @@ export function GrantsModal({ networkId, networkName, currentGrants, currentDefa
   );
 
   const submit = async () => {
-    // Edit takes precedence: a group listed in both is granted edit, ignored in view.
-    // Grantable rows are last - a group already granted edit/view keeps that (stronger) row.
     const editSet = new Set(editGroups);
     const viewSet = new Set(viewGroups);
     const grants: NetworkGrant[] = [
@@ -56,8 +55,19 @@ export function GrantsModal({ networkId, networkName, currentGrants, currentDefa
       ...viewGroups.filter((id) => !editSet.has(id)).map((id) => ({ id, name: '', access: 'view' as const })),
       ...grantable.filter((id) => !editSet.has(id) && !viewSet.has(id)).map((id) => ({ id, name: '', access: 'source' as const })),
     ];
-    await saveGrants.mutateAsync({ networkId, grants: grants.map((g) => ({ id: g.id, access: g.access, policySource: g.policySource })) });
-    await saveDefaults.mutateAsync({ networkId, profileIds: defaults });
+    setError('');
+    try {
+      await saveGrants.mutateAsync({ networkId, grants: grants.map((g) => ({ id: g.id, access: g.access, policySource: g.policySource })) });
+    } catch (e) {
+      setError(`Failed: ${(e as Error).message}`);
+      return;
+    }
+    try {
+      await saveDefaults.mutateAsync({ networkId, profileIds: defaults });
+    } catch (e) {
+      setError(`Access was saved, but the default Access Profile wasn't: ${(e as Error).message}`);
+      return;
+    }
     onClose();
   };
 
@@ -126,6 +136,7 @@ export function GrantsModal({ networkId, networkName, currentGrants, currentDefa
               <p className="text-[0.82rem] text-nb-gray-500">No shared Access Profiles yet - create one in Operations → Access Profiles.</p>
             )}
           </div>
+          {error && <p className="text-sm text-red-500">{error}</p>}
         </div>
       )}
     </Modal>
