@@ -215,3 +215,12 @@ test('delete reads each linked resource first: a failed read refuses before any 
     assert.deepEqual(out.cleanedResources, ['a.internal']);
     assert.ok(!writes().includes('DELETE /api/networks/netB/resources/resB'));
 });
+
+test('a 404 on the service delete ends as already gone, without touching its resources', async () => {
+    reset({ services: [svcWith('s1', ['resA'])] });
+    answers['DELETE /api/reverse-proxies/services/s1'] = { status: 404, body: { message: 'not found' } };
+    const out = await deleteProxyService('s1', editAll);
+    assert.equal(out.alreadyGone, true);
+    assert.deepEqual(out.cleanedResources, []);
+    assert.deepEqual(resourceWrites(), []);
+});

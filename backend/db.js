@@ -2132,15 +2132,17 @@ async function syncLinkedProxyResources(changes, mode) {
 }
 
 async function deleteProxyService(id, opts = {}) {
-    const svc = await readProxyService(id);
-    if (!svc) {
+    const alreadyGone = () => {
         bustReverseProxyCache();
         return { ok: true, alreadyGone: true, domain: '', cleanedResources: [] };
-    }
+    };
+    const svc = await readProxyService(id);
+    if (!svc) return alreadyGone();
     const linked = await linkedProxyResourceChanges(svc, 'delete');
     await assertCanEditLinked(linked, networkEditPredicate(opts));
     const resp = await netbirdReq('DELETE', '/api/reverse-proxies/services/' + encodeURIComponent(id));
-    if (!nbWriteOk(resp, true)) throw proxyWriteFailed(resp, "Couldn't delete the service in NetBird.", PROXY_UNCONFIRMED_CHANGE);
+    if (resp && resp.status === 404) return alreadyGone();
+    if (!nbWriteOk(resp)) throw proxyWriteFailed(resp, "Couldn't delete the service in NetBird.", PROXY_UNCONFIRMED_CHANGE);
     bustReverseProxyCache();
     const cleanedResources = await syncLinkedProxyResources(linked, 'delete');
     return { ok: true, domain: svc.domain || '', cleanedResources };
