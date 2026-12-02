@@ -101,6 +101,9 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
     ]);
   };
 
+  const chosen = locations.filter((l) => l.country_code);
+  const noCountry = chosen.length === 0;
+
   return (
     <>
       <div className={"flex flex-col px-8 gap-2 pb-6"}>
@@ -176,6 +179,15 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           <PlusCircle size={16} />
           Add Location
         </Button>
+        {noCountry && value && (
+          <p
+            className={"text-xs text-red-500"}
+            role={"alert"}
+            data-testid={"geo-no-country"}
+          >
+            Add at least one country, or turn this check off.
+          </p>
+        )}
       </div>
 
       <ModalFooter className={"items-center"}>
@@ -200,21 +212,18 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           <Button
             variant={"primary"}
             onClick={() => {
-              const chosen = locations.filter((l) => l.country_code);
-              if (chosen.length === 0) {
-                onChange(undefined);
-              } else {
-                onChange({
-                  action: allowDenyLocation as "allow" | "deny",
-                  locations: chosen.map((l) =>
-                    l.city_name
-                      ? { country_code: l.country_code, city_name: l.city_name }
-                      : { country_code: l.country_code },
-                  ),
-                });
-              }
+              if (noCountry) return;
+              onChange({
+                action: allowDenyLocation as "allow" | "deny",
+                locations: chosen.map((l) =>
+                  l.city_name
+                    ? { country_code: l.country_code, city_name: l.city_name }
+                    : { country_code: l.country_code },
+                ),
+              });
             }}
-            disabled={disabled}
+            disabled={noCountry || disabled}
+            data-testid={"geo-save"}
           >
             Save
           </Button>
