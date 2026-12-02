@@ -394,7 +394,7 @@ function HeaderItemRow({
             {item.type === "bearer" && (
               <Input
                 customPrefix={"Bearer"}
-                placeholder="e.g. eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+                placeholder="Token"
                 maxWidthClass="w-full"
                 value={item.value}
                 onChange={(e) => onChange({ value: e.target.value })}
@@ -418,7 +418,7 @@ function HeaderItemRow({
                 />
                 <Input
                   customPrefix={<span className="min-w-[38px]">Value</span>}
-                  placeholder="e.g., AIiaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGewQe"
+                  placeholder="Header value"
                   maxWidthClass="w-full"
                   value={item.value}
                   onChange={(e) => onChange({ value: e.target.value })}
