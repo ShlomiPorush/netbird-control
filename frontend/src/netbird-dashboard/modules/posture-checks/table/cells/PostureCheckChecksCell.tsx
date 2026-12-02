@@ -1,0 +1,124 @@
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+import { cn } from "@nb/utils/helpers";
+import {
+  Disc3Icon,
+  FileKey2Icon,
+  FlagIcon,
+  NetworkIcon,
+  ServerCogIcon,
+} from "lucide-react";
+import * as React from "react";
+import NetBirdIcon from "@nb/assets/icons/NetBirdIcon";
+import { PostureCheck } from "@nb/interfaces/PostureCheck";
+import { CertificateTooltip } from "@nb/modules/posture-checks/checks/tooltips/CertificateTooltip";
+import { GeoLocationTooltip } from "@nb/modules/posture-checks/checks/tooltips/GeoLocationTooltip";
+import { NetBirdVersionTooltip } from "@nb/modules/posture-checks/checks/tooltips/NetBirdVersionTooltip";
+import { OperatingSystemTooltip } from "@nb/modules/posture-checks/checks/tooltips/OperatingSystemTooltip";
+import { PeerNetworkRangeTooltip } from "@nb/modules/posture-checks/checks/tooltips/PeerNetworkRangeTooltip";
+import { ProcessTooltip } from "@nb/modules/posture-checks/checks/tooltips/ProcessTooltip";
+
+type Props = {
+  check: PostureCheck;
+  children?: React.ReactNode;
+  disableHover?: boolean;
+  className?: string;
+  onClick?: () => void;
+};
+export const PostureCheckChecksCell = ({
+  check,
+  children,
+  disableHover = false,
+  className,
+  onClick,
+}: Props) => {
+  return (
+    <div className={"flex"} onClick={onClick}>
+      <div
+        className={cn(
+          "flex items-center gap-3 bg-nb-gray-900/80  border border-nb-gray-800/50 py-1 rounded-full px-1 transition-all",
+          !disableHover && "hover:bg-nb-gray-800",
+          className,
+        )}
+      >
+        <div className={"flex -space-x-2 text-white dark:text-inherit"}>
+          {check.checks.nb_version_check && (
+            <NetBirdVersionTooltip
+              version={check.checks.nb_version_check.min_version}
+            >
+              <div
+                className={cn(
+                  "bg-gradient-to-tr from-netbird-200 to-netbird-100 h-8 w-8 rounded-full flex items-center justify-center relative z-[10] hover:scale-[1.1] transition-all",
+                )}
+              >
+                <NetBirdIcon size={14} />
+              </div>
+            </NetBirdVersionTooltip>
+          )}
+
+          {check.checks.geo_location_check && (
+            <GeoLocationTooltip check={check.checks.geo_location_check}>
+              <div
+                className={cn(
+                  "bg-gradient-to-tr from-indigo-500 to-indigo-400 h-8 w-8 rounded-full flex items-center justify-center relative z-[9] hover:scale-[1.1] transition-all",
+                )}
+              >
+                <FlagIcon size={14} />
+              </div>
+            </GeoLocationTooltip>
+          )}
+
+          {check.checks.os_version_check && (
+            <OperatingSystemTooltip check={check.checks.os_version_check}>
+              <div
+                className={cn(
+                  "bg-gradient-to-tr from-[#616E79] to-[#7C8994] dark:to-[#A3ADB5] h-8 w-8 rounded-full flex items-center justify-center relative z-[8] hover:scale-[1.1] transition-all",
+                )}
+              >
+                <Disc3Icon size={14} />
+              </div>
+            </OperatingSystemTooltip>
+          )}
+
+          {check.checks.peer_network_range_check && (
+            <PeerNetworkRangeTooltip
+              check={check.checks.peer_network_range_check}
+            >
+              <div
+                className={cn(
+                  "bg-gradient-to-tr from-blue-500 to-blue-400 h-8 w-8 rounded-full flex items-center justify-center relative z-[8] hover:scale-[1.1] transition-all",
+                )}
+              >
+                <NetworkIcon size={14} />
+              </div>
+            </PeerNetworkRangeTooltip>
+          )}
+
+          {check.checks.process_check && (
+            <ProcessTooltip check={check.checks.process_check}>
+              <div
+                className={cn(
+                  "bg-gradient-to-tr from-[#616E79] to-[#7C8994] dark:to-[#A3ADB5] h-8 w-8 rounded-full flex items-center justify-center relative z-[8] hover:scale-[1.1] transition-all",
+                )}
+              >
+                <ServerCogIcon size={14} />
+              </div>
+            </ProcessTooltip>
+          )}
+
+          {check.checks.certificate_check && (
+            <CertificateTooltip check={check.checks.certificate_check}>
+              <div
+                className={cn(
+                  "bg-gradient-to-tr from-purple-500 to-purple-400 h-8 w-8 rounded-full flex items-center justify-center relative z-[8] hover:scale-[1.1] transition-all",
+                )}
+              >
+                <FileKey2Icon size={14} />
+              </div>
+            </CertificateTooltip>
+          )}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+};
