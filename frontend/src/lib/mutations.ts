@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, ExposeDockerInput, UpdateProxyServiceInput, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
@@ -315,11 +315,17 @@ export function usePropagateFilterRules() {
   });
 }
 
+function invalidateProxyServiceLinks(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-service-stats'] });
+  qc.invalidateQueries({ queryKey: ['networks'] });
+  qc.invalidateQueries({ queryKey: ['network-detail'] });
+}
 export function useCreateProxyService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateProxyServiceInput) => api.post<{ id: string; domain: string }>('/api/reverse-proxy-services/create', payload),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    onSettled: () => invalidateProxyServiceLinks(qc),
   });
 }
 export function useUpdateProxyService() {
@@ -328,7 +334,7 @@ export function useUpdateProxyService() {
     mutationFn: ({ id, patch }: { id: string; patch: UpdateProxyServiceInput }) =>
       api.put(`/api/reverse-proxy-services/${encodeURIComponent(id)}`, patch),
     onSettled: (_d, _e, v) => {
-      qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
+      invalidateProxyServiceLinks(qc);
       qc.invalidateQueries({ queryKey: ['reverse-proxy-service', v.id] });
     },
   });
@@ -337,7 +343,7 @@ export function useDeleteProxyService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del(`/api/reverse-proxy-services/${encodeURIComponent(id)}`),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    onSettled: () => invalidateProxyServiceLinks(qc),
   });
 }
 export function useExposeDocker() {
@@ -345,9 +351,7 @@ export function useExposeDocker() {
   return useMutation({
     mutationFn: (payload: ExposeDockerInput) => api.post<{ service: { id: string; domain: string } }>('/api/reverse-proxy-services/expose-container', payload),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
-      qc.invalidateQueries({ queryKey: ['networks'] });
-      qc.invalidateQueries({ queryKey: ['network-detail'] });
+      invalidateProxyServiceLinks(qc);
     },
   });
 }
