@@ -53,7 +53,7 @@ function Chip({ children }: { children: ReactNode }) {
   );
 }
 
-function CertificateLine({ info }: { info?: CaCertInfo }) {
+export function CertificateLine({ info }: { info?: CaCertInfo }) {
   if (!info) return null;
   if (!info.ok) return <span className="text-xs text-red-500">{info.error}</span>;
   return (

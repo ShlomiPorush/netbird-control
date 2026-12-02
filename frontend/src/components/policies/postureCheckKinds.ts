@@ -32,3 +32,18 @@ export function unknownCheckKeys(checks: PostureChecks | undefined): string[] {
 export function checkKeyTitle(key: string): string {
   return key.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
+
+export function isCheckActive(checks: PostureChecks | undefined, key: string): boolean {
+  return Boolean((checks as Record<string, unknown> | undefined)?.[key]);
+}
+
+export function hasActiveCheck(checks: PostureChecks | undefined): boolean {
+  return Object.keys(checks || {}).some((key) => isCheckActive(checks, key));
+}
+
+export function withCheck<K extends KnownCheckKey>(checks: PostureChecks, key: K, value: PostureChecks[K] | undefined): PostureChecks {
+  const next = { ...checks };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
+  return next;
+}
