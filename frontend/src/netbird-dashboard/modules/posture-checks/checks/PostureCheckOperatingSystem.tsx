@@ -312,13 +312,13 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
         </TabsContent>
       </Tabs>
       {allBlocked ? (
-        <p
+        <div
           className={"px-8 pt-4 pb-2 text-xs text-red-500"}
           role={"alert"}
           data-testid={"os-all-blocked"}
         >
           Allow at least one operating system, or turn this check off.
-        </p>
+        </div>
       ) : (
         <div className={"h-6"}></div>
       )}

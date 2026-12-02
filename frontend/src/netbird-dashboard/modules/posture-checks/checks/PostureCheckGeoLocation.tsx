@@ -180,13 +180,13 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           Add Location
         </Button>
         {noCountry && value && (
-          <p
+          <div
             className={"text-xs text-red-500"}
             role={"alert"}
             data-testid={"geo-no-country"}
           >
             Add at least one country, or turn this check off.
-          </p>
+          </div>
         )}
       </div>
 
