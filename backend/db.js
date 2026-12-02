@@ -7421,8 +7421,7 @@ async function createClientResource(networkId, { name, address, description, gro
             sent = netbirdApiConfigured() && !NETBIRD_READONLY;
             return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite });
         });
-        // No answer, or a 5xx: NetBird can save the resource and then fail building its answer.
-        if (sent && resp && (resp.status === 0 || resp.status >= 500)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
+        if (sent && resp && (resp.status === 0 || resp.status >= 500 || resp.answerLost === true)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
         if (!nbWriteOk(resp)) {
             throw Object.assign(new Error('Failed to create resource: ' + (resp && (resp.raw || resp.error || resp.status))), { nbStatus: resp && resp.status });
         }
