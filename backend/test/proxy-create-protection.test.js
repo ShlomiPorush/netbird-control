@@ -31,7 +31,15 @@ nb.netbirdPost = async (path, body) => {
     if (net) { net.resources.push(id); resources[id] = { id, name: body.name, address: body.address, enabled: true, groups: [] }; }
     return { status: 200, body: { id, type: 'domain' } };
 };
-nb.netbirdReq = async (method, path, body) => { writes.push({ method, path, body }); return { status: 200, body: {} }; };
+const readAnswer = async (path) => {
+    const body = await nb.netbirdGet(path);
+    return body === null ? { status: 404, body: { message: 'not found' } } : { status: 200, body };
+};
+nb.netbirdReq = async (method, path, body) => {
+    if (method === 'GET') return readAnswer(path);
+    writes.push({ method, path, body });
+    return { status: 200, body: {} };
+};
 nb.bustNbCaches = () => { };
 nb.bustReverseProxyCache = () => { };
 nb.getUsageData = async () => ({ networks: clone(networks), resources: Object.values(clone(resources)) });

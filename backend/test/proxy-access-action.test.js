@@ -4,13 +4,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-// Stub the NetBird client BEFORE db.js loads (it destructures these at require time).
-// No servers added by launch links.
 { const core = require('../lib/core'); const real = core.pool.query.bind(core.pool); core.pool.query = (sql, ...rest) => (/ra_created_resources/.test(sql) ? Promise.resolve({ rows: [] }) : real(sql, ...rest)); }
 const nb = require('../lib/netbird');
 let stored = null, sent = null;
 nb.netbirdGet = async () => JSON.parse(JSON.stringify(stored));
-nb.netbirdReq = async (method, path, body) => { sent = { method, path, body }; return { status: 200, body: {} }; };
+nb.netbirdReq = async (method, path, body) => {
+    if (method === 'GET') return { status: 200, body: JSON.parse(JSON.stringify(stored)) };
+    sent = { method, path, body };
+    return { status: 200, body: {} };
+};
 nb.bustReverseProxyCache = () => { };
 const { updateProxyService, _internal } = require('../db');
 const { proxyAccessActionError } = _internal;
