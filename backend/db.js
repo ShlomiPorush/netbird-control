@@ -8710,7 +8710,7 @@ async function scanResourceConflicts() {
             crossNetwork: netIds.length > 1,
             address: cluster[0].address || '',
             resources: cluster.map(r => ({
-                id: r.id, name: r.name || r.id,
+                id: r.id, name: r.name || r.id, address: r.address || '',
                 networkId: netOf.get(r.id), networkName: netName.get(netOf.get(r.id)) || '',
             })),
             overlapCount: everyone ? -1 : affected.length, // -1 = everyone
