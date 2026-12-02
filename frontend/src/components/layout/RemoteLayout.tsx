@@ -2,10 +2,8 @@ import { Suspense, useEffect } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useViewer } from '@/contexts/ViewerContext';
 import { LoadingState } from '@/components/ui';
 import { AccountMenu } from './TopBar';
-import { useSourceLink } from './shellState';
 import { useTenantFallback } from './tenant';
 import { useAppShell } from './useAppShell';
 
@@ -14,9 +12,7 @@ import { useAppShell } from './useAppShell';
 export function RemoteLayout() {
   const appName = useAppShell()?.appName || 'NetBird Control';
   const { effective, toggle } = useTheme();
-  const { viewer } = useViewer();
   useTenantFallback();
-  const source = useSourceLink();
   // No browser menu on a right click anywhere on this page (menus and panels it opens included);
   // text fields keep theirs, for paste.
   useEffect(() => {
@@ -42,7 +38,7 @@ export function RemoteLayout() {
             className="flex h-9 w-9 items-center justify-center rounded-md text-nb-gray-500 hover:bg-nb-gray-200 dark:text-nb-gray-400 dark:hover:bg-nb-gray-900 transition-colors">
             {effective === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          {viewer.authEnabled && <AccountMenu />}
+          <AccountMenu />
         </div>
       </header>
 
@@ -55,14 +51,6 @@ export function RemoteLayout() {
           <Outlet />
         </Suspense>
       </main>
-      {source && (
-        <footer className="flex justify-center pb-4">
-          <a href={source.href} target="_blank" rel="noreferrer" title={source.title}
-            className="rounded-md px-2 py-1 text-[0.68rem] text-nb-gray-400 hover:text-nb-gray-600 dark:text-nb-gray-500 dark:hover:text-nb-gray-300 transition-colors">
-            v{source.version}
-          </a>
-        </footer>
-      )}
     </div>
   );
 }

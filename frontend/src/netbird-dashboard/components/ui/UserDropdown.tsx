@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
 "use client";
 
 import {
@@ -12,7 +12,7 @@ import {
 import DarkModeToggle from "@nb/components/ui/DarkModeToggle";
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { UserAvatar } from "@nb/components/ui/UserAvatar";
-import { LogOutIcon, User2 } from "lucide-react";
+import { InfoIcon, LogOutIcon, User2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApplicationContext } from "@nb/contexts/ApplicationProvider";
@@ -20,11 +20,15 @@ import { useApplicationContext } from "@nb/contexts/ApplicationProvider";
 type Props = {
   profilePath?: string;
   logoutHref?: string;
+  creditsPath?: string;
+  version?: { label: string; href: string; title: string };
 };
 
 export default function UserDropdown({
   profilePath,
   logoutHref,
+  creditsPath,
+  version,
 }: Readonly<Props>) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const { user } = useApplicationContext();
@@ -95,6 +99,37 @@ export default function UserDropdown({
         {(profilePath || logoutHref) && <DropdownMenuSeparator />}
 
         <DarkModeToggle />
+
+        {(creditsPath || version) && <DropdownMenuSeparator />}
+
+        {creditsPath && (
+          <DropdownMenuItem
+            onClick={() => {
+              setDropdownOpen(false);
+              navigate(creditsPath);
+            }}
+          >
+            <div className={"flex gap-3 items-center"}>
+              <InfoIcon size={14} />
+              Credits
+            </div>
+          </DropdownMenuItem>
+        )}
+
+        {version && (
+          <DropdownMenuItem
+            title={version.title}
+            onClick={() => {
+              setDropdownOpen(false);
+              window.open(version.href, "_blank", "noopener,noreferrer");
+            }}
+          >
+            <div className={"flex w-full justify-between gap-3 items-center text-xs text-nb-gray-400"}>
+              <span>Version</span>
+              <span className={"font-medium text-nb-gray-300"}>{version.label}</span>
+            </div>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

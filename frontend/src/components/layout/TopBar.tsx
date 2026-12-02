@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sun, Moon, PanelLeftClose, PanelLeftOpen, LogOut, User2, Menu, Search, ChevronsUpDown, Check, Building2, X } from 'lucide-react';
+import { Sun, Moon, PanelLeftClose, PanelLeftOpen, LogOut, User2, Menu, Search, ChevronsUpDown, Check, Building2, X, Info } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { avatarColor } from '@/lib/str';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -11,7 +11,6 @@ import { openGlobalSearch, useAccount, useSourceLink } from './shellState';
 
 export function TopBar({ collapsed, onToggleCollapse, onOpenMobile }: { collapsed: boolean; onToggleCollapse: () => void; onOpenMobile: () => void }) {
   const { effective, toggle } = useTheme();
-  const account = useAccount();
   const appName = useAppConfig().data?.appName || 'NetBird Control';
   const { tenant, targets } = useTenantFallback();
 
@@ -66,7 +65,7 @@ export function TopBar({ collapsed, onToggleCollapse, onOpenMobile }: { collapse
         >
           {effective === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>
-        {account.signedIn && <AccountMenu />}
+        <AccountMenu />
       </div>
     </header>
   );
@@ -187,7 +186,7 @@ function TenantSwitcher() {
 }
 
 export function AccountMenu() {
-  const { name, initial, email, profilePath, logoutHref } = useAccount();
+  const { signedIn, name, initial, email, profilePath, logoutHref } = useAccount();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const source = useSourceLink();
@@ -216,19 +215,26 @@ export function AccountMenu() {
       </button>
       {open && (
         <div className="absolute right-0 top-full mt-2 z-50 w-60 rounded-lg border border-nb-gray-200 dark:border-nb-gray-800 bg-white dark:bg-nb-gray-950 shadow-xl p-1.5">
-          <div className="px-3 py-2">
-            <div className="text-sm font-medium text-nb-gray-900 dark:text-nb-gray-100 truncate">{name}</div>
-            {email && <div className="text-[0.72rem] text-nb-gray-500 truncate">{email}</div>}
-          </div>
-          <div className="h-px bg-nb-gray-100 dark:bg-nb-gray-800 my-1" />
-          {profilePath && (
-            <Link to={profilePath} onClick={() => setOpen(false)} className={itemCls}>
-              <User2 size={15} className="text-nb-gray-400" /> Your profile
-            </Link>
+          {signedIn && (
+            <>
+              <div className="px-3 py-2">
+                <div className="text-sm font-medium text-nb-gray-900 dark:text-nb-gray-100 truncate">{name}</div>
+                {email && <div className="text-[0.72rem] text-nb-gray-500 truncate">{email}</div>}
+              </div>
+              <div className="h-px bg-nb-gray-100 dark:bg-nb-gray-800 my-1" />
+              {profilePath && (
+                <Link to={profilePath} onClick={() => setOpen(false)} className={itemCls}>
+                  <User2 size={15} className="text-nb-gray-400" /> Your profile
+                </Link>
+              )}
+              <a href={logoutHref} className={itemCls}>
+                <LogOut size={15} className="text-nb-gray-400" /> Log out
+              </a>
+            </>
           )}
-          <a href={logoutHref} className={itemCls}>
-            <LogOut size={15} className="text-nb-gray-400" /> Log out
-          </a>
+          <Link to="/credits" onClick={() => setOpen(false)} className={itemCls}>
+            <Info size={15} className="text-nb-gray-400" /> Credits
+          </Link>
           {source && (
             <a href={source.href} target="_blank" rel="noreferrer" title={source.title}
               className="block px-3 pt-2 pb-1 text-[0.68rem] text-nb-gray-400 hover:text-nb-gray-600 dark:hover:text-nb-gray-300 transition-colors">

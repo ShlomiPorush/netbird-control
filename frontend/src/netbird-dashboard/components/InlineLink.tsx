@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
 import { cva, VariantProps } from "class-variance-authority";
 import React from "react";
@@ -44,7 +44,7 @@ export default function InlineLink({
   ...props
 }: Props) {
   const className = cn(props.className, linkVariants({ variant }));
-  if (/^[a-z][a-zd+.-]*:/i.test(href)) {
+  if (/^[a-z][a-z\d+.-]*:/i.test(href)) {
     return (
       <a
         {...props}
