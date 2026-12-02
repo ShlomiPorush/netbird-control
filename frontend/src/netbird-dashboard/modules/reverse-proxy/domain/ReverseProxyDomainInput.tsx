@@ -19,6 +19,7 @@ type Props = {
   domainsLoading?: boolean;
   domainsError?: string;
   onRetryDomains?: () => void;
+  autoFocus?: boolean;
 };
 
 export default function ReverseProxyDomainInput({
@@ -32,6 +33,7 @@ export default function ReverseProxyDomainInput({
   domainsLoading,
   domainsError,
   onRetryDomains,
+  autoFocus = true,
 }: Readonly<Props>) {
   return (
     <div>
@@ -44,7 +46,7 @@ export default function ReverseProxyDomainInput({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-0 mt-2">
         <div className="flex-1 min-w-0">
           <Input
-            autoFocus
+            autoFocus={autoFocus}
             data-testid="proxy-subdomain-input"
             value={subdomain}
             onChange={(e) => {

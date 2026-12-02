@@ -10,7 +10,7 @@ import type { ReverseProxyRowActions } from "@nb/modules/reverse-proxy/table/Rev
 import ReverseProxyModal, {
   type ServiceTab,
 } from "@nb/modules/reverse-proxy/ReverseProxyModal";
-import { ExposeDockerModal } from "@/components/proxy/ProxyServiceModals";
+import ExposeDockerModal from "@/components/proxy/ExposeDockerModal";
 import {
   proxyPageState,
   ProxyNotAvailable,
