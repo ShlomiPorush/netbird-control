@@ -6,6 +6,10 @@ import {
   rulesToAccess, takenPaths, targetFormError, updateRule, type EditForm, type TargetDraft,
 } from '../src/lib/proxyEditor.ts';
 import type { EditableProxyService, ProxyDomain } from '../src/lib/types.ts';
+import { randomBytes, randomInt } from 'node:crypto';
+
+const oneTimeSecret = () => randomBytes(12).toString('hex');
+const oneTimePin = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 
 const service = (over: Partial<EditableProxyService> = {}): EditableProxyService => ({
   id: 'svc-1', name: 'wiki', domain: 'wiki.example.com', mode: 'http', cluster: 'eu.proxy.example.com', enabled: true, listenPort: 0,
@@ -111,16 +115,18 @@ test('blank secrets keep the stored values, so an untouched auth section is left
 test('a new password is sent alone, without the SSO groups or the headers', () => {
   const base = editBaseline(service());
   const form = formOf(base);
-  form.protection.password = applySecretEdit(form.protection.password, { enabled: true, value: 'typed-now' });
-  assert.deepEqual(buildEditPatch(base, form).patch.auth, { password: { enabled: true, value: 'typed-now' } });
+  const typed = oneTimeSecret();
+  form.protection.password = applySecretEdit(form.protection.password, { enabled: true, value: typed });
+  assert.deepEqual(buildEditPatch(base, form).patch.auth, { password: { enabled: true, value: typed } });
 });
 
 test('headers are kept by name and order, and only the typed value is sent', () => {
   const base = editBaseline(service());
   const form = formOf(base);
-  form.protection.headers = form.protection.headers.map((h, i) => (i === 1 ? { ...h, value: 'second-value' } : h));
+  const typed = oneTimeSecret();
+  form.protection.headers = form.protection.headers.map((h, i) => (i === 1 ? { ...h, value: typed } : h));
   assert.deepEqual(buildEditPatch(base, form).patch.auth, {
-    headers: [{ enabled: true, header: 'X-Key' }, { enabled: true, header: 'X-Key', value: 'second-value' }],
+    headers: [{ enabled: true, header: 'X-Key' }, { enabled: true, header: 'X-Key', value: typed }],
   });
 });
 
@@ -218,9 +224,10 @@ test('a new service sends every target kind and the whole protection', () => {
     { kind: 'cluster', targetType: 'cluster', refId: 'eu.proxy.example.com', refLabel: 'eu.proxy.example.com', resolvedHost: ' 127.0.0.1 ', protocol: 'http', port: '9000', path: '/c', enabled: true, skipTlsVerify: false, preservePath: false },
     { kind: 'container', targetType: 'container', refId: '', refLabel: 'Grafana.Internal', resolvedHost: 'Grafana.Internal', networkId: 'net-1', protocol: 'http', port: '3000', path: '/g', enabled: true, skipTlsVerify: true, preservePath: false },
   ];
+  const pin = oneTimePin();
   const input = buildCreateInput({
     name: ' ', domain: 'app.example.com', cluster: 'eu.proxy.example.com', targets: drafts,
-    protection: { ...emptyProtection(), pin: { enabled: true, value: '123456' } }, passHostHeader: true, rewriteRedirects: false,
+    protection: { ...emptyProtection(), pin: { enabled: true, value: pin } }, passHostHeader: true, rewriteRedirects: false,
   });
   assert.equal(input.name, undefined);
   assert.deepEqual(input.targets, [
@@ -230,7 +237,7 @@ test('a new service sends every target kind and the whole protection', () => {
     { type: 'container', networkId: 'net-1', containerDomain: 'grafana.internal', port: 3000, protocol: 'http', path: '/g', enabled: true },
   ]);
   assert.deepEqual(input.auth, {
-    sso: { enabled: false, groups: [] }, password: { enabled: false }, pin: { enabled: true, value: '123456' }, headers: [],
+    sso: { enabled: false, groups: [] }, password: { enabled: false }, pin: { enabled: true, value: pin }, headers: [],
   });
   assert.deepEqual(input.access, { allowedCidrs: [], blockedCidrs: [], allowedCountries: [], blockedCountries: [], crowdsec: 'off' });
   assert.equal(input.private, false);
