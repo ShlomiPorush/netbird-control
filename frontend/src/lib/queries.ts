@@ -268,6 +268,7 @@ export function useProxyServiceDetail(id: string | undefined) {
     queryKey: ['reverse-proxy-service', id],
     queryFn: () => api.get<EditableProxyService>(`/api/reverse-proxy-services/${encodeURIComponent(id!)}`),
     enabled: !!id,
+    refetchOnMount: 'always',
   });
 }
 

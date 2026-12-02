@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applySecretEdit, buildCreateInput, buildEditPatch, clusterForDomain, composeDomain, defaultBaseDomain, draftFromStored,
+  applySecretEdit, buildCreateInput, groupIds, groupsForIds, buildEditPatch, clusterForDomain, composeDomain, defaultBaseDomain, draftFromStored,
   editBaseline, emptyProtection, exposeConfirm, nextRuleId, protectionConfirm, ruleError, rulesFromAccess, rulesHaveErrors,
   rulesToAccess, takenPaths, targetFormError, updateRule, type EditForm, type TargetDraft,
 } from '../src/lib/proxyEditor.ts';
@@ -274,4 +274,12 @@ test('domains: the default base is the Settings choice when offered, the cluster
   assert.equal(clusterForDomain(domains, clusters, 'apps.example.com'), 'us.proxy.example.com');
   assert.equal(clusterForDomain(domains, clusters, 'eu.proxy.example.com'), 'eu.proxy.example.com');
   assert.equal(clusterForDomain(domains, [], 'unknown.example.com'), '');
+});
+
+test('stored group ids the list does not know stay selected and show their id', () => {
+  const groups = [{ id: 'g-eng', name: 'Engineering' }];
+  const shown = groupsForIds(['g-eng', 'g-gone'], groups);
+  assert.deepEqual(shown, [{ id: 'g-eng', name: 'Engineering' }, { id: 'g-gone', name: 'g-gone' }]);
+  assert.deepEqual(groupIds(shown), ['g-eng', 'g-gone']);
+  assert.deepEqual(groupIds([{ name: 'typed' }, { id: 'g-eng', name: 'Engineering' }]), ['g-eng']);
 });

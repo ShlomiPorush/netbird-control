@@ -12,7 +12,7 @@ import { useState } from "react";
 import type { ProxyService } from "@/lib/types";
 
 export type ReverseProxyRowActions = {
-  onEdit: (service: ProxyService) => void;
+  onEdit: (service: ProxyService, tab?: "auth" | "access-control") => void;
   onToggle: (service: ProxyService) => void;
   onDelete: (service: ProxyService) => void;
 };

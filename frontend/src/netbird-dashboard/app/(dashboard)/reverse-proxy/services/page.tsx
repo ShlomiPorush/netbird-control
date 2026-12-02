@@ -7,11 +7,10 @@ import { useMemo, useState } from "react";
 import PageContainer from "@nb/layouts/PageContainer";
 import ReverseProxyTable from "@nb/modules/reverse-proxy/table/ReverseProxyTable";
 import type { ReverseProxyRowActions } from "@nb/modules/reverse-proxy/table/ReverseProxyActionCell";
-import {
-  AddServiceModal,
-  EditServiceModal,
-  ExposeDockerModal,
-} from "@/components/proxy/ProxyServiceModals";
+import ReverseProxyModal, {
+  type ServiceTab,
+} from "@nb/modules/reverse-proxy/ReverseProxyModal";
+import { ExposeDockerModal } from "@/components/proxy/ProxyServiceModals";
 import {
   proxyPageState,
   ProxyNotAvailable,
@@ -41,14 +40,17 @@ export default function ReverseProxyServicesPage() {
 
   const [adding, setAdding] = useState(false);
   const [exposing, setExposing] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{
+    id: string;
+    tab?: ServiceTab;
+  } | null>(null);
   const confirm = useConfirm();
   const { mutateAsync: updateService } = useUpdateProxyService();
   const { mutateAsync: deleteService } = useDeleteProxyService();
 
   const actions = useMemo<ReverseProxyRowActions>(
     () => ({
-      onEdit: (s) => setEditingId(s.id),
+      onEdit: (s, tab) => setEditing({ id: s.id, tab }),
       onToggle: async (s) => {
         if (
           !(await confirm({
@@ -130,7 +132,10 @@ export default function ReverseProxyServicesPage() {
       )}
 
       {adding && (
-        <AddServiceModal clusters={clusters} onClose={() => setAdding(false)} />
+        <ReverseProxyModal
+          clusters={clusters}
+          onClose={() => setAdding(false)}
+        />
       )}
       {exposing && (
         <ExposeDockerModal
@@ -138,11 +143,13 @@ export default function ReverseProxyServicesPage() {
           onClose={() => setExposing(false)}
         />
       )}
-      {editingId && (
-        <EditServiceModal
-          serviceId={editingId}
+      {editing && (
+        <ReverseProxyModal
+          key={editing.id}
+          serviceId={editing.id}
+          initialTab={editing.tab}
           clusters={clusters}
-          onClose={() => setEditingId(null)}
+          onClose={() => setEditing(null)}
         />
       )}
     </PageContainer>

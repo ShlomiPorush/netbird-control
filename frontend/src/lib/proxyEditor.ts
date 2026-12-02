@@ -443,3 +443,10 @@ export function serviceClusters(clusters: ProxyCluster[], cluster: string): Prox
   const own = clusters.filter((c) => c.address === cluster);
   return own.length ? own : [{ id: cluster, address: cluster, type: '', online: true, connectedProxies: 0, private: true, services: 0 }];
 }
+
+export interface NamedGroup { id: string; name: string }
+
+export const groupsForIds = (ids: string[], groups: NamedGroup[]): NamedGroup[] =>
+  ids.map((id) => groups.find((g) => g.id === id) ?? { id, name: id });
+
+export const groupIds = (groups: { id?: string }[]): string[] => groups.flatMap((g) => (g.id ? [g.id] : []));
