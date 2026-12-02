@@ -139,6 +139,29 @@ const draftError = (draft: PlatformDraft) => {
   return "";
 };
 
+const buildOsCheck = (
+  drafts: Record<Platform, PlatformDraft>,
+  value: OsVersionCheck | undefined,
+): OsVersionCheck => {
+  const osCheck: OsVersionCheck = {};
+  for (const platform of PLATFORMS) {
+    const draft = drafts[platform];
+    if (!draft.edited && value) {
+      if (value[platform])
+        Object.assign(osCheck, { [platform]: value[platform] });
+      continue;
+    }
+    if (draft.allow === "block") continue;
+    const version = draft.allOrMin === "all" ? "0" : draft.version.trim();
+    if (platform === "linux" || platform === "windows") {
+      osCheck[platform] = { min_kernel_version: version };
+    } else {
+      osCheck[platform] = { min_version: version };
+    }
+  }
+  return osCheck;
+};
+
 export const PostureCheckOperatingSystem = ({
   value,
   onChange,
@@ -203,30 +226,12 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
     [drafts],
   );
 
-  const save = () => {
-    const osCheck: OsVersionCheck = {};
-    for (const platform of PLATFORMS) {
-      const draft = drafts[platform];
-      if (!draft.edited && value) {
-        if (value[platform])
-          Object.assign(osCheck, { [platform]: value[platform] });
-        continue;
-      }
-      if (draft.allow === "block") continue;
-      const version =
-        draft.allOrMin === "all" ? "0" : draft.version.trim();
-      if (platform === "linux" || platform === "windows") {
-        osCheck[platform] = { min_kernel_version: version };
-      } else {
-        osCheck[platform] = { min_version: version };
-      }
-    }
+  const osCheck = useMemo(() => buildOsCheck(drafts, value), [drafts, value]);
+  const allBlocked = isEmpty(osCheck);
 
-    if (isEmpty(osCheck)) {
-      onChange(undefined);
-    } else {
-      onChange(osCheck);
-    }
+  const save = () => {
+    if (allBlocked) return;
+    onChange(osCheck);
   };
 
   const tabProps = (platform: Platform) => ({
@@ -306,7 +311,17 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           />
         </TabsContent>
       </Tabs>
-      <div className={"h-6"}></div>
+      {allBlocked ? (
+        <p
+          className={"px-8 pt-4 pb-2 text-xs text-red-500"}
+          role={"alert"}
+          data-testid={"os-all-blocked"}
+        >
+          Allow at least one operating system, or turn this check off.
+        </p>
+      ) : (
+        <div className={"h-6"}></div>
+      )}
       <ModalFooter className={"items-center"}>
         <div className={"w-full"}>
           <Paragraph className={"text-sm mt-auto"}>
@@ -327,7 +342,7 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
             <Button variant={"secondary"}>Cancel</Button>
           </ModalClose>
           <Button
-            disabled={hasError || disabled}
+            disabled={hasError || allBlocked || disabled}
             variant={"primary"}
             onClick={save}
             data-testid={"os-save"}
