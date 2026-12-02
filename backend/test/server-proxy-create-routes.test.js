@@ -228,3 +228,29 @@ test('disable: a resource left enabled is answered and audited', async () => {
         for (const k of [`${SERVICES}/svc-t`, '/api/networks', '/api/networks/n-on/resources/r-on']) delete h.netbird.answers[k];
     }
 });
+
+test('a refusal masks the stored custom header values and other secret-like values the saved service carries', async () => {
+    const optionHeader = crypto.randomBytes(16).toString('hex');
+    const targetHeader = crypto.randomBytes(16).toString('hex');
+    const token = crypto.randomBytes(16).toString('hex');
+    const stored = {
+        id: 'svc-h', domain: 'h.example.com', mode: 'http', enabled: true, proxy_cluster: 'c1', auth: {}, session_token: token,
+        targets: [
+            { target_type: 'peer', target_id: 'p1', port: 80, protocol: 'http', enabled: true, options: { custom_headers: { Authorization: optionHeader } } },
+            { target_type: 'peer', target_id: 'p2', port: 81, protocol: 'http', enabled: true, custom_headers: { 'X-Upstream-Key': targetHeader } },
+        ],
+    };
+    const echo = { message: `bad headers: ${optionHeader} ${targetHeader} ${token} Authorization` };
+    h.netbird.answers[`${SERVICES}/svc-h`] = (method) => (method === 'GET' ? { status: 200, body: stored } : { status: 422, body: echo });
+    const out = captureConsole();
+    let update;
+    try {
+        update = await h.call('admin', 'PUT', '/api/reverse-proxy-services/svc-h', { name: 'renamed' });
+    } finally {
+        out.restore();
+        delete h.netbird.answers[`${SERVICES}/svc-h`];
+    }
+    assert.deepEqual([update.status, update.json], [502, { error: "Couldn't save the service in NetBird. NetBird says: bad headers: *** *** *** Authorization", nbStatus: 422 }]);
+    const seen = [update.text, ...out.lines].join('\n');
+    for (const secret of [optionHeader, targetHeader, token]) assert.ok(!seen.includes(secret), seen);
+});

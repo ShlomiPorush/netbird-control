@@ -1622,13 +1622,22 @@ const PROXY_UNCONFIRMED_CREATE = "NetBird didn't confirm the service was created
 const nbAnswerLost = (r) => !r || !r.status || r.status >= 500 || r.answerLost === true;
 const proxyError = (message, status, extra = {}) => Object.assign(new Error(message), { status }, extra);
 const proxyReadRefused = () => proxyError(PROXY_NO_ANSWER, 502);
+const PROXY_SECRET_KEY = /^pin$|pass(word|wd|phrase)?$|secret|token|api_?key|private_?key|credential|cookie/i;
 function proxySecretsOf(body) {
-    const auth = (body && body.auth) || {};
-    return [
-        auth.password_auth && auth.password_auth.password,
-        auth.pin_auth && auth.pin_auth.pin,
-        ...(Array.isArray(auth.header_auths) ? auth.header_auths.map(h => h && h.value) : []),
-    ].filter(v => typeof v === 'string' && v);
+    const found = [];
+    const walk = (v, key, secret) => {
+        if (typeof v === 'string') {
+            if (v && (secret || PROXY_SECRET_KEY.test(key))) found.push(v);
+            return;
+        }
+        if (!v || typeof v !== 'object') return;
+        for (const [k, x] of Object.entries(v)) {
+            if (Array.isArray(v)) walk(x, key, secret);
+            else walk(x, k, secret || k === 'custom_headers' || (key === 'header_auths' && k === 'value'));
+        }
+    };
+    walk(body, '', false);
+    return found;
 }
 function netbirdRefusalReason(resp, sentBody) {
     const said = resp && resp.body && typeof resp.body.message === 'string' ? resp.body.message : '';
