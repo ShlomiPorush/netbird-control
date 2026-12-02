@@ -1,8 +1,7 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
 "use client";
 
 import Button from "@nb/components/Button";
-import { NetBirdLogo } from "@nb/components/NetBirdLogo";
 import { cn } from "@nb/utils/helpers";
 import { MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import React from "react";
@@ -13,12 +12,14 @@ export const headerHeight = 61;
 
 type Props = {
   homeTitle?: string;
+  brand: React.ReactNode;
   start?: React.ReactNode;
   end?: React.ReactNode;
 };
 
 export default function NavbarWithDropdown({
   homeTitle,
+  brand,
   start,
   end,
 }: Readonly<Props>) {
@@ -55,9 +56,9 @@ export default function NavbarWithDropdown({
           <button
             onClick={() => navigate("/")}
             title={homeTitle}
-            className={"cursor-pointer hover:opacity-70 transition-all mr-auto"}
+            className={"cursor-pointer hover:opacity-70 transition-all mr-auto min-w-0"}
           >
-            <NetBirdLogo />
+            {brand}
           </button>
           <ToggleCollapsableNavigationButton />
           {start}
