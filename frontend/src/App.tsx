@@ -20,6 +20,7 @@ const GroupDetail = lazy(() => import('@/pages/GroupDetail'));
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
 const NbPeers = lazy(() => import('@nb/app/(dashboard)/peers/page'));
 const NbPeer = lazy(() => import('@nb/app/(dashboard)/peer/page'));
+const Credits = lazy(() => import('@/pages/Credits'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
 const Policies = lazy(() => import('@/pages/Policies'));
@@ -91,6 +92,7 @@ export default function App() {
       <Route element={<Suspense fallback={<div className="min-h-screen" />}><NbLayout /></Suspense>}>
         <Route path="peers" element={<NbPeers />} />
         <Route path="peers/:id" element={<NbPeer />} />
+        <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
