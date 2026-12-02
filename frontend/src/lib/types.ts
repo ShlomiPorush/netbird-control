@@ -1511,14 +1511,6 @@ export interface PolicyOptions {
 // { networkId: [profileId, ...] } - per-network default Access Profiles.
 export type NetworkDefaultProfiles = Record<string, number[]>;
 
-export interface Template {
-  id: number | string;
-  name: string;
-  protocol: string;
-  ports: string[];
-  description?: string;
-}
-
 // A named {source groups + protocol/ports} bundle = one group + one policy under the
 // hood. Assign resources to it; they inherit the shared policy.
 export interface AccessProfile {
@@ -1869,10 +1861,6 @@ export interface AutomationRunResult {
   failed?: number;
   profiled?: number;
   error?: string;
-}
-
-export interface TemplatesResponse {
-  templates: Template[];
 }
 
 export interface PolicyInput {
