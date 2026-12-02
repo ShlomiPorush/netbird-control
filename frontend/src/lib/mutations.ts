@@ -318,6 +318,7 @@ export function usePropagateFilterRules() {
 function invalidateProxyServiceLinks(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
   qc.invalidateQueries({ queryKey: ['reverse-proxy-service-stats'] });
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-target-options'] });
   qc.invalidateQueries({ queryKey: ['networks'] });
   qc.invalidateQueries({ queryKey: ['network-detail'] });
 }
