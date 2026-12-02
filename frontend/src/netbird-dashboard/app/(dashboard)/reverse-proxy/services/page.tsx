@@ -19,7 +19,11 @@ import {
 } from "@/components/proxy/ProxyPageStates";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { useDeleteProxyService, useUpdateProxyService } from "@/lib/mutations";
-import { deleteServiceConfirm, toggleServiceConfirm } from "@/lib/proxyPages";
+import {
+  deleteServiceConfirm,
+  leftoverResourcesNotice,
+  toggleServiceConfirm,
+} from "@/lib/proxyPages";
 import { useProxyServiceStats, useReverseProxyStatus } from "@/lib/queries";
 
 const REVERSE_PROXY_DOCS_LINK = "https://docs.netbird.io/manage/reverse-proxy";
@@ -76,8 +80,11 @@ export default function ReverseProxyServicesPage() {
       },
       onDelete: async (s) => {
         if (!(await confirm(deleteServiceConfirm(s)))) return;
+        let leftover: ReturnType<typeof leftoverResourcesNotice> = null;
         try {
-          await deleteService(s.id);
+          leftover = leftoverResourcesNotice(
+            (await deleteService(s.id)).failedResources,
+          );
         } catch (e) {
           await confirm({
             title: "Delete Failed",
@@ -86,7 +93,10 @@ export default function ReverseProxyServicesPage() {
             danger: false,
             icon: <AlertTriangle size={18} />,
           });
+          return;
         }
+        if (leftover)
+          await confirm({ ...leftover, icon: <AlertTriangle size={18} /> });
       },
     }),
     [confirm, updateService, deleteService],

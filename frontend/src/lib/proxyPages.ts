@@ -105,6 +105,16 @@ export function deleteServiceConfirm(s: Pick<ServiceLike, 'domain' | 'name'>): C
   };
 }
 
+export function leftoverResourcesNotice(failedResources: string[] | undefined): ConfirmText | null {
+  if (!failedResources || !failedResources.length) return null;
+  return {
+    title: 'Service Deleted',
+    message: `The service was deleted, but these network resources couldn't be deleted: ${failedResources.join(', ')}. Delete them in Networks.`,
+    confirmText: 'OK',
+    danger: false,
+  };
+}
+
 export interface LogColumnFilter {
   id: string;
   value: unknown;

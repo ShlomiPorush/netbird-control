@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeLogFilters, clampPageIndex, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
+import { changeLogFilters, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
 
 const base = { status: 'failed', method: 'GET', userId: '', location: '10.0.0', from: '2026-12-01T00:00:00.000Z' };
 
@@ -150,4 +150,15 @@ test('a request never asks for both a user and no user', () => {
       assert.ok(!(f.userId && f.userEmpty), JSON.stringify(f));
     }
   }
+});
+
+test('a delete that left network resources behind names them and points to Networks', () => {
+  assert.equal(leftoverResourcesNotice(undefined), null);
+  assert.equal(leftoverResourcesNotice([]), null);
+  const notice = leftoverResourcesNotice(['a.internal', 'b.internal']);
+  assert.ok(notice);
+  assert.equal(notice.title, 'Service Deleted');
+  assert.equal(notice.message, "The service was deleted, but these network resources couldn't be deleted: a.internal, b.internal. Delete them in Networks.");
+  assert.equal(notice.danger, false);
+  assert.doesNotMatch(notice.title + notice.message, /[–—]/);
 });

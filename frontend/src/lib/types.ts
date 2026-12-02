@@ -822,6 +822,12 @@ export interface ProxyTargetOptions {
   groupsLoaded: boolean;
 }
 
+export interface DeleteProxyServiceResult {
+  alreadyGone?: boolean;
+  cleanedResources: string[];
+  failedResources: string[];
+}
+
 export interface ExposeDockerInput extends ProxyProtectionInput {
   networkId: string;
   containerDomain: string;
