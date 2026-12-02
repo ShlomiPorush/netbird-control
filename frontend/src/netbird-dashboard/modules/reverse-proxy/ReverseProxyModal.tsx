@@ -49,6 +49,7 @@ import ReverseProxyTargetModal from "@nb/modules/reverse-proxy/targets/ReversePr
 import ReverseProxyDomainInput from "./domain/ReverseProxyDomainInput";
 import { useReverseProxyDomain } from "./domain/useReverseProxyDomain";
 import { useEditorConfirm } from "@/components/proxy/EditorConfirm";
+import { useConfirm } from "@/contexts/ConfirmContext";
 import type { ListState } from "@/components/proxy/ProxyTargetPicker";
 import { useCreateProxyService, useUpdateProxyService } from "@/lib/mutations";
 import {
@@ -71,6 +72,7 @@ import {
   type NamedGroup,
   type ProtectionState,
 } from "@/lib/proxyEditor";
+import { enabledChangeConfirm, toggleResultNotice } from "@/lib/proxyPages";
 import {
   useNetworks,
   useProxyDomains,
@@ -424,6 +426,7 @@ export default function ReverseProxyModal({
   const create = useCreateProxyService();
   const update = useUpdateProxyService();
   const { ask, dialog } = useEditorConfirm();
+  const confirm = useConfirm();
   const editorOptions = useProxyEditorOptions();
   const { options, optionsState, groups, groupsStatus, networks, networksState } =
     editorOptions;
@@ -534,6 +537,9 @@ export default function ReverseProxyModal({
     submittingRef.current = true;
     setSubmitting(true);
     try {
+      const toggle =
+        edit && service ? enabledChangeConfirm(service, edit.patch) : null;
+      if (toggle && !(await ask(toggle, toggle.confirmText))) return;
       const question = protectionConfirm(protection, isL4 ? [] : form.targets);
       if (
         question &&
@@ -541,8 +547,14 @@ export default function ReverseProxyModal({
       )
         return;
       if (edit && serviceId) {
-        await update.mutateAsync({ id: serviceId, patch: edit.patch });
+        const result = await update.mutateAsync({
+          id: serviceId,
+          patch: edit.patch,
+        });
         onClose();
+        const leftover = toggleResultNotice(edit.patch, result);
+        if (leftover)
+          void confirm({ ...leftover, icon: <AlertTriangle size={18} /> });
       } else {
         const created = await create.mutateAsync(
           buildCreateInput({

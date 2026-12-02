@@ -121,14 +121,41 @@ export function deleteServiceConfirm(s: Pick<ServiceLike, 'domain' | 'name'>): C
   };
 }
 
-export function leftoverResourcesNotice(failedResources: string[] | undefined): ConfirmText | null {
+export function enabledChangeConfirm(
+  stored: Pick<ServiceLike, 'domain' | 'name'>,
+  patch: { enabled?: boolean },
+): ConfirmText | null {
+  return patch.enabled === undefined ? null : toggleServiceConfirm({ ...stored, enabled: !patch.enabled });
+}
+
+export type ResourceSyncAction = 'delete' | 'enable' | 'disable';
+
+const SYNC_WORDS: Record<ResourceSyncAction, { title: string; past: string; next: string }> = {
+  delete: { title: 'Service Deleted', past: 'deleted', next: 'Delete them in Networks.' },
+  enable: { title: 'Service Enabled', past: 'enabled', next: 'Check them in Networks.' },
+  disable: { title: 'Service Disabled', past: 'disabled', next: 'Check them in Networks.' },
+};
+
+export function leftoverResourcesNotice(
+  failedResources: string[] | undefined,
+  action: ResourceSyncAction = 'delete',
+): ConfirmText | null {
   if (!failedResources || !failedResources.length) return null;
+  const w = SYNC_WORDS[action];
   return {
-    title: 'Service Deleted',
-    message: `The service was deleted, but these network resources couldn't be deleted: ${failedResources.join(', ')}. Delete them in Networks.`,
+    title: w.title,
+    message: `The service was ${w.past}, but these network resources couldn't be ${w.past}: ${failedResources.join(', ')}. ${w.next}`,
     confirmText: 'OK',
     danger: false,
   };
+}
+
+export function toggleResultNotice(
+  patch: { enabled?: boolean },
+  result: { failedResources?: string[] } | undefined,
+): ConfirmText | null {
+  if (patch.enabled === undefined) return null;
+  return leftoverResourcesNotice(result?.failedResources, patch.enabled ? 'enable' : 'disable');
 }
 
 export interface LogColumnFilter {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANONYMOUS_USER, changeLogFilters, proxyLogParams, proxyPageState, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
+import { ANONYMOUS_USER, changeLogFilters, enabledChangeConfirm, toggleResultNotice, proxyLogParams, proxyPageState, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
 
 const base = { status: 'failed', method: 'GET', userId: '', location: '10.0.0', from: '2026-12-01T00:00:00.000Z' };
 
@@ -192,4 +192,40 @@ test('picking a user after opening an anonymous pair asks for that user only', (
   const picked = changeLogFilters(opened, 'detailed', setFilterValue(viewLogFilters(opened, 'detailed'), 'user', 'u-2'));
   const params = proxyLogParams('', logFiltersFromColumns(viewLogFilters(picked, 'detailed'), ''));
   assert.deepEqual(params, { status: 'failed', user_id: 'u-2', service_id: 'svc-1' });
+});
+
+test('a save that changes Service Enabled asks the same question as the row menu, a save that does not asks nothing', () => {
+  const stored = { domain: 'wiki.example.com', name: 'wiki', enabled: true };
+  assert.equal(enabledChangeConfirm(stored, {}), null);
+  assert.equal(enabledChangeConfirm(stored, { name: 'renamed' }), null);
+  assert.deepEqual(enabledChangeConfirm(stored, { enabled: false }), toggleServiceConfirm(stored));
+  const off = { ...stored, enabled: false };
+  assert.deepEqual(enabledChangeConfirm(off, { enabled: true }), toggleServiceConfirm(off));
+  assert.equal(enabledChangeConfirm(off, { enabled: true })?.confirmText, 'Enable');
+});
+
+test('an Enable or Disable that left network resources behind names them and points to Networks', () => {
+  assert.equal(leftoverResourcesNotice([], 'disable'), null);
+  assert.equal(leftoverResourcesNotice(undefined, 'enable'), null);
+  assert.deepEqual(leftoverResourcesNotice(['a.internal', 'b.internal'], 'disable'), {
+    title: 'Service Disabled',
+    message: "The service was disabled, but these network resources couldn't be disabled: a.internal, b.internal. Check them in Networks.",
+    confirmText: 'OK',
+    danger: false,
+  });
+  assert.deepEqual(leftoverResourcesNotice(['a.internal'], 'enable'), {
+    title: 'Service Enabled',
+    message: "The service was enabled, but these network resources couldn't be enabled: a.internal. Check them in Networks.",
+    confirmText: 'OK',
+    danger: false,
+  });
+  assert.equal(leftoverResourcesNotice(['a.internal'], 'delete')?.title, 'Service Deleted');
+});
+
+test('a toggle result names its notice from the enabled value that was sent', () => {
+  assert.equal(toggleResultNotice({ enabled: false }, { failedResources: ['a.internal'] })?.title, 'Service Disabled');
+  assert.equal(toggleResultNotice({ enabled: true }, { failedResources: ['a.internal'] })?.title, 'Service Enabled');
+  assert.equal(toggleResultNotice({ name: 'x' }, { failedResources: ['a.internal'] }), null);
+  assert.equal(toggleResultNotice({ enabled: true }, { failedResources: [] }), null);
+  assert.equal(toggleResultNotice({ enabled: true }, {}), null);
 });

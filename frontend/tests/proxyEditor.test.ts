@@ -289,3 +289,9 @@ test('a stored target missing from the target options shows its stored host, not
   assert.equal(targetDestination(draft, { peers: [], resources: [], groups: [], peersLoaded: true, resourcesLoaded: true, groupsLoaded: true }), 'tcp://10.0.5.5:22');
   assert.equal(targetDestination(draft, undefined), 'tcp://10.0.5.5:22');
 });
+
+test('Service Enabled is sent only when the switch ends up changed', () => {
+  const base = editBaseline(service());
+  assert.deepEqual(buildEditPatch(base, { ...formOf(base), enabled: false }).patch, { domain: 'wiki.example.com', enabled: false });
+  assert.equal('enabled' in buildEditPatch(base, { ...formOf(base), enabled: true, name: 'renamed' }).patch, false);
+});

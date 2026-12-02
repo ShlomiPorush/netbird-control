@@ -827,6 +827,11 @@ export interface DeleteProxyServiceResult {
   cleanedResources: string[];
   failedResources: string[];
 }
+export interface UpdateProxyServiceResult {
+  id: string;
+  syncedResources: string[];
+  failedResources: string[];
+}
 
 export interface ExposeDockerInput extends ProxyProtectionInput {
   networkId: string;

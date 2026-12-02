@@ -22,6 +22,7 @@ import { useDeleteProxyService, useUpdateProxyService } from "@/lib/mutations";
 import {
   deleteServiceConfirm,
   leftoverResourcesNotice,
+  toggleResultNotice,
   toggleServiceConfirm,
 } from "@/lib/proxyPages";
 import { useProxyServiceStats, useReverseProxyStatus } from "@/lib/queries";
@@ -63,11 +64,13 @@ export default function ReverseProxyServicesPage() {
           }))
         )
           return;
+        const patch = { domain: s.domain, enabled: s.enabled === false };
+        let leftover: ReturnType<typeof toggleResultNotice> = null;
         try {
-          await updateService({
-            id: s.id,
-            patch: { domain: s.domain, enabled: s.enabled === false },
-          });
+          leftover = toggleResultNotice(
+            patch,
+            await updateService({ id: s.id, patch }),
+          );
         } catch (e) {
           await confirm({
             title: "Update Failed",
@@ -76,7 +79,10 @@ export default function ReverseProxyServicesPage() {
             danger: false,
             icon: <AlertTriangle size={18} />,
           });
+          return;
         }
+        if (leftover)
+          await confirm({ ...leftover, icon: <AlertTriangle size={18} /> });
       },
       onDelete: async (s) => {
         if (!(await confirm(deleteServiceConfirm(s)))) return;
