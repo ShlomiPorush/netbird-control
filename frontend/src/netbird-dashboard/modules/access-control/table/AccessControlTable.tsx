@@ -217,7 +217,7 @@ export default function AccessControlTable({
   const openEdit = (row: PolicyRow) =>
     setEditor({ kind: "edit", policy: row.policy });
   const openDuplicate = (row: PolicyRow) =>
-    setEditor({ kind: "duplicate", policy: structuredClone(row.policy) });
+    setEditor({ kind: "duplicate", policy: row.policy });
 
   const columns = useMemo(
     () => AccessControlTableColumns(openEdit, openDuplicate),

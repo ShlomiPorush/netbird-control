@@ -31,13 +31,13 @@ export function storedPorts(ports: unknown[] | undefined): string[] {
 }
 
 export function readPortTokens(ports: unknown[]): { ports: string[]; unreadable: string[] } {
-  const tokens = ports.map((port) => String(port).trim()).filter(Boolean);
-  const unreadable = tokens.filter((token) => normalizePortToken(token) === null);
+  const tokens = ports.map((port) => String(port).trim());
+  const unreadable = tokens.filter((token) => normalizePortToken(token) === null).map((token) => token || '(empty)');
   return { ports: mergePorts([], tokens.map(normalizePortToken).filter((token): token is string => token !== null)), unreadable };
 }
 
 export function parsePortList(text: string): string[] {
-  return readPortTokens(text.replace(/\s*-\s*/g, '-').split(/[,;\s]+/)).ports;
+  return readPortTokens(text.replace(/\s*-\s*/g, '-').split(/[,;\s]+/).filter(Boolean)).ports;
 }
 
 export function mergePorts(current: string[], added: string[]): string[] {

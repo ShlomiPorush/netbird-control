@@ -111,8 +111,6 @@ export default function App() {
         <Route path="admin" element={<PermRoute perm="audit.view"><Admin /></PermRoute>} />
         <Route path="networks" element={<NetworksList />} />
         <Route path="networks/:id" element={<NetworkDetail />} />
-        {/* Settings runs in tenant mode too - the page itself filters to the per-tenant sections
-            (Webhook + Data Retention); the server allowlist enforces the same. */}
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
         <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
         {/* Old standalone pages now live under Operations - keep deep links alive. */}

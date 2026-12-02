@@ -85,6 +85,7 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
       : [newCertificate()],
   );
 
+  // Debounce a string: a fresh array every render would restart (and re-fire) the timer forever.
   const pemsKey = useDebounced(
     JSON.stringify(certificates.map((c) => c.pem)),
     300,

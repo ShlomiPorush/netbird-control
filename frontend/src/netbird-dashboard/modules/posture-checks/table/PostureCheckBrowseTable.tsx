@@ -44,6 +44,7 @@ export default function PostureCheckBrowseTable({
   onRefresh,
   onView,
 }: Readonly<Props>) {
+  // Default sorting state of the table
   const [sorting, setSorting] = useState<SortingState>([
     {
       id: "name",
@@ -54,7 +55,9 @@ export default function PostureCheckBrowseTable({
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>(() =>
     Object.fromEntries(selectedIds.map((id) => [id, true])),
   );
-  const selectedIdsNow = selectedOf(selectedRows);
+  const selectedIdsNow = selectedOf(selectedRows).filter(
+    (id) => selectedIds.includes(id) || checks.some((check) => check.id === id),
+  );
 
   return (
     <div className={""}>

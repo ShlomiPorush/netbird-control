@@ -3,6 +3,11 @@ import Badge from "@nb/components/Badge";
 import { Share2 } from "lucide-react";
 import { TapTooltip } from "@/components/policies/TapTooltip";
 
+// AccessControlProtoPortsCell — single column combining the protocol
+// and ports indicators. Protocol is always shown. Ports rendering:
+//   - none defined         → ALL
+//   - exactly one          → that port
+//   - more than one        → `N Ports` badge with hover-card listing all
 type Props = {
   protocol: string;
   ports: string[];
