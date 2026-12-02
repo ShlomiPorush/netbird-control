@@ -154,6 +154,7 @@ function ProxyPairRequests({ row, search, filters, columnContext, onDrill, onVie
     <div className="bg-nb-gray-960 py-2" onClick={(e) => e.stopPropagation()} data-pair-requests>
       <DataTable
         uniqueKey={`pair-${row.id}`}
+        useRowId={true}
         keepStateInLocalStorage={false}
         keepFiltersInLocalStorage={false}
         minimal={true}
