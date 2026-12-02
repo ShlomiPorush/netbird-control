@@ -1,12 +1,12 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 "use client";
 
+import Badge from "@nb/components/Badge";
 import Button from "@nb/components/Button";
 import { Callout } from "@nb/components/Callout";
 import FancyToggleSwitch from "@nb/components/FancyToggleSwitch";
 import HelpText from "@nb/components/HelpText";
 import { HelpTooltip } from "@nb/components/HelpTooltip";
-import InlineLink from "@nb/components/InlineLink";
 import { Input } from "@nb/components/Input";
 import { Label } from "@nb/components/Label";
 import {
@@ -14,19 +14,11 @@ import {
   ModalClose,
   ModalContent,
   ModalFooter,
-  ModalTrigger,
 } from "@nb/components/modal/Modal";
 import ModalHeader from "@nb/components/modal/ModalHeader";
-import Paragraph from "@nb/components/Paragraph";
 import { PeerGroupSelector } from "@nb/components/PeerGroupSelector";
 import { PortSelector } from "@nb/components/PortSelector";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nb/components/Select";
+import { SelectDropdown } from "@nb/components/select/SelectDropdown";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nb/components/Tabs";
 import { Textarea } from "@nb/components/Textarea";
 import PolicyDirection from "@nb/components/ui/PolicyDirection";
@@ -34,89 +26,70 @@ import { cn } from "@nb/utils/helpers";
 import {
   AlertCircleIcon,
   ArrowRightLeft,
-  ExternalLinkIcon,
+  Check,
+  ClipboardPaste,
+  Copy,
   FolderDown,
   FolderInput,
+  Layers3,
   PlusCircle,
   Power,
   Share2,
   Shield,
-  SquareTerminalIcon,
   Text,
+  X,
 } from "lucide-react";
-import React, { useEffect, useMemo, useState } from "react";
+import { SetStateAction, useMemo, useState } from "react";
 import AccessControlIcon from "@nb/assets/icons/AccessControlIcon";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { useUsers } from "@nb/contexts/UsersProvider";
-import { Group } from "@nb/interfaces/Group";
-import { NetworkResource } from "@nb/interfaces/Network";
-import { Peer } from "@nb/interfaces/Peer";
-import { Policy, PolicyRuleResource, Protocol } from "@nb/interfaces/Policy";
-import { PostureCheck } from "@nb/interfaces/PostureCheck";
-import { SSHAccessType } from "@nb/modules/access-control/ssh/SSHAccessType";
-import { SSHAuthorizedGroups } from "@nb/modules/access-control/ssh/SSHAuthorizedGroups";
-import { useAccessControl } from "@nb/modules/access-control/useAccessControl";
+import type { Group } from "@nb/interfaces/Group";
 import { PostureCheckTab } from "@nb/modules/posture-checks/ui/PostureCheckTab";
 import { PostureCheckTabTrigger } from "@nb/modules/posture-checks/ui/PostureCheckTabTrigger";
+import {
+  canContinue,
+  canSubmit,
+  editorRulesLocked,
+  editorSource,
+  type EditorMode,
+  initialForm,
+  isEditorProtocol,
+  isValidPortToken,
+  mergePorts,
+  type PolicyForm,
+  policyResources,
+  policySaveRequest,
+  portsApply,
+} from "@/components/policies/policyRules";
+import { readPolicyClipboard, writePolicyClipboard } from "@/lib/policyClipboard";
+import { useSavePolicy } from "@/lib/mutations";
+import { useGroups, usePostureChecks } from "@/lib/queries";
+import type { Policy } from "@/lib/types";
 
 type Props = {
-  children?: React.ReactNode;
-};
-
-type UpdateModalProps = {
-  policy: Policy;
   open: boolean;
-  onOpenChange?: (open: boolean) => void;
-  cell?: string;
-  postureCheckTemplates?: PostureCheck[];
-  onSuccess?: (policy: Policy) => void;
-  useSave?: boolean;
-  onBeforeSave?: () => Promise<boolean> | boolean;
-  allowEditPeers?: boolean;
-  additionalPeers?: Peer[];
-  additionalResources?: NetworkResource[];
+  onOpenChange: (open: boolean) => void;
+  policy?: Policy;
+  duplicateOf?: Policy;
+  initialSources?: string[];
+  initialTab?: string;
 };
 
-export default function AccessControlModal({ children }: Readonly<Props>) {
-  const [modal, setModal] = useState(false);
-
-  return (
-    <Modal open={modal} onOpenChange={setModal} key={modal ? 1 : 0}>
-      {children && <ModalTrigger asChild>{children}</ModalTrigger>}
-      {modal && <AccessControlModalContent onSuccess={() => setModal(false)} />}
-    </Modal>
-  );
-}
-
-export function AccessControlUpdateModal({
-  policy,
+export default function AccessControlModal({
   open,
   onOpenChange,
-  cell,
-  postureCheckTemplates,
-  onSuccess,
-  useSave = true,
-  onBeforeSave,
-  allowEditPeers,
-  additionalPeers,
-  additionalResources,
-}: Readonly<UpdateModalProps>) {
+  policy,
+  duplicateOf,
+  initialSources,
+  initialTab,
+}: Readonly<Props>) {
   return (
     <Modal open={open} onOpenChange={onOpenChange} key={open ? 1 : 0}>
       {open && (
         <AccessControlModalContent
-          onSuccess={(p) => {
-            onOpenChange && onOpenChange(false);
-            onSuccess && onSuccess(p);
-          }}
+          onSuccess={() => onOpenChange(false)}
           policy={policy}
-          cell={cell}
-          postureCheckTemplates={postureCheckTemplates}
-          useSave={useSave}
-          onBeforeSave={onBeforeSave}
-          allowEditPeers={allowEditPeers}
-          additionalPeers={additionalPeers}
-          additionalResources={additionalResources}
+          duplicateOf={duplicateOf}
+          initialSources={initialSources}
+          initialTab={initialTab}
         />
       )}
     </Modal>
@@ -124,173 +97,202 @@ export function AccessControlUpdateModal({
 }
 
 type ModalProps = {
-  onSuccess?: (p: Policy) => void;
+  onSuccess: () => void;
   policy?: Policy;
-  initialSourceGroups?: Group[] | string[];
-  initialDestinationGroups?: Group[] | string[];
-  initialName?: string;
-  initialDescription?: string;
-  cell?: string;
-  postureCheckTemplates?: PostureCheck[];
-  useSave?: boolean;
-  // Return false to abort the save (useSave mode only).
-  onBeforeSave?: () => Promise<boolean> | boolean;
-  allowEditPeers?: boolean;
-  initialProtocol?: Protocol;
-  initialPorts?: number[];
-  initialSourceResource?: PolicyRuleResource;
-  initialDestinationResource?: PolicyRuleResource;
+  duplicateOf?: Policy;
+  initialSources?: string[];
   initialTab?: string;
-  disableDestinationSelector?: boolean;
-  additionalResources?: NetworkResource[];
-  // Draft-only placeholder peers, not installed yet.
-  additionalPeers?: Peer[];
-  // Set when the policy is drawn onto a network in the draft canvas: the
-  // destination is that network's resources only, and the policy is one-way.
-  destinationScope?: PolicyDestinationScope;
-  // The policy is an unsaved duplicate: show the create wizard, seeded from it.
-  isDuplicate?: boolean;
 };
 
-export type PolicyDestinationScope = {
-  resourceIds: string[];
-  groupIds: string[];
-};
+type ClipState = "idle" | "copied" | "pasted" | "fail";
+
+const ProtocolIcon = ({ size = 15 }: { size?: number }) => (
+  <Share2 size={size} className={"text-nb-gray-300"} />
+);
+
+const PROTOCOL_OPTIONS = [
+  { value: "all", label: "ALL", icon: ProtocolIcon },
+  { value: "tcp", label: "TCP", icon: ProtocolIcon },
+  { value: "udp", label: "UDP", icon: ProtocolIcon },
+  { value: "icmp", label: "ICMP", icon: ProtocolIcon },
+];
 
 export function AccessControlModalContent({
   onSuccess,
   policy,
-  cell,
-  postureCheckTemplates,
-  useSave = true,
-  onBeforeSave,
-  allowEditPeers = false,
-  initialSourceGroups,
-  initialDestinationGroups,
-  initialName,
-  initialDescription,
-  initialProtocol,
-  initialPorts,
-  initialSourceResource,
-  initialDestinationResource,
+  duplicateOf,
+  initialSources,
   initialTab,
-  disableDestinationSelector = false,
-  additionalResources,
-  additionalPeers,
-  destinationScope,
-  isDuplicate = false,
 }: Readonly<ModalProps>) {
-  const { permission } = usePermissions();
-  const { users } = useUsers();
+  const mode = useMemo<EditorMode>(
+    () =>
+      policy
+        ? { kind: "edit", policy }
+        : duplicateOf
+        ? { kind: "duplicate", source: duplicateOf }
+        : { kind: "create" },
+    [policy, duplicateOf],
+  );
+  const [form, setForm] = useState<PolicyForm>(() =>
+    initialForm(mode, initialSources),
+  );
+  const update = <K extends keyof PolicyForm>(key: K, value: PolicyForm[K]) =>
+    setForm((current) => ({ ...current, [key]: value }));
 
-  const {
-    portDisabled,
-    destinationGroups,
-    direction,
-    ports,
-    sourceGroups,
-    destinationHasResources,
-    destinationOnlyResources,
-    setSourceGroups,
-    setDestinationGroups,
-    setPorts,
-    setDirection,
-    setProtocol,
-    enabled,
-    setEnabled,
-    setName,
-    setDescription,
-    setPostureChecks,
-    name,
-    protocol,
-    description,
-    postureChecks,
-    submit,
-    isPostureChecksLoading,
-    getPolicyData,
-    sourceResource,
-    setSourceResource,
-    destinationResource,
-    setDestinationResource,
-    portRanges,
-    setPortRanges,
-    hasPortSupport,
-    sshAccessType,
-    setSshAccessType,
-    sshAuthorizedGroups,
-    setSshAuthorizedGroups,
-  } = useAccessControl({
-    policy,
-    postureCheckTemplates,
-    onSuccess,
-    initialSourceGroups,
-    initialDestinationGroups,
-    initialName,
-    initialDescription,
-    initialPorts,
-    initialProtocol,
-    initialSourceResource,
-    initialDestinationResource,
-  });
+  const groupsQuery = useGroups();
+  const postureQuery = usePostureChecks();
+  const save = useSavePolicy();
+  const [error, setError] = useState("");
 
-  // A duplicate carries a policy to seed the form but is saved as a new one.
-  const isCreate = !policy || isDuplicate;
+  const source = editorSource(mode);
+  const locked = editorRulesLocked(mode);
+  const resources = policyResources(source);
+  const resourceTargeted = resources.length > 0;
+  const multiRule = (source?.rules?.length || 0) > 1;
+  const isCreate = mode.kind !== "edit";
+  const portDisabled = !portsApply(form.protocol);
+  const postureChecks = useMemo(
+    () => postureQuery.data || [],
+    [postureQuery.data],
+  );
 
-  const [tab, setTab] = useState(() => {
-    if (initialTab && initialTab !== "") return initialTab;
-    if (!cell) return "policy";
-    if (cell == "posture_checks") return "posture_checks";
-    return "policy";
-  });
+  const groupOptions = useMemo<Group[]>(
+    () =>
+      (groupsQuery.data || []).map((group) => ({
+        id: group.id,
+        name: group.name,
+        peers_count: group.peers_count,
+        resources_count: group.resources_count,
+        issued: group.issued as Group["issued"],
+      })),
+    [groupsQuery.data],
+  );
 
-  const canContinueToPostureChecks = useMemo(() => {
-    const hasSource = sourceGroups.length > 0 || !!sourceResource;
-    const hasDestination =
-      destinationGroups.length > 0 || !!destinationResource;
-    return hasSource && hasDestination;
-  }, [sourceGroups, destinationGroups, destinationResource, sourceResource]);
+  const groupsById = useMemo(() => {
+    const byId = new Map<string, Group>();
+    for (const rule of source?.rules || [])
+      for (const ref of [...(rule.sources || []), ...(rule.destinations || [])])
+        if (ref?.id) byId.set(ref.id, { ...ref });
+    for (const group of groupOptions) if (group.id) byId.set(group.id, group);
+    return byId;
+  }, [groupOptions, source]);
 
-  const submitDisabled = useMemo(() => {
-    if (name.length == 0) return true;
-    if (!canContinueToPostureChecks) return true;
-  }, [name, canContinueToPostureChecks]);
+  const toGroups = (ids: string[]) =>
+    ids.map((id) => groupsById.get(id) ?? { id, name: id });
 
-  const handleProtocolChange = (p: Protocol) => {
-    setProtocol(p);
-    if (!hasPortSupport(p)) {
-      setPorts([]);
-      setPortRanges([]);
-    }
+  const groupSetter =
+    (key: "sources" | "destinations") => (next: SetStateAction<Group[]>) =>
+      setForm((current) => {
+        const previous = toGroups(current[key]);
+        const value = typeof next === "function" ? next(previous) : next;
+        return {
+          ...current,
+          [key]: value.map((group) => group.id).filter(Boolean) as string[],
+        };
+      });
+
+  const sourceGroups = toGroups(form.sources);
+  const destinationGroups = toGroups(form.destinations);
+  const destinationHasResources = destinationGroups.some(
+    (group) => (group.resources_count ?? 0) > 0,
+  );
+
+  const continueAllowed = canContinue(mode, form);
+  const submitAllowed = canSubmit(mode, form);
+
+  const [tab, setTab] = useState(() =>
+    initialTab && initialTab !== "" ? initialTab : "policy",
+  );
+
+  const [clip, setClip] = useState<ClipState>("idle");
+  const flash = (state: Exclude<ClipState, "idle">) => {
+    setClip(state);
+    window.setTimeout(() => setClip("idle"), 1500);
   };
 
-  const close = () => {
-    const data = getPolicyData();
-    onSuccess && onSuccess(data);
-  };
-
-  const [isSaving, setIsSaving] = useState(false);
-  const saveOrClose = async () => {
-    if (!useSave) return close();
-    if (isSaving) return;
-    setIsSaving(true);
+  const copyPolicy = async () => {
     try {
-      if (onBeforeSave && !(await onBeforeSave())) return;
-      submit();
-    } finally {
-      setIsSaving(false);
+      await writePolicyClipboard({
+        name: form.name.trim(),
+        description: form.description.trim(),
+        enabled: form.enabled,
+        sources: form.sources,
+        destinations: form.destinations,
+        protocol: form.protocol,
+        ports: form.ports,
+        bidirectional: form.bidirectional,
+        postureChecks: form.postureChecks,
+      });
+      flash("copied");
+    } catch {
+      flash("fail");
     }
   };
 
-  // Resource access is never bidirectional.
-  useEffect(() => {
-    if (destinationScope && direction !== "in") setDirection("in");
-  }, [destinationScope, direction, setDirection]);
+  const pastePolicy = async () => {
+    const pasted = await readPolicyClipboard();
+    if (!pasted) {
+      flash("fail");
+      return;
+    }
+    const knownGroup = (id: string) => groupOptions.some((g) => g.id === id);
+    const knownCheck = (id: string) => postureChecks.some((c) => c.id === id);
+    setForm((current) => {
+      const next = { ...current };
+      if (typeof pasted.name === "string" && pasted.name) next.name = pasted.name;
+      if (typeof pasted.description === "string")
+        next.description = pasted.description;
+      if (typeof pasted.enabled === "boolean") next.enabled = pasted.enabled;
+      if (Array.isArray(pasted.postureChecks))
+        next.postureChecks = pasted.postureChecks.map(String).filter(knownCheck);
+      if (locked) return next;
+      if (typeof pasted.protocol === "string" && isEditorProtocol(pasted.protocol))
+        next.protocol = pasted.protocol;
+      if (Array.isArray(pasted.ports))
+        next.ports = mergePorts(
+          [],
+          pasted.ports.map((port) => String(port).trim()).filter(isValidPortToken),
+        );
+      if (typeof pasted.bidirectional === "boolean")
+        next.bidirectional = pasted.bidirectional;
+      if (Array.isArray(pasted.sources))
+        next.sources = pasted.sources.map(String).filter(knownGroup);
+      if (Array.isArray(pasted.destinations) && !resourceTargeted)
+        next.destinations = pasted.destinations.map(String).filter(knownGroup);
+      return next;
+    });
+    flash("pasted");
+  };
+
+  const submit = async () => {
+    if (save.isPending) return;
+    if (!submitAllowed) {
+      setError("A name, at least one source and one destination are required.");
+      return;
+    }
+    setError("");
+    try {
+      await save.mutateAsync(policySaveRequest(mode, form));
+      onSuccess();
+    } catch (e) {
+      setError("Failed: " + (e as Error).message);
+    }
+  };
+
+  const protocolOptions = isEditorProtocol(form.protocol)
+    ? PROTOCOL_OPTIONS
+    : [
+        ...PROTOCOL_OPTIONS,
+        {
+          value: form.protocol,
+          label: form.protocol.toUpperCase(),
+          icon: ProtocolIcon,
+          disabled: true,
+        },
+      ];
 
   return (
-    <ModalContent
-      flow={useSave ? "policy" : undefined}
-      maxWidthClass={"max-w-3xl"}
-    >
+    <ModalContent maxWidthClass={"max-w-3xl"}>
       <ModalHeader
         icon={<AccessControlIcon className={"fill-current"} />}
         title={
@@ -316,8 +318,8 @@ export function AccessControlModalContent({
             <ArrowRightLeft size={16} />
             Policy
           </TabsTrigger>
-          <PostureCheckTabTrigger disabled={!canContinueToPostureChecks} />
-          <TabsTrigger value={"general"} disabled={!canContinueToPostureChecks}>
+          <PostureCheckTabTrigger disabled={!continueAllowed} />
+          <TabsTrigger value={"general"} disabled={!continueAllowed}>
             <Text
               size={16}
               className={
@@ -330,172 +332,162 @@ export function AccessControlModalContent({
 
         <TabsContent value={"policy"} className={"pb-8"}>
           <div className={"px-8 flex-col flex gap-6"}>
-            <div
-              className={"flex justify-between items-center gap-10"}
-              data-testid={"protocol-wrapper"}
+            {locked && (
+              <Callout variant={"info"} data-testid={"policy-rules-locked"}>
+                This policy has rules this editor can&apos;t reproduce exactly
+                (several rules, a disabled or Drop rule, an SSH rule, or
+                source-resource settings).{" "}
+                {mode.kind === "duplicate"
+                  ? "The duplicate keeps all of them as they are"
+                  : "Saving here keeps them as they are"}{" "}
+                - you can change the name, description, status and posture
+                checks here, and edit the rules in the NetBird dashboard.
+              </Callout>
+            )}
+
+            {groupsQuery.isError && (
+              <Callout variant={"error"}>
+                {`The groups couldn't be loaded (${groupsQuery.error.message}). Close the editor and try again.`}
+              </Callout>
+            )}
+
+            <fieldset
+              disabled={locked}
+              aria-disabled={locked || undefined}
+              className={cn(
+                "flex flex-col gap-6 min-w-0",
+                locked && "opacity-60 select-none",
+              )}
             >
-              <div className={"w-full"}>
-                <Label>Protocol</Label>
-                <HelpText className={"max-w-sm"}>
-                  Allow only specified network protocols. To change traffic
-                  direction and ports, select{" "}
-                  <b className={"text-nb-gray-100 dark:text-white"}>TCP</b> or{" "}
-                  <b className={"text-nb-gray-100 dark:text-white"}>UDP</b> protocol.
-                </HelpText>
+              <div
+                className={
+                  "flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 sm:gap-10"
+                }
+                data-testid={"protocol-wrapper"}
+              >
+                <div className={"w-full"}>
+                  <Label>Protocol</Label>
+                  <HelpText className={"max-w-sm"}>
+                    Allow only specified network protocols. To change traffic
+                    direction and ports, select{" "}
+                    <b className={"text-nb-gray-100 dark:text-white"}>TCP</b>{" "}
+                    or{" "}
+                    <b className={"text-nb-gray-100 dark:text-white"}>UDP</b>{" "}
+                    protocol.
+                  </HelpText>
+                </div>
+                <div
+                  className={"w-full sm:w-[280px] shrink-0"}
+                  data-testid={"protocol-select-button"}
+                >
+                  <SelectDropdown
+                    value={form.protocol}
+                    onChange={(value) => update("protocol", value)}
+                    options={protocolOptions}
+                    showSearch={false}
+                    disabled={locked}
+                    popoverWidth={"auto"}
+                  />
+                </div>
               </div>
-              <Select
-                value={protocol}
-                onValueChange={(v) => handleProtocolChange(v as Protocol)}
-                disabled={
-                  !permission.policies.update || !permission.policies.create
+
+              <div
+                className={
+                  "flex flex-col md:flex-row gap-4 md:gap-6 md:items-center"
                 }
               >
-                <SelectTrigger className="w-[280px]">
-                  <div
-                    className={"flex items-center gap-3"}
-                    data-testid={"protocol-select-button"}
-                  >
-                    <Share2 size={15} className={"text-nb-gray-300"} />
-                    <SelectValue placeholder="Select protocol..." />
-                  </div>
-                </SelectTrigger>
-                <SelectContent data-testid={"protocol-selection"}>
-                  <SelectItem value="all">ALL</SelectItem>
-                  <SelectItem value="tcp">TCP</SelectItem>
-                  <SelectItem value="udp">UDP</SelectItem>
-                  <SelectItem value="icmp">ICMP</SelectItem>
-                  <SelectItem
-                    value="netbird-ssh"
-                    extra={
-                      <HelpTooltip
-                        triggerClassName={"ml-[0.01rem]"}
-                        align={"center"}
-                        side={"right"}
-                        content={
-                          <>
-                            Select NetBird SSH for SSH-specific policies with
-                            fine-grained access control, or use TCP with port 22
-                            for basic network-level SSH access
-                          </>
-                        }
-                      />
-                    }
-                  >
-                    NetBird SSH
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className={"flex gap-6 items-center"}>
-              <div className={"w-full self-start"}>
-                <Label className={"mb-2"}>
-                  <FolderDown size={15} />
-                  Source
-                  <HelpTooltip
-                    content={
-                      <>
-                        Typically a group of user devices (e.g., Developers,
-                        Marketing) or individual devices in peer-to-peer
-                        connections that will access the destination.
-                      </>
-                    }
-                  />
-                </Label>
-                <PeerGroupSelector
-                  data-testid={"source-group-selector"}
-                  popoverWidth={500}
-                  placeholder={"Select source(s)..."}
-                  showRoutes={protocol !== "netbird-ssh"}
-                  showResources={false}
-                  showPeers={protocol !== "netbird-ssh"}
-                  showResourceCounter={false}
-                  showPeerCount={allowEditPeers}
-                  disableInlineRemoveGroup={false}
-                  values={sourceGroups}
-                  onChange={setSourceGroups}
-                  users={protocol === "netbird-ssh" ? users : undefined}
-                  resource={sourceResource}
-                  onResourceChange={setSourceResource}
-                  additionalPeers={additionalPeers}
-                  saveGroupAssignments={useSave}
-                  disabled={
-                    !permission.policies.update || !permission.policies.create
-                  }
-                />
-              </div>
-              <PolicyDirection
-                value={direction}
-                onChange={setDirection}
-                disabled={destinationOnlyResources || !!destinationScope}
-                protocol={protocol}
-                destinationResource={destinationResource}
-              />
-
-              <div className={"w-full self-start"}>
-                <Label className={"mb-2"}>
-                  <FolderInput size={15} />
-                  Destination
-                  <HelpTooltip
-                    content={
-                      <>
-                        Typically a group of peers or resources (e.g., Servers,
-                        Databases, Internal Services) that will be accessed by
-                        the source. Can also be an individual peer or resource.
-                      </>
-                    }
-                  />
-                </Label>
-                <PeerGroupSelector
-                  data-testid={"destination-group-selector"}
-                  popoverWidth={500}
-                  placeholder={"Select destination(s)..."}
-                  showRoutes={true}
-                  showResources={protocol !== "netbird-ssh"}
-                  showPeers={!destinationScope}
-                  resourceIds={destinationScope?.resourceIds}
-                  groupIds={destinationScope?.groupIds}
-                  hideAllGroup={!!destinationScope}
-                  showResourceCounter={true}
-                  showPeerCount={allowEditPeers}
-                  disableInlineRemoveGroup={false}
-                  values={destinationGroups}
-                  onChange={setDestinationGroups}
-                  resource={destinationResource}
-                  onResourceChange={setDestinationResource}
-                  additionalPeers={additionalPeers}
-                  saveGroupAssignments={useSave}
-                  additionalResources={additionalResources}
-                  disabled={
-                    disableDestinationSelector ||
-                    !permission.policies.update ||
-                    !permission.policies.create
-                  }
-                />
-              </div>
-            </div>
-
-            {destinationHasResources &&
-              !destinationOnlyResources &&
-              direction === "bi" && (
-                <Callout
-                  variant={"warning"}
-                  icon={
-                    <AlertCircleIcon
-                      size={14}
-                      className={"shrink-0 relative top-[3px] text-netbird"}
+                <div className={"w-full self-start min-w-0"}>
+                  <Label className={"mb-2"}>
+                    <FolderDown size={15} />
+                    Source
+                    <HelpTooltip
+                      content={
+                        <>
+                          Typically a group of user devices (e.g., Developers,
+                          Marketing) that will access the destination.
+                        </>
+                      }
                     />
+                  </Label>
+                  <PeerGroupSelector
+                    data-testid={"source-group-selector"}
+                    popoverWidth={"auto"}
+                    placeholder={"Select source(s)..."}
+                    showResourceCounter={false}
+                    groups={groupOptions}
+                    values={sourceGroups}
+                    onChange={groupSetter("sources")}
+                    disabled={locked}
+                  />
+                </div>
+                <PolicyDirection
+                  className={"self-center md:mt-[23px] mt-0"}
+                  value={form.bidirectional ? "bi" : "in"}
+                  onChange={(direction) =>
+                    update("bidirectional", direction === "bi")
                   }
-                  className="mb-4"
-                >
-                  Some destination groups contain resources. Resources only
-                  support incoming traffic and cannot initiate connections.
-                </Callout>
-              )}
+                  disabled={locked}
+                />
 
-            {protocol === "netbird-ssh" ? (
-              <div>
-                {destinationHasResources && (
+                <div className={"w-full self-start min-w-0"}>
+                  <Label className={"mb-2"}>
+                    <FolderInput size={15} />
+                    Destination
+                    <HelpTooltip
+                      content={
+                        <>
+                          Typically a group of peers or resources (e.g.,
+                          Servers, Databases, Internal Services) that will be
+                          accessed by the source.
+                        </>
+                      }
+                    />
+                  </Label>
+                  {resourceTargeted ? (
+                    <>
+                      <div
+                        className={
+                          "min-h-[48px] w-full flex items-center flex-wrap gap-2 rounded-md border border-neutral-200 dark:border-nb-gray-700 bg-white dark:bg-nb-gray-900/40 py-2 px-3"
+                        }
+                        data-testid={"destination-resources"}
+                      >
+                        {resources.map((resource) => (
+                          <Badge
+                            key={resource.id}
+                            variant={"gray"}
+                            className={"gap-1.5 max-w-full"}
+                          >
+                            <Layers3 size={12} className={"shrink-0"} />
+                            <span className={"truncate"}>
+                              {resource.name || resource.id}
+                            </span>
+                          </Badge>
+                        ))}
+                      </div>
+                      <HelpText className={"mt-2 mb-0"}>
+                        {multiRule
+                          ? "Targets these specific resources (managed automatically) - only the name and status are saved here."
+                          : "This policy targets a specific resource, not groups."}
+                      </HelpText>
+                    </>
+                  ) : (
+                    <PeerGroupSelector
+                      data-testid={"destination-group-selector"}
+                      popoverWidth={"auto"}
+                      placeholder={"Select destination(s)..."}
+                      showResourceCounter={true}
+                      groups={groupOptions}
+                      values={destinationGroups}
+                      onChange={groupSetter("destinations")}
+                      disabled={locked}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {destinationHasResources &&
+                !resourceTargeted &&
+                form.bidirectional && (
                   <Callout
                     variant={"warning"}
                     icon={
@@ -504,40 +496,12 @@ export function AccessControlModalContent({
                         className={"shrink-0 relative top-[3px] text-netbird"}
                       />
                     }
-                    className="mb-6"
                   >
-                    SSH access only works on peers, not on routed resources.
-                    Please ensure your destination groups contain peers for SSH
-                    connectivity.
+                    Some destination groups contain resources. Resources only
+                    support incoming traffic and cannot initiate connections.
                   </Callout>
                 )}
-                <div
-                  className={"flex justify-between items-center gap-10 mt-2"}
-                >
-                  <div className={"w-full"}>
-                    <Label className={"flex items-center gap-2"}>
-                      <SquareTerminalIcon size={15} />
-                      SSH Access
-                    </Label>
-                    <HelpText>
-                      Select {`'Full Access'`} to allow SSH as any local user,
-                      or {`'Limited Access'`} to specify which local users each
-                      group is allowed to use.
-                    </HelpText>
-                  </div>
-                  <SSHAccessType
-                    value={sshAccessType}
-                    onChange={setSshAccessType}
-                  />
-                </div>
-                <SSHAuthorizedGroups
-                  sourceGroups={sourceGroups}
-                  authorizedGroups={sshAuthorizedGroups}
-                  setAuthorizedGroups={setSshAuthorizedGroups}
-                  accessType={sshAccessType}
-                />
-              </div>
-            ) : (
+
               <div
                 className={cn(
                   "mb-2 mt-2",
@@ -554,25 +518,18 @@ export function AccessControlModalContent({
                     Select ports or port ranges between 1 and 65535.
                   </HelpText>
                 </div>
-                <div className={""}>
-                  <PortSelector
-                    showAll={true}
-                    ports={ports}
-                    onPortsChange={setPorts}
-                    portRanges={portRanges}
-                    onPortRangesChange={setPortRanges}
-                    disabled={portDisabled}
-                  />
-                </div>
+                <PortSelector
+                  showAll={true}
+                  value={form.ports}
+                  onChange={(ports) => update("ports", ports)}
+                  disabled={portDisabled || locked}
+                />
               </div>
-            )}
+            </fieldset>
 
             <FancyToggleSwitch
-              value={enabled}
-              onChange={setEnabled}
-              disabled={
-                !permission.policies.update || !permission.policies.create
-              }
+              value={form.enabled}
+              onChange={(enabled) => update("enabled", enabled)}
               label={
                 <>
                   <Power size={15} />
@@ -584,9 +541,14 @@ export function AccessControlModalContent({
           </div>
         </TabsContent>
         <PostureCheckTab
-          isLoading={isPostureChecksLoading}
-          postureChecks={postureChecks}
-          setPostureChecks={setPostureChecks}
+          checks={postureChecks}
+          isLoading={postureQuery.isPending}
+          loadError={
+            postureQuery.isError ? postureQuery.error.message : undefined
+          }
+          onRefresh={() => void postureQuery.refetch()}
+          attachedIds={form.postureChecks}
+          setAttachedIds={(ids) => update("postureChecks", ids)}
         />
         <TabsContent value={"general"} className={"px-8 pb-6"}>
           <div className={"flex flex-col gap-6"}>
@@ -598,13 +560,10 @@ export function AccessControlModalContent({
               <Input
                 autoFocus={true}
                 tabIndex={0}
-                value={name}
+                value={form.name}
                 data-testid={"policy-name"}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => update("name", e.target.value)}
                 placeholder={"e.g., Devs to Servers"}
-                disabled={
-                  !permission.policies.update || !permission.policies.create
-                }
               />
             </div>
             <div>
@@ -613,34 +572,62 @@ export function AccessControlModalContent({
                 Write a short description to add more context to this policy.
               </HelpText>
               <Textarea
-                value={description}
+                value={form.description}
                 data-testid={"policy-description"}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => update("description", e.target.value)}
                 placeholder={
                   "e.g., Devs are allowed to access servers and servers are allowed to access Devs."
                 }
                 rows={3}
-                disabled={
-                  !permission.policies.update || !permission.policies.create
-                }
               />
             </div>
           </div>
         </TabsContent>
       </Tabs>
 
-      <ModalFooter className={"items-center"}>
-        <div className={"w-full"}>
-          <Paragraph className={"text-sm mt-auto"}>
-            Learn more about
-            <InlineLink
-              href={"https://docs.netbird.io/how-to/manage-network-access"}
-              target={"_blank"}
-            >
-              Access Controls
-              <ExternalLinkIcon size={12} />
-            </InlineLink>
-          </Paragraph>
+      {error && (
+        <div className={"px-8 pb-6"}>
+          <Callout variant={"error"} data-testid={"policy-save-error"}>
+            {error}
+          </Callout>
+        </div>
+      )}
+
+      <ModalFooter className={"items-center gap-3"}>
+        <div className={"w-full flex items-center gap-2"}>
+          <Button
+            variant={"secondary"}
+            size={"xs"}
+            onClick={() => void copyPolicy()}
+            disabled={locked}
+            title={
+              locked
+                ? "This policy's rules can't be copied from here - duplicate it from the Policies list instead"
+                : "Copy this policy's full configuration"
+            }
+          >
+            {clip === "copied" ? (
+              <Check size={14} className={"text-green-500"} />
+            ) : (
+              <Copy size={14} />
+            )}
+            Copy
+          </Button>
+          <Button
+            variant={"secondary"}
+            size={"xs"}
+            onClick={() => void pastePolicy()}
+            title={"Paste a copied policy configuration"}
+          >
+            {clip === "pasted" ? (
+              <Check size={14} className={"text-green-500"} />
+            ) : clip === "fail" ? (
+              <X size={14} className={"text-red-500"} />
+            ) : (
+              <ClipboardPaste size={14} />
+            )}
+            Paste
+          </Button>
         </div>
         <div className={"flex gap-3 w-full justify-end"}>
           {isCreate ? (
@@ -653,7 +640,7 @@ export function AccessControlModalContent({
                   <Button
                     variant={"primary"}
                     onClick={() => setTab("posture_checks")}
-                    disabled={!canContinueToPostureChecks}
+                    disabled={!continueAllowed}
                     data-testid="policy-continue"
                   >
                     Continue
@@ -672,7 +659,7 @@ export function AccessControlModalContent({
                   <Button
                     variant={"primary"}
                     onClick={() => setTab("general")}
-                    disabled={!canContinueToPostureChecks}
+                    disabled={!continueAllowed}
                     data-testid="policy-continue"
                   >
                     Continue
@@ -691,14 +678,12 @@ export function AccessControlModalContent({
 
                   <Button
                     variant={"primary"}
-                    disabled={
-                      submitDisabled || isSaving || !permission.policies.create
-                    }
-                    onClick={() => void saveOrClose()}
+                    disabled={!submitAllowed || save.isPending}
+                    onClick={() => void submit()}
                     data-testid={"submit-policy"}
                   >
                     <PlusCircle size={16} />
-                    Add Policy
+                    {save.isPending ? "Adding..." : "Add Policy"}
                   </Button>
                 </>
               )}
@@ -710,13 +695,11 @@ export function AccessControlModalContent({
               </ModalClose>
               <Button
                 variant={"primary"}
-                disabled={
-                  submitDisabled || isSaving || !permission.policies.update
-                }
-                onClick={() => void saveOrClose()}
+                disabled={!submitAllowed || save.isPending}
+                onClick={() => void submit()}
                 data-testid={"submit-policy"}
               >
-                Save Changes
+                {save.isPending ? "Saving..." : "Save Changes"}
               </Button>
             </>
           )}

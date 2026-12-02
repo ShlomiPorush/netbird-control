@@ -1,86 +1,66 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Badge from "@nb/components/Badge";
 import { cn } from "@nb/utils/helpers";
-import React, { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import LongArrowLeftIcon from "@nb/assets/icons/LongArrowLeftIcon";
-import { PolicyRuleResource, Protocol } from "@nb/interfaces/Policy";
 
 type Props = {
   disabled?: boolean;
   value: Direction;
   onChange: (value: Direction) => void;
   className?: string;
-  destinationResource?: PolicyRuleResource;
-  protocol?: Protocol;
 };
 
-export type Direction = "bi" | "in" | "out";
+export type Direction = "bi" | "in";
 
 export default function PolicyDirection({
   disabled = false,
   value,
   onChange,
   className,
-  destinationResource,
-  protocol,
 }: Readonly<Props>) {
   const toggleDirection = () => {
-    if (protocol === "netbird-ssh") return;
-    if (value == "bi") {
-      onChange("in");
-    } else {
-      onChange("bi");
-    }
+    if (disabled) return;
+    onChange(value == "bi" ? "in" : "bi");
   };
 
-  useEffect(() => {
-    if (protocol === "netbird-ssh") {
-      onChange("in");
-      return;
-    }
-    if (disabled) onChange("bi");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [disabled, protocol]);
-
-  const isNetworkResource =
-    !!destinationResource && destinationResource?.type !== "peer";
-
   const topBadgeClass = useMemo(() => {
-    if (isNetworkResource) return "blueDark";
     if (value === "bi") return "green";
-    if (value === "in") return "blueDark";
-    return "gray";
-  }, [value, isNetworkResource]);
+    return "blueDark";
+  }, [value]);
 
   const topArrowClass = useMemo(() => {
-    if (isNetworkResource) return "fill-sky-500";
     if (value === "bi") return "fill-green-500";
-    if (value === "in") return "fill-sky-500";
-    return "fill-gray-500";
-  }, [value, isNetworkResource]);
+    return "fill-sky-500";
+  }, [value]);
 
   const bottomBadgeClass = useMemo(() => {
-    if (isNetworkResource) return "gray";
     if (value === "bi") return "green";
     return "gray";
-  }, [value, isNetworkResource]);
+  }, [value]);
 
   const bottomArrowClass = useMemo(() => {
-    if (isNetworkResource) return "fill-gray-500";
     if (value === "bi") return "fill-green-500";
     return "fill-gray-500";
-  }, [value, isNetworkResource]);
+  }, [value]);
 
   return (
     <button
+      type={"button"}
       className={cn(
         "flex flex-col gap-2 mt-[23px] cursor-pointer select-none",
-        (disabled || protocol === "netbird-ssh") &&
-          "opacity-50 pointer-events-none",
+        disabled && "opacity-50 pointer-events-none",
         "hover:opacity-80 transition-all",
         className,
       )}
       onClick={toggleDirection}
+      disabled={disabled}
+      aria-label={
+        value === "bi"
+          ? "Bidirectional, traffic in both directions. Switch to one-way."
+          : "One-way, from source to destination. Switch to bidirectional."
+      }
+      title={value === "bi" ? "Bidirectional" : "One-way"}
       data-testid={"policy-direction"}
     >
       <Badge variant={topBadgeClass} className={"px-4 py-1"}>
