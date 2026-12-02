@@ -17,6 +17,13 @@ export function SyncPageSize<T>({ table, perPage, onPerPage }: { table: Table<T>
   return null;
 }
 
+export function FirstPageOnChange<T>({ table, query }: { table: Table<T>; query: string }) {
+  useEffect(() => {
+    table.setPageIndex(0);
+  }, [table, query]);
+  return null;
+}
+
 const STATUS_OPTIONS: RadioOption<string | undefined>[] = [
   { value: undefined, label: 'All', dotClass: 'bg-nb-gray-500' },
   { value: 'success', label: 'Success', dotClass: 'bg-green-500' },

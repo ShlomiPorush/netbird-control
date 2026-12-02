@@ -14,7 +14,7 @@ import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
 import { getAvatarStyle } from '@nb/utils/avatar';
 import { generateColorFromUser } from '@nb/utils/helpers';
 import { type EventColumnContext, makeEventsColumns } from '@nb/modules/reverse-proxy/events/ReverseProxyEventsTable';
-import { HIDDEN_PAIR_COLUMNS, hiddenFilterColumns, SyncPageSize } from '@/components/proxy/ProxyLogsFilters';
+import { FirstPageOnChange, HIDDEN_PAIR_COLUMNS, hiddenFilterColumns, SyncPageSize } from '@/components/proxy/ProxyLogsFilters';
 import { formatBytes, formatTimestamp } from '@/lib/logfmt';
 import { LOG_FILTER, nextPairLimit, PAIR_EXPANSION_LIMIT, pairLogFilters } from '@/lib/proxyPages';
 import { type ProxyLogFilters, useProxyAccessLogs } from '@/lib/queries';
@@ -209,6 +209,7 @@ export function ProxyLogsSummary({
   menuFilters, chipFilters, columnContext, onDrill, onRefresh, onResetFilters, toolbarStart, headingTarget,
 }: Props) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'lastSeen', desc: true }]);
+  const query = JSON.stringify([search, filters, perPage]);
   return (
     <DataTable
       data={rows}
@@ -252,6 +253,7 @@ export function ProxyLogsSummary({
       {(table) => (
         <>
           <SyncPageSize table={table} perPage={perPage} onPerPage={onPerPage} />
+          <FirstPageOnChange table={table} query={query} />
           {toolbarStart}
           <TableFiltersButton table={table} filters={menuFilters} />
           <DataTableRowsPerPage table={table} />
