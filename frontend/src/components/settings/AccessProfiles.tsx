@@ -234,7 +234,7 @@ function ProfileModal({ profile, onClose }: { profile: AccessProfile | null; onC
         )}
 
         {shared && postureList.length > 0 && (
-          <Field label="Posture Checks (Optional)" hint="Peers must satisfy these checks to access the resources. Manage in Operations → Posture Checks.">
+          <Field label="Posture Checks (Optional)" hint="Peers must satisfy these checks to access the resources. Manage on the Posture Checks page.">
             <GroupMultiSelect
               groups={postureList.map((pc) => ({ id: pc.id, name: pc.name }))}
               value={posture}

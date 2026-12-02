@@ -1467,6 +1467,17 @@ export interface PolicyEditInput {
   postureChecks: string[];
 }
 
+export interface PolicyMetadataInput {
+  name: string;
+  description: string;
+  enabled: boolean;
+  postureChecks: string[];
+  preserveRules?: true;
+  rulesFromPolicyId?: string;
+}
+
+export type PolicySaveInput = PolicyEditInput | PolicyMetadataInput;
+
 export interface NetworkDetail {
   id: string;
   name?: string;

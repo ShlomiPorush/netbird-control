@@ -24,11 +24,8 @@ import { BackupRestore } from '@/components/settings/BackupRestore';
 import { RemoteAccessSettings } from '@/components/settings/RemoteAccess';
 import { ApiKeys } from '@/components/settings/ApiKeys';
 
-// Settings is pure app configuration only. The access-model and hygiene pages that used to
-// live here (Network Access, Access Profiles, Posture Checks, Blocklist, Event Filtering)
-// now live under Operations; old ?tab= deep links to them redirect there.
 type Section = 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'approver' | 'permissions' | 'security' | 'retention' | 'tenant-defaults' | 'backup' | 'remote-access' | 'api-keys';
-const MOVED_TO_OPERATIONS = new Set(['access', 'profiles', 'posture', 'blocklist', 'filtering']);
+const MOVED_TO_OPERATIONS = new Set(['access', 'profiles', 'blocklist', 'filtering']);
 
 const TABS: { key: Section; label: string; icon: LucideIcon }[] = [
   { key: 'general', label: 'General', icon: SlidersHorizontal },

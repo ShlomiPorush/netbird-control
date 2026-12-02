@@ -10,6 +10,7 @@ import { writePolicyClipboard, readPolicyClipboard } from '@/lib/policyClipboard
 import { useSavePolicy } from '@/lib/mutations';
 import type { Policy, PolicyGroupRef, PolicyInput, AccessProfile, PostureCheck } from '@/lib/types';
 import { cn } from '@/lib/cn';
+import { osVersionRows, versionOrAny } from '@/components/policies/postureCheckKinds';
 
 type Tab = 'policy' | 'posture' | 'general';
 
@@ -369,7 +370,7 @@ export function PolicyModal({ policy, onClose, staged, initialSources, duplicate
 
           {postureChecks.length === 0 ? (
             <div className="rounded-md border border-dashed border-nb-gray-300 dark:border-nb-gray-700 px-4 py-6 text-center text-sm text-nb-gray-500">
-              No posture checks attached. <b>Browse Checks</b> to attach one, or create new ones in Operations → Posture Checks.
+              No posture checks attached. <b>Browse Checks</b> to attach one, or create new ones on the Posture Checks page.
             </div>
           ) : (
             <div className="flex flex-col gap-2">
@@ -457,7 +458,7 @@ function BrowseChecksModal({ checks, selected, onToggle, onView, onClose }: {
     >
       {checks.length === 0 ? (
         <div className="py-8 text-center text-sm text-nb-gray-500">
-          No posture checks configured yet. Create them in Operations → Posture Checks.
+          No posture checks configured yet. Create them on the Posture Checks page.
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
@@ -487,15 +488,6 @@ function BrowseChecksModal({ checks, selected, onToggle, onView, onClose }: {
     </Modal>
   );
 }
-
-// ─── Read-only detail view of one posture check's configuration ───
-const OS_LABELS: { key: keyof NonNullable<PostureCheck['checks']['os_version_check']>; label: string; kernel?: boolean }[] = [
-  { key: 'android', label: 'Android' },
-  { key: 'darwin', label: 'macOS' },
-  { key: 'ios', label: 'iOS' },
-  { key: 'linux', label: 'Linux', kernel: true },
-  { key: 'windows', label: 'Windows', kernel: true },
-];
 
 function ActionPill({ action }: { action: 'allow' | 'deny' }) {
   return action === 'allow' ? (
@@ -529,7 +521,6 @@ function PostureCheckDetailModal({ check, onClose }: { check: PostureCheck; onCl
   const c = check.checks || {};
   const countriesQ = useCountries(!!c.geo_location_check);
   const countryName = (code: string) => (countriesQ.data || []).find((x) => x.country_code === code)?.country_name || code;
-  const verOrAny = (v?: string) => (!v || v === '0' ? 'Any version' : v);
   const certPems = c.certificate_check?.ca_certificates || [];
   const certInfo = useCaCertInspection(certPems);
 
@@ -539,29 +530,25 @@ function PostureCheckDetailModal({ check, onClose }: { check: PostureCheck; onCl
       onClose={onClose}
       icon={<ShieldCheck size={18} />}
       title={check.name}
-      subtitle={check.description?.trim() || 'Read-only view. Edit this check in Operations → Posture Checks.'}
+      subtitle={check.description?.trim() || 'Read-only view. Edit this check on the Posture Checks page.'}
       footer={<Button variant="secondary" size="sm" onClick={onClose}>Close</Button>}
     >
       <div className="flex flex-col gap-3">
         {c.nb_version_check && (
           <DetailSection meta={META.nb}>
-            Minimum client version: <b className="text-nb-gray-900 dark:text-nb-gray-100">{verOrAny(c.nb_version_check.min_version)}</b>
+            Minimum client version: <b className="text-nb-gray-900 dark:text-nb-gray-100">{versionOrAny(c.nb_version_check.min_version)}</b>
           </DetailSection>
         )}
 
         {c.os_version_check && (
           <DetailSection meta={META.os}>
             <div className="flex flex-col gap-1.5">
-              {OS_LABELS.filter((o) => c.os_version_check?.[o.key]).map((o) => {
-                const entry = c.os_version_check![o.key] as { min_version?: string; min_kernel_version?: string };
-                const v = o.kernel ? entry.min_kernel_version : entry.min_version;
-                return (
-                  <div key={o.key} className="flex items-center justify-between gap-4">
-                    <span>{o.label}{o.kernel ? ' (Kernel)' : ''}</span>
-                    <MonoChip>{verOrAny(v)}</MonoChip>
-                  </div>
-                );
-              })}
+              {osVersionRows(c.os_version_check).map((row) => (
+                <div key={row.key} className="flex items-center justify-between gap-4">
+                  <span>{row.label}</span>
+                  <MonoChip>{row.value}</MonoChip>
+                </div>
+              ))}
             </div>
           </DetailSection>
         )}

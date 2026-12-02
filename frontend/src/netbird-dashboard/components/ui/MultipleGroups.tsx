@@ -35,6 +35,7 @@ type Props = {
   // Default 1 means "collapse when length > 1". A threshold of 2
   // shows up to 2 groups inline and only collapses when there are 3+.
   countThreshold?: number;
+  linkSingleGroup?: boolean;
 };
 
 export default function MultipleGroups({
@@ -46,6 +47,7 @@ export default function MultipleGroups({
   disableRedirect = false,
   countOnly = false,
   countThreshold = 1,
+  linkSingleGroup = false,
 }: Readonly<Props>) {
   const tap = useTapInsteadOfHover();
   const hoverClassName = disableRedirect
@@ -63,6 +65,19 @@ export default function MultipleGroups({
   });
   const firstGroup = orderedGroups.length > 0 ? orderedGroups[0] : undefined;
   const otherGroups = orderedGroups.length > 0 ? orderedGroups.slice(1) : [];
+
+  if (linkSingleGroup && !disableRedirect && firstGroup?.id && !otherGroups.length) {
+    return (
+      <div className={"flex"} onClick={(e) => e.stopPropagation()}>
+        <GroupBadge
+          group={firstGroup}
+          showNewBadge={true}
+          redirectToGroupPage={true}
+          redirectGroupTab={redirectGroupTab}
+        />
+      </div>
+    );
+  }
 
   const trigger = (
     <div

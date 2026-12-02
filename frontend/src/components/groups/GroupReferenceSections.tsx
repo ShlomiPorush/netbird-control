@@ -13,7 +13,7 @@ import MultipleGroups from '@nb/components/ui/MultipleGroups';
 import NoResults from '@nb/components/ui/NoResults';
 import { GroupDetailsTableContainer } from '@nb/modules/groups/details/GroupDetailsTableContainer';
 import { cn } from '@nb/utils/helpers';
-import { PolicyModal } from '@/components/networks/PolicyModal';
+import AccessControlModal from '@nb/modules/access-control/AccessControlModal';
 import { formatMaybeDate } from '@/lib/logfmt';
 import { usePolicies } from '@/lib/queries';
 import type {
@@ -246,8 +246,17 @@ export function GroupPoliciesSection({ group, canManage }: { group: GroupDetail;
           </>
         )}
       />
-      {editing && <PolicyModal policy={editing} onClose={() => setEditing(null)} />}
-      {creating && <PolicyModal policy={null} initialSources={[group.id]} onClose={() => setCreating(false)} />}
+      <AccessControlModal
+        open={!!editing || creating}
+        onOpenChange={(value) => {
+          if (!value) {
+            setEditing(null);
+            setCreating(false);
+          }
+        }}
+        policy={editing || undefined}
+        initialSources={creating ? [group.id] : undefined}
+      />
     </>
   );
 }
