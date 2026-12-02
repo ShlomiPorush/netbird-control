@@ -7,6 +7,7 @@ import { Input } from "@nb/components/Input";
 import { Label } from "@nb/components/Label";
 import { ModalClose, ModalFooter } from "@nb/components/modal/Modal";
 import Paragraph from "@nb/components/Paragraph";
+import { RadioGroup, RadioGroupItem } from "@nb/components/RadioGroup";
 import {
   SelectDropdown,
   SelectOption,
@@ -14,11 +15,14 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nb/components/Tabs";
 import { IconMathEqualGreater } from "@tabler/icons-react";
 import { validator } from "@nb/utils/helpers";
+import { isEmpty } from "lodash";
 import {
   Disc3Icon,
   ExternalLinkIcon,
   FileCog,
   GalleryHorizontalEnd,
+  ShieldCheck,
+  ShieldXIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import AndroidIcon from "@nb/assets/icons/AndroidIcon";
@@ -78,33 +82,57 @@ const androidVersions: SelectOption[] = [
 type Platform = keyof OsVersionCheck;
 
 type PlatformDraft = {
-  mode: "any" | "min";
+  allow: "allow" | "block";
+  allOrMin: "all" | "min";
   version: string;
+  useCustomVersion: boolean;
   edited: boolean;
 };
 
 const PLATFORMS: Platform[] = ["linux", "windows", "darwin", "ios", "android"];
 
-const storedVersion = (check: OsVersionCheck | undefined, platform: Platform) => {
-  if (platform === "linux") return check?.linux?.min_kernel_version;
-  if (platform === "windows") return check?.windows?.min_kernel_version;
-  return check?.[platform]?.min_version;
+const VERSION_LISTS: Record<Platform, SelectOption[] | undefined> = {
+  linux: undefined,
+  windows: windowsKernelVersions,
+  darwin: macOSVersions,
+  ios: iOSVersions,
+  android: androidVersions,
+};
+
+const storedVersion = (check: OsVersionCheck, platform: Platform) => {
+  if (platform === "linux") return check.linux?.min_kernel_version;
+  if (platform === "windows") return check.windows?.min_kernel_version;
+  return check[platform]?.min_version;
 };
 
 const draftFor = (
   check: OsVersionCheck | undefined,
   platform: Platform,
 ): PlatformDraft => {
-  const version = storedVersion(check, platform);
-  return {
-    mode: check?.[platform] ? "min" : "any",
-    version: version ?? "",
+  const allowAll: PlatformDraft = {
+    allow: "allow",
+    allOrMin: "all",
+    version: "",
+    useCustomVersion: false,
     edited: false,
+  };
+  if (check === undefined) return allowAll;
+  if (!check[platform]) return { ...allowAll, allow: "block" };
+  const version = storedVersion(check, platform) ?? "";
+  if (version === "" || version === "0") return allowAll;
+  const versionList = VERSION_LISTS[platform];
+  return {
+    ...allowAll,
+    allOrMin: "min",
+    version,
+    useCustomVersion:
+      !!versionList && !versionList.map((v) => v.value).includes(version),
   };
 };
 
 const draftError = (draft: PlatformDraft) => {
-  if (!draft.edited || draft.mode === "any") return "";
+  if (!draft.edited || draft.allow === "block" || draft.allOrMin === "all")
+    return "";
   if (draft.version.trim() === "") return "Please enter a version";
   if (!validator.isValidVersion(draft.version.trim()))
     return "Please enter a valid version, e.g., 0.2, 0.2.0, 0.2.0-alpha.1";
@@ -130,7 +158,7 @@ export const PostureCheckOperatingSystem = ({
         "Restrict access in your network based on the operating system."
       }
       iconClass={"bg-gradient-to-tr from-[#616E79] to-[#7C8994] dark:to-[#A3ADB5]"}
-      active={!!value}
+      active={value !== undefined}
       onReset={() => onChange(undefined)}
     >
       <CheckContent
@@ -156,10 +184,18 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
     android: draftFor(value, "android"),
   }));
 
-  const updateDraft = (platform: Platform, next: Partial<PlatformDraft>) =>
+  const updateDraft = (
+    platform: Platform,
+    next: Partial<PlatformDraft>,
+    changesCheck: boolean,
+  ) =>
     setDrafts((current) => ({
       ...current,
-      [platform]: { ...current[platform], ...next, edited: true },
+      [platform]: {
+        ...current[platform],
+        ...next,
+        edited: current[platform].edited || changesCheck,
+      },
     }));
 
   const hasError = useMemo(
@@ -171,24 +207,35 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
     const osCheck: OsVersionCheck = {};
     for (const platform of PLATFORMS) {
       const draft = drafts[platform];
-      if (!draft.edited) {
-        if (value?.[platform]) Object.assign(osCheck, { [platform]: value[platform] });
+      if (!draft.edited && value !== undefined) {
+        if (value[platform])
+          Object.assign(osCheck, { [platform]: value[platform] });
         continue;
       }
-      if (draft.mode === "any") continue;
-      const version = draft.version.trim();
+      if (draft.allow === "block") continue;
+      const version =
+        draft.allOrMin === "all" ? "0" : draft.version.trim();
       if (platform === "linux" || platform === "windows") {
         osCheck[platform] = { min_kernel_version: version };
       } else {
         osCheck[platform] = { min_version: version };
       }
     }
-    onChange(Object.keys(osCheck).length > 0 ? osCheck : undefined);
+
+    if (isEmpty(osCheck)) {
+      onChange(undefined);
+    } else {
+      onChange(osCheck);
+    }
   };
 
   const tabProps = (platform: Platform) => ({
     draft: drafts[platform],
-    onChange: (next: Partial<PlatformDraft>) => updateDraft(platform, next),
+    versionList: VERSION_LISTS[platform],
+    onChange: (next: Partial<PlatformDraft>) =>
+      updateDraft(platform, next, true),
+    onUseCustomVersionChange: (useCustomVersion: boolean) =>
+      updateDraft(platform, { useCustomVersion }, false),
     disabled,
   });
 
@@ -243,28 +290,18 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
         <TabsContent value={String(OperatingSystem.WINDOWS)} className={"px-8"}>
           <OperatingSystemTab
             {...tabProps("windows")}
-            versionList={windowsKernelVersions}
             os={OperatingSystem.WINDOWS}
           />
         </TabsContent>
         <TabsContent value={String(OperatingSystem.APPLE)} className={"px-8"}>
-          <OperatingSystemTab
-            {...tabProps("darwin")}
-            versionList={macOSVersions}
-            os={OperatingSystem.APPLE}
-          />
+          <OperatingSystemTab {...tabProps("darwin")} os={OperatingSystem.APPLE} />
         </TabsContent>
         <TabsContent value={String(OperatingSystem.IOS)} className={"px-8"}>
-          <OperatingSystemTab
-            {...tabProps("ios")}
-            versionList={iOSVersions}
-            os={OperatingSystem.IOS}
-          />
+          <OperatingSystemTab {...tabProps("ios")} os={OperatingSystem.IOS} />
         </TabsContent>
         <TabsContent value={String(OperatingSystem.ANDROID)} className={"px-8"}>
           <OperatingSystemTab
             {...tabProps("android")}
-            versionList={androidVersions}
             os={OperatingSystem.ANDROID}
           />
         </TabsContent>
@@ -306,6 +343,7 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
 type OperatingSystemTabProps = {
   draft: PlatformDraft;
   onChange: (next: Partial<PlatformDraft>) => void;
+  onUseCustomVersionChange: (useCustomVersion: boolean) => void;
   versionList?: SelectOption[];
   os: OperatingSystem;
   disabled?: boolean;
@@ -313,8 +351,8 @@ type OperatingSystemTabProps = {
 
 const allOrMinOptions = [
   {
-    label: "Any",
-    value: "any",
+    label: "All versions",
+    value: "all",
     icon: GalleryHorizontalEnd,
   },
   {
@@ -327,27 +365,30 @@ const allOrMinOptions = [
 export const OperatingSystemTab = ({
   draft,
   onChange,
+  onUseCustomVersionChange,
   versionList,
   os,
   disabled,
 }: OperatingSystemTabProps) => {
-  const [useCustomVersion, setUseCustomVersion] = useState(() => {
-    if (!versionList) return false;
-    if (!draft.version) return false;
-    return !versionList.map((v) => v.value).includes(draft.version);
-  });
+  const changeAllow = (allow: string) => {
+    onChange({
+      allow: allow === "block" ? "block" : "allow",
+      allOrMin: "all",
+      version: "",
+      useCustomVersion: false,
+    });
+  };
 
   const changeAllOrMin = (option: string) => {
-    if (option === "any") {
-      onChange({ mode: "any", version: "" });
-      setUseCustomVersion(false);
-    } else if (draft.version === "" && versionList && !useCustomVersion) {
+    if (option === "all") {
+      onChange({ allOrMin: "all", version: "" });
+    } else if (draft.version === "" && versionList && !draft.useCustomVersion) {
       onChange({
-        mode: "min",
+        allOrMin: "min",
         version: versionList[versionList.length - 1].value,
       });
     } else {
-      onChange({ mode: "min" });
+      onChange({ allOrMin: "min" });
     }
   };
 
@@ -357,30 +398,49 @@ export const OperatingSystemTab = ({
       : "Version";
 
   const versionError = draftError(draft);
-  const anyVersion = draft.mode === "any";
+  const blocked = draft.allow === "block";
+  const allVersions = draft.allOrMin === "all";
 
   return (
     <div className={""}>
-      <div>
-        <Label>Minimum Version</Label>
-        <HelpText>Leave a platform on “Any” to skip it.</HelpText>
+      <div
+        className={
+          "flex flex-col sm:flex-row justify-between items-start gap-4 sm:gap-10"
+        }
+      >
+        <div>
+          <Label>Allow or Block</Label>
+          <HelpText>
+            Choose whether you want to allow or block the operating system.
+          </HelpText>
+        </div>
+        <RadioGroup value={draft.allow} onChange={changeAllow}>
+          <RadioGroupItem value={"allow"} variant={"green"}>
+            <ShieldCheck size={14} />
+            Allow
+          </RadioGroupItem>
+          <RadioGroupItem value={"block"} variant={"red"}>
+            <ShieldXIcon size={14} />
+            Block
+          </RadioGroupItem>
+        </RadioGroup>
       </div>
       <div className={"gap-4 items-start grid grid-cols-1 sm:grid-cols-2 mt-3"}>
         <SelectDropdown
-          value={draft.mode}
+          value={draft.allOrMin}
           onChange={changeAllOrMin}
           options={allOrMinOptions}
-          disabled={disabled}
+          disabled={blocked || disabled}
           data-testid={"os-mode"}
         />
-        {versionList && !useCustomVersion ? (
+        {versionList && !draft.useCustomVersion ? (
           <SelectDropdown
-            value={draft.version}
+            value={draft.version || "0"}
             showSearch={true}
             placeholder={"Select version..."}
             onChange={(version) => onChange({ version })}
             options={versionList}
-            disabled={anyVersion || disabled}
+            disabled={allVersions || blocked || disabled}
           />
         ) : (
           <Input
@@ -389,7 +449,7 @@ export const OperatingSystemTab = ({
             placeholder={"e.g., 6.0.0"}
             error={versionError}
             errorTooltip={true}
-            disabled={anyVersion || disabled}
+            disabled={allVersions || blocked || disabled}
             data-testid={"os-version-input"}
             onChange={(v) => {
               onChange({ version: v.target.value });
@@ -400,9 +460,9 @@ export const OperatingSystemTab = ({
       {os !== OperatingSystem.LINUX && (
         <div className={"mt-4"}>
           <FancyToggleSwitch
-            disabled={anyVersion || disabled}
-            value={useCustomVersion}
-            onChange={setUseCustomVersion}
+            disabled={blocked || allVersions || disabled}
+            value={draft.useCustomVersion}
+            onChange={onUseCustomVersionChange}
             label={
               <>
                 <FileCog size={14} />
