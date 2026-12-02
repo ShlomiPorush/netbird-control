@@ -328,12 +328,14 @@ export default function ReverseProxyTable({
       rightSide={() =>
         !noServices && (
           <div className={"flex flex-wrap gap-3 items-center ml-auto"}>
-            <span
-              className={"text-[0.8rem] text-nb-gray-500 hidden lg:inline"}
-              data-testid={"clusters-online"}
-            >
-              {clustersOnline} cluster{clustersOnline === 1 ? "" : "s"} online
-            </span>
+            {clusters.length > 0 && (
+              <span
+                className={"text-[0.8rem] text-nb-gray-500 hidden lg:inline"}
+                data-testid={"clusters-online"}
+              >
+                {clustersOnline} cluster{clustersOnline === 1 ? "" : "s"} online
+              </span>
+            )}
             {exposeButton}
             {addButton}
           </div>

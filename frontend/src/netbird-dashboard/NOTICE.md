@@ -351,7 +351,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `modules/reverse-proxy/table/ReverseProxyTable.tsx` (2026-12-02):
   - Takes the services, clusters, statistics, row callbacks and Refresh. The columns are Domain, Type, Target(s), Auth & Access, Traffic and Status, from the app, and the menu.
   - The filters are Status (Active or Inactive) and Type, with the app's type names. Search covers the name, domain, cluster, id and targets. Sorting and filters are not kept.
-  - The toolbar has rows per page, Refresh, the number of online clusters, Expose Docker Container and Add Service. An HTTPS service with targets expands to its targets. On phones the rows are the app's cards with the same menu and targets (`components/proxy/ServiceCells.tsx`).
+  - The toolbar has rows per page, Refresh, the number of online clusters (only when clusters were read), Expose Docker Container and Add Service. An HTTPS service with targets expands to its targets. On phones the rows are the app's cards with the same menu and targets (`components/proxy/ServiceCells.tsx`).
 - `modules/reverse-proxy/table/ReverseProxyTargetsCell.tsx` (2026-12-02): Takes the app's service and shows its targets in the tooltip. Removed the Add button.
 - `modules/reverse-proxy/table/ReverseProxyTypeCell.tsx` (2026-12-02): Takes the app's service and names the types HTTPS, TLS Passthrough, TCP and UDP. Exports `serviceMode` and `isL4Service`.
 - `modules/reverse-proxy/targets/ReverseProxyTargetAccessActionBadge.tsx`, `modules/reverse-proxy/targets/ReverseProxyTargetContext.tsx`, `modules/reverse-proxy/targets/ReverseProxyTargetPath.tsx` (2026-12-02): Take the app's service and target.
