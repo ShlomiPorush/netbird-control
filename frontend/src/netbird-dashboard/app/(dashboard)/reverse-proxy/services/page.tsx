@@ -1,0 +1,142 @@
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+import InlineLink from "@nb/components/InlineLink";
+import Paragraph from "@nb/components/Paragraph";
+import { usePortalElement } from "@nb/hooks/usePortalElement";
+import { ExternalLinkIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import PageContainer from "@nb/layouts/PageContainer";
+import ReverseProxyTable from "@nb/modules/reverse-proxy/table/ReverseProxyTable";
+import type { ReverseProxyRowActions } from "@nb/modules/reverse-proxy/table/ReverseProxyActionCell";
+import {
+  AddServiceModal,
+  EditServiceModal,
+  ExposeDockerModal,
+} from "@/components/proxy/ProxyServiceModals";
+import {
+  proxyPageState,
+  ProxyNotAvailable,
+  ProxyUnreachableCallout,
+  useProxyStatusRefresh,
+} from "@/components/proxy/ProxyPageStates";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useDeleteProxyService, useUpdateProxyService } from "@/lib/mutations";
+import { deleteServiceConfirm, toggleServiceConfirm } from "@/lib/proxyPages";
+import { useProxyServiceStats, useReverseProxyStatus } from "@/lib/queries";
+
+const REVERSE_PROXY_DOCS_LINK = "https://docs.netbird.io/manage/reverse-proxy";
+
+export default function ReverseProxyServicesPage() {
+  const status = useReverseProxyStatus();
+  const state = proxyPageState(status);
+  const services = status.data?.services ?? [];
+  const clusters = status.data?.clusters ?? [];
+  const { refresh, refreshing } = useProxyStatusRefresh();
+  const statsQ = useProxyServiceStats();
+  const statsById = useMemo(
+    () => new Map((statsQ.data || []).map((s) => [s.serviceId, s])),
+    [statsQ.data],
+  );
+  const { ref: headingRef, portalTarget } =
+    usePortalElement<HTMLHeadingElement>();
+
+  const [adding, setAdding] = useState(false);
+  const [exposing, setExposing] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const { mutateAsync: updateService } = useUpdateProxyService();
+  const { mutateAsync: deleteService } = useDeleteProxyService();
+
+  const actions = useMemo<ReverseProxyRowActions>(
+    () => ({
+      onEdit: (s) => setEditingId(s.id),
+      onToggle: async (s) => {
+        if (!(await confirm(toggleServiceConfirm(s)))) return;
+        try {
+          await updateService({
+            id: s.id,
+            patch: { domain: s.domain, enabled: s.enabled === false },
+          });
+        } catch (e) {
+          await confirm({
+            title: "Update Failed",
+            message: (e as Error).message,
+            confirmText: "OK",
+            danger: false,
+          });
+        }
+      },
+      onDelete: async (s) => {
+        if (!(await confirm(deleteServiceConfirm(s)))) return;
+        try {
+          await deleteService(s.id);
+        } catch (e) {
+          await confirm({
+            title: "Delete Failed",
+            message: (e as Error).message,
+            confirmText: "OK",
+            danger: false,
+          });
+        }
+      },
+    }),
+    [confirm, updateService, deleteService],
+  );
+
+  const showTable =
+    state === "loading" ||
+    state === "ready" ||
+    (state === "unreachable" && services.length > 0);
+
+  return (
+    <PageContainer>
+      <div className={"p-default py-6"}>
+        <h1 ref={headingRef}>Services</h1>
+        <Paragraph>
+          Expose services securely through NetBird&apos;s reverse proxy.{" "}
+          <InlineLink href={REVERSE_PROXY_DOCS_LINK} target={"_blank"}>
+            Learn more
+            <ExternalLinkIcon size={12} />
+          </InlineLink>
+        </Paragraph>
+      </div>
+
+      {state === "unreachable" && (
+        <ProxyUnreachableCallout onRefresh={refresh} refreshing={refreshing} />
+      )}
+      {state === "unavailable" && <ProxyNotAvailable />}
+
+      {showTable && (
+        <ReverseProxyTable
+          services={services}
+          clusters={clusters}
+          statsById={statsById}
+          isLoading={state === "loading"}
+          actions={actions}
+          onAdd={() => setAdding(true)}
+          onExpose={() => setExposing(true)}
+          onRefresh={() => {
+            refresh().then(() => statsQ.refetch());
+          }}
+          headingTarget={portalTarget}
+        />
+      )}
+
+      {adding && (
+        <AddServiceModal clusters={clusters} onClose={() => setAdding(false)} />
+      )}
+      {exposing && (
+        <ExposeDockerModal
+          clusters={clusters}
+          onClose={() => setExposing(false)}
+        />
+      )}
+      {editingId && (
+        <EditServiceModal
+          serviceId={editingId}
+          clusters={clusters}
+          onClose={() => setEditingId(null)}
+        />
+      )}
+    </PageContainer>
+  );
+}
