@@ -83,7 +83,7 @@ test('create: the audit reads the first of the sent targets and counts them', as
     assert.deepEqual({ targetType: entry.meta.targetType, port: entry.meta.port, protocol: entry.meta.protocol, targets: entry.meta.targets }, { targetType: 'peer', port: 8443, protocol: 'https', targets: 2 });
 });
 
-test('a NetBird error echoing a secret reaches neither the answer nor the server log', async () => {
+test('a NetBird refusal shows its reason with the sent secrets masked, in the answer and the server log', async () => {
     const secret = crypto.randomBytes(16).toString('hex');
     const echo = { message: `invalid auth: ${secret}` };
     const stored = { id: 'svc-9', domain: 'nine.example.com', mode: 'http', enabled: true, proxy_cluster: 'c1', targets: [{ target_type: 'peer', target_id: 'p1', port: 80, protocol: 'http', enabled: true }], auth: {} };
@@ -102,10 +102,10 @@ test('a NetBird error echoing a secret reaches neither the answer nor the server
         out.restore();
         h.netbird.answers[SERVICES] = keep;
     }
-    assert.deepEqual([create.status, create.json], [502, { error: "Couldn't create the service in NetBird.", nbStatus: 400 }]);
-    assert.deepEqual([update.status, update.json], [502, { error: "Couldn't save the service in NetBird.", nbStatus: 422 }]);
+    assert.deepEqual([create.status, create.json], [502, { error: "Couldn't create the service in NetBird. NetBird says: invalid auth: ***", nbStatus: 400 }]);
+    assert.deepEqual([update.status, update.json], [502, { error: "Couldn't save the service in NetBird. NetBird says: invalid auth: ***", nbStatus: 422 }]);
     assert.ok(!create.text.includes(secret) && !update.text.includes(secret));
-    assert.ok(out.lines.length > 0, 'the failures are logged');
+    assert.ok(out.lines.some(l => l.includes('invalid auth: ***')), out.lines.join('\n'));
     assert.ok(!out.lines.join('\n').includes(secret), out.lines.join('\n'));
 });
 

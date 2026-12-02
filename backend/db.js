@@ -1622,10 +1622,24 @@ const PROXY_UNCONFIRMED_CREATE = "NetBird didn't confirm the service was created
 const nbAnswerLost = (r) => !r || !r.status || r.status >= 500 || r.answerLost === true;
 const proxyError = (message, status, extra = {}) => Object.assign(new Error(message), { status }, extra);
 const proxyReadRefused = () => proxyError(PROXY_NO_ANSWER, 502);
-function proxyWriteFailed(resp, failedMessage, unclearMessage) {
+function proxySecretsOf(body) {
+    const auth = (body && body.auth) || {};
+    return [
+        auth.password_auth && auth.password_auth.password,
+        auth.pin_auth && auth.pin_auth.pin,
+        ...(Array.isArray(auth.header_auths) ? auth.header_auths.map(h => h && h.value) : []),
+    ].filter(v => typeof v === 'string' && v);
+}
+function netbirdRefusalReason(resp, sentBody) {
+    const said = resp && resp.body && typeof resp.body.message === 'string' ? resp.body.message.trim().slice(0, 300) : '';
+    return proxySecretsOf(sentBody).reduce((text, secret) => text.split(secret).join('***'), said);
+}
+function proxyWriteFailed(resp, failedMessage, unclearMessage, sentBody) {
     const unclear = nbWriteOk(resp) || nbAnswerLost(resp);
     if (unclear) bustReverseProxyCache();
-    return proxyError(unclear ? unclearMessage : failedMessage, 502, { unclear, nbStatus: (resp && resp.status) || 0 });
+    const reason = unclear ? '' : netbirdRefusalReason(resp, sentBody);
+    const message = unclear ? unclearMessage : reason ? `${failedMessage} NetBird says: ${reason}` : failedMessage;
+    return proxyError(message, 502, { unclear, nbStatus: (resp && resp.status) || 0 });
 }
 async function readProxyServices() {
     const r = await netbirdReq('GET', '/api/reverse-proxies/services');
@@ -1910,7 +1924,7 @@ async function createProxyService(cfg = {}, opts = {}) {
     }
     const id = nbWriteOk(resp) && resp.body && resp.body.id;
     if (!id) {
-        const e = proxyWriteFailed(resp, "Couldn't create the service in NetBird.", PROXY_UNCONFIRMED_CREATE);
+        const e = proxyWriteFailed(resp, "Couldn't create the service in NetBird.", PROXY_UNCONFIRMED_CREATE, body);
         if (!e.unclear) await rollbackContainerResources(created);
         throw e;
     }
@@ -2048,7 +2062,7 @@ async function updateProxyService(id, patch = {}, opts = {}) {
     }
     const resp = await netbirdReq('PUT', '/api/reverse-proxies/services/' + encodeURIComponent(id), body);
     if (!nbWriteOk(resp)) {
-        const e = proxyWriteFailed(resp, "Couldn't save the service in NetBird.", PROXY_UNCONFIRMED_CHANGE);
+        const e = proxyWriteFailed(resp, "Couldn't save the service in NetBird.", PROXY_UNCONFIRMED_CHANGE, body);
         if (!e.unclear) await rollbackContainerResources(created);
         throw e;
     }

@@ -131,7 +131,7 @@ test('a service write whose answer is lost touches no resource and says NetBird 
 test('a definite refusal of the service write names the action, carries the status and touches no resource', async () => {
     reset({ services: [svcWith('s1', ['resA'])] });
     answers['DELETE /api/reverse-proxies/services/s1'] = { status: 403, body: { message: 'forbidden' } };
-    await assert.rejects(deleteProxyService('s1', editAll), (e) => e.message === "Couldn't delete the service in NetBird." && e.nbStatus === 403 && !e.unclear);
+    await assert.rejects(deleteProxyService('s1', editAll), (e) => e.message === "Couldn't delete the service in NetBird. NetBird says: forbidden" && e.nbStatus === 403 && !e.unclear);
     assert.deepEqual(resourceWrites(), []);
 });
 
@@ -154,8 +154,8 @@ test('an update that adds a Docker target rolls the new resource back only on a 
 
 test('a create rolls its Docker resource back only on a definite failure, and a 2xx without an id is unclear', async () => {
     const cases = [
-        [{ status: 400, body: { message: 'invalid' } }, true, "Couldn't create the service in NetBird."],
-        [FAILS.limited, true, "Couldn't create the service in NetBird."],
+        [{ status: 400, body: { message: 'invalid' } }, true, "Couldn't create the service in NetBird. NetBird says: invalid"],
+        [FAILS.limited, true, "Couldn't create the service in NetBird. NetBird says: too many requests"],
         [FAILS.unavailable, false, UNCONFIRMED_CREATE],
         [FAILS.timeout, false, UNCONFIRMED_CREATE],
         [{ status: 200, body: {} }, false, UNCONFIRMED_CREATE],

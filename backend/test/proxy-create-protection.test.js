@@ -130,7 +130,7 @@ test('create: a create NetBird refuses rolls back the container resource it need
     refuseServiceCreate = true;
     const pin = String(crypto.randomInt(100000, 1000000));
     const targets = [{ type: 'container', networkId: 'netA', containerDomain: 'x.internal', port: 80 }];
-    await assert.rejects(createProxyService({ domain: 'svc.example.com', cluster: 'c1', targets, auth: { pin: { enabled: true, value: pin } } }, canEdit), (e) => e.message === "Couldn't create the service in NetBird." && e.nbStatus === 422);
+    await assert.rejects(createProxyService({ domain: 'svc.example.com', cluster: 'c1', targets, auth: { pin: { enabled: true, value: pin } } }, canEdit), (e) => e.message === "Couldn't create the service in NetBird. NetBird says: invalid" && e.nbStatus === 422);
     assert.ok(writes.some(w => w.method === 'DELETE' && /\/api\/networks\/netA\/resources\//.test(w.path)));
 });
 
