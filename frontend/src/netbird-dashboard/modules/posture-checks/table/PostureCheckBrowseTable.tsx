@@ -54,14 +54,13 @@ export default function PostureCheckBrowseTable({
   const [selectedRows, setSelectedRows] = useState<RowSelectionState>(() =>
     Object.fromEntries(selectedIds.map((id) => [id, true])),
   );
-  const selectedCount = selectedOf(selectedRows).filter((id) =>
-    checks.some((check) => check.id === id),
-  ).length;
+  const selectedIdsNow = selectedOf(selectedRows);
 
   return (
     <div className={""}>
       <DataTable
         showResetFilterButton={false}
+        resetRowSelectionOnSearch={false}
         rowSelection={selectedRows}
         setRowSelection={setSelectedRows}
         useRowId={true}
@@ -95,15 +94,10 @@ export default function PostureCheckBrowseTable({
               <Button
                 variant={"primary"}
                 className={"ml-auto"}
-                onClick={() =>
-                  onSave(
-                    checks
-                      .filter((check) => selectedRows[check.id])
-                      .map((check) => check.id),
-                  )
-                }
+                onClick={() => onSave(selectedIdsNow)}
+                data-testid={"posture-browse-save"}
               >
-                Save Selection ({selectedCount})
+                Save Selection ({selectedIdsNow.length})
               </Button>
             )}
           </>

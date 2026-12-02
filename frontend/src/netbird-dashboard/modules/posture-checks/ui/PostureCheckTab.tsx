@@ -35,10 +35,6 @@ export const PostureCheckTab = ({
         .filter((check): check is PostureCheck => !!check),
     [attachedIds, checks],
   );
-  const unknownIds = useMemo(
-    () => attachedIds.filter((id) => !checks.some((check) => check.id === id)),
-    [attachedIds, checks],
-  );
 
   const unavailable = loadError !== undefined && checks.length === 0;
 
@@ -76,10 +72,10 @@ export const PostureCheckTab = ({
             open={browseModal}
             onOpenChange={setBrowseModal}
             checks={checks}
-            selectedIds={attached.map((check) => check.id)}
+            selectedIds={attachedIds}
             onRefresh={onRefresh}
             onView={setDetailCheck}
-            onSuccess={(ids) => setAttachedIds([...ids, ...unknownIds])}
+            onSuccess={setAttachedIds}
           />
 
           <PostureCheckDetailModal
