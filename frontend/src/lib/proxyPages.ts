@@ -140,11 +140,12 @@ export function logFiltersFromColumns(
     return typeof v === 'string' ? v : '';
   };
   const service = filterValue(filters, LOG_FILTER.service) as LogServiceFilter | undefined;
+  const userId = str(LOG_FILTER.user);
   return {
     status: str(LOG_FILTER.status) || 'all',
     method: str(LOG_FILTER.method) || 'all',
-    userId: str(LOG_FILTER.user),
-    userEmpty: filterValue(filters, LOG_FILTER.anonymous) === true || undefined,
+    userId,
+    userEmpty: (!userId && filterValue(filters, LOG_FILTER.anonymous) === true) || undefined,
     location,
     serviceId: service?.id || undefined,
     serviceEmpty: service ? !service.id || undefined : undefined,
@@ -153,18 +154,49 @@ export function logFiltersFromColumns(
   };
 }
 
-export function withoutPairFilters(filters: LogColumnFilter[]): LogColumnFilter[] {
-  return filters.filter((f) => !PAIR_ONLY.has(f.id));
-}
 
 export function pairColumnFilters(
   filters: LogColumnFilter[],
   pair: { serviceId: string; serviceName: string; userId: string },
 ): LogColumnFilter[] {
-  const rest = withoutPairFilters(filters).filter((f) => f.id !== LOG_FILTER.user);
+  const rest = filters.filter((f) => !PAIR_ONLY.has(f.id) && f.id !== LOG_FILTER.user);
   return [
     ...rest,
     { id: LOG_FILTER.service, value: { id: pair.serviceId, name: pair.serviceName } satisfies LogServiceFilter },
     pair.userId ? { id: LOG_FILTER.user, value: pair.userId } : { id: LOG_FILTER.anonymous, value: true },
   ];
+}
+
+export interface LogFilterState {
+  summary: LogColumnFilter[];
+  pair: LogColumnFilter[] | null;
+}
+
+export const NO_LOG_FILTERS: LogFilterState = { summary: [], pair: null };
+
+type LogsViewName = 'summary' | 'detailed';
+
+export function viewLogFilters(state: LogFilterState, view: LogsViewName): LogColumnFilter[] {
+  return view === 'detailed' && state.pair ? state.pair : state.summary;
+}
+
+function withOneUserFilter(filters: LogColumnFilter[]): LogColumnFilter[] {
+  const pickedUser = filters.some((f) => f.id === LOG_FILTER.user && !!f.value);
+  return pickedUser ? filters.filter((f) => f.id !== LOG_FILTER.anonymous) : filters;
+}
+
+export function changeLogFilters(state: LogFilterState, view: LogsViewName, next: LogColumnFilter[]): LogFilterState {
+  const filters = withOneUserFilter(next);
+  return view === 'detailed' && state.pair ? { ...state, pair: filters } : { ...state, summary: filters };
+}
+
+export function openLogPair(
+  state: LogFilterState,
+  pair: { serviceId: string; serviceName: string; userId: string },
+): LogFilterState {
+  return { summary: state.summary, pair: pairColumnFilters(state.summary, pair) };
+}
+
+export function closeLogPair(state: LogFilterState): LogFilterState {
+  return { summary: state.summary, pair: null };
 }

@@ -29,11 +29,14 @@ import { LogLoader, useSettledDelay } from "@/components/ui/LogLoader";
 import { Pagination } from "@/components/ui/Pagination";
 import { api } from "@/lib/api";
 import {
+  changeLogFilters,
   clampPageIndex,
+  closeLogPair,
   LOG_FILTER,
   logFiltersFromColumns,
-  pairColumnFilters,
-  withoutPairFilters,
+  NO_LOG_FILTERS,
+  openLogPair,
+  viewLogFilters,
 } from "@/lib/proxyPages";
 import {
   useCountries,
@@ -53,7 +56,8 @@ export default function ReverseProxyLogsPage() {
 
   const [view, setView] = useState<LogsView>("summary");
   const [search, setSearch] = useState("");
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [filterState, setFilterState] = useState(NO_LOG_FILTERS);
+  const columnFilters: ColumnFiltersState = viewLogFilters(filterState, view);
   const [range, setRange] = useState<DateRange | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
@@ -132,27 +136,30 @@ export default function ReverseProxyLogsPage() {
     setSearch(value);
     setPage(1);
   }, []);
-  const onColumnFiltersChange = useCallback((next: ColumnFiltersState) => {
-    setColumnFilters(next);
-    setPage(1);
-  }, []);
+  const onColumnFiltersChange = useCallback(
+    (next: ColumnFiltersState) => {
+      setFilterState((s) => changeLogFilters(s, view, next));
+      setPage(1);
+    },
+    [view],
+  );
   const onPerPage = useCallback((n: number) => {
     setPerPage(n);
     setPage(1);
   }, []);
   const onResetFilters = () => {
     setSearch("");
-    setColumnFilters([]);
+    setFilterState(NO_LOG_FILTERS);
     setRange(undefined);
     setPage(1);
   };
   const changeView = (next: LogsView) => {
-    if (next === "summary") setColumnFilters((cf) => withoutPairFilters(cf));
+    if (next === "summary") setFilterState(closeLogPair);
     setPage(1);
     setView(next);
   };
   const onDrill = (row: SummaryRow) => {
-    setColumnFilters((cf) => pairColumnFilters(cf, row));
+    setFilterState((s) => openLogPair(s, row));
     setPage(1);
     setView("detailed");
   };
