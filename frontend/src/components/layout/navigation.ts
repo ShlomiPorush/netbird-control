@@ -65,7 +65,11 @@ const NAV: NavSection[] = [
       { to: '/policies', label: 'Policies', icon: Shield, adminOnly: true, visibleInTenantMode: true, nbGroup: 'Access Control' },
       { to: '/posture-checks', label: 'Posture Checks', icon: ListChecks, adminOnly: true, visibleInTenantMode: true, nbGroup: 'Access Control' },
       { to: '/networks', label: 'Networks', icon: Network, visibleInTenantMode: true },
-      { to: '/reverse-proxy', label: 'Reverse Proxy', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true },
+      { to: '/reverse-proxy', label: 'Reverse Proxy', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, shell: 'legacy' },
+      { to: '/reverse-proxy/services', label: 'Services', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Reverse Proxy' },
+      { to: '/reverse-proxy/domains', label: 'Domains', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Reverse Proxy' },
+      { to: '/reverse-proxy/clusters', label: 'Clusters', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Reverse Proxy' },
+      { to: '/reverse-proxy/logs', label: 'Access Logs', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Reverse Proxy' },
     ],
   },
   {
