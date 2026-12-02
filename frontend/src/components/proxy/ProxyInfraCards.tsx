@@ -5,7 +5,7 @@ import CircleIcon from '@nb/assets/icons/CircleIcon';
 import { clusterTypeLabel } from '@nb/modules/reverse-proxy/clusters/ClusterTypeIndicator';
 import type { ProxyCluster, ProxyDomain } from '@/lib/types';
 
-const cardClass = 'min-w-0 rounded-lg border border-nb-gray-900 bg-white dark:bg-nb-gray-940 p-3';
+const cardClass = 'min-w-0 rounded-lg border border-nb-gray-900 bg-nb-gray-940 p-3';
 
 export function ClusterStatusBadge({ online }: { online: boolean }) {
   return <Badge variant={online ? 'green' : 'red'} className="font-normal">{online ? 'Online' : 'Offline'}</Badge>;
@@ -22,7 +22,7 @@ export function ClusterCards({ table }: { table: Table<ProxyCluster> }) {
         <div key={c.id || c.address} data-row-id={c.id} className={cardClass}>
           <div className="flex items-center gap-2.5 min-w-0">
             <CircleIcon size={8} active={c.online} inactiveDot="red" className="shrink-0" />
-            <span className="min-w-0 flex-1 break-all text-sm font-medium text-nb-gray-800 dark:text-nb-gray-100">{c.address || '-'}</span>
+            <span className="min-w-0 flex-1 break-all text-sm font-medium text-nb-gray-100">{c.address || '-'}</span>
             <ClusterStatusBadge online={c.online} />
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -43,7 +43,7 @@ export function DomainCards({ table }: { table: Table<ProxyDomain> }) {
       {table.getRowModel().rows.map(({ original: d }) => (
         <div key={d.id || d.domain} data-row-id={d.id || d.domain} className={cardClass}>
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="min-w-0 break-all font-mono text-[0.82rem] text-nb-gray-800 dark:text-nb-gray-100">{d.domain}</span>
+            <span className="min-w-0 break-all font-mono text-[0.82rem] text-nb-gray-100">{d.domain}</span>
             <DomainStatusBadge validated={d.validated} />
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

@@ -25,7 +25,7 @@ export type SummaryRow = ProxyLogsSummaryRow & { id: string };
 function UserAvatar({ name, id }: { name: string; id: string }) {
   const style = getAvatarStyle(generateColorFromUser({ id: id || name, name, email: '' }));
   return (
-    <div className="initials-avatar w-7 h-7 rounded-full flex items-center justify-center text-neutral-700 dark:text-white uppercase text-xs font-medium bg-nb-gray-900 shrink-0" style={style}>
+    <div className="initials-avatar w-7 h-7 rounded-full flex items-center justify-center text-nb-gray-100 uppercase text-xs font-medium bg-nb-gray-900 shrink-0" style={style}>
       {name.charAt(0) || '?'}
     </div>
   );
@@ -40,8 +40,8 @@ const summaryColumns: ColumnDef<SummaryRow>[] = [
       <div className="flex items-center gap-2.5 min-w-0 py-2">
         <ChevronRight size={18} className="group-data-[accordion=opened]/accordion:hidden text-nb-gray-400 shrink-0" />
         <ChevronDown size={18} className="group-data-[accordion=closed]/accordion:hidden text-nb-gray-400 shrink-0" />
-        <span className="h-8 w-8 rounded-md bg-nb-gray-100 dark:bg-nb-gray-900 flex items-center justify-center shrink-0"><Globe size={14} className="text-nb-gray-400" /></span>
-        <span className="text-sm font-medium text-nb-gray-800 dark:text-nb-gray-100 truncate max-w-[240px]" title={row.original.serviceName}>{row.original.serviceName}</span>
+        <span className="h-8 w-8 rounded-md bg-nb-gray-900 flex items-center justify-center shrink-0"><Globe size={14} className="text-nb-gray-400" /></span>
+        <span className="text-sm font-medium text-nb-gray-100 truncate max-w-[240px]" title={row.original.serviceName}>{row.original.serviceName}</span>
       </div>
     ),
   },
@@ -56,7 +56,7 @@ const summaryColumns: ColumnDef<SummaryRow>[] = [
       return (
         <div className="flex items-center gap-2 min-w-0">
           <UserAvatar name={name} id={r.userId} />
-          <span className="text-sm text-nb-gray-800 dark:text-nb-gray-200 truncate max-w-[180px]">{name}</span>
+          <span className="text-sm text-nb-gray-200 truncate max-w-[180px]">{name}</span>
         </div>
       );
     },
@@ -67,7 +67,7 @@ const summaryColumns: ColumnDef<SummaryRow>[] = [
     header: ({ column }) => <DataTableHeader column={column}>Requests</DataTableHeader>,
     cell: ({ row }) => (
       <span className="whitespace-nowrap">
-        <span className="text-sm font-semibold text-nb-gray-800 dark:text-nb-gray-100">{row.original.requests}</span>{' '}
+        <span className="text-sm font-semibold text-nb-gray-100">{row.original.requests}</span>{' '}
         <span className="text-[0.74rem] text-nb-gray-500">
           (<span className="text-green-600 dark:text-green-500">{row.original.success} OK</span>
           {row.original.failed > 0 && <> · <span className="text-red-500">{row.original.failed} Failed</span></>})
@@ -79,13 +79,13 @@ const summaryColumns: ColumnDef<SummaryRow>[] = [
     id: 'down',
     accessorFn: (r) => r.bytesDownload,
     header: ({ column }) => <DataTableHeader column={column}>Downloaded</DataTableHeader>,
-    cell: ({ row }) => <span className="inline-flex items-center gap-1 text-[0.8rem] text-nb-gray-600 dark:text-nb-gray-300 whitespace-nowrap"><ArrowDown size={13} className="text-sky-400" /> {formatBytes(row.original.bytesDownload)}</span>,
+    cell: ({ row }) => <span className="inline-flex items-center gap-1 text-[0.8rem] text-nb-gray-300 whitespace-nowrap"><ArrowDown size={13} className="text-sky-400" /> {formatBytes(row.original.bytesDownload)}</span>,
   },
   {
     id: 'up',
     accessorFn: (r) => r.bytesUpload,
     header: ({ column }) => <DataTableHeader column={column}>Uploaded</DataTableHeader>,
-    cell: ({ row }) => <span className="inline-flex items-center gap-1 text-[0.8rem] text-nb-gray-600 dark:text-nb-gray-300 whitespace-nowrap"><ArrowUp size={13} className="text-netbird" /> {formatBytes(row.original.bytesUpload)}</span>,
+    cell: ({ row }) => <span className="inline-flex items-center gap-1 text-[0.8rem] text-nb-gray-300 whitespace-nowrap"><ArrowUp size={13} className="text-netbird" /> {formatBytes(row.original.bytesUpload)}</span>,
   },
   {
     id: 'lastSeen',
@@ -93,7 +93,7 @@ const summaryColumns: ColumnDef<SummaryRow>[] = [
     header: ({ column }) => <DataTableHeader column={column}>Last Seen</DataTableHeader>,
     cell: ({ row }) => (
       <div className="whitespace-nowrap">
-        <div className="text-[0.82rem] text-nb-gray-700 dark:text-nb-gray-200">{formatTimestamp(row.original.lastSeen)}</div>
+        <div className="text-[0.82rem] text-nb-gray-200">{formatTimestamp(row.original.lastSeen)}</div>
         <div className="text-[0.7rem] text-nb-gray-500">Since {formatTimestamp(row.original.firstSeen)}</div>
       </div>
     ),
@@ -110,11 +110,11 @@ function SummaryCards({ table, onDrill }: { table: Table<SummaryRow>; onDrill: (
           key={r.id}
           onClick={() => onDrill(r)}
           data-summary-card
-          className="min-w-0 text-left rounded-lg border border-nb-gray-900 bg-white dark:bg-nb-gray-940 active:bg-nb-gray-930 p-3 transition-colors"
+          className="min-w-0 text-left rounded-lg border border-nb-gray-900 bg-nb-gray-940 active:bg-nb-gray-930 p-3 transition-colors"
         >
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="min-w-0 truncate text-sm font-medium text-nb-gray-800 dark:text-nb-gray-100">{r.serviceName}</span>
-            <span className="text-sm font-semibold text-nb-gray-800 dark:text-nb-gray-100 shrink-0">{r.requests}</span>
+            <span className="min-w-0 truncate text-sm font-medium text-nb-gray-100">{r.serviceName}</span>
+            <span className="text-sm font-semibold text-nb-gray-100 shrink-0">{r.requests}</span>
           </div>
           <div className="mt-1 text-[0.8rem] text-nb-gray-500 truncate">{r.userName || r.userId || 'Anonymous'}</div>
           <div className="mt-1.5 flex items-center gap-3 flex-wrap text-[0.78rem] text-nb-gray-500">

@@ -35,7 +35,7 @@ export function ServiceTrafficCell({ stats }: { stats?: ProxyServiceStats }) {
   if (!stats || !stats.requests) return <span className="text-nb-gray-500 text-sm">-</span>;
   return (
     <div className="whitespace-nowrap">
-      <div className="text-sm text-nb-gray-800 dark:text-nb-gray-100">
+      <div className="text-sm text-nb-gray-100">
         <span className="font-semibold">{stats.requests}</span> Request{stats.requests === 1 ? '' : 's'}
         {stats.failed > 0 && <span className="text-red-500 text-[0.78rem]"> · {stats.failed} Failed</span>}
       </div>
@@ -78,7 +78,7 @@ function ServiceCard({ service, actions, clusters, stats }: { service: ProxyServ
     <div
       data-row-id={service.id}
       className={cn(
-        'min-w-0 rounded-lg border border-nb-gray-900 bg-white dark:bg-nb-gray-940 p-3',
+        'min-w-0 rounded-lg border border-nb-gray-900 bg-nb-gray-940 p-3',
         !service.enabled && 'opacity-50',
       )}
     >
@@ -97,7 +97,7 @@ function ServiceCard({ service, actions, clusters, stats }: { service: ProxyServ
         <ReverseProxyAuthCell reverseProxy={service} />
         <ReverseProxyAccessControlCell reverseProxy={service} />
       </div>
-      <div className="mt-2.5"><ServiceTrafficCell stats={stats} /></div>
+      {!!stats?.requests && <div className="mt-2.5"><ServiceTrafficCell stats={stats} /></div>}
       {expandable && (
         <>
           <button
@@ -114,15 +114,15 @@ function ServiceCard({ service, actions, clusters, stats }: { service: ProxyServ
             <ReverseProxyTargetProvider value={service}>
               <div className="mt-2 flex flex-col gap-2">
                 {targets.map((t, i) => (
-                  <div key={i} className={cn('rounded-md border border-nb-gray-900 bg-nb-gray-50 dark:bg-nb-gray-960 p-2.5', !t.enabled && 'opacity-50')}>
+                  <div key={i} className={cn('rounded-md border border-nb-gray-900 bg-nb-gray-960 p-2.5', !t.enabled && 'opacity-50')}>
                     <div className="flex items-center justify-between gap-2 min-w-0">
-                      <span className="min-w-0 truncate text-[0.82rem] text-nb-gray-800 dark:text-nb-gray-100">{t.name || '-'}</span>
+                      <span className="min-w-0 truncate text-[0.82rem] text-nb-gray-100">{t.name || '-'}</span>
                       <Badge variant={t.enabled ? 'green' : 'gray'} size="xs">{t.enabled ? 'On' : 'Off'}</Badge>
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 min-w-0">
                       <ReverseProxyTargetPath target={t} />
                       <ArrowRight size={14} className="text-nb-gray-400 shrink-0" />
-                      <span className="min-w-0 break-all font-mono text-[0.78rem] text-nb-gray-500 dark:text-nb-gray-300">{t.destination || '-'}</span>
+                      <span className="min-w-0 break-all font-mono text-[0.78rem] text-nb-gray-300">{t.destination || '-'}</span>
                     </div>
                   </div>
                 ))}

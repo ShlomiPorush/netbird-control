@@ -38,9 +38,9 @@ export function ProxyLogCards({ table }: { table: Table<ProxyAccessLog> }) {
         const code = Number(e.status_code) || 0;
         const ok = code >= 200 && code < 400;
         return (
-          <div key={id} className="min-w-0 rounded-lg border border-nb-gray-900 bg-white dark:bg-nb-gray-940 p-3" data-log-card>
+          <div key={id} className="min-w-0 rounded-lg border border-nb-gray-900 bg-nb-gray-940 p-3" data-log-card>
             <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="min-w-0 flex-1 truncate font-mono text-[0.82rem] text-nb-gray-800 dark:text-nb-gray-100">{e.host || '-'}{e.path || ''}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[0.82rem] text-nb-gray-100">{e.host || '-'}{e.path || ''}</span>
               {isL4Event(e) ? <Badge variant="gray" size="xs" className="uppercase">{e.protocol}</Badge> : <Badge variant={ok ? 'green' : 'red'} size="xs">{code || '-'}</Badge>}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-nb-gray-400">
