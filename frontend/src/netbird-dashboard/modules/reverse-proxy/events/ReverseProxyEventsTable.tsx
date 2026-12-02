@@ -132,7 +132,6 @@ export const makeEventsColumns = ({
   ...hiddenFilterColumns<ProxyAccessLog>([
     LOG_FILTER.status,
     LOG_FILTER.service,
-    LOG_FILTER.anonymous,
   ]),
 ];
 

@@ -5,7 +5,7 @@ import { formatRadioChip, type RadioOption, RadioPicker } from '@nb/components/t
 import { TextInputPicker } from '@nb/components/table/filters/TextInputPicker';
 import { formatUsersChip, type UserOption, UsersPicker } from '@nb/components/table/filters/UsersPicker';
 import type { TableFilterDef } from '@nb/components/table/TableFilters';
-import { LOG_FILTER, type LogServiceFilter } from '@/lib/proxyPages';
+import { ANONYMOUS_USER, LOG_FILTER, type LogServiceFilter } from '@/lib/proxyPages';
 
 export type LogsView = 'summary' | 'detailed';
 
@@ -58,7 +58,7 @@ export function useProxyLogFilterDefs(users: UserOption[]) {
         id: LOG_FILTER.user,
         label: 'User',
         renderPicker: (p) => <UsersPicker value={p.value as string | undefined} onChange={p.onChange} close={p.close} options={users} valueKey="id" />,
-        formatChip: (v) => formatUsersChip(v as string | undefined, users, 'id'),
+        formatChip: (v) => (v === ANONYMOUS_USER ? 'Anonymous' : formatUsersChip(v as string | undefined, users, 'id')),
       },
       {
         id: LOG_FILTER.location,
@@ -74,12 +74,6 @@ export function useProxyLogFilterDefs(users: UserOption[]) {
         renderPicker: () => <PairOnlyNote text="Only requests to this service. Remove the filter to see every service." />,
         formatChip: (v) => (v ? (v as LogServiceFilter).name || 'Unknown Service' : null),
       },
-      {
-        id: LOG_FILTER.anonymous,
-        label: 'User',
-        renderPicker: () => <PairOnlyNote text="Only requests without a signed-in user. Remove the filter to see every user." />,
-        formatChip: (v) => (v === true ? 'Anonymous' : null),
-      },
     ];
     return { menu, chips: [...menu, ...pairOnly] };
   }, [users]);
@@ -89,7 +83,7 @@ export function hiddenFilterColumns<T>(ids: string[]): ColumnDef<T>[] {
   return ids.map((id) => ({ id, accessorFn: () => '', enableSorting: false, enableGlobalFilter: false }));
 }
 
-export const HIDDEN_PAIR_COLUMNS = { [LOG_FILTER.service]: false, [LOG_FILTER.anonymous]: false } as const;
+export const HIDDEN_PAIR_COLUMNS = { [LOG_FILTER.service]: false } as const;
 
 export function LogsViewToggle({ view, onChange }: { view: LogsView; onChange: (v: LogsView) => void }) {
   return (

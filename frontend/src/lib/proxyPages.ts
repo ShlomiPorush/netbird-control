@@ -1,5 +1,3 @@
-import type { ProxyLogFilters } from './queries';
-
 export const PROXY_SERVICES_PATH = '/reverse-proxy/services';
 
 const LEGACY_TABS = new Map([
@@ -12,6 +10,24 @@ export function legacyProxyPath(tab: string | null): string {
   return (tab && LEGACY_TABS.get(tab)) || PROXY_SERVICES_PATH;
 }
 
+export interface ProxyLogFilters {
+  status: string; method: string; userId: string; location: string; from?: string; to?: string;
+  serviceId?: string; serviceEmpty?: boolean; userEmpty?: boolean;
+}
+export function proxyLogParams(search: string, f: ProxyLogFilters): Record<string, string> {
+  return {
+    ...(search.trim() ? { search: search.trim() } : {}),
+    ...(f.status !== 'all' ? { status: f.status } : {}),
+    ...(f.method !== 'all' ? { method: f.method } : {}),
+    ...(f.userId ? { user_id: f.userId } : {}),
+    ...(f.userEmpty ? { user_empty: '1' } : {}),
+    ...(f.serviceId ? { service_id: f.serviceId } : {}),
+    ...(f.serviceEmpty ? { service_empty: '1' } : {}),
+    ...(f.location.trim() ? { location: f.location.trim() } : {}),
+    ...(f.from ? { from: f.from } : {}),
+    ...(f.to ? { to: f.to } : {}),
+  };
+}
 export interface ProxyLogPair {
   serviceId: string;
   userId: string;
@@ -131,10 +147,9 @@ export const LOG_FILTER = {
   user: 'user',
   location: 'location_ip',
   service: 'service',
-  anonymous: 'anonymous',
 } as const;
 
-const PAIR_ONLY = new Set<string>([LOG_FILTER.service, LOG_FILTER.anonymous]);
+export const ANONYMOUS_USER = '(anonymous)';
 
 function filterValue(filters: LogColumnFilter[], id: string): unknown {
   return filters.find((f) => f.id === id)?.value;
@@ -150,12 +165,12 @@ export function logFiltersFromColumns(
     return typeof v === 'string' ? v : '';
   };
   const service = filterValue(filters, LOG_FILTER.service) as LogServiceFilter | undefined;
-  const userId = str(LOG_FILTER.user);
+  const user = str(LOG_FILTER.user);
   return {
     status: str(LOG_FILTER.status) || 'all',
     method: str(LOG_FILTER.method) || 'all',
-    userId,
-    userEmpty: (!userId && filterValue(filters, LOG_FILTER.anonymous) === true) || undefined,
+    userId: user === ANONYMOUS_USER ? '' : user,
+    userEmpty: user === ANONYMOUS_USER || undefined,
     location,
     serviceId: service?.id || undefined,
     serviceEmpty: service ? !service.id || undefined : undefined,
@@ -164,16 +179,15 @@ export function logFiltersFromColumns(
   };
 }
 
-
 export function pairColumnFilters(
   filters: LogColumnFilter[],
   pair: { serviceId: string; serviceName: string; userId: string },
 ): LogColumnFilter[] {
-  const rest = filters.filter((f) => !PAIR_ONLY.has(f.id) && f.id !== LOG_FILTER.user);
+  const rest = filters.filter((f) => f.id !== LOG_FILTER.service && f.id !== LOG_FILTER.user);
   return [
     ...rest,
     { id: LOG_FILTER.service, value: { id: pair.serviceId, name: pair.serviceName } satisfies LogServiceFilter },
-    pair.userId ? { id: LOG_FILTER.user, value: pair.userId } : { id: LOG_FILTER.anonymous, value: true },
+    { id: LOG_FILTER.user, value: pair.userId || ANONYMOUS_USER },
   ];
 }
 
@@ -190,13 +204,7 @@ export function viewLogFilters(state: LogFilterState, view: LogsViewName): LogCo
   return view === 'detailed' && state.pair ? state.pair : state.summary;
 }
 
-function withOneUserFilter(filters: LogColumnFilter[]): LogColumnFilter[] {
-  const pickedUser = filters.some((f) => f.id === LOG_FILTER.user && !!f.value);
-  return pickedUser ? filters.filter((f) => f.id !== LOG_FILTER.anonymous) : filters;
-}
-
-export function changeLogFilters(state: LogFilterState, view: LogsViewName, next: LogColumnFilter[]): LogFilterState {
-  const filters = withOneUserFilter(next);
+export function changeLogFilters(state: LogFilterState, view: LogsViewName, filters: LogColumnFilter[]): LogFilterState {
   return view === 'detailed' && state.pair ? { ...state, pair: filters } : { ...state, summary: filters };
 }
 

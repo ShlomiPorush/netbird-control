@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeLogFilters, proxyPageState, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
+import { ANONYMOUS_USER, changeLogFilters, proxyLogParams, proxyPageState, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
 
 const base = { status: 'failed', method: 'GET', userId: '', location: '10.0.0', from: '2026-12-01T00:00:00.000Z' };
 
@@ -95,7 +95,7 @@ test('log column filters become the server filters', () => {
 });
 
 test('a summary pair opens Detailed with its exact service and user, empty ones included', () => {
-  const base = [{ id: 'status_filter', value: 'failed' }, { id: 'user', value: 'u-old' }, { id: 'anonymous', value: true }];
+  const base = [{ id: 'status_filter', value: 'failed' }, { id: 'service', value: { id: 'svc-old', name: 'old' } }, { id: 'user', value: 'u-old' }];
   const named = pairColumnFilters(base, { serviceId: 'svc-1', serviceName: 'wiki', userId: 'u-1' });
   assert.deepEqual(named, [
     { id: 'status_filter', value: 'failed' },
@@ -111,6 +111,13 @@ test('a summary pair opens Detailed with its exact service and user, empty ones 
 
 const summaryFilters = [{ id: 'status_filter', value: 'failed' }, { id: 'user', value: 'u-old' }];
 const anonymousPair = { serviceId: 'svc-1', serviceName: 'wiki', userId: '' };
+const setFilterValue = (filters: { id: string; value: unknown }[], id: string, value: unknown) =>
+  value === undefined
+    ? filters.filter((f) => f.id !== id)
+    : filters.some((f) => f.id === id)
+      ? filters.map((f) => (f.id === id ? { id, value } : f))
+      : [...filters, { id, value }];
+
 const sentUser = (filters: { id: string; value: unknown }[]) => {
   const f = logFiltersFromColumns(filters, '');
   return { userId: f.userId, userEmpty: f.userEmpty };
@@ -123,7 +130,7 @@ test('opening a pair in Detailed and coming back leaves the Summary filters as t
   assert.deepEqual(viewLogFilters(opened, 'detailed'), [
     { id: 'status_filter', value: 'failed' },
     { id: 'service', value: { id: 'svc-1', name: 'wiki' } },
-    { id: 'anonymous', value: true },
+    { id: 'user', value: ANONYMOUS_USER },
   ]);
   const edited = changeLogFilters(opened, 'detailed', [...viewLogFilters(opened, 'detailed'), { id: 'method', value: 'POST' }]);
   assert.deepEqual(viewLogFilters(edited, 'summary'), summaryFilters);
@@ -138,11 +145,9 @@ test('Detailed without an open pair shares the Summary filters', () => {
 });
 
 test('a request never asks for both a user and no user', () => {
-  assert.deepEqual(sentUser([{ id: 'user', value: 'u-1' }, { id: 'anonymous', value: true }]), { userId: 'u-1', userEmpty: undefined });
   const opened = openLogPair(changeLogFilters(NO_LOG_FILTERS, 'summary', summaryFilters), anonymousPair);
   assert.deepEqual(sentUser(viewLogFilters(opened, 'detailed')), { userId: '', userEmpty: true });
-  const picked = changeLogFilters(opened, 'detailed', [...viewLogFilters(opened, 'detailed'), { id: 'user', value: 'u-2' }]);
-  assert.ok(!viewLogFilters(picked, 'detailed').some((f) => f.id === 'anonymous'));
+  const picked = changeLogFilters(opened, 'detailed', setFilterValue(viewLogFilters(opened, 'detailed'), 'user', 'u-2'));
   assert.deepEqual(sentUser(viewLogFilters(picked, 'detailed')), { userId: 'u-2', userEmpty: undefined });
   for (const view of ['summary', 'detailed'] as const) {
     for (const state of [opened, picked, closeLogPair(picked)]) {
@@ -171,4 +176,20 @@ test('a failed status request shows NetBird as unreachable, also when older data
   assert.equal(proxyPageState({ isPending: false, isError: true, data: undefined }), 'unreachable');
   assert.equal(proxyPageState({ isPending: false, isError: false, data: { ...data, readError: true } }), 'unreachable');
   assert.equal(proxyPageState({ isPending: false, isError: false, data: { ...data, available: false } }), 'unavailable');
+});
+
+test('All Users after opening an anonymous pair asks for neither a user nor no user', () => {
+  const opened = openLogPair(changeLogFilters(NO_LOG_FILTERS, 'summary', summaryFilters), anonymousPair);
+  const before = proxyLogParams('', logFiltersFromColumns(viewLogFilters(opened, 'detailed'), ''));
+  assert.deepEqual([before.user_empty, before.user_id], ['1', undefined]);
+  const allUsers = changeLogFilters(opened, 'detailed', setFilterValue(viewLogFilters(opened, 'detailed'), 'user', undefined));
+  const params = proxyLogParams('', logFiltersFromColumns(viewLogFilters(allUsers, 'detailed'), ''));
+  assert.deepEqual(params, { status: 'failed', service_id: 'svc-1' });
+});
+
+test('picking a user after opening an anonymous pair asks for that user only', () => {
+  const opened = openLogPair(changeLogFilters(NO_LOG_FILTERS, 'summary', summaryFilters), anonymousPair);
+  const picked = changeLogFilters(opened, 'detailed', setFilterValue(viewLogFilters(opened, 'detailed'), 'user', 'u-2'));
+  const params = proxyLogParams('', logFiltersFromColumns(viewLogFilters(picked, 'detailed'), ''));
+  assert.deepEqual(params, { status: 'failed', user_id: 'u-2', service_id: 'svc-1' });
 });

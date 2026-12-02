@@ -17,8 +17,8 @@ import { type EventColumnContext, makeEventsColumns } from '@nb/modules/reverse-
 import ReverseProxyEventExpandedRow from '@nb/modules/reverse-proxy/events/ReverseProxyEventExpandedRow';
 import { FirstPageOnChange, HIDDEN_PAIR_COLUMNS, hiddenFilterColumns, SyncPageSize } from '@/components/proxy/ProxyLogsFilters';
 import { formatBytes, formatTimestamp } from '@/lib/logfmt';
-import { LOG_FILTER, nextPairLimit, PAIR_EXPANSION_LIMIT, pairLogFilters } from '@/lib/proxyPages';
-import { type ProxyLogFilters, useProxyAccessLogs } from '@/lib/queries';
+import { LOG_FILTER, nextPairLimit, PAIR_EXPANSION_LIMIT, pairLogFilters, type ProxyLogFilters } from '@/lib/proxyPages';
+import { useProxyAccessLogs } from '@/lib/queries';
 import type { ProxyAccessLog, ProxyLogsSummaryRow } from '@/lib/types';
 
 export type SummaryRow = ProxyLogsSummaryRow & { id: string };
@@ -99,7 +99,7 @@ const summaryColumns: ColumnDef<SummaryRow>[] = [
       </div>
     ),
   },
-  ...hiddenFilterColumns<SummaryRow>([LOG_FILTER.status, LOG_FILTER.method, LOG_FILTER.location, LOG_FILTER.service, LOG_FILTER.anonymous]),
+  ...hiddenFilterColumns<SummaryRow>([LOG_FILTER.status, LOG_FILTER.method, LOG_FILTER.location, LOG_FILTER.service]),
 ];
 
 function SummaryCards({ table, onDrill }: { table: Table<SummaryRow>; onDrill: (r: SummaryRow) => void }) {
