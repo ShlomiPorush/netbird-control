@@ -109,6 +109,30 @@ test('a NetBird refusal shows its reason with the sent secrets masked, in the an
     assert.ok(!out.lines.join('\n').includes(secret), out.lines.join('\n'));
 });
 
+test('a refusal masks every sent secret before it is shortened, longest first, so no part of a secret is shown', async () => {
+    const long = crypto.randomBytes(24).toString('hex');
+    const short = long.slice(10, 30);
+    const fragments = (s) => Array.from({ length: s.length - 5 }, (_, i) => s.slice(i, i + 6));
+    const echo = { message: `${'z'.repeat(280)}${long} and ${short}` };
+    const keep = h.netbird.answers[SERVICES];
+    h.netbird.answers[SERVICES] = () => ({ status: 400, body: echo });
+    const out = captureConsole();
+    let create;
+    try {
+        create = await h.call('admin', 'POST', '/api/reverse-proxy-services/create', {
+            domain: 'mask.example.com', cluster: 'c1', target: { type: 'peer', id: 'p1', port: 80 },
+            auth: { password: { enabled: true, value: short }, headers: [{ header: 'X-Key', value: long }] },
+        });
+    } finally {
+        out.restore();
+        h.netbird.answers[SERVICES] = keep;
+    }
+    assert.equal(create.status, 502, create.text);
+    assert.match(create.json.error, /^Couldn't create the service in NetBird\. NetBird says: z+\*\*\* and \*\*\*$/);
+    const seen = [create.text, ...out.lines].join('\n');
+    for (const piece of [...fragments(long), ...fragments(short)]) assert.ok(!seen.includes(piece), `fragment ${piece} leaked: ${seen}`);
+});
+
 test('domains: a failed read is an error, a confirmed list keeps its array shape', async () => {
     h.netbird.answers['/api/reverse-proxies/domains'] = () => ({ status: 500, body: { message: 'boom' } });
     const failed = await h.call('admin', 'GET', '/api/reverse-proxy-domains');

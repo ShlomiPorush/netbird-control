@@ -1631,8 +1631,9 @@ function proxySecretsOf(body) {
     ].filter(v => typeof v === 'string' && v);
 }
 function netbirdRefusalReason(resp, sentBody) {
-    const said = resp && resp.body && typeof resp.body.message === 'string' ? resp.body.message.trim().slice(0, 300) : '';
-    return proxySecretsOf(sentBody).reduce((text, secret) => text.split(secret).join('***'), said);
+    const said = resp && resp.body && typeof resp.body.message === 'string' ? resp.body.message : '';
+    const longestFirst = proxySecretsOf(sentBody).sort((a, b) => b.length - a.length);
+    return longestFirst.reduce((text, secret) => text.split(secret).join('***'), said).trim().slice(0, 300);
 }
 function proxyWriteFailed(resp, failedMessage, unclearMessage, sentBody) {
     const unclear = nbWriteOk(resp) || nbAnswerLost(resp);
