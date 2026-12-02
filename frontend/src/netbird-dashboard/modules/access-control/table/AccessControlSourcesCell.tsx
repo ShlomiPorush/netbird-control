@@ -21,7 +21,12 @@ export default function AccessControlSourcesCell({
     <div
       className={cn("flex items-center gap-1", !hideEdit && "group")}
     >
-      <MultipleGroups groups={row.sources} redirectGroupTab={"peers"} countOnly />
+      <MultipleGroups
+        groups={row.sources}
+        redirectGroupTab={"peers"}
+        countOnly
+        linkSingleGroup
+      />
       {!hideEdit && <TransparentEditIconButton />}
     </div>
   );

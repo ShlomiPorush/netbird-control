@@ -44,6 +44,7 @@ export default function AccessControlDestinationsCell({
         groups={row.destinations}
         redirectGroupTab={"resources"}
         countOnly
+        linkSingleGroup
       />
       {!hideEdit && <TransparentEditIconButton />}
     </div>
