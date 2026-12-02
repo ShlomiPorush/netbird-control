@@ -24,7 +24,7 @@ type Props = {
 };
 export const ResourceActionCell = ({ resource, actions }: Props) => {
   const [open, setOpen] = useState(false);
-  const { onEdit, onDuplicate, onToggle, onDelete } = actions;
+  const { onEdit, onDuplicate, duplicateDisabled, onToggle, onDelete } = actions;
 
   if (!onEdit && !onDuplicate && !onToggle && !onDelete) return null;
 
@@ -61,10 +61,20 @@ export const ResourceActionCell = ({ resource, actions }: Props) => {
             </DropdownMenuItem>
           )}
           {onDuplicate && (
-            <DropdownMenuItem onClick={() => run(() => onDuplicate(resource))}>
-              <div className={"flex gap-3 items-center"}>
-                <CopyIcon size={14} className={"shrink-0"} />
-                Duplicate
+            <DropdownMenuItem
+              disabled={!!duplicateDisabled}
+              onClick={() => run(() => onDuplicate(resource))}
+            >
+              <div className={"flex gap-3 items-start"}>
+                <CopyIcon size={14} className={"shrink-0 relative top-[3px]"} />
+                <div className={"flex flex-col"}>
+                  Duplicate
+                  {duplicateDisabled && (
+                    <span className={"text-xs text-nb-gray-400 max-w-[200px]"}>
+                      {duplicateDisabled}
+                    </span>
+                  )}
+                </div>
               </div>
             </DropdownMenuItem>
           )}

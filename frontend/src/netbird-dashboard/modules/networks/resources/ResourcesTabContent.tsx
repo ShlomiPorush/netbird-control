@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import NetworkResourceModal from "@nb/modules/networks/resources/NetworkResourceModal";
 import ResourcesTable from "@nb/modules/networks/resources/ResourcesTable";
 import { ConflictBanner } from "@/components/networks/ConflictBanner";
 import { ListLoadError } from "@/components/networks/ListLoadError";
@@ -28,7 +29,7 @@ import type {
   ResourceEditorTab,
   ResourceRowActions,
 } from "@/components/networks/resourceActions";
-import { ResourceModal } from "@/components/networks/ResourceModal";
+import { POLICIES_NOT_LOADED } from "@/components/networks/stagedPolicies";
 import { AddFromNetworkModal } from "@/components/settings/Blocklist";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { bulkDeleteMessage } from "@/lib/bulkDelete";
@@ -44,13 +45,14 @@ type Props = {
   detail: NetworkDetail;
   canEdit: boolean;
   linkManaged: boolean;
-  onRetry: () => void;
+  onRetry: () => Promise<NetworkDetail | undefined>;
 };
 
 type EditorState = {
   resource: Resource | null;
   tab: ResourceEditorTab;
   duplicate?: boolean;
+  policiesLoaded: boolean;
 };
 
 const SESSION_NOTE =
@@ -69,7 +71,6 @@ export const ResourcesTabContent = ({
   const [searchParams, setSearchParams] = useSearchParams();
 
   const canEditResources = canEdit && !linkManaged;
-  const canOpenEditor = canEditResources && detail.policiesListed;
   const canChangeNetwork = !linkManaged || tenantAdmin;
   const canBulk = canManage && canChangeNetwork && detail.resourcesListed;
   const canDelete = canEditResources || (linkManaged && tenantAdmin);
@@ -97,12 +98,12 @@ export const ResourcesTabContent = ({
   const resourceParam = searchParams.get("resource") ?? undefined;
   const openedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!canOpenEditor || !resourceParam || openedRef.current === resourceParam) return;
+    if (!canEditResources || !resourceParam || openedRef.current === resourceParam) return;
     const resource = resources.find((r) => r.id === resourceParam);
     if (!resource) return;
     openedRef.current = resourceParam;
-    setEditor({ resource, tab: "resource" });
-  }, [canOpenEditor, resourceParam, resources]);
+    setEditor({ resource, tab: "resource", policiesLoaded: detail.policiesListed });
+  }, [canEditResources, resourceParam, resources, detail.policiesListed]);
 
   const clearResourceParam = () => {
     if (!resourceParam) return;
@@ -114,12 +115,13 @@ export const ResourcesTabContent = ({
   const actions = useMemo<ResourceRowActions>(
     () => ({
       canOpenGroup: tenantAdmin,
-      onEdit: canOpenEditor
-        ? (resource, tab) => setEditor({ resource, tab })
+      onEdit: canEditResources
+        ? (resource, tab) => setEditor({ resource, tab, policiesLoaded: detail.policiesListed })
         : undefined,
-      onDuplicate: canOpenEditor
-        ? (resource) => setEditor({ resource, tab: "resource", duplicate: true })
+      onDuplicate: canEditResources
+        ? (resource) => setEditor({ resource, tab: "resource", duplicate: true, policiesLoaded: true })
         : undefined,
+      duplicateDisabled: detail.policiesListed ? undefined : POLICIES_NOT_LOADED,
       onToggle: canEditResources
         ? async (resource) => {
             try {
@@ -144,7 +146,7 @@ export const ResourcesTabContent = ({
           }
         : undefined,
     }),
-    [tenantAdmin, canOpenEditor, canEditResources, canDelete, linkManaged, confirm, toggleResource, removeResource],
+    [tenantAdmin, canEditResources, detail.policiesListed, canDelete, linkManaged, confirm, toggleResource, removeResource],
   );
 
   const clearSelection = () => setSelection({});
@@ -204,16 +206,6 @@ export const ResourcesTabContent = ({
             onMerge={setMergeRows}
           />
         ))}
-
-      {canEditResources && !detail.policiesListed && detail.resourcesListed && (
-        <Callout
-          variant={"warning"}
-          className={"mb-5"}
-          icon={<AlertTriangle size={14} className={"shrink-0 relative top-[3px]"} />}
-        >
-          {"Access policies couldn't be loaded, so resources can't be edited or duplicated right now. Refresh to try again."}
-        </Callout>
-      )}
 
       {bulkFailure && (
         <Callout
@@ -305,26 +297,28 @@ export const ResourcesTabContent = ({
           canSelect={canBulk}
           rowSelection={selection}
           setRowSelection={setSelection}
-          resourceId={canOpenEditor ? undefined : resourceParam}
+          resourceId={canEditResources ? undefined : resourceParam}
           onFilterReset={clearResourceParam}
-          onAdd={canEditResources ? () => setEditor({ resource: null, tab: "resource" }) : undefined}
+          onAdd={canEditResources ? () => setEditor({ resource: null, tab: "resource", policiesLoaded: detail.policiesListed }) : undefined}
         />
       ) : (
         <ListLoadError what={"resources"} onRetry={onRetry} />
       )}
 
       {editor && (
-        <ResourceModal
+        <NetworkResourceModal
+          open={true}
           networkId={networkId}
           resource={editor.resource}
           duplicate={editor.duplicate}
           initialTab={editor.tab}
-          existingNames={others(!!editor.duplicate).map((r) => r.name || "")}
-          existingResources={others(!!editor.duplicate).map((r) => ({
+          otherResources={others(!!editor.duplicate).map((r) => ({
             name: r.name || "",
             address: r.address || "",
           }))}
           allowDuplicates={detail.allowDuplicates}
+          policiesLoaded={editor.policiesLoaded}
+          onReload={onRetry}
           onClose={() => setEditor(null)}
         />
       )}

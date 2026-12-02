@@ -6,6 +6,7 @@ export type ResourceRowActions = {
   canOpenGroup: boolean;
   onEdit?: (resource: Resource, tab: ResourceEditorTab) => void;
   onDuplicate?: (resource: Resource) => void;
+  duplicateDisabled?: string;
   onToggle?: (resource: Resource) => void;
   onDelete?: (resource: Resource) => void;
 };

@@ -104,7 +104,7 @@ export default function NetworkDetailPage() {
     <NetworkOverview
       detail={detail}
       network={(networksQuery.data || []).find((n) => n.id === id)}
-      onRetry={() => detailQuery.refetch()}
+      onRetry={() => detailQuery.refetch().then((result) => result.data)}
     />
   );
 }
@@ -116,7 +116,7 @@ function NetworkOverview({
 }: Readonly<{
   detail: NetworkDetail;
   network?: Network;
-  onRetry: () => void;
+  onRetry: () => Promise<NetworkDetail | undefined>;
 }>) {
   const { tenantAdmin, canManage } = useNetworkRights();
   const [tab, setTab] = useUrlTab(TABS, "resources");
