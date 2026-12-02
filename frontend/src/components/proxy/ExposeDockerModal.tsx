@@ -35,7 +35,7 @@ import { useEditorConfirm } from './EditorConfirm';
 import { ProxyNetworkPicker } from './ProxyTargetPicker';
 import { useExposeDocker } from '@/lib/mutations';
 import { clusterForDomain, DOMAIN_RE, emptyProtection, exposeConfirm, fullProtection, rulesHaveErrors, type ProtectionState } from '@/lib/proxyEditor';
-import { useAppConfig, useNetworkDetail, useProxyDomains } from '@/lib/queries';
+import { useNetworkDetail, useProxyDomains } from '@/lib/queries';
 import type { ProxyCluster } from '@/lib/types';
 
 type DockerTab = 'container' | 'auth' | 'access-control' | 'settings';
@@ -47,12 +47,11 @@ export default function ExposeDockerModal({ clusters, onClose }: { clusters: Pro
   const expose = useExposeDocker();
   const { ask, dialog } = useEditorConfirm();
   const domainsQ = useProxyDomains();
-  const appConfig = useAppConfig().data;
   const { options, optionsState, groups, groupsStatus, networks, networksState } = useProxyEditorOptions();
   const domains = domainsQ.data || [];
-  const { subdomain, setSubdomain, baseDomain, setBaseDomain, fullDomain, selectedDomain } = useReverseProxyDomain({
+  const { subdomain, setSubdomain, baseDomain, setBaseDomain, fullDomain, selectedDomain, settingsPending } = useReverseProxyDomain({
     domains,
-    preferredDomain: appConfig?.proxyDefaultDomain,
+    domainsLoaded: domainsQ.isSuccess,
   });
 
   const [tab, setTab] = useState<DockerTab>('container');
@@ -340,7 +339,7 @@ export default function ExposeDockerModal({ clusters, onClose }: { clusters: Pro
                     subdomainRequired={selectedDomain?.requireSubdomain === true}
                     domains={domains}
                     clusters={clusters}
-                    domainsLoading={domainsQ.isLoading}
+                    domainsLoading={domainsQ.isLoading || settingsPending}
                     domainsError={domainsQ.isError ? (domainsQ.error as Error).message : undefined}
                     onRetryDomains={() => void domainsQ.refetch()}
                     autoFocus={false}

@@ -72,7 +72,6 @@ import {
   type ProtectionState,
 } from "@/lib/proxyEditor";
 import {
-  useAppConfig,
   useNetworks,
   useProxyDomains,
   useProxyServiceDetail,
@@ -422,7 +421,6 @@ export default function ReverseProxyModal({
   const editing = !!serviceId;
   const detailQ = useProxyServiceDetail(serviceId);
   const domainsQ = useProxyDomains(!editing);
-  const appConfig = useAppConfig().data;
   const create = useCreateProxyService();
   const update = useUpdateProxyService();
   const { ask, dialog } = useEditorConfirm();
@@ -438,9 +436,10 @@ export default function ReverseProxyModal({
     setBaseDomain,
     fullDomain,
     selectedDomain,
+    settingsPending,
   } = useReverseProxyDomain({
     domains,
-    preferredDomain: appConfig?.proxyDefaultDomain,
+    domainsLoaded: domainsQ.isSuccess,
   });
 
   const [baseline, setBaseline] = useState<EditBaseline | null>(null);
@@ -691,7 +690,7 @@ export default function ReverseProxyModal({
                     subdomainRequired={selectedDomain?.requireSubdomain === true}
                     domains={domains}
                     clusters={clusters}
-                    domainsLoading={domainsQ.isLoading}
+                    domainsLoading={domainsQ.isLoading || settingsPending}
                     domainsError={
                       domainsQ.isError ? (domainsQ.error as Error).message : undefined
                     }
