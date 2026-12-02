@@ -104,12 +104,12 @@ function PostureCheckDetails({ check }: { check: PostureCheck }) {
       {checks.os_version_check && (
         <Section kind="os_version_check">
           <div className="flex flex-col gap-1.5">
-            {OS_ROWS.filter((row) => checks.os_version_check?.[row.key]).map((row) => {
-              const entry = checks.os_version_check![row.key] as { min_version?: string; min_kernel_version?: string };
+            {OS_ROWS.map((row) => {
+              const entry = checks.os_version_check![row.key] as { min_version?: string; min_kernel_version?: string } | undefined;
               return (
                 <div key={row.key} className="flex items-center justify-between gap-4">
                   <span>{row.label}{row.kernel ? ' (Kernel)' : ''}</span>
-                  <Chip>{versionOrAny(row.kernel ? entry.min_kernel_version : entry.min_version)}</Chip>
+                  <Chip>{entry ? versionOrAny(row.kernel ? entry.min_kernel_version : entry.min_version) : 'Blocked'}</Chip>
                 </div>
               );
             })}
