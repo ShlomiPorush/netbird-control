@@ -14,11 +14,12 @@ import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
 import { getAvatarStyle } from '@nb/utils/avatar';
 import { generateColorFromUser } from '@nb/utils/helpers';
 import { type EventColumnContext, makeEventsColumns } from '@nb/modules/reverse-proxy/events/ReverseProxyEventsTable';
+import ReverseProxyEventExpandedRow from '@nb/modules/reverse-proxy/events/ReverseProxyEventExpandedRow';
 import { FirstPageOnChange, HIDDEN_PAIR_COLUMNS, hiddenFilterColumns, SyncPageSize } from '@/components/proxy/ProxyLogsFilters';
 import { formatBytes, formatTimestamp } from '@/lib/logfmt';
 import { LOG_FILTER, nextPairLimit, PAIR_EXPANSION_LIMIT, pairLogFilters } from '@/lib/proxyPages';
 import { type ProxyLogFilters, useProxyAccessLogs } from '@/lib/queries';
-import type { ProxyLogsSummaryRow } from '@/lib/types';
+import type { ProxyAccessLog, ProxyLogsSummaryRow } from '@/lib/types';
 
 export type SummaryRow = ProxyLogsSummaryRow & { id: string };
 
@@ -129,12 +130,13 @@ function SummaryCards({ table, onDrill }: { table: Table<SummaryRow>; onDrill: (
   );
 }
 
-function ProxyPairRequests({ row, search, filters, columnContext, onDrill }: {
+function ProxyPairRequests({ row, search, filters, columnContext, onDrill, onViewRaw }: {
   row: SummaryRow;
   search: string;
   filters: ProxyLogFilters;
   columnContext: EventColumnContext;
   onDrill: () => void;
+  onViewRaw: (event: ProxyAccessLog) => void;
 }) {
   const [limit, setLimit] = useState(5);
   const pairFilters = useMemo(() => pairLogFilters(filters, row), [filters, row]);
@@ -167,6 +169,7 @@ function ProxyPairRequests({ row, search, filters, columnContext, onDrill }: {
         initialPageSize={PAIR_EXPANSION_LIMIT}
         paginationPaddingClassName="hidden"
         columnVisibility={{ [LOG_FILTER.status]: false, ...HIDDEN_PAIR_COLUMNS }}
+        renderExpandedRow={(event) => <ReverseProxyEventExpandedRow event={event} onViewRaw={onViewRaw} />}
       />
       <div className="px-6 pt-3 pb-2 flex flex-wrap items-center gap-3">
         <span className="text-[0.72rem] text-nb-gray-400" data-pair-count>Showing {Math.min(logs.length, total)} of {total} requests</span>
@@ -198,6 +201,7 @@ type Props = {
   chipFilters: TableFilterDef[];
   columnContext: EventColumnContext;
   onDrill: (row: SummaryRow) => void;
+  onViewRaw: (event: ProxyAccessLog) => void;
   onRefresh: () => void;
   onResetFilters: () => void;
   toolbarStart: ReactNode;
@@ -206,7 +210,7 @@ type Props = {
 
 export function ProxyLogsSummary({
   rows, isLoading, hasFilters, perPage, onPerPage, search, onSearch, filters, columnFilters, onColumnFiltersChange,
-  menuFilters, chipFilters, columnContext, onDrill, onRefresh, onResetFilters, toolbarStart, headingTarget,
+  menuFilters, chipFilters, columnContext, onDrill, onViewRaw, onRefresh, onResetFilters, toolbarStart, headingTarget,
 }: Props) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'lastSeen', desc: true }]);
   const query = JSON.stringify([search, filters, perPage]);
@@ -236,7 +240,7 @@ export function ProxyLogsSummary({
       aboveTable={(table) => <TableFilterChips table={table} filters={chipFilters} />}
       columnVisibility={{ [LOG_FILTER.status]: false, [LOG_FILTER.method]: false, [LOG_FILTER.location]: false, ...HIDDEN_PAIR_COLUMNS }}
       renderExpandedRow={(r) => (
-        <ProxyPairRequests row={r} search={search} filters={filters} columnContext={columnContext} onDrill={() => onDrill(r)} />
+        <ProxyPairRequests row={r} search={search} filters={filters} columnContext={columnContext} onDrill={() => onDrill(r)} onViewRaw={onViewRaw} />
       )}
       mobileRows={(table) => <SummaryCards table={table} onDrill={onDrill} />}
       searchPlaceholder="Search by IP, host, path, user..."

@@ -243,6 +243,7 @@ export default function ReverseProxyLogsPage() {
           chipFilters={chips}
           columnContext={columnContext}
           onDrill={onDrill}
+          onViewRaw={setRaw}
           onRefresh={() => {
             onRefresh().then();
           }}
