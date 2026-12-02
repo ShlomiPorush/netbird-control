@@ -278,7 +278,7 @@ export default function ExposeDockerModal({ clusters, onClose }: { clusters: Pro
                         </div>
                       </div>
                     </div>
-                    <div className="sm:w-[130px] shrink-0 flex flex-col">
+                    <div className="w-full sm:w-[150px] shrink-0">
                       <Label>Container Port</Label>
                       <div className="mt-2">
                         <Input
