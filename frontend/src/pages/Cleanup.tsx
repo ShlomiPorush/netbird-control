@@ -126,6 +126,9 @@ export default function Cleanup() {
   }, { key: 'type' });
   const { pageRows, page, setPage, perPage, setPerPage, totalPages, total } = useClientPagination(sorted, 25, [search, category, staleDays]);
 
+  const proxyUnread = !!data?.proxyUnread;
+  const unlisted = (cat: CleanupCategory) => proxyUnread && (cat === 'empty-group' || cat === 'unreachable-resource');
+
   const toggleIgnore = (f: Finding, ignore: boolean) =>
     setIgnore.mutate({ category: f.category, id: f.id, name: f.name, ignore });
 
@@ -148,6 +151,11 @@ export default function Cleanup() {
 
       {isLoading ? <LoadingState /> : (
         <>
+          {proxyUnread && (
+            <div className="mb-5 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
+              Reverse Proxy services couldn't be read, so some groups and resources aren't listed.
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
             {tiles.map(({ cat, icon }) => {
               const meta = CATEGORY_META[cat];
@@ -166,7 +174,7 @@ export default function Cleanup() {
                   )}
                 >
                   <div className="flex items-center gap-2 text-nb-gray-500 text-[0.75rem]">{icon}<span className="truncate">{meta.label}s</span></div>
-                  <div className={cn('mt-1 text-xl font-semibold tabular-nums', n ? 'text-nb-gray-900 dark:text-nb-gray-100' : 'text-nb-gray-400 dark:text-nb-gray-600')}>{n}</div>
+                  <div className={cn('mt-1 text-xl font-semibold tabular-nums', n ? 'text-nb-gray-900 dark:text-nb-gray-100' : 'text-nb-gray-400 dark:text-nb-gray-600')}>{unlisted(cat) ? '-' : n}</div>
                 </button>
               );
             })}
@@ -186,7 +194,9 @@ export default function Cleanup() {
             </div>
           </div>
 
-          {!findings.length ? (
+          {!findings.length && proxyUnread ? (
+            <EmptyState title="No Other Findings" hint="No dangling policies or stale devices were found. Rescan to check groups and resources again." />
+          ) : !findings.length ? (
             <EmptyState title="All Clean" hint="No dangling policies, unused groups, unreachable resources or stale devices were found." />
           ) : !filtered.length ? (
             <EmptyState title="No Matching Findings" hint="Try clearing the search or the category filter." />

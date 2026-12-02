@@ -315,12 +315,11 @@ export function usePropagateFilterRules() {
   });
 }
 
-// ── Reverse-proxy service creation ──
 export function useCreateProxyService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateProxyServiceInput) => api.post<{ id: string; domain: string }>('/api/reverse-proxy-services/create', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
   });
 }
 export function useUpdateProxyService() {
@@ -328,7 +327,7 @@ export function useUpdateProxyService() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateProxyServiceInput }) =>
       api.put(`/api/reverse-proxy-services/${encodeURIComponent(id)}`, patch),
-    onSuccess: (_d, v) => {
+    onSettled: (_d, _e, v) => {
       qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
       qc.invalidateQueries({ queryKey: ['reverse-proxy-service', v.id] });
     },
@@ -338,14 +337,14 @@ export function useDeleteProxyService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del(`/api/reverse-proxy-services/${encodeURIComponent(id)}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
   });
 }
 export function useExposeDocker() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: ExposeDockerInput) => api.post<{ service: { id: string; domain: string } }>('/api/reverse-proxy-services/expose-container', payload),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
       qc.invalidateQueries({ queryKey: ['networks'] });
       qc.invalidateQueries({ queryKey: ['network-detail'] });

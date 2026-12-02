@@ -240,8 +240,16 @@ function StatusCell({ e }: { e: ProxyAccessLog }) {
 
 export default function ReverseProxy() {
   const status = useReverseProxyStatus();
-  // Access logs are LOCAL history, synced per account (main and each tenant independently).
   const [tab, setTab] = useUrlTab<Tab>(['services', 'infra', 'logs'], 'services');
+  const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshNow = async () => {
+    setRefreshing(true);
+    try {
+      qc.setQueryData(['reverse-proxy-status'], await api.post('/api/reverse-proxy-status/refresh', {}));
+    } catch { await qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }); }
+    setRefreshing(false);
+  };
 
   const services = status.data?.services || [];
   const clusters = status.data?.clusters || [];
@@ -258,7 +266,12 @@ export default function ReverseProxy() {
         description="Your NetBird Cloud ingress services, and access logs for every request that went through them."
       />
 
-      {status.isLoading ? <LoadingState /> : !status.data?.available ? (
+      {status.isLoading ? <LoadingState /> : (status.isError && !status.data) || status.data?.readError ? (
+        <div className="flex flex-col items-center">
+          <EmptyState title="NetBird Couldn't Be Reached" hint="Refresh to try again." icon={<Globe size={22} />} />
+          <Button variant="secondary" onClick={refreshNow} disabled={refreshing}><RefreshCw size={15} className={cn(refreshing && 'animate-spin')} /> Refresh</Button>
+        </div>
+      ) : !status.data?.available ? (
         <EmptyState title="Reverse Proxy Not Available" hint="This NetBird account has no reverse-proxy (ingress) feature - it's available on NetBird Cloud only." icon={<Globe size={22} />} />
       ) : (
         <>

@@ -1590,7 +1590,7 @@ export function ExposeDockerModal({ clusters, onClose }: { clusters: ProxyCluste
     <>
     <Modal open onClose={onClose} size="lg" icon={<Container size={18} />}
       title="Expose Docker Container"
-      subtitle="Creates the domain resource + service (and a routing peer if needed) in one step - rolled back together if anything fails."
+      subtitle="Creates the domain resource + service (and a routing peer if needed) in one step - removed again if NetBird refuses a step."
       tabs={<Tabs bordered={false} items={tabItems} value={tab} onChange={(k) => {
         if (locked && k !== 'container') return;
         setTab(k as DockerTab);
@@ -1692,7 +1692,7 @@ export function ExposeDockerModal({ clusters, onClose }: { clusters: ProxyCluste
               </div>
 
               <FieldHint>
-                What happens: {needsRouter && routerPeerId ? 'the routing peer is attached, ' : ''}a domain resource for the container is created in the network, then a service pointing at it. If any step fails, everything created here is removed again.
+                What happens: {needsRouter && routerPeerId ? 'the routing peer is attached, ' : ''}a domain resource for the container is created in the network, then a service pointing at it. If NetBird refuses a step, everything created here is removed again.
               </FieldHint>
             </>
           )}

@@ -226,24 +226,26 @@ export function useLogSummary(params: LogParams, enabled = true) {
 // server-side - NetBird's search covers request id, host, path, source IP and user.
 export interface ProxyLogFilters {
   status: string; method: string; userId: string; location: string; from?: string; to?: string;
-  /** Pair drill-down (summary row expansion): exact service, and optionally anonymous-only. */
-  serviceId?: string; userEmpty?: boolean;
+  serviceId?: string; serviceEmpty?: boolean; userEmpty?: boolean;
+}
+export function proxyLogParams(search: string, f: ProxyLogFilters): Record<string, string> {
+  return {
+    ...(search.trim() ? { search: search.trim() } : {}),
+    ...(f.status !== 'all' ? { status: f.status } : {}),
+    ...(f.method !== 'all' ? { method: f.method } : {}),
+    ...(f.userId ? { user_id: f.userId } : {}),
+    ...(f.userEmpty ? { user_empty: '1' } : {}),
+    ...(f.serviceId ? { service_id: f.serviceId } : {}),
+    ...(f.serviceEmpty ? { service_empty: '1' } : {}),
+    ...(f.location.trim() ? { location: f.location.trim() } : {}),
+    ...(f.from ? { from: f.from } : {}),
+    ...(f.to ? { to: f.to } : {}),
+  };
 }
 export function useProxyAccessLogs(page: number, perPage: number, search: string, f: ProxyLogFilters, enabled = true) {
   return useQuery({
     queryKey: ['reverse-proxy-logs', page, perPage, search, f],
-    queryFn: () => api.get<ProxyLogsResponse>('/api/reverse-proxy-logs', {
-      page: String(page), per_page: String(perPage),
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(f.status !== 'all' ? { status: f.status } : {}),
-      ...(f.method !== 'all' ? { method: f.method } : {}),
-      ...(f.userId ? { user_id: f.userId } : {}),
-      ...(f.userEmpty ? { user_empty: '1' } : {}),
-      ...(f.serviceId ? { service_id: f.serviceId } : {}),
-      ...(f.location.trim() ? { location: f.location.trim() } : {}),
-      ...(f.from ? { from: f.from } : {}),
-      ...(f.to ? { to: f.to } : {}),
-    }),
+    queryFn: () => api.get<ProxyLogsResponse>('/api/reverse-proxy-logs', { page: String(page), per_page: String(perPage), ...proxyLogParams(search, f) }),
     enabled,
     placeholderData: (prev) => prev,
     refetchInterval: 60_000,
@@ -253,17 +255,7 @@ export function useProxyAccessLogs(page: number, perPage: number, search: string
 export function useProxyLogsSummary(search: string, f: ProxyLogFilters, enabled = true) {
   return useQuery({
     queryKey: ['reverse-proxy-logs-summary', search, f],
-    queryFn: () => api.get<ProxyLogsSummaryResponse>('/api/reverse-proxy-logs/summary', {
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(f.status !== 'all' ? { status: f.status } : {}),
-      ...(f.method !== 'all' ? { method: f.method } : {}),
-      ...(f.userId ? { user_id: f.userId } : {}),
-      ...(f.userEmpty ? { user_empty: '1' } : {}),
-      ...(f.serviceId ? { service_id: f.serviceId } : {}),
-      ...(f.location.trim() ? { location: f.location.trim() } : {}),
-      ...(f.from ? { from: f.from } : {}),
-      ...(f.to ? { to: f.to } : {}),
-    }),
+    queryFn: () => api.get<ProxyLogsSummaryResponse>('/api/reverse-proxy-logs/summary', proxyLogParams(search, f)),
     enabled,
     placeholderData: (prev) => prev,
     refetchInterval: 60_000,

@@ -732,6 +732,7 @@ export interface CleanupReport {
   ignored: CleanupIgnored[];
   staleDays: number;
   scannedAt: string;
+  proxyUnread?: boolean;
 }
 
 export interface ProxyCluster {
@@ -767,6 +768,7 @@ export interface ProxyService {
 }
 export interface ReverseProxyStatus {
   available: boolean;
+  readError?: boolean;
   clusters: ProxyCluster[];
   services: ProxyService[];
 }
@@ -814,6 +816,8 @@ export interface CreateProxyServiceInput extends ProxyProtectionInput {
 export interface ProxyTargetOptions {
   peers: { id: string; name: string; ip: string; dns: string; os: string }[];
   resources: { id: string; name: string; address: string; type: string; network: string }[];
+  peersLoaded: boolean;
+  resourcesLoaded: boolean;
 }
 
 export interface ExposeDockerInput extends ProxyProtectionInput {
