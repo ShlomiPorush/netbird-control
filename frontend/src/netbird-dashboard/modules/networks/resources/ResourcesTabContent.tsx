@@ -18,7 +18,7 @@ import { useSearchParams } from "react-router-dom";
 import ResourcesTable from "@nb/modules/networks/resources/ResourcesTable";
 import { ConflictBanner } from "@/components/networks/ConflictBanner";
 import { ListLoadError } from "@/components/networks/ListLoadError";
-import { useNetworkRights } from "@/components/networks/networkRules";
+import { plural, useNetworkRights } from "@/components/networks/networkRules";
 import {
   MergeResourcesModal,
   MoveResourcesModal,
@@ -55,8 +55,6 @@ type EditorState = {
 
 const SESSION_NOTE =
   "Someone is connected to this server through Remote Access. Deleting it disconnects them.";
-
-const plural = (count: number) => `${count} resource${count === 1 ? "" : "s"}`;
 
 export const ResourcesTabContent = ({
   detail,
@@ -154,11 +152,12 @@ export const ResourcesTabContent = ({
   const onBulkDelete = async () => {
     const ids = selected.map((r) => r.id);
     if (!ids.length) return;
+    const count = plural(ids.length, "resource", "resources");
     const ok = await confirm({
-      title: `Delete ${plural(ids.length)}?`,
+      title: `Delete ${count}?`,
       message: linkManaged
-        ? `This permanently deletes ${plural(ids.length)}. Only the resources are deleted.${selected.some((r) => r.inSession) ? " Someone is connected to one of them through Remote Access. Deleting it disconnects them." : ""} This cannot be undone.`
-        : `This permanently deletes ${plural(ids.length)} and their access policies. This cannot be undone.`,
+        ? `This permanently deletes ${count}. Only the resources are deleted.${selected.some((r) => r.inSession) ? " Someone is connected to one of them through Remote Access. Deleting it disconnects them." : ""} This cannot be undone.`
+        : `This permanently deletes ${count} and their access policies. This cannot be undone.`,
       confirmText: "Delete",
     });
     if (!ok) return;

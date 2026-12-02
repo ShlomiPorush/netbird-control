@@ -55,7 +55,7 @@ export type NetworkRowActions = {
   onDelete: (network: Network) => void;
 };
 
-const ROW_CLICK_IGNORED = new Set<string>(["resources", "routers", "actions"]);
+const ROW_CLICK_IGNORED = new Set<string>(["name", "resources", "routers", "actions"]);
 
 const searchFilter: FilterFn<Network> = (row, _columnId, value) => {
   const query = String(value ?? "").toLowerCase().trim();
@@ -301,17 +301,13 @@ export default function NetworksTable({
               />
             }
             title={
-              loadError !== undefined
-                ? "Couldn't Load Networks"
-                : canManage
-                  ? "Create New Network"
-                  : "No Networks"
+              loadError !== undefined ? "Couldn't Load Networks" : "No Networks"
             }
             description={
               loadError !== undefined
                 ? `The network list couldn't be loaded (${loadError}). Refresh to try again.`
                 : canManage
-                  ? "It looks like you don't have any networks. Access internal resources in your LANs and VPC by adding a network."
+                  ? "Create a network to get started."
                   : "There are no networks to show."
             }
             button={

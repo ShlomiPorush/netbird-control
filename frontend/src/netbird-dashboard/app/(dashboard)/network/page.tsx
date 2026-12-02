@@ -69,9 +69,7 @@ export default function NetworkDetailPage() {
       return (
         <PageNotFound
           title={"Network Not Found"}
-          description={
-            "This network may no longer exist, or you don't have access to it."
-          }
+          description={detailQuery.error?.message}
         />
       );
     }
