@@ -23,7 +23,7 @@ const NbGroups = lazy(() => import('@nb/app/(dashboard)/groups/page'));
 const NbGroup = lazy(() => import('@nb/app/(dashboard)/group/page'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
-const Policies = lazy(() => import('@/pages/Policies'));
+const NbAccessControl = lazy(() => import('@nb/app/(dashboard)/access-control/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
@@ -96,12 +96,12 @@ export default function App() {
         <Route path="users/:id" element={<NbUser />} />
         <Route path="groups" element={<AdminRoute><NbGroups /></AdminRoute>} />
         <Route path="groups/:id" element={<AdminRoute><NbGroup /></AdminRoute>} />
+        <Route path="policies" element={<AdminRoute><NbAccessControl /></AdminRoute>} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="activity" element={<Activity />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><Admin /></PermRoute>} />
-        <Route path="policies" element={<AdminRoute><Policies /></AdminRoute>} />
         <Route path="networks" element={<NetworksList />} />
         <Route path="networks/:id" element={<NetworkDetail />} />
         {/* Settings runs in tenant mode too - the page itself filters to the per-tenant sections

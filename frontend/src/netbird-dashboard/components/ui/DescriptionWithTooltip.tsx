@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { cn } from "@nb/utils/helpers";
-import React from "react";
 
 type Props = {
   text?: string;

@@ -7,72 +7,60 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@nb/components/DropdownMenu";
-import { Copy, MoreVertical, PowerIcon, Trash2 } from "lucide-react";
-import * as React from "react";
+import { Copy, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { mutate } from "swr";
-import { useDialog } from "@nb/contexts/DialogProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { usePolicies } from "@nb/contexts/PoliciesProvider";
-import { Policy } from "@nb/interfaces/Policy";
+import type { PolicyRow } from "@/components/policies/policyRules";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useDeletePolicy } from "@/lib/mutations";
 
 type Props = {
-  policy: Policy;
+  row: PolicyRow;
+  onEdit: () => void;
+  onDuplicate: () => void;
 };
 
-export default function AccessControlActionCell({ policy }: Readonly<Props>) {
-  const { confirm } = useDialog();
-  const { permission } = usePermissions();
-  const { deletePolicy, updatePolicy, serializeRules, openDuplicatePolicyModal } =
-    usePolicies();
+export default function AccessControlActionCell({
+  row,
+  onEdit,
+  onDuplicate,
+}: Readonly<Props>) {
+  const confirm = useConfirm();
+  const deletePolicy = useDeletePolicy();
   const [open, setOpen] = useState(false);
-
-  const canCreate = permission.policies.create;
-  const canUpdate = permission.policies.update;
-  const canDelete = permission.policies.delete;
-
-  const handleToggle = async () => {
-    const nextEnabled = !policy.enabled;
-    updatePolicy(
-      policy,
-      { enabled: nextEnabled, rules: serializeRules(policy.rules, nextEnabled) },
-      () => {
-        mutate("/policies");
-      },
-      nextEnabled
-        ? "The rule was successfully enabled"
-        : "The rule was successfully disabled",
-    );
-  };
 
   const handleDelete = async () => {
     const choice = await confirm({
-      title: `Delete '${policy.name}'?`,
-      description:
-        "Are you sure you want to delete this access control policy? This action cannot be undone.",
+      title: "Delete policy?",
+      message: `"${row.name || row.id}" will be permanently removed from NetBird. Peers relying on it will lose the access it granted. This can't be undone.`,
       confirmText: "Delete",
-      cancelText: "Cancel",
-      type: "danger",
     });
     if (!choice) return;
-    await deletePolicy(policy);
+    try {
+      await deletePolicy.mutateAsync(row.id);
+    } catch (e) {
+      await confirm({
+        title: "Delete failed",
+        message: (e as Error).message,
+        confirmText: "OK",
+      });
+    }
   };
 
   return (
-    <div className={"flex justify-end pr-4"}>
+    <div className={"flex justify-end pr-4"} onClick={(e) => e.stopPropagation()}>
       <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
           asChild={true}
           onClick={(e) => {
             e.stopPropagation();
-            e.preventDefault();
           }}
         >
           <Button
             variant={"secondary"}
             className={"!px-3"}
-            aria-label={"Policy actions"}
+            aria-label={`Actions for ${row.name || "this policy"}`}
             data-testid={"policy-actions"}
+            disabled={deletePolicy.isPending}
           >
             <MoreVertical size={16} className={"shrink-0"} />
           </Button>
@@ -81,9 +69,20 @@ export default function AccessControlActionCell({ policy }: Readonly<Props>) {
           <DropdownMenuItem
             onClick={() => {
               setOpen(false);
-              openDuplicatePolicyModal(policy);
+              onEdit();
             }}
-            disabled={!canCreate}
+            data-testid={"edit-policy"}
+          >
+            <div className={"flex gap-3 items-center"}>
+              <Pencil size={14} className={"shrink-0"} />
+              Edit
+            </div>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              setOpen(false);
+              onDuplicate();
+            }}
             data-testid={"duplicate-policy"}
           >
             <div className={"flex gap-3 items-center"}>
@@ -91,22 +90,12 @@ export default function AccessControlActionCell({ policy }: Readonly<Props>) {
               Duplicate
             </div>
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() => {
               setOpen(false);
-              handleToggle();
+              void handleDelete();
             }}
-            disabled={!canUpdate}
-          >
-            <div className={"flex gap-3 items-center"}>
-              <PowerIcon size={14} className={"shrink-0"} />
-              {policy.enabled ? "Disable" : "Enable"}
-            </div>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={handleDelete}
-            disabled={!canDelete}
             variant={"danger"}
             data-testid={"delete-policy"}
           >

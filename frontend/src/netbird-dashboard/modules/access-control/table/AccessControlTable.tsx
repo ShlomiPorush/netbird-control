@@ -1,19 +1,12 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
-import Card from "@nb/components/Card";
-import FullTooltip from "@nb/components/FullTooltip";
 import InlineLink from "@nb/components/InlineLink";
 import SquareIcon from "@nb/components/SquareIcon";
 import { DataTable } from "@nb/components/table/DataTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
 import DataTableRefreshButton from "@nb/components/table/DataTableRefreshButton";
 import DataTableResetFilterButton from "@nb/components/table/DataTableResetFilterButton";
-import {
-  ENABLED_COLUMN_ID,
-  fadeDisabledRowCells,
-  isInteractiveCell,
-} from "@nb/components/table/disabledRowCells";
-import { ENABLED_COLUMN_CLASS } from "@nb/components/table/enabledColumnClass";
+import { DataTableRowsPerPage } from "@nb/components/table/DataTableRowsPerPage";
 import {
   CheckboxListPicker,
   CheckboxOption,
@@ -38,263 +31,199 @@ import {
   TableFiltersButton,
 } from "@nb/components/table/TableFilters";
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
-import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import { removeAllSpaces } from "@nb/utils/helpers";
-import { ClockFadingIcon, ExternalLinkIcon, PlusCircle } from "lucide-react";
-import { usePathname, useSearchParams } from "next/navigation";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useSWRConfig } from "swr";
+import type { ColumnDef, FilterFn, SortingState } from "@tanstack/react-table";
+import {
+  AlertTriangle,
+  ExternalLinkIcon,
+  PlusCircle,
+  RefreshCcw,
+  Wand2,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import AccessControlIcon from "@nb/assets/icons/AccessControlIcon";
-import NoResults from "@nb/components/ui/NoResults";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
-import type { Policy } from "@nb/interfaces/Policy";
-import AccessControlModal, {
-  AccessControlUpdateModal,
-} from "@nb/modules/access-control/AccessControlModal";
+import type { Group } from "@nb/interfaces/Group";
+import AccessControlModal from "@nb/modules/access-control/AccessControlModal";
 import AccessControlActionCell from "@nb/modules/access-control/table/AccessControlActionCell";
-import AccessControlActiveCell from "@nb/modules/access-control/table/AccessControlActiveCell";
 import AccessControlDestinationsCell from "@nb/modules/access-control/table/AccessControlDestinationsCell";
 import AccessControlDirectionCell from "@nb/modules/access-control/table/AccessControlDirectionCell";
 import AccessControlNameCell from "@nb/modules/access-control/table/AccessControlNameCell";
 import AccessControlProtoPortsCell from "@nb/modules/access-control/table/AccessControlProtoPortsCell";
 import AccessControlSourcesCell from "@nb/modules/access-control/table/AccessControlSourcesCell";
+import { PolicyCards } from "@/components/policies/PolicyCards";
+import type { PolicyRow } from "@/components/policies/policyRules";
+import { TidyNamesModal } from "@/components/policies/TidyNamesModal";
+import type { Policy } from "@/lib/types";
 
 type Props = {
-  policies?: Policy[];
+  rows?: PolicyRow[];
   isLoading: boolean;
+  loadError?: string;
   headingTarget?: HTMLHeadingElement | null;
-  isGroupPage?: boolean;
+  onRefresh: () => void;
+  onTidyClosed: () => void;
 };
 
-export const AccessControlTableColumns: ColumnDef<Policy>[] = [
+type EditorState =
+  | { kind: "closed" }
+  | { kind: "create" }
+  | { kind: "edit"; policy: Policy }
+  | { kind: "duplicate"; policy: Policy };
+
+const searchFilter: FilterFn<PolicyRow> = (row, _columnId, value) => {
+  const query = String(value ?? "").toLowerCase().trim();
+  if (!query) return true;
+  return (
+    row.original.name.toLowerCase().includes(query) ||
+    row.original.description.toLowerCase().includes(query)
+  );
+};
+
+const ROW_CLICK_IGNORED = new Set<string>(["actions"]);
+
+export const AccessControlTableColumns = (
+  onEdit: (row: PolicyRow) => void,
+  onDuplicate: (row: PolicyRow) => void,
+): ColumnDef<PolicyRow>[] => [
   {
     id: "name",
-    accessorFn: (row) => removeAllSpaces(row?.name),
+    accessorFn: (row) => row.name,
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
     sortingFn: "text",
-    filterFn: "fuzzy",
     meta: { minWidth: 280 },
-    cell: ({ cell }) => (
-      <AccessControlNameCell policy={cell.row.original} fluid={true} />
-    ),
+    cell: ({ row }) => <AccessControlNameCell row={row.original} fluid={true} />,
   },
   {
-    id: "description",
-    accessorFn: (row) => removeAllSpaces(row?.description),
-    sortingFn: "text",
-    filterFn: "fuzzy",
-  },
-  {
-    id: ENABLED_COLUMN_ID,
-    accessorKey: "enabled",
+    id: "enabled",
     accessorFn: (row) => row.enabled,
-    enableSorting: false,
-    meta: { className: ENABLED_COLUMN_CLASS.xl, fit: true },
-    header: ({ column }) => {
-      return (
-        <DataTableHeader column={column} sorting={false}>
-          Active
-        </DataTableHeader>
-      );
-    },
-    cell: ({ cell }) => <AccessControlActiveCell policy={cell.row.original} />,
+    filterFn: "equals",
   },
   {
     id: "sources",
-    accessorFn: (row) => {
-      try {
-        return row.rules[0].sources?.length || 0;
-      } catch (e) {
-        console.log(e);
-      }
-      return 0;
-    },
+    accessorFn: (row) => row.sources.length,
     sortingFn: "basic",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Sources</DataTableHeader>;
     },
-    cell: ({ cell }) => <AccessControlSourcesCell policy={cell.row.original} />,
+    cell: ({ row }) => <AccessControlSourcesCell row={row.original} />,
   },
   {
     id: "direction",
-    accessorFn: (row) => {
-      try {
-        return row.rules[0].bidirectional || true;
-      } catch (e) {
-        console.log(e);
-      }
-      return 0;
-    },
+    accessorFn: (row) => (row.bidirectional ? 1 : 0),
     sortingFn: "basic",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Direction</DataTableHeader>;
     },
-    cell: ({ cell }) => (
-      <AccessControlDirectionCell policy={cell.row.original} />
+    cell: ({ row }) => (
+      <AccessControlDirectionCell bidirectional={row.original.bidirectional} />
     ),
   },
   {
     id: "destinations",
-    accessorFn: (row) => {
-      try {
-        return row.rules[0].destinations?.length || 0;
-      } catch (e) {
-        console.log(e);
-      }
-      return 0;
-    },
+    accessorFn: (row) =>
+      row.destinations.length + row.destinationResources.length,
     sortingFn: "basic",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Destinations</DataTableHeader>;
     },
-    cell: ({ cell }) => (
-      <AccessControlDestinationsCell policy={cell.row.original} />
-    ),
+    cell: ({ row }) => <AccessControlDestinationsCell row={row.original} />,
   },
-
   {
     id: "proto_ports",
-    accessorFn: (row) => row.rules?.[0]?.protocol || "",
+    accessorFn: (row) => row.protocol,
     sortingFn: "text",
     header: ({ column }) => {
       return <DataTableHeader column={column}>Proto & Ports</DataTableHeader>;
     },
-    cell: ({ cell }) => (
-      <AccessControlProtoPortsCell policy={cell.row.original} />
+    cell: ({ row }) => (
+      <AccessControlProtoPortsCell
+        protocol={row.original.protocol}
+        ports={row.original.ports}
+      />
     ),
   },
   {
-    id: "id",
-    accessorKey: "id",
-    filterFn: "exactMatch",
-  },
-  // Hidden filter columns powering the consolidated Filters UI.
-  {
     id: "source_group_names",
-    accessorFn: (row) => {
-      const sources = row.rules?.[0]?.sources;
-      if (!sources) return [];
-      return (sources as { name?: string }[])
-        .map((s) => s?.name)
-        .filter((n): n is string => !!n);
-    },
+    accessorFn: (row) => row.sources.map((s) => s.name).filter(Boolean),
     filterFn: "arrIncludesSome",
   },
   {
     id: "destination_group_names",
-    accessorFn: (row) => {
-      const destinations = row.rules?.[0]?.destinations;
-      if (!destinations) return [];
-      return (destinations as { name?: string }[])
-        .map((d) => d?.name)
-        .filter((n): n is string => !!n);
-    },
+    accessorFn: (row) => row.destinations.map((d) => d.name).filter(Boolean),
     filterFn: "arrIncludesSome",
   },
   {
     id: "protocol_filter",
-    accessorFn: (row) => [row.rules?.[0]?.protocol || "all"],
+    accessorFn: (row) => [row.protocol],
     filterFn: "arrIncludesSome",
   },
   {
     id: "ports_filter",
-    accessorFn: (row) => {
-      const rule = row.rules?.[0];
-      const ports = rule?.ports || [];
-      const ranges = (rule?.port_ranges || []).map(
-        (r) => `${r.start}-${r.end}`,
-      );
-      return [...ports, ...ranges].join(" ");
-    },
+    accessorFn: (row) => row.ports.join(" "),
     filterFn: "includesString",
   },
   {
     id: "has_posture_checks",
-    accessorFn: (row) =>
-      (row.source_posture_checks?.length ?? 0) > 0 ? "with" : "without",
+    accessorFn: (row) => (row.postureCheckCount > 0 ? "with" : "without"),
     filterFn: "equalsString",
   },
   {
     id: "direction_filter",
-    accessorFn: (row) => !!row.rules?.[0]?.bidirectional,
+    accessorFn: (row) => row.bidirectional,
+    filterFn: "equals",
   },
   {
     id: "actions",
     accessorKey: "id",
     header: "",
+    enableSorting: false,
     meta: { fit: true },
-    cell: ({ cell }) => <AccessControlActionCell policy={cell.row.original} />,
+    cell: ({ row }) => (
+      <AccessControlActionCell
+        row={row.original}
+        onEdit={() => onEdit(row.original)}
+        onDuplicate={() => onDuplicate(row.original)}
+      />
+    ),
   },
 ];
 
 export default function AccessControlTable({
-  policies,
+  rows,
   isLoading,
+  loadError,
   headingTarget,
-  isGroupPage,
+  onRefresh,
+  onTidyClosed,
 }: Readonly<Props>) {
-  const { mutate } = useSWRConfig();
-  const path = usePathname();
-  const { permission } = usePermissions();
-  const params = useSearchParams();
-  const idParam = !isGroupPage ? params.get("id") : undefined;
+  const path = useLocation().pathname;
 
-  // Default sorting state of the table
   const [sorting, setSorting] = useLocalStorage<SortingState>(
     "netbird-table-sort" + path,
     [
       {
         id: "name",
-        desc: true,
+        desc: false,
       },
     ],
-    !isGroupPage,
   );
 
-  const [editModal, setEditModal] = useState(false);
-  const [currentRow, setCurrentRow] = useState<Policy>();
-  const [currentCellClicked, setCurrentCellClicked] = useState("");
+  const [editor, setEditor] = useState<EditorState>({ kind: "closed" });
+  const [tidyOpen, setTidyOpen] = useState(false);
 
-  const [showTemporaryPolicies, setShowTemporaryPolicies] = useState(false);
+  const openEdit = (row: PolicyRow) =>
+    setEditor({ kind: "edit", policy: row.policy });
+  const openDuplicate = (row: PolicyRow) =>
+    setEditor({ kind: "duplicate", policy: structuredClone(row.policy) });
 
-  const withTemporaryPolicies = useCallback(
-    (condition: boolean) =>
-      policies?.filter((policy) =>
-        condition
-          ? policy?.name?.startsWith("Temporary") &&
-            policy?.name?.endsWith("client") &&
-            policy?.description?.startsWith("Temporary") &&
-            policy?.description?.endsWith("client")
-          : !(
-              policy?.name?.startsWith("Temporary") &&
-              policy?.name?.endsWith("client") &&
-              policy?.description?.startsWith("Temporary") &&
-              policy?.description?.endsWith("client")
-            ),
-      ) ?? [],
-    [policies],
+  const columns = useMemo(
+    () => AccessControlTableColumns(openEdit, openDuplicate),
+    [],
   );
 
-  const tempPolicies = useMemo(
-    () => withTemporaryPolicies(true),
-    [withTemporaryPolicies],
-  );
-  const regularPolicies = useMemo(
-    () => withTemporaryPolicies(false),
-    [withTemporaryPolicies],
-  );
-
-  useEffect(() => {
-    if (showTemporaryPolicies && tempPolicies?.length === 0) {
-      setShowTemporaryPolicies(false);
-    }
-  }, [showTemporaryPolicies, tempPolicies]);
-
-  // Single-radio status filter mirroring the previous All / Active /
-  // Inactive ButtonGroup. Routed through the consolidated Filters UI.
   const statusOptions = useMemo<RadioOption<boolean | undefined>[]>(
     () => [
       { value: undefined, label: "All", dotClass: "bg-nb-gray-500" },
@@ -306,6 +235,7 @@ export default function AccessControlTable({
 
   const protocolOptions = useMemo<CheckboxOption<string>[]>(
     () => [
+      { value: "all", label: "ALL" },
       { value: "tcp", label: "TCP" },
       { value: "udp", label: "UDP" },
       { value: "icmp", label: "ICMP" },
@@ -332,28 +262,17 @@ export default function AccessControlTable({
     [],
   );
 
-  // Groups derived from the current policies' sources + destinations,
-  // so the Sources/Destinations filters only offer groups that actually
-  // appear in the table.
-  const tableGroups = useMemo(() => {
-    if (!policies) return [];
-    const map = new Map<string, { id?: string; name: string }>();
-    for (const policy of policies) {
-      const rule = policy.rules?.[0];
-      if (!rule) continue;
-      const both = [
-        ...((rule.sources as { id?: string; name?: string }[] | null) ?? []),
-        ...((rule.destinations as { id?: string; name?: string }[] | null) ??
-          []),
-      ];
-      for (const g of both) {
+  const tableGroups = useMemo<Group[]>(() => {
+    const map = new Map<string, Group>();
+    for (const row of rows || []) {
+      for (const g of [...row.sources, ...row.destinations]) {
         if (g?.name && !map.has(g.name)) {
           map.set(g.name, { id: g.id, name: g.name });
         }
       }
     }
     return Array.from(map.values());
-  }, [policies]);
+  }, [rows]);
 
   const filterDefs = useMemo<TableFilterDef[]>(
     () => [
@@ -466,50 +385,56 @@ export default function AccessControlTable({
     ],
   );
 
+  const noPolicies = !rows || rows.length === 0;
+  const addPolicyButton = (
+    <Button
+      variant={"primary"}
+      onClick={() => setEditor({ kind: "create" })}
+      data-testid="open-add-policy"
+    >
+      <PlusCircle size={16} />
+      Add Policy
+    </Button>
+  );
+
   return (
     <>
-      {editModal && currentRow && (
-        <AccessControlUpdateModal
-          policy={currentRow}
-          open={editModal}
-          onOpenChange={setEditModal}
-          cell={currentCellClicked}
+      <AccessControlModal
+        open={editor.kind !== "closed"}
+        onOpenChange={(open) => {
+          if (!open) setEditor({ kind: "closed" });
+        }}
+        policy={editor.kind === "edit" ? editor.policy : undefined}
+        duplicateOf={editor.kind === "duplicate" ? editor.policy : undefined}
+      />
+      {tidyOpen && (
+        <TidyNamesModal
+          onClose={() => {
+            setTidyOpen(false);
+            onTidyClosed();
+          }}
         />
       )}
       <DataTable
         headingTarget={headingTarget}
         isLoading={isLoading}
-        wrapperComponent={isGroupPage ? Card : undefined}
-        wrapperProps={isGroupPage ? { className: "mt-6 w-full" } : undefined}
-        paginationPaddingClassName={isGroupPage ? "px-0 pt-8" : undefined}
-        tableClassName={isGroupPage ? "mt-0 mb-2" : undefined}
         inset={false}
-        minimal={isGroupPage}
-        keepStateInLocalStorage={!isGroupPage || !idParam}
-        initialSearch={idParam ? "" : undefined}
-        initialFilters={
-          idParam
-            ? [
-                {
-                  id: "id",
-                  value: idParam,
-                },
-              ]
-            : undefined
-        }
+        keepFiltersInLocalStorage={false}
         text={"Access Control Policies"}
         sorting={sorting}
         setSorting={setSorting}
         initialPageSize={25}
         showResetFilterButton={false}
-        columns={AccessControlTableColumns}
+        columns={columns}
+        globalFilterFn={searchFilter}
+        paginationPaddingClassName={"px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"}
+        noResultsTitle={"No Policies"}
+        noResultsDescription={"No policies match your filters."}
         aboveTable={(table) => (
           <TableFilterChips table={table} filters={filterDefs} />
         )}
         columnVisibility={{
-          description: false,
-          id: false,
-          temporary: false,
+          enabled: false,
           source_group_names: false,
           destination_group_names: false,
           protocol_filter: false,
@@ -517,72 +442,66 @@ export default function AccessControlTable({
           has_posture_checks: false,
           direction_filter: false,
         }}
-        cellClassName={fadeDisabledRowCells}
-        data={showTemporaryPolicies ? tempPolicies : regularPolicies}
+        cellClassName={(cell) =>
+          !cell.row.original.enabled && cell.column.id !== "actions"
+            ? "opacity-50"
+            : ""
+        }
+        data={rows}
         onRowClick={(row, cell) => {
-          if (isInteractiveCell(cell)) return;
-          setCurrentRow(row.original);
-          setEditModal(true);
-          setCurrentCellClicked(cell);
+          if (ROW_CLICK_IGNORED.has(cell)) return;
+          openEdit(row.original);
         }}
+        mobileRows={(table) => (
+          <PolicyCards
+            table={table}
+            onEdit={openEdit}
+            onDuplicate={openDuplicate}
+          />
+        )}
         searchPlaceholder={"Search by name and description..."}
         getStartedCard={
-          isGroupPage ? (
-            <NoResults
-              className={"py-4"}
-              title={"This group is not used within any policies yet"}
-              description={
-                "Assign this group as either a source or destination inside a policy to see them listed here."
-              }
-              icon={
-                <AccessControlIcon size={20} className={"fill-nb-gray-300"} />
-              }
-            >
-              <div className={"flex gap-4 items-center justify-center"}>
-                <AccessControlModal>
-                  <Button
-                    variant={"primary"}
-                    className={"mt-4"}
-                    disabled={!permission.policies.create}
-                  >
-                    <PlusCircle size={16} />
-                    Add Policy
-                  </Button>
-                </AccessControlModal>
-              </div>
-            </NoResults>
-          ) : (
-            <GetStartedTest
-              icon={
-                <SquareIcon
-                  icon={
+          <GetStartedTest
+            icon={
+              <SquareIcon
+                icon={
+                  loadError !== undefined ? (
+                    <AlertTriangle size={20} className={"text-nb-gray-200"} />
+                  ) : (
                     <AccessControlIcon
                       className={"fill-nb-gray-200"}
                       size={20}
                     />
-                  }
-                  color={"gray"}
-                  size={"large"}
-                />
-              }
-              title={"Create New Policy"}
-              description={
-                "It looks like you don't have any policies yet. Policies can allow connections by specific protocol and ports."
-              }
-              button={
+                  )
+                }
+                color={"gray"}
+                size={"large"}
+              />
+            }
+            title={
+              loadError !== undefined
+                ? "Couldn't Load Policies"
+                : "Create New Policy"
+            }
+            description={
+              loadError !== undefined
+                ? `The policy list couldn't be loaded (${loadError}). Refresh to try again.`
+                : "It looks like you don't have any policies yet. Policies can allow connections by specific protocol and ports."
+            }
+            button={
+              loadError !== undefined ? (
+                <Button variant={"primary"} onClick={onRefresh}>
+                  <RefreshCcw size={14} />
+                  Refresh
+                </Button>
+              ) : (
                 <div className={"flex gap-4 items-center justify-center"}>
-                  <AccessControlModal>
-                    <Button
-                      variant={"primary"}
-                      disabled={!permission.policies.create}
-                    >
-                      <PlusCircle size={16} />
-                      Add Policy
-                    </Button>
-                  </AccessControlModal>
+                  {addPolicyButton}
                 </div>
-              }
-              learnMore={
+              )
+            }
+            learnMore={
+              loadError !== undefined ? undefined : (
                 <>
                   Learn more about
                   <InlineLink
@@ -595,25 +514,26 @@ export default function AccessControlTable({
                     <ExternalLinkIcon size={12} />
                   </InlineLink>
                 </>
-              }
-            />
-          )
+              )
+            }
+          />
         }
         rightSide={() => (
           <>
-            {policies && policies?.length > 0 && (
-              <div className={"flex ml-auto gap-4 items-center"}>
-                <AccessControlModal>
-                  <Button
-                    variant={"primary"}
-                    className={"ml-auto"}
-                    disabled={!permission.policies.create}
-                    data-testid="open-add-policy"
-                  >
-                    <PlusCircle size={16} />
-                    Add Policy
-                  </Button>
-                </AccessControlModal>
+            {!noPolicies && (
+              <div className={"flex ml-auto gap-3 items-center flex-wrap"}>
+                <Button
+                  variant={"secondary"}
+                  onClick={() => setTidyOpen(true)}
+                  title={
+                    "Rename resource policies to match the naming template (Settings → General)"
+                  }
+                  data-testid="open-tidy-names"
+                >
+                  <Wand2 size={16} />
+                  Tidy Names
+                </Button>
+                {addPolicyButton}
               </div>
             )}
           </>
@@ -625,44 +545,18 @@ export default function AccessControlTable({
               <TableFiltersButton
                 table={table}
                 filters={filterDefs}
-                disabled={policies?.length == 0}
+                disabled={noPolicies}
               />
 
-              {tempPolicies?.length > 0 && (
-                <FullTooltip
-                  content={
-                    <div className={"max-w-sm text-xs"}>
-                      Show temporary policies created by the NetBird browser
-                      client. These policies are ephemeral and will be deleted
-                      automatically after a short period of time.
-                    </div>
-                  }
-                >
-                  <Button
-                    className={"h-[42px]"}
-                    variant={showTemporaryPolicies ? "tertiary" : "secondary"}
-                    onClick={() => {
-                      setShowTemporaryPolicies(!showTemporaryPolicies);
-                    }}
-                  >
-                    <ClockFadingIcon size={16} />
-                  </Button>
-                </FullTooltip>
-              )}
+              <DataTableRowsPerPage table={table} disabled={noPolicies} />
 
-              <DataTableRefreshButton
-                isDisabled={policies?.length == 0}
-                onClick={() => {
-                  mutate("/policies").then();
-                  mutate("/groups").then();
-                }}
-              />
+              <DataTableRefreshButton onClick={onRefresh} />
 
               <DataTableResetFilterButton
                 table={table}
                 onClick={() => {
                   table.setPageIndex(0);
-                  table.setColumnFilters([]);
+                  table.resetColumnFilters(true);
                   table.setGlobalFilter("");
                 }}
               />

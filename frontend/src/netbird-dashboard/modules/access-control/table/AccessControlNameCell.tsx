@@ -1,29 +1,34 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import DescriptionWithTooltip from "@nb/components/ui/DescriptionWithTooltip";
-import React from "react";
-import { Policy } from "@nb/interfaces/Policy";
 import ActiveInactiveRow from "@nb/modules/common-table-rows/ActiveInactiveRow";
+import { ProfileBadge } from "@/components/policies/ProfileBadge";
+import type { PolicyRow } from "@/components/policies/policyRules";
 
 type Props = {
-  policy: Policy;
+  row: PolicyRow;
   fluid?: boolean;
 };
 
 export default function AccessControlNameCell({
-  policy,
+  row,
   fluid = false,
 }: Readonly<Props>) {
   return (
     <ActiveInactiveRow
-      active={policy.enabled}
+      active={row.enabled}
       inactiveDot={"gray"}
-      text={policy.name}
-      data-testid={policy.name}
+      text={row.name || "-"}
+      data-testid={row.name}
       fluid={fluid}
+      additionalInfo={
+        row.profileName ? (
+          <ProfileBadge profileName={row.profileName} />
+        ) : undefined
+      }
     >
       <DescriptionWithTooltip
         className={"mt-1"}
-        text={policy.description}
+        text={row.description}
         fluid={fluid}
       />
     </ActiveInactiveRow>

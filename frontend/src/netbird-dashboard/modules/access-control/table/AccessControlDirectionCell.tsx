@@ -1,29 +1,20 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Badge from "@nb/components/Badge";
-import React, { useMemo } from "react";
 import LongArrowBidirectionalIcon from "@nb/assets/icons/LongArrowBidirectionalIcon";
 import LongArrowLeftIcon from "@nb/assets/icons/LongArrowLeftIcon";
-import { Policy } from "@nb/interfaces/Policy";
 
 type Props = {
-  policy: Policy;
+  bidirectional: boolean;
 };
 export default function AccessControlDirectionCell({
-  policy,
+  bidirectional,
 }: Readonly<Props>) {
-  const firstRule = useMemo(() => {
-    if (policy.rules.length > 0) return policy.rules[0];
-    return undefined;
-  }, [policy]);
-
-  const bidirectional = firstRule ? firstRule.bidirectional : false;
-  const isSingleResource =
-    !!firstRule?.destinationResource &&
-    firstRule?.destinationResource?.type !== "peer";
-
   return (
-    <div className={"flex h-full"}>
-      {bidirectional && !isSingleResource ? (
+    <div
+      className={"flex h-full"}
+      title={bidirectional ? "Bidirectional" : "One-way"}
+    >
+      {bidirectional ? (
         <Badge variant={"green"} className={"py-2 px-4"}>
           <LongArrowBidirectionalIcon
             size={60}

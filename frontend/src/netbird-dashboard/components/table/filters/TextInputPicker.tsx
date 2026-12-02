@@ -2,7 +2,6 @@
 "use client";
 
 import { Input } from "@nb/components/Input";
-import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 
 // TextInputPicker — single-value free-text filter. Use for columns
