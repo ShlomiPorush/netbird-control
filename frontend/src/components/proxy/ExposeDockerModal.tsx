@@ -160,7 +160,7 @@ export default function ExposeDockerModal({ clusters, onClose }: { clusters: Pro
         {done ? (
           <ProxySuccessPanel title="Container Exposed" domain={done} hint="Resource + service created. Certificate issuing may take a minute." />
         ) : (
-          <fieldset disabled={busy} className="contents">
+          <fieldset disabled={busy} inert={busy} className="contents">
             <Tabs value={tab} onValueChange={(v) => setTab(v as DockerTab)}>
               <TabsList justify="start" className="px-4 sm:px-8">
                 <TabsTrigger value="container" data-testid="expose-tab-container">

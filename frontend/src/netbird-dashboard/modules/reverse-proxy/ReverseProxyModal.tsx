@@ -634,7 +634,7 @@ export default function ReverseProxyModal({
             )}
           </div>
         ) : (
-          <fieldset disabled={busy} className={"contents"}>
+          <fieldset disabled={busy} inert={busy} className={"contents"}>
             <Tabs value={activeTab} onValueChange={(v) => setTab(v as ServiceTab)}>
               <TabsList justify={"start"} className={"px-4 sm:px-8"}>
                 <TabsTrigger value={"targets"} data-testid="proxy-tab-targets">
