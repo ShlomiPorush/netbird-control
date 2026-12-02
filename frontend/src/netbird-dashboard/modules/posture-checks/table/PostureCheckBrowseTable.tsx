@@ -85,8 +85,8 @@ export default function PostureCheckBrowseTable({
         )}
         getStartedCard={
           <div className={"px-8 py-10 text-center text-sm text-nb-gray-400"}>
-            There are no posture checks yet. Create them in Operations →
-            Posture Checks.
+            There are no posture checks yet. Create them on the Posture
+            Checks page.
           </div>
         }
         rightSide={() => (

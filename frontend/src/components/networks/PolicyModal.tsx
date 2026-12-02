@@ -369,7 +369,7 @@ export function PolicyModal({ policy, onClose, staged, initialSources, duplicate
 
           {postureChecks.length === 0 ? (
             <div className="rounded-md border border-dashed border-nb-gray-300 dark:border-nb-gray-700 px-4 py-6 text-center text-sm text-nb-gray-500">
-              No posture checks attached. <b>Browse Checks</b> to attach one, or create new ones in Operations → Posture Checks.
+              No posture checks attached. <b>Browse Checks</b> to attach one, or create new ones on the Posture Checks page.
             </div>
           ) : (
             <div className="flex flex-col gap-2">
@@ -457,7 +457,7 @@ function BrowseChecksModal({ checks, selected, onToggle, onView, onClose }: {
     >
       {checks.length === 0 ? (
         <div className="py-8 text-center text-sm text-nb-gray-500">
-          No posture checks configured yet. Create them in Operations → Posture Checks.
+          No posture checks configured yet. Create them on the Posture Checks page.
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
@@ -539,7 +539,7 @@ function PostureCheckDetailModal({ check, onClose }: { check: PostureCheck; onCl
       onClose={onClose}
       icon={<ShieldCheck size={18} />}
       title={check.name}
-      subtitle={check.description?.trim() || 'Read-only view. Edit this check in Operations → Posture Checks.'}
+      subtitle={check.description?.trim() || 'Read-only view. Edit this check on the Posture Checks page.'}
       footer={<Button variant="secondary" size="sm" onClick={onClose}>Close</Button>}
     >
       <div className="flex flex-col gap-3">

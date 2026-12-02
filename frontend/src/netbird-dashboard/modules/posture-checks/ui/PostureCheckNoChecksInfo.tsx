@@ -28,8 +28,8 @@ export function PostureCheckNoChecksInfo({
         </Paragraph>
         <Paragraph className={cn("text-sm text-center max-w-md mt-2")}>
           {hasChecks
-            ? "Browse the existing checks to attach one. Create new checks in Operations → Posture Checks."
-            : "There are no posture checks yet. Create them in Operations → Posture Checks."}
+            ? "Browse the existing checks to attach one. Create new checks on the Posture Checks page."
+            : "There are no posture checks yet. Create them on the Posture Checks page."}
         </Paragraph>
       </div>
       <div className={"flex items-center justify-center gap-4 mt-5"}>
