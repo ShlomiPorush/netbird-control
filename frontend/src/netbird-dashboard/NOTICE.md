@@ -161,6 +161,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Duplicate opens the policy's values with " (copy)" added to the name and creates a new policy.
   - The Posture Checks tab uses the app's posture checks (see the `modules/posture-checks` entries). The Enable Policy switch sits on the first tab.
   - The footer has Copy and Paste for the policy configuration in the app's clipboard format. Copy is off for a read-only policy, and Paste fills only its name, description, status and posture checks.
+  - Loading and pasting read the ports with the app's port rules (`components/policies/policyRules.ts`), where a range that starts and ends on the same port is that single port. A loaded port that the rules cannot read stays as it is. A pasted configuration with such a port is not pasted, and the modal names the port.
   - A failed save shows the server's message in the modal. This includes a policy that was saved while its Access Profile could not be updated.
   - Removed the SSH settings, peer destinations, the Learn more link, the access control, permissions and policies providers and the dashboard's select field.
 - `modules/access-control/table/AccessControlActionCell.tsx` (2026-12-02): Takes the summary row and the Edit and Duplicate callbacks. The menu offers Edit, Duplicate and Delete. Delete asks with the app's confirmation text, deletes with the app's `useDeletePolicy`, and shows the server's message when it fails. Removed Enable and Disable, the permissions check and the policies provider.

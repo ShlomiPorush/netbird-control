@@ -52,12 +52,11 @@ import {
   type EditorMode,
   initialForm,
   isEditorProtocol,
-  isValidPortToken,
-  mergePorts,
   type PolicyForm,
   policyResources,
   policySaveRequest,
   portsApply,
+  readPortTokens,
 } from "@/components/policies/policyRules";
 import { readPolicyClipboard, writePolicyClipboard } from "@/lib/policyClipboard";
 import { useSavePolicy } from "@/lib/mutations";
@@ -237,6 +236,16 @@ export function AccessControlModalContent({
     }
     const knownGroup = (id: string) => groupOptions.some((g) => g.id === id);
     const knownCheck = (id: string) => postureChecks.some((c) => c.id === id);
+    const pastedPorts =
+      !locked && Array.isArray(pasted.ports) ? readPortTokens(pasted.ports) : undefined;
+    if (pastedPorts && pastedPorts.unreadable.length > 0) {
+      setError(
+        `The copied policy wasn't pasted. These ports aren't valid: ${pastedPorts.unreadable.join(", ")}.`,
+      );
+      flash("fail");
+      return;
+    }
+    setError("");
     setForm((current) => {
       const next = { ...current };
       if (typeof pasted.name === "string" && pasted.name) next.name = pasted.name;
@@ -248,11 +257,7 @@ export function AccessControlModalContent({
       if (locked) return next;
       if (typeof pasted.protocol === "string" && isEditorProtocol(pasted.protocol))
         next.protocol = pasted.protocol;
-      if (Array.isArray(pasted.ports))
-        next.ports = mergePorts(
-          [],
-          pasted.ports.map((port) => String(port).trim()).filter(isValidPortToken),
-        );
+      if (pastedPorts) next.ports = pastedPorts.ports;
       if (typeof pasted.bidirectional === "boolean")
         next.bidirectional = pasted.bidirectional;
       if (Array.isArray(pasted.sources))

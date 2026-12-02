@@ -17,12 +17,27 @@ export function isValidPortToken(value: string): boolean {
   return /^\d{1,5}$/.test(token) && isValidPort(Number(token));
 }
 
+export function normalizePortToken(value: string): string | null {
+  const token = value.trim().replace(/\s*-\s*/g, '-');
+  const singlePortRange = /^(\d{1,5})-(\d{1,5})$/.exec(token);
+  const normalized =
+    singlePortRange && Number(singlePortRange[1]) === Number(singlePortRange[2]) ? singlePortRange[1] : token;
+  return isValidPortToken(normalized) ? normalized : null;
+}
+
+export function storedPorts(ports: unknown[] | undefined): string[] {
+  const tokens = (ports || []).map((port) => String(port).trim()).filter(Boolean);
+  return mergePorts([], tokens.map((token) => normalizePortToken(token) ?? token));
+}
+
+export function readPortTokens(ports: unknown[]): { ports: string[]; unreadable: string[] } {
+  const tokens = ports.map((port) => String(port).trim()).filter(Boolean);
+  const unreadable = tokens.filter((token) => normalizePortToken(token) === null);
+  return { ports: mergePorts([], tokens.map(normalizePortToken).filter((token): token is string => token !== null)), unreadable };
+}
+
 export function parsePortList(text: string): string[] {
-  return text
-    .replace(/\s*-\s*/g, '-')
-    .split(/[,;\s]+/)
-    .map((token) => token.trim())
-    .filter((token) => token && isValidPortToken(token));
+  return readPortTokens(text.replace(/\s*-\s*/g, '-').split(/[,;\s]+/)).ports;
 }
 
 export function mergePorts(current: string[], added: string[]): string[] {
@@ -137,7 +152,7 @@ export function initialForm(mode: EditorMode, initialSources: string[] = []): Po
     sources: source ? groupIds(rule?.sources) : initialSources.slice(),
     destinations: groupIds(rule?.destinations),
     protocol: rule?.protocol || 'all',
-    ports: (rule?.ports || []).slice(),
+    ports: storedPorts(rule?.ports),
     bidirectional: rule ? !!rule.bidirectional : true,
     postureChecks: (source?.postureChecks || []).slice(),
   };
