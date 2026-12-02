@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
 import { RemoteSessionsProvider } from '@/components/remote/RemoteSessions';
@@ -24,6 +24,7 @@ const NbGroup = lazy(() => import('@nb/app/(dashboard)/group/page'));
 const NetworksList = lazy(() => import('@/pages/NetworksList'));
 const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
 const NbAccessControl = lazy(() => import('@nb/app/(dashboard)/access-control/page'));
+const NbPostureChecks = lazy(() => import('@nb/app/(dashboard)/posture-checks/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
@@ -64,6 +65,11 @@ function TenantSafeRoute({ children }: { children: ReactNode }) {
   return <Navigate to="/peers" replace />;
 }
 
+function PostureTabRedirect({ children }: { children: ReactNode }) {
+  const [params] = useSearchParams();
+  return params.get('tab') === 'posture' ? <Navigate to="/posture-checks" replace /> : <>{children}</>;
+}
+
 function LaunchInMainAccount() {
   return (
     <div className="max-w-xl rounded-xl border border-netbird/40 bg-netbird/5 p-5">
@@ -97,6 +103,7 @@ export default function App() {
         <Route path="groups" element={<AdminRoute><NbGroups /></AdminRoute>} />
         <Route path="groups/:id" element={<AdminRoute><NbGroup /></AdminRoute>} />
         <Route path="policies" element={<AdminRoute><NbAccessControl /></AdminRoute>} />
+        <Route path="posture-checks" element={<AdminRoute><NbPostureChecks /></AdminRoute>} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
@@ -106,8 +113,8 @@ export default function App() {
         <Route path="networks/:id" element={<NetworkDetail />} />
         {/* Settings runs in tenant mode too - the page itself filters to the per-tenant sections
             (Webhook + Data Retention); the server allowlist enforces the same. */}
-        <Route path="settings" element={<AdminRoute><Settings /></AdminRoute>} />
-        <Route path="operations" element={<AdminRoute><Operations /></AdminRoute>} />
+        <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
+        <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
         {/* Old standalone pages now live under Operations - keep deep links alive. */}
         <Route path="automation" element={<Navigate to="/operations?tab=automation" replace />} />
         <Route path="request-access" element={<TenantSafeRoute><RequestAccess /></TenantSafeRoute>} />

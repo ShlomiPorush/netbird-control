@@ -93,20 +93,55 @@ export default function NbLayout() {
   );
 }
 
+type NavigationEntry = { group: string; items: VisibleNavItem[] } | { group?: undefined; items: [VisibleNavItem] };
+
+function groupedItems(items: VisibleNavItem[]): NavigationEntry[] {
+  const entries: NavigationEntry[] = [];
+  for (const item of items) {
+    const last = entries[entries.length - 1];
+    if (item.nbGroup && last?.group === item.nbGroup) last.items.push(item);
+    else if (item.nbGroup) entries.push({ group: item.nbGroup, items: [item] });
+    else entries.push({ items: [item] });
+  }
+  return entries;
+}
+
 function NavigationItems() {
   const sections = useNavSections('nb');
   return sections.map((section) => (
     <SidebarItemGroup key={section.title ?? 'main'} label={section.title}>
-      {section.items.map((item) => (
-        <SidebarItem
-          key={item.to}
-          href={item.to}
-          exactPathMatch={item.end}
-          icon={navigationIcon(item)}
-          label={<NavigationLabel item={item} />}
-          visible
-        />
-      ))}
+      {groupedItems(section.items).map((entry) =>
+        entry.group && entry.items.length > 1 ? (
+          <SidebarItem
+            key={entry.group}
+            href={entry.items[0].to}
+            icon={navigationIcon(entry.items[0])}
+            label={entry.group}
+            collapsible
+            visible
+          >
+            {entry.items.map((item) => (
+              <SidebarItem
+                key={item.to}
+                href={item.to}
+                exactPathMatch
+                label={<NavigationLabel item={item} />}
+                isChild
+                visible
+              />
+            ))}
+          </SidebarItem>
+        ) : (
+          <SidebarItem
+            key={entry.items[0].to}
+            href={entry.items[0].to}
+            exactPathMatch={entry.items[0].end}
+            icon={navigationIcon(entry.items[0])}
+            label={<NavigationLabel item={entry.items[0]} />}
+            visible
+          />
+        ),
+      )}
     </SidebarItemGroup>
   ));
 }

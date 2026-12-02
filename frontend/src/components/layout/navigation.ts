@@ -1,4 +1,4 @@
-import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay } from 'lucide-react';
+import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay, ListChecks } from 'lucide-react';
 import { useViewer } from '@/contexts/ViewerContext';
 import { usePendingRequestCount, useMspStatus } from '@/lib/queries';
 import { getTenantMode } from '@/lib/api';
@@ -19,6 +19,7 @@ interface NavItem {
   badge?: 'pendingRequests' | 'remoteSessions';
   remoteAccess?: boolean;
   shell?: Shell;
+  nbGroup?: string;
 }
 
 export type Shell = 'nb' | 'legacy';
@@ -34,6 +35,7 @@ export interface VisibleNavItem {
   icon: NavIcon;
   end?: boolean;
   count: number;
+  nbGroup?: string;
 }
 
 export interface VisibleNavSection {
@@ -60,7 +62,8 @@ const NAV: NavSection[] = [
   {
     title: 'Network',
     items: [
-      { to: '/policies', label: 'Policies', icon: Shield, adminOnly: true, visibleInTenantMode: true },
+      { to: '/policies', label: 'Policies', icon: Shield, adminOnly: true, visibleInTenantMode: true, nbGroup: 'Access Control' },
+      { to: '/posture-checks', label: 'Posture Checks', icon: ListChecks, adminOnly: true, visibleInTenantMode: true, nbGroup: 'Access Control' },
       { to: '/networks', label: 'Networks', icon: Network, visibleInTenantMode: true },
       { to: '/reverse-proxy', label: 'Reverse Proxy', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true },
     ],
@@ -107,7 +110,7 @@ export function useNavSections(shell: Shell): VisibleNavSection[] {
   return NAV
     .map((s) => ({
       title: s.title,
-      items: s.items.filter(visible).map((n) => ({ to: n.to, label: n.label, icon: n.icon, end: n.end, count: countOf(n) })),
+      items: s.items.filter(visible).map((n) => ({ to: n.to, label: n.label, icon: n.icon, end: n.end, count: countOf(n), nbGroup: n.nbGroup })),
     }))
     .filter((s) => s.items.length > 0);
 }
