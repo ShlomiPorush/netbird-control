@@ -90,9 +90,9 @@ export function targetHost(d: TargetDraft, opts: ProxyTargetOptions | undefined)
   if (d.resolvedHost) return d.resolvedHost;
   if (d.kind === 'peer') {
     const p = opts?.peers.find((x) => x.id === d.refId);
-    return p?.dns || p?.ip || d.refId;
+    return p?.dns || p?.ip || d.stored?.host || d.refId;
   }
-  if (d.kind === 'resource') return opts?.resources.find((r) => r.id === d.refId)?.address || d.refId;
+  if (d.kind === 'resource') return opts?.resources.find((r) => r.id === d.refId)?.address || d.stored?.host || d.refId;
   return d.refId;
 }
 

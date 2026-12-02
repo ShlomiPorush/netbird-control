@@ -158,7 +158,10 @@ export function ReverseProxyAuthSettings({
   const groupsReady = groupsStatus === "ready";
   const groupsDescription = (text: string) =>
     groupsStatus === "failed" ? (
-      <span className={"text-yellow-500"} data-testid="groups-failed">
+      <span
+        className={"text-amber-600 dark:text-yellow-400"}
+        data-testid="groups-failed"
+      >
         {GROUPS_FAILED}
       </span>
     ) : (
@@ -700,7 +703,7 @@ export default function ReverseProxyModal({
                 {!isL4 &&
                   protection.isPrivate &&
                   protection.accessGroups.length === 0 && (
-                    <Paragraph className={"!text-yellow-400 !text-xs !mt-0"}>
+                    <Paragraph className={"!text-amber-600 dark:!text-yellow-400 !text-xs !mt-0"}>
                       NetBird-only is on but no access groups are set. Open it
                       on the Authentication tab and pick at least one group.
                     </Paragraph>
@@ -864,7 +867,7 @@ export default function ReverseProxyModal({
               <>
                 <ModalClose asChild>
                   <Button variant={"secondary"} disabled={busy}>
-                    Cancel
+                    {detailFailed ? "Close" : "Cancel"}
                   </Button>
                 </ModalClose>
                 <Button

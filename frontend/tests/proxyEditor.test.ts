@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applySecretEdit, buildCreateInput, groupIds, groupsForIds, buildEditPatch, clusterForDomain, composeDomain, defaultBaseDomain, draftFromStored,
   editBaseline, emptyProtection, exposeConfirm, nextRuleId, protectionConfirm, ruleError, rulesFromAccess, rulesHaveErrors,
-  rulesToAccess, takenPaths, targetFormError, updateRule, type EditForm, type TargetDraft,
+  rulesToAccess, takenPaths, targetDestination, targetFormError, updateRule, type EditForm, type TargetDraft,
 } from '../src/lib/proxyEditor.ts';
 import type { EditableProxyService, ProxyDomain } from '../src/lib/types.ts';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -282,4 +282,10 @@ test('stored group ids the list does not know stay selected and show their id', 
   assert.deepEqual(shown, [{ id: 'g-eng', name: 'Engineering' }, { id: 'g-gone', name: 'g-gone' }]);
   assert.deepEqual(groupIds(shown), ['g-eng', 'g-gone']);
   assert.deepEqual(groupIds([{ name: 'typed' }, { id: 'g-eng', name: 'Engineering' }]), ['g-eng']);
+});
+
+test('a stored target missing from the target options shows its stored host, not its id', () => {
+  const draft = draftFromStored({ target_type: 'host', target_id: 'res-gone', host: '10.0.5.5', port: 22, protocol: 'tcp', path: '', enabled: true, direct: false }, '');
+  assert.equal(targetDestination(draft, { peers: [], resources: [], groups: [], peersLoaded: true, resourcesLoaded: true, groupsLoaded: true }), 'tcp://10.0.5.5:22');
+  assert.equal(targetDestination(draft, undefined), 'tcp://10.0.5.5:22');
 });
