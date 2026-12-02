@@ -59,6 +59,7 @@ before(async () => {
                 deleteAccessProfile: async (id) => { const out = await deleteAccessProfile(id); return out && { ...out, leftover: [...out.leftover, ...leftover] }; },
                 ensureUsersFresh: async () => { },
                 ensurePeersFresh: async () => { },
+                getAllPeers: async (owner) => (owner === 'editor' ? [{ id: 'p-1' }] : []),
                 resolveViewer: async (oid) => (USERS[oid] ? { user_id: oid, role: USERS[oid].role || 'user', name: oid, email: `${oid}@example.com`, auto_groups: USERS[oid].groups || [] } : null),
                 fetchUserGroups: async () => [],
                 resolveFeaturePerms: (a) => ({ ...resolveFeaturePerms(a), ...(a.userId === 'manager' ? { 'networks.manage': true } : {}) }),

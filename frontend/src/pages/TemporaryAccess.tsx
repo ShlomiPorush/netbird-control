@@ -52,6 +52,7 @@ function TargetPicker({ targets, onChange }: { targets: GrantTarget[]; onChange:
   const [sel, setSel] = useState('');
   const detail = useNetworkDetail(type === 'resource' && networkId ? networkId : undefined);
   const resources = detail.data?.resources || [];
+  const resourcesFailed = type === 'resource' && !!networkId && (detail.isError || detail.data?.resourcesListed === false);
 
   const addTarget = (t: GrantTarget) => {
     // Port-policy sub-entries share the resource's id - dedupe by scope too, so
@@ -115,13 +116,14 @@ function TargetPicker({ targets, onChange }: { targets: GrantTarget[]; onChange:
               options={profiles.map((p) => ({ value: String(p.id), label: p.name }))} />
           )}
           {type === 'resource' && (
-            <SelectMenu value={sel} onChange={setSel} disabled={!networkId}
-              placeholder={!networkId ? 'Pick a network first' : detail.isLoading ? 'Loading…' : 'Select resource…'} searchPlaceholder="Search resources…"
+            <SelectMenu value={sel} onChange={setSel} disabled={!networkId || resourcesFailed}
+              placeholder={!networkId ? 'Pick a network first' : detail.isLoading ? 'Loading…' : resourcesFailed ? "Resources couldn't be loaded" : 'Select resource…'} searchPlaceholder="Search resources…"
               options={resources.map((r) => ({ value: r.id, label: r.name || r.address || r.id, subtitle: r.name ? r.address : undefined }))} />
           )}
         </div>
         <Button variant="secondary" onClick={add} disabled={!sel} type="button"><Plus size={14} /> Add</Button>
       </div>
+      {resourcesFailed && <p className="text-[0.8rem] text-red-500">The resources of this network couldn't be loaded. Try again in a moment.</p>}
       {targets.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {targets.map((t, i) => (

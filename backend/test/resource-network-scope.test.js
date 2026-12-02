@@ -61,6 +61,10 @@ before(async () => {
         return JSON.parse(JSON.stringify(r));
     };
     nb.netbirdReq = async (method, path) => {
+        if (method === 'GET') {
+            const body = await nb.netbirdGet(path);
+            return body === null ? { status: 0, error: 'down' } : { status: 200, body, raw: JSON.stringify(body) };
+        }
         writes.push(`${method} ${path}`);
         return { status: lookup(path) === null ? 500 : 200, body: {} };
     };

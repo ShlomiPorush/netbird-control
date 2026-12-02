@@ -1,0 +1,83 @@
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+import GroupBadge from "@nb/components/ui/GroupBadge";
+import PeerCountBadge from "@nb/components/ui/PeerCountBadge";
+import { ArrowRightIcon } from "lucide-react";
+import type { Group } from "@nb/interfaces/Group";
+import PeerNameCell from "@nb/modules/peers/PeerNameCell";
+import type { NbGroup, Peer, Router } from "@/lib/types";
+
+export type RouterLookups = {
+  peers: Map<string, Peer>;
+  groups: Map<string, NbGroup>;
+  canOpenPeer: boolean;
+  canOpenGroup: boolean;
+};
+
+export const routerGroupRefs = (router: Router) =>
+  router.peerGroupRefs?.length
+    ? router.peerGroupRefs
+    : (router.peerGroups || []).map((name) => ({ id: "", name }));
+
+export const routerTarget = (router: Router) =>
+  router.peer ||
+  routerGroupRefs(router)
+    .map((g) => g.name)
+    .join(", ") ||
+  "-";
+
+type Props = {
+  router: Router;
+  lookups: RouterLookups;
+};
+export const NetworkRoutingPeerName = ({ router, lookups }: Props) => {
+  const peer = router.peerId ? lookups.peers.get(router.peerId) : undefined;
+
+  if (peer) {
+    return <PeerNameCell peer={peer} linkToPeer={lookups.canOpenPeer} />;
+  }
+
+  if (router.peer) {
+    return (
+      <div className={"py-2 px-3 text-sm text-nb-gray-300 dark:text-neutral-300"}>
+        {router.peer}
+      </div>
+    );
+  }
+
+  const refs = routerGroupRefs(router);
+  if (!refs.length) return <div className={"px-3 text-nb-gray-400"}>-</div>;
+
+  return (
+    <div className={"flex flex-col gap-1.5 px-3"}>
+      {refs.map((ref) => {
+        const known = ref.id ? lookups.groups.get(ref.id) : undefined;
+        const group: Group = {
+          id: ref.id || undefined,
+          name: ref.name,
+          peers_count: known?.peers_count,
+        };
+        return (
+          <div
+            key={ref.id || ref.name}
+            className={"flex items-center gap-2 max-w-[295px] min-w-0"}
+          >
+            <GroupBadge
+              group={group}
+              redirectToGroupPage={lookups.canOpenGroup}
+              redirectGroupTab={"peers"}
+            />
+            {known && (
+              <>
+                <ArrowRightIcon size={14} className={"shrink-0"} />
+                <PeerCountBadge
+                  group={group}
+                  disableRedirect={!lookups.canOpenGroup}
+                />
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};

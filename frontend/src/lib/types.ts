@@ -411,7 +411,7 @@ export interface ResourceConflict {
   networks: { id: string; name: string }[];
   crossNetwork: boolean;
   address: string;
-  resources: { id: string; name: string; networkId?: string; networkName?: string }[];
+  resources: { id: string; name: string; address: string; networkId?: string; networkName?: string }[];
   /** Number of affected users; -1 = everyone (both sides open to the All group). */
   overlapCount: number;
   overlapUsers: string[];
@@ -1414,6 +1414,7 @@ export interface PolicyRule {
   sources?: PolicyGroupRef[];
   destinations?: PolicyGroupRef[];
   destinationResource?: PolicyResourceRef | null; // single-resource target (vs group destinations)
+  sourceResource?: PolicyResourceRef | null;
   /** The rule holds fields the single-rule editor can't show (SSH authorized groups, source resource, ...). */
   unmodeled?: boolean;
 }
@@ -1427,6 +1428,7 @@ export interface Policy {
   rules?: PolicyRule[];
   /** Set when a shared Access Profile owns this policy - it's managed from the profile. */
   profileName?: string;
+  missing?: boolean;
 }
 
 // Tidy Names: align existing resource-policy names with the admin's naming template.
@@ -1485,27 +1487,27 @@ export interface NetworkDetail {
   resources: Resource[];
   routers: Router[];
   policies: Policy[];
+  resourcesListed: boolean;
+  routersListed: boolean;
+  policiesListed: boolean;
   allowDuplicates?: boolean;
   managedByApi?: boolean;
 }
 
-export interface PolicyOptions {
+export interface PolicySourceView {
   canChoose: boolean;
   groups: GroupRef[];
   defaultIds: string[];
-  defaultProfileIds?: number[]; // network's default Access Profiles (pre-selected on new resources)
+}
+
+export interface PolicyOptions {
+  groups: GroupRef[];
+  defaultProfileIds?: number[];
+  policySources: PolicySourceView;
 }
 
 // { networkId: [profileId, ...] } - per-network default Access Profiles.
 export type NetworkDefaultProfiles = Record<string, number[]>;
-
-export interface Template {
-  id: number | string;
-  name: string;
-  protocol: string;
-  ports: string[];
-  description?: string;
-}
 
 // A named {source groups + protocol/ports} bundle = one group + one policy under the
 // hood. Assign resources to it; they inherit the shared policy.
@@ -1857,10 +1859,6 @@ export interface AutomationRunResult {
   failed?: number;
   profiled?: number;
   error?: string;
-}
-
-export interface TemplatesResponse {
-  templates: Template[];
 }
 
 export interface PolicyInput {

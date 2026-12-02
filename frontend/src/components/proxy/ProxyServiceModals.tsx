@@ -1536,11 +1536,12 @@ export function ExposeDockerModal({ clusters, onClose }: { clusters: ProxyCluste
 
   const detail = useNetworkDetail(netId || undefined);
   const routers = detail.data?.routers || [];
-  const needsRouter = !!netId && !detail.isLoading && routers.length === 0;
+  const routersFailed = !!netId && (detail.isError || detail.data?.routersListed === false);
+  const needsRouter = !!netId && !detail.isLoading && !routersFailed && routers.length === 0;
 
   const p = parseInt(port, 10);
   const dom = composeDomain(domain, domains);
-  const canContinue = !!netId && DOMAIN_RE.test(containerDomain.trim().toLowerCase()) &&
+  const canContinue = !!netId && !routersFailed && DOMAIN_RE.test(containerDomain.trim().toLowerCase()) &&
     p >= 1 && p <= 65535 && DOMAIN_RE.test(dom) && !(needsRouter && !routerPeerId);
 
   const submit = async () => {
@@ -1627,7 +1628,12 @@ export function ExposeDockerModal({ clusters, onClose }: { clusters: ProxyCluste
               </Block>
 
               {netId && !detail.isLoading && (
-                routers.length > 0 ? (
+                routersFailed ? (
+                  <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/5 px-3 py-2 text-[0.82rem] text-nb-gray-700 dark:text-nb-gray-300">
+                    <AlertTriangle size={14} className="text-red-500 shrink-0" />
+                    <span>The routing peers of this network couldn't be loaded, so we can't tell if it needs one. Close this and try again.</span>
+                  </div>
+                ) : routers.length > 0 ? (
                   <div className="flex items-center gap-2 rounded-md border border-green-500/30 bg-green-500/5 px-3 py-2 text-[0.82rem] text-nb-gray-700 dark:text-nb-gray-300">
                     <Server size={14} className="text-green-500 shrink-0" />
                     <span>{routers.length} routing peer{routers.length === 1 ? '' : 's'} on this network - the container's domain will resolve there.</span>

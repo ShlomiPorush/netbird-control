@@ -41,19 +41,30 @@ async function resolveTemplatePorts(template, protocol, ports) {
     return { protocol: p, ports: (p === 'all' || p === 'icmp') ? [] : t.ports };
 }
 
-// Normalize a resource's policies for the acting viewer. Admins choose source groups
-// freely; a regular editor's sources are forced to the network's Network Access grants.
+function defaultPolicySourceGroups(networkId, grants) {
+    const rows = grants[networkId] || [];
+    return resolveGrantGroups(rows.filter(g => g.access === 'edit' && g.policySource !== false).map(g => g.id));
+}
+
+async function policySourceScope(viewer, networkId, grants) {
+    if (viewer.isAdmin) return { anyGroup: true };
+    const rows = grants[networkId] || [];
+    const defaults = await defaultPolicySourceGroups(networkId, grants);
+    const grantable = await resolveGrantGroups(rows.filter(g => g.access === 'source').map(g => g.id));
+    const seen = new Set();
+    const allowed = [...defaults, ...grantable].filter(g => !seen.has(g.id) && seen.add(g.id));
+    return { anyGroup: false, defaults, allowed, canChoose: grantable.length > 0 };
+}
+
 async function resolvePolicySources(viewer, networkId, grants, policies) {
     const list = Array.isArray(policies) ? policies : [];
-    // The shared policy editor sends richer per-policy fields - they must survive this
-    // source-resolution step or they silently vanish on save (posture checks did). An existing
-    // policy's id too: the resource editor updates that policy in place.
     const extras = (p) => ({
         name: p.name, description: p.description, enabled: p.enabled, bidirectional: p.bidirectional,
         postureChecks: Array.isArray(p.postureChecks) ? p.postureChecks.filter(Boolean) : [],
         ...(p.id ? { id: p.id } : {}),
     });
-    if (viewer.isAdmin) {
+    const scope = await policySourceScope(viewer, networkId, grants);
+    if (scope.anyGroup) {
         return list.map(p => ({
             sources: (p.sources || []).filter(Boolean),
             protocol: p.protocol,
@@ -61,15 +72,8 @@ async function resolvePolicySources(viewer, networkId, grants, policies) {
             ...extras(p),
         }));
     }
-    // A regular editor may pick sources ONLY from the network's allowed set: the edit grants
-    // flagged as policy sources (the defaults) plus the admin-curated 'source' (grantable)
-    // groups. Anything else the client sends is silently dropped; an empty/invalid pick
-    // falls back to the defaults - exactly the pre-grantable behavior.
-    const rows = grants[networkId] || [];
-    const grantGroups = await resolveGrantGroups(rows.filter(g => g.access === 'edit' && g.policySource !== false).map(g => g.id));
-    const grantable = await resolveGrantGroups(rows.filter(g => g.access === 'source').map(g => g.id));
-    const allowed = new Set([...grantGroups, ...grantable].map(g => g.id));
-    const srcIds = grantGroups.map(g => g.id);
+    const allowed = new Set(scope.allowed.map(g => g.id));
+    const srcIds = scope.defaults.map(g => g.id);
     return list.map(p => {
         const chosen = (p.sources || []).map(String).filter(s => allowed.has(s));
         return { sources: chosen.length ? chosen : srcIds, protocol: p.protocol, ports: p.ports, ...extras(p) };
@@ -1047,6 +1051,11 @@ function managesNetworks(viewer) {
 }
 function canEditNetwork(viewer, networkId, grants) {
     return viewer.isAdmin || managesNetworks(viewer) || hasGrant(viewer, networkId, grants, true);
+}
+
+function peerListOwner(viewer) {
+    const p = viewer.perms || {};
+    return (viewer.isAdmin || p['peers.all'] || p['networks.manage']) ? null : (viewer.oid || '__no_match__');
 }
 
 // Middleware: network editors - admins, 'networks.manage' holders, or members of a group with an
@@ -3343,11 +3352,8 @@ app.get('/api/peers', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         await ensurePeersFresh();
-        const p = viewer.perms || {};
-        const seesAll = viewer.isAdmin || p['peers.all'] || p['networks.manage']
-            || (String(req.query.own || '') === '1' && p['troubleshoot.all']);
-        const viewerOid = seesAll ? null : (viewer.oid || '__no_match__');
-        const peers = await getAllPeers(viewerOid);
+        const troubleshootsAll = String(req.query.own || '') === '1' && !!(viewer.perms || {})['troubleshoot.all'];
+        const peers = await getAllPeers(troubleshootsAll ? null : peerListOwner(viewer));
         res.json(peers.map((peer) => ({ ...peer, viewer_owns: viewerOwnsPeer(viewer, peer) })));
     } catch (err) {
         console.error('Error listing peers:', err.message);
@@ -4124,13 +4130,10 @@ app.post('/api/groups/:id/users', requireAdmin, async (req, res) => {
     }
 });
 
-// Networks list. Admins see all (with the AD groups granted edit access); regular
-// users see only the networks they may edit. Each item carries a `canEdit` flag.
 app.get('/api/networks', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         const [networks, grants] = await Promise.all([getNetworks(), getAllGrants()]);
-        // Resolve granted AD group ids → names for the admin UI
         let groupNames = {};
         if (viewer.isAdmin) {
             const adGroups = await getAdGroups().catch(() => []);
@@ -4143,13 +4146,11 @@ app.get('/api/networks', async (req, res) => {
                     ...n,
                     canEdit: canEditNetwork(viewer, n.id, grants),
                     canView: canViewNetwork(viewer, n.id, grants),
-                    grants: viewer.isAdmin ? grantedList.map(g => ({ id: g.id, name: groupNames[g.id] || g.id, access: g.access })) : undefined,
+                    grants: viewer.isAdmin ? grantedList.map(g => ({ id: g.id, name: groupNames[g.id] || g.id, access: g.access, policySource: g.policySource })) : undefined,
                 };
             })
             .filter(n => viewer.isAdmin || n.canView);
 
-        // Diagnostic: a non-admin who sees nothing while grants exist usually means a
-        // group-id mismatch (or Graph/NetBird groups not synced for this user).
         if (!viewer.isAdmin && out.length === 0) {
             const allGranted = [...new Set(Object.values(grants).flat().map(g => g.id))];
             if (allGranted.length) {
@@ -4862,7 +4863,6 @@ app.get('/api/network-grants', requireAdmin, async (req, res) => {
     }
 });
 
-// Add a routing peer (router) to a network - peer or peer group(s)
 app.post('/api/networks/:id/routers', async (req, res) => {
     try {
         const viewer = await getViewer(req);
@@ -4871,6 +4871,17 @@ app.post('/api/networks/:id/routers', async (req, res) => {
         const { peer, peerGroups, metric, masquerade, enabled } = req.body || {};
         if (!peer && !(Array.isArray(peerGroups) && peerGroups.length)) {
             return res.status(400).json({ error: 'a peer or at least one peer group is required' });
+        }
+        if (peer) {
+            const owner = peerListOwner(viewer);
+            if (owner !== null) {
+                await ensurePeersFresh();
+                if (!(await getAllPeers(owner)).some(x => x.id === String(peer))) {
+                    return res.status(403).json({ error: 'You can only add your own devices as routing peers.' });
+                }
+            }
+        } else if (!viewer.isAdmin && !managesNetworks(viewer)) {
+            return res.status(403).json({ error: 'Only admins and network managers can add a peer group as a routing peer.' });
         }
         const out = await createNetworkRouter(req.params.id, { peer, peerGroups, metric, masquerade, enabled }, { linkWrite: !!viewer.isAdmin });
         audit(viewer, 'router.create', peer || (peerGroups || []).join(', '), { network: await netLabel(req.params.id) });
@@ -4896,9 +4907,6 @@ app.delete('/api/networks/:id/routers/:rid', async (req, res) => {
     }
 });
 
-// Source-group options for the resource policy editor. Both admins and regular editors
-// get the network's granted groups pre-selected by default; admins may additionally
-// pick from all NetBird groups and edit the selection, regular editors are locked to it.
 app.get('/api/networks/:id/policy-options', async (req, res) => {
     try {
         const viewer = await getViewer(req);
@@ -4906,29 +4914,23 @@ app.get('/api/networks/:id/policy-options', async (req, res) => {
         if (!canEditNetwork(viewer, req.params.id, grants) && !viewer.isAdmin) {
             return res.status(403).json({ error: 'Forbidden' });
         }
-        const rows = grants[req.params.id] || [];
-        const grantGroups = await resolveGrantGroups(rows.filter(g => g.access === 'edit' && g.policySource !== false).map(g => g.id));
-        const defaultIds = grantGroups.map(g => g.id);
+        const scope = await policySourceScope(viewer, req.params.id, grants);
+        const defaults = scope.anyGroup ? await defaultPolicySourceGroups(req.params.id, grants) : scope.defaults;
+        const defaultIds = defaults.map(g => g.id);
         const defaultProfileIds = await getNetworkDefaultProfiles(req.params.id);
-        if (viewer.isAdmin || managesNetworks(viewer)) {
-            res.json({ canChoose: true, groups: await getNetbirdGroups(), defaultIds, defaultProfileIds });
-        } else {
-            // Editors: the admin-curated 'source' (grantable) groups unlock a REAL picker,
-            // limited to defaults + grantable. No grantable groups configured = the old
-            // locked behavior.
-            const grantable = await resolveGrantGroups(rows.filter(g => g.access === 'source').map(g => g.id));
-            const seen = new Set();
-            const groups = [...grantGroups, ...grantable].filter(g => !seen.has(g.id) && seen.add(g.id));
-            res.json({ canChoose: grantable.length > 0, groups, defaultIds, defaultProfileIds });
-        }
+        const allGroups = (viewer.isAdmin || managesNetworks(viewer)) ? await getNetbirdGroups() : null;
+        const policySources = scope.anyGroup
+            ? { canChoose: true, groups: allGroups, defaultIds }
+            : { canChoose: scope.canChoose, groups: scope.allowed, defaultIds };
+        res.json(allGroups
+            ? { canChoose: true, groups: allGroups, defaultIds, defaultProfileIds, policySources }
+            : { canChoose: scope.canChoose, groups: scope.allowed, defaultIds, defaultProfileIds, policySources });
     } catch (err) {
         console.error('Error loading policy options:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// Full detail of one network - admins, or users granted edit OR view access. The page
-// renders read-only for view-only users (driven by the list item's `canEdit` flag).
 app.get('/api/networks/:id/detail', async (req, res) => {
     try {
         const viewer = await getViewer(req);
@@ -4936,7 +4938,14 @@ app.get('/api/networks/:id/detail', async (req, res) => {
         if (!canViewNetwork(viewer, req.params.id, grants)) {
             return res.status(403).json({ error: 'Forbidden' });
         }
-        res.json(await getNetworkDetail(req.params.id));
+        const detail = await getNetworkDetail(req.params.id);
+        if (detail.networkMissing) {
+            return res.status(404).json({ error: "This network doesn't exist in NetBird. It may have been deleted." });
+        }
+        if (!detail.networkListed) {
+            return res.status(502).json({ error: "NetBird didn't answer for this network." });
+        }
+        res.json(detail);
     } catch (err) {
         console.error('Error loading network detail:', err.message);
         res.status(500).json({ error: 'Internal server error' });

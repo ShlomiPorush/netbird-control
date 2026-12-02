@@ -6150,7 +6150,7 @@ async function releaseLaunchNetwork(viewer) {
 async function deleteNetworkRouter(networkId, routerId, { linkWrite = false } = {}) {
     if (!linkWrite) await refuseLinkNetwork(networkId);
     const resp = await netbirdReq('DELETE', `/api/networks/${encodeURIComponent(networkId)}/routers/${encodeURIComponent(routerId)}`);
-    if (!resp || resp.status >= 300) throw new Error('Failed to delete routing peer: ' + (resp && (resp.raw || resp.error || resp.status)));
+    if (!resp || !(resp.status >= 200 && resp.status < 300)) throw new Error('Failed to delete routing peer: ' + ((resp && (resp.raw || resp.error || resp.status)) || 'no answer'));
     bustNbCaches('usage');
     return { status: 'ok' };
 }
@@ -6233,19 +6233,24 @@ async function getPeerNames(ids) {
     return m;
 }
 
-// Full detail of one network: resolved resources, routing peers and policies
+const readNbList = async (apiPath) => nbListBody(await netbirdReq('GET', apiPath));
+
 async function getNetworkDetail(id) {
-    const [net, resources, routers] = await Promise.all([
-        netbirdGet('/api/networks/' + encodeURIComponent(id)),
-        netbirdGet('/api/networks/' + encodeURIComponent(id) + '/resources'),
-        netbirdGet('/api/networks/' + encodeURIComponent(id) + '/routers'),
+    const base = '/api/networks/' + encodeURIComponent(id);
+    const [netRes, resources, routers, rawPolicies] = await Promise.all([
+        netbirdReq('GET', base),
+        readNbList(base + '/resources'),
+        readNbList(base + '/routers'),
+        readNbList('/api/policies'),
     ]);
+    const netAnswered = !!netRes && netRes.status >= 200 && netRes.status < 300;
+    const net = netAnswered && netRes.body && typeof netRes.body === 'object' && !Array.isArray(netRes.body) ? netRes.body : null;
     await Promise.all([ensureGroupsFresh(), ensurePoliciesFresh()]);
 
-    const routerArr = Array.isArray(routers) ? routers : [];
+    const routerArr = routers || [];
     const peerNames = await getPeerNames(routerArr.map(r => r.peer));
 
-    const resourceList = (Array.isArray(resources) ? resources : []).map(r => ({
+    const resourceList = (resources || []).map(r => ({
         id: r.id,
         name: r.name || '',
         address: r.address || '',
@@ -6261,12 +6266,7 @@ async function getNetworkDetail(id) {
         for (const r of resourceList) r.inSession = inSession.has(String(r.id));
     }
 
-    // Attach the policies that grant access to each resource. A policy is "direct"
-    // when it targets the resource via destinationResource (the app manages these);
-    // it is "inherited" when it targets a group the resource belongs to (shared,
-    // shown read-only so the view matches the NetBird portal).
-    const rawPolicies = await netbirdGet('/api/policies');
-    const polArr = Array.isArray(rawPolicies) ? rawPolicies : [];
+    const polArr = rawPolicies || [];
     const gidOf = x => (x && x.id) || x;
     const profByPolicy = await profileNamesByPolicy();
     for (const r of resourceList) {
@@ -6288,7 +6288,6 @@ async function getNetworkDetail(id) {
                     protocol: rule.protocol || 'all',
                     ports: mergeRulePorts(rule),
                     sources: (rule.sources || []).map(s => ({ id: gidOf(s), name: (s && s.name) || getGroupsMap()[gidOf(s)] || gidOf(s) })),
-                    // Extra fields the shared policy editor round-trips for DIRECT policies.
                     description: p.description || '',
                     bidirectional: !!rule.bidirectional,
                     postureChecks: Array.isArray(p.source_posture_checks)
@@ -6297,8 +6296,6 @@ async function getNetworkDetail(id) {
                     inherited: !direct,
                     viaGroup: viaGid ? (groupNames[viaGid] || '') : '',
                     ...(profByPolicy.has(p.id) ? { profileName: profByPolicy.get(p.id) } : {}),
-                    // Several rules, an SSH / unmodeled rule, a Drop rule or a rule whose status
-                    // differs: the resource editor can't reproduce it (Duplicate skips it, Save refuses).
                     ...((p.rules || []).length > 1 || (p.rules || []).some(ru => ruleHasUnmodeled(ru) || (ru.action || 'accept') !== 'accept' || (ru.enabled !== false) !== (p.enabled !== false))
                         ? { notReproducible: true } : {}),
                 };
@@ -6311,63 +6308,61 @@ async function getNetworkDetail(id) {
         masquerade: !!r.masquerade,
         metric: r.metric,
         peer: r.peer ? (peerNames[r.peer] || r.peer) : '',
-        // Raw ids alongside the display names, so the UI can LINK to the peer/group pages.
         peerId: r.peer || '',
         peerGroups: Array.isArray(r.peer_groups) ? r.peer_groups.map(gid => getGroupsMap()[gid] || gid) : [],
         peerGroupRefs: Array.isArray(r.peer_groups) ? r.peer_groups.map(gid => ({ id: gid, name: getGroupsMap()[gid] || gid })) : [],
     }));
 
-    // Policies that belong to this network - resolve each rule's source/destination
-    // groups to {id,name,peers_count,resources_count} so the UI can link + show counts.
     const gmap = await getGroupRefMap();
+    const resMap = new Map(resourceList.map(r => [r.id, r]));
     const polById = {};
     for (const p of polArr) if (p && p.id) polById[p.id] = p;
     const policyIds = (net && Array.isArray(net.policies)) ? net.policies : [];
     const policyList = policyIds.map(pid => {
         const p = polById[pid];
-        if (!p) return { name: pid, enabled: true, description: '', rules: [] };
+        if (!p) return { id: pid, name: pid, enabled: false, missing: true, description: '', rules: [] };
         return {
+            id: p.id,
             name: p.name || pid,
             enabled: p.enabled !== false,
             description: p.description || '',
             rules: (Array.isArray(p.rules) ? p.rules : []).map(rule => ({
                 action: rule.action || 'accept',
                 protocol: rule.protocol || 'all',
-                ports: Array.isArray(rule.ports) ? rule.ports : [],
+                ports: mergeRulePorts(rule),
                 bidirectional: !!rule.bidirectional,
                 enabled: rule.enabled !== false,
                 sources: resolvePolicyGroups(rule.sources, gmap),
                 destinations: resolvePolicyGroups(rule.destinations, gmap),
+                destinationResource: resolveResourceRef(rule.destinationResource, resMap),
+                sourceResource: resolveResourceRef(rule.sourceResource, resMap),
             })),
         };
     });
 
     return {
         id,
+        networkListed: !!net,
+        networkMissing: !!netRes && netRes.status === 404,
         name: net ? (net.name || '') : '',
         description: net ? (net.description || '') : '',
         resources: resourceList,
-        resourcesListed: Array.isArray(resources),
+        resourcesListed: !!resources,
         routers: routerList,
+        routersListed: !!routers,
         policies: policyList,
+        policiesListed: !!rawPolicies,
         allowDuplicates: (await getDupAllowedNetworkIds()).includes(String(id)),
         managedByApi,
     };
 }
 
-// All access-control policies (read-only overview page). Each rule's source/destination
-// groups are resolved to {id,name,peers_count,resources_count} like getNetworkDetail,
-// and port_ranges are merged into the ports list for display.
-// A rule's destinationResource (single-resource target) → { id, name, type }, name resolved
-// from the resources list. Policies created for a specific resource (e.g. temporary access)
-// target the resource directly, not a group.
-function resolveDestinationResource(rule, resMap) {
-    const dr = rule && rule.destinationResource;
-    if (!dr) return null;
-    const id = (dr && dr.id) || dr;
+function resolveResourceRef(ref, resMap) {
+    if (!ref) return null;
+    const id = ref.id || ref;
     if (!id) return null;
     const r = resMap.get(id);
-    return { id: String(id), name: (r && (r.name || r.address)) || String(id), type: (dr && dr.type) || (r && r.type) || '' };
+    return { id: String(id), name: (r && (r.name || r.address)) || String(id), type: ref.type || (r && r.type) || '' };
 }
 
 // Labels only, so a failed read labels nothing. A profile's next save overwrites what was edited in its
@@ -6404,7 +6399,7 @@ async function getAllPolicies() {
             enabled: rule.enabled !== false,
             sources: resolvePolicyGroups(rule.sources, gmap),
             destinations: resolvePolicyGroups(rule.destinations, gmap),
-            destinationResource: resolveDestinationResource(rule, resMap),
+            destinationResource: resolveResourceRef(rule.destinationResource, resMap),
             // Duplicate copies such rules verbatim instead of rebuilding them from the form.
             ...(ruleHasUnmodeled(rule) ? { unmodeled: true } : {}),
         })),
@@ -8719,7 +8714,7 @@ async function scanResourceConflicts() {
             crossNetwork: netIds.length > 1,
             address: cluster[0].address || '',
             resources: cluster.map(r => ({
-                id: r.id, name: r.name || r.id,
+                id: r.id, name: r.name || r.id, address: r.address || '',
                 networkId: netOf.get(r.id), networkName: netName.get(netOf.get(r.id)) || '',
             })),
             overlapCount: everyone ? -1 : affected.length, // -1 = everyone

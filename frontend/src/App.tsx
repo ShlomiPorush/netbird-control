@@ -22,8 +22,8 @@ const NbUser = lazy(() => import('@nb/app/(dashboard)/team/user/page'));
 const NbGroups = lazy(() => import('@nb/app/(dashboard)/groups/page'));
 const NbGroup = lazy(() => import('@nb/app/(dashboard)/group/page'));
 const Credits = lazy(() => import('@/pages/Credits'));
-const NetworksList = lazy(() => import('@/pages/NetworksList'));
-const NetworkDetail = lazy(() => import('@/pages/NetworkDetail'));
+const NbNetworks = lazy(() => import('@nb/app/(dashboard)/networks/page'));
+const NbNetwork = lazy(() => import('@nb/app/(dashboard)/network/page'));
 const NbAccessControl = lazy(() => import('@nb/app/(dashboard)/access-control/page'));
 const NbPostureChecks = lazy(() => import('@nb/app/(dashboard)/posture-checks/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
@@ -105,14 +105,14 @@ export default function App() {
         <Route path="groups/:id" element={<AdminRoute><NbGroup /></AdminRoute>} />
         <Route path="policies" element={<AdminRoute><NbAccessControl /></AdminRoute>} />
         <Route path="posture-checks" element={<AdminRoute><NbPostureChecks /></AdminRoute>} />
+        <Route path="networks" element={<NbNetworks />} />
+        <Route path="networks/:id" element={<NbNetwork />} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="activity" element={<Activity />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><Admin /></PermRoute>} />
-        <Route path="networks" element={<NetworksList />} />
-        <Route path="networks/:id" element={<NetworkDetail />} />
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
         <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
         {/* Old standalone pages now live under Operations - keep deep links alive. */}
