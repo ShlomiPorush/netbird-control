@@ -233,3 +233,38 @@ test('a resource whose delete fails after the service was deleted is reported, n
     assert.deepEqual(out.cleanedResources, ['b.internal']);
     assert.deepEqual(out.failedResources, ['a.internal']);
 });
+
+test('an Enable or Disable sent again finishes the resources an earlier one left behind', async () => {
+    reset({ services: [svcWith('s1', ['resA'])] });
+    state.resources.resA.enabled = false;
+    const enabled = await updateProxyService('s1', { enabled: true }, editAll);
+    assert.deepEqual([enabled.syncedResources, enabled.failedResources], [['a.internal'], []]);
+    assert.ok(resourceWrites().includes('PUT /api/networks/netA/resources/resA'), JSON.stringify(calls));
+    reset({ services: [svcWith('s1', ['resA'], { enabled: false })] });
+    const disabled = await updateProxyService('s1', { enabled: false }, editAll);
+    assert.deepEqual([disabled.syncedResources, disabled.failedResources], [['a.internal'], []]);
+    assert.ok(resourceWrites().includes('PUT /api/networks/netA/resources/resA'), JSON.stringify(calls));
+});
+
+test('an Enable sent again when every resource already matches writes no resource', async () => {
+    reset({ services: [svcWith('s1', ['resA'])] });
+    const out = await updateProxyService('s1', { enabled: true }, editAll);
+    assert.deepEqual([out.syncedResources, out.failedResources], [[], []]);
+    assert.deepEqual(resourceWrites(), []);
+});
+
+test('an edit without Enable or Disable leaves the resources alone', async () => {
+    reset({ services: [svcWith('s1', ['resA'])] });
+    state.resources.resA.enabled = false;
+    const out = await updateProxyService('s1', { name: 'renamed' }, editAll);
+    assert.deepEqual([out.syncedResources, out.failedResources], [[], []]);
+    assert.deepEqual(resourceWrites(), []);
+});
+
+test('a resource that fails to follow a Disable is returned, not swallowed', async () => {
+    reset({ services: [svcWith('s1', ['resA', 'resB'])] });
+    answers['PUT /api/networks/netA/resources/resA'] = { status: 403, body: { message: 'in use' } };
+    const out = await updateProxyService('s1', { enabled: false }, editAll);
+    assert.ok(writes().includes('PUT /api/reverse-proxies/services/s1'));
+    assert.deepEqual([out.syncedResources, out.failedResources], [['b.internal'], ['a.internal']]);
+});

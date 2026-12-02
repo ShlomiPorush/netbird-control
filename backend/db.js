@@ -2033,8 +2033,8 @@ async function updateProxyService(id, patch = {}, opts = {}) {
     const body = { ...raw };
     applyProtection(body, patch, raw);
     if (patch.name !== undefined) body.name = String(patch.name).trim() || raw.name;
-    if (patch.enabled !== undefined) body.enabled = !!patch.enabled;
-    const toggled = patch.enabled !== undefined && !!patch.enabled !== (raw.enabled !== false);
+    const toggled = patch.enabled !== undefined;
+    if (toggled) body.enabled = !!patch.enabled;
     const mode = patch.enabled ? 'enable' : 'disable';
     let linked = [];
     let created = [];
@@ -2071,8 +2071,8 @@ async function updateProxyService(id, patch = {}, opts = {}) {
         throw e;
     }
     bustReverseProxyCache();
-    const syncedResources = toggled ? (await syncLinkedProxyResources(linked, mode)).done : [];
-    return { id, syncedResources };
+    const { done, failed } = toggled ? await syncLinkedProxyResources(linked, mode) : { done: [], failed: [] };
+    return { id, syncedResources: done, failedResources: failed };
 }
 
 // A service's resource-targets (host/domain/subnet ids) - peers and direct/cluster targets excluded.

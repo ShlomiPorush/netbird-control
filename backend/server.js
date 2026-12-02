@@ -3054,7 +3054,8 @@ app.put('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (r
         const out = await updateProxyService(req.params.id, req.body || {}, { canEditNetwork: networkEditCheck(viewer) });
         audit(viewer, 'proxy.update', String((req.body && req.body.domain) || req.params.id), {
             fields: Object.keys(req.body || {}).filter(k => k !== 'domain').join(', ') || 'nothing',
-            ...(out.syncedResources && out.syncedResources.length ? { linkedResources: out.syncedResources.join(', ') } : {}),
+            ...(out.syncedResources.length ? { linkedResources: out.syncedResources.join(', ') } : {}),
+            ...(out.failedResources.length ? { failedResources: out.failedResources.join(', ') } : {}),
         });
         res.json(out);
     } catch (err) {

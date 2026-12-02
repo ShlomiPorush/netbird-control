@@ -205,3 +205,26 @@ test('target options carry only the id and name of each group, and say when the 
     assert.deepEqual({ groups: failed.json.groups, groupsLoaded: failed.json.groupsLoaded }, { groups: [], groupsLoaded: false });
     delete h.netbird.answers['/api/groups'];
 });
+
+test('disable: a resource left enabled is answered and audited', async () => {
+    const stored = { id: 'svc-t', domain: 't.example.com', mode: 'http', enabled: true, proxy_cluster: 'c1', targets: [{ target_type: 'domain', target_id: 'r-on', port: 80, protocol: 'http', enabled: true }], auth: {} };
+    const keep = h.netbird.answers[SERVICES];
+    h.netbird.answers[SERVICES] = [stored];
+    h.netbird.answers[`${SERVICES}/svc-t`] = (method) => (method === 'GET' ? { status: 200, body: stored } : { status: 200, body: stored });
+    h.netbird.answers['/api/networks'] = [{ id: 'n-on', name: 'On', resources: ['r-on'] }];
+    h.netbird.answers['/api/networks/n-on/resources/r-on'] = (method) => (method === 'GET'
+        ? { status: 200, body: { id: 'r-on', name: 'on.internal', address: 'on.internal', enabled: true, groups: [] } }
+        : { status: 403, body: { message: 'in use' } });
+    try {
+        audits.length = 0;
+        const r = await h.call('admin', 'PUT', '/api/reverse-proxy-services/svc-t', { domain: 't.example.com', enabled: false });
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual({ synced: r.json.syncedResources, failed: r.json.failedResources }, { synced: [], failed: ['on.internal'] });
+        const entry = audits.find(a => a.action === 'proxy.update');
+        assert.ok(entry, 'the update is audited');
+        assert.equal(entry.meta.failedResources, 'on.internal');
+    } finally {
+        h.netbird.answers[SERVICES] = keep;
+        for (const k of [`${SERVICES}/svc-t`, '/api/networks', '/api/networks/n-on/resources/r-on']) delete h.netbird.answers[k];
+    }
+});
