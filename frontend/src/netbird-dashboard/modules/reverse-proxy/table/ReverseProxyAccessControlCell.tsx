@@ -139,7 +139,7 @@ export default function ReverseProxyAccessControlCell({
             e.stopPropagation();
             onConfigure();
           }}
-          aria-label="Configure access control"
+          aria-label="Configure Access Control"
         >
           <Settings size={12} />
         </Button>

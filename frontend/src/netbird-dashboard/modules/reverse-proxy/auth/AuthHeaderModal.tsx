@@ -418,7 +418,7 @@ function HeaderItemRow({
                 />
                 <Input
                   customPrefix={<span className="min-w-[38px]">Value</span>}
-                  placeholder="Header value"
+                  placeholder="Header Value"
                   maxWidthClass="w-full"
                   value={item.value}
                   onChange={(e) => onChange({ value: e.target.value })}

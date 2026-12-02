@@ -42,7 +42,7 @@ export default function ReverseProxyActionCell({
           <Button
             variant={"secondary"}
             className={"!px-3"}
-            aria-label={"Service actions"}
+            aria-label={"Service Actions"}
           >
             <MoreVertical size={16} className={"shrink-0"} />
           </Button>

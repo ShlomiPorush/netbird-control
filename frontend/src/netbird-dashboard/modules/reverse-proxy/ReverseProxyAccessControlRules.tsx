@@ -159,7 +159,7 @@ export const ReverseProxyAccessControlRules = ({
                     variant="default-outline"
                     className="h-[42px] w-[42px] !px-0 shrink-0 ml-2"
                     onClick={() => onRulesChange(rules.filter((r) => r.id !== rule.id))}
-                    aria-label="Remove rule"
+                    aria-label="Remove Rule"
                     data-testid="remove-access-rule"
                   >
                     <MinusCircleIcon size={14} />

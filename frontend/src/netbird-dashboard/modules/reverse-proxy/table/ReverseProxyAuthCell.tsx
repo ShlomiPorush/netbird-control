@@ -154,7 +154,7 @@ export default function ReverseProxyAuthCell({
             e.stopPropagation();
             onConfigure();
           }}
-          aria-label="Configure authentication"
+          aria-label="Configure Authentication"
         >
           <Settings size={12} />
         </Button>
