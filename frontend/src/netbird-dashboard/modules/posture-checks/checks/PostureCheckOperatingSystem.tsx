@@ -116,7 +116,7 @@ const draftFor = (
     useCustomVersion: false,
     edited: false,
   };
-  if (check === undefined) return allowAll;
+  if (!check) return allowAll;
   if (!check[platform]) return { ...allowAll, allow: "block" };
   const version = storedVersion(check, platform) ?? "";
   if (version === "" || version === "0") return allowAll;
@@ -158,7 +158,7 @@ export const PostureCheckOperatingSystem = ({
         "Restrict access in your network based on the operating system."
       }
       iconClass={"bg-gradient-to-tr from-[#616E79] to-[#7C8994] dark:to-[#A3ADB5]"}
-      active={value !== undefined}
+      active={!!value}
       onReset={() => onChange(undefined)}
     >
       <CheckContent
@@ -207,7 +207,7 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
     const osCheck: OsVersionCheck = {};
     for (const platform of PLATFORMS) {
       const draft = drafts[platform];
-      if (!draft.edited && value !== undefined) {
+      if (!draft.edited && value) {
         if (value[platform])
           Object.assign(osCheck, { [platform]: value[platform] });
         continue;
