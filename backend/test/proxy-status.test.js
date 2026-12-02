@@ -28,6 +28,8 @@ const json = (status, body) => ({ status, raw: JSON.stringify(body) });
 const service = { id: 'svc-1', name: 'App', domain: 'app.example.com', proxy_cluster: 'eu.proxy', targets: [] };
 const cluster = { id: 'c1', address: 'eu.proxy', type: 'account', online: true, connected_proxies: 2 };
 const answer = (main, t1 = {}) => {
+    let clock = 0;
+    nb._setNetbirdTimingForTests({ sleep: async (ms) => { clock += ms; }, now: () => clock });
     st.answers = { main, t1 };
     st.reads = [];
     nb.bustReverseProxyCache();
@@ -39,8 +41,6 @@ test.before(async () => {
     nb._nbApi.url = `http://127.0.0.1:${server.address().port}`;
     nb._nbApi.token = crypto.randomBytes(16).toString('hex');
     nb.setTenantTokenInMemory(['t1'], TENANT_TOKEN);
-    let clock = 0;
-    nb._setNetbirdTimingForTests({ sleep: async (ms) => { clock += ms; }, now: () => clock });
 });
 test.after(async () => {
     nb._nbApi.url = ''; nb._nbApi.token = '';

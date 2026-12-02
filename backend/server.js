@@ -2952,34 +2952,21 @@ app.get('/api/logs/summary', async (req, res) => {
     }
 });
 
-// Reverse-proxy (NetBird Cloud ingress) status: clusters + published services. Cloud-only;
-// `available: false` on self-hosted so the dashboard card hides itself.
-// Reverse-proxy ACCESS logs (which host/path each request hit), enriched with service and
-// user names. Cloud-only; on self-hosted the endpoint is absent → { available: false }.
-// Admins + holders of the 'proxy.manage' feature permission.
+const PROXY_LOG_FILTERS = ['search', 'status', 'method', 'user', 'user_id', 'user_empty', 'service_id', 'service_empty', 'location', 'from', 'to'];
+const proxyLogFilters = (query) => Object.fromEntries(PROXY_LOG_FILTERS.map(k => [k, query[k]]));
+
 app.get('/api/reverse-proxy-logs', requirePerm('proxy.manage'), async (req, res) => {
     try {
-        res.json(await getProxyAccessLogs({
-            page: req.query.page, per_page: req.query.per_page, search: req.query.search,
-            status: req.query.status, method: req.query.method,
-            user: req.query.user, user_id: req.query.user_id, user_empty: req.query.user_empty,
-            service_id: req.query.service_id, location: req.query.location,
-            from: req.query.from, to: req.query.to,
-        }));
+        res.json(await getProxyAccessLogs({ page: req.query.page, per_page: req.query.per_page, ...proxyLogFilters(req.query) }));
     } catch (err) {
         console.error('Error loading reverse-proxy access logs:', err.message);
         res.status(500).json({ error: err.message || 'Failed to load access logs' });
     }
 });
 
-// Summary view: the filtered access logs aggregated per service (same filters as the list).
 app.get('/api/reverse-proxy-logs/summary', requirePerm('proxy.manage'), async (req, res) => {
     try {
-        res.json(await getProxyLogsSummary({
-            search: req.query.search, status: req.query.status, method: req.query.method,
-            user: req.query.user, user_id: req.query.user_id, location: req.query.location,
-            from: req.query.from, to: req.query.to,
-        }));
+        res.json(await getProxyLogsSummary(proxyLogFilters(req.query)));
     } catch (err) {
         console.error('Error loading proxy logs summary:', err.message);
         res.status(500).json({ error: err.message || 'Failed to load summary' });
@@ -2996,12 +2983,12 @@ app.get('/api/reverse-proxy-logs/service-stats', requirePerm('proxy.manage'), as
     }
 });
 
-// Custom domains available as bases for new reverse-proxy services.
 app.get('/api/reverse-proxy-domains', requirePerm('proxy.manage'), async (req, res) => {
     try {
         res.json(await getProxyDomains());
     } catch (err) {
         console.error('Error loading reverse-proxy domains:', err.message);
+        if (err.status === 502) return res.status(502).json({ error: err.message });
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -3017,24 +3004,31 @@ function networkEditCheck(viewer) {
     };
 }
 
+function proxyWriteRefusal(res, action, serviceId, err, keptStatuses, fallback) {
+    const status = keptStatuses.includes(err.status) ? err.status : 502;
+    console.error('[proxy] %s %s failed: status %s', action, serviceId || '-', err.nbStatus || err.status || status);
+    res.status(status).json({ error: err.message || fallback, ...(err.nbStatus ? { nbStatus: err.nbStatus } : {}) });
+}
+
 app.post('/api/reverse-proxy-services/create', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
+    const body = req.body || {};
     try {
         const viewer = await getViewer(req);
-        const out = await createProxyService(req.body || {}, { canEditNetwork: networkEditCheck(viewer) });
-        const t = (req.body && req.body.target) || {};
+        const out = await createProxyService(body, { canEditNetwork: networkEditCheck(viewer) });
+        const targets = Array.isArray(body.targets) && body.targets.length ? body.targets : (body.target ? [body.target] : []);
+        const t = targets[0] || {};
         audit(viewer, 'proxy.create', out.domain, {
-            cluster: String((req.body && req.body.cluster) || ''), targetType: String(t.type || ''), port: t.port, protocol: t.protocol || 'http',
+            cluster: String(body.cluster || ''), targetType: String(t.target_type || t.type || ''), port: t.port, protocol: t.protocol || 'http',
+            targets: targets.length,
             protection: out.protection.join(', ') || 'none',
         });
         res.json(out);
     } catch (err) {
-        console.error('Error creating reverse-proxy service:', err.message);
-        res.status(err.status === 400 || err.status === 403 ? err.status : 502).json({ error: err.message || 'Failed to create service' });
+        proxyWriteRefusal(res, 'create', String(body.domain || ''), err, [400, 403], 'Failed to create service');
     }
 });
 
-// Flat peers + resources inventory for the unified target picker.
 app.get('/api/reverse-proxy-target-options', requirePerm('proxy.manage'), async (req, res) => {
     try {
         res.json(await getProxyTargetOptions());
@@ -3044,17 +3038,15 @@ app.get('/api/reverse-proxy-target-options', requirePerm('proxy.manage'), async 
     }
 });
 
-// One service, browser-safe (auth secrets stripped - only "set" flags survive).
 app.get('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (req, res) => {
     try {
         res.json(sanitizeProxyService(await getProxyServiceRaw(req.params.id)));
     } catch (err) {
         console.error('Error loading reverse-proxy service:', err.message);
-        res.status(502).json({ error: err.message || 'Failed to load service' });
+        res.status(err.status === 404 ? 404 : 502).json({ error: err.message || 'Failed to load service' });
     }
 });
 
-// Partial update (name / enabled / targets / auth / access restrictions / NetBird-only).
 app.put('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
@@ -3066,32 +3058,38 @@ app.put('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (r
         });
         res.json(out);
     } catch (err) {
-        console.error('Error updating reverse-proxy service:', err.message);
-        res.status(err.status === 409 || err.status === 400 || err.status === 403 ? err.status : 502).json({ error: err.message || 'Failed to update service' });
+        proxyWriteRefusal(res, 'update', req.params.id, err, [400, 403, 404, 409], 'Failed to update service');
     }
 });
 
 app.delete('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
-        // Resolve the domain BEFORE deletion so the audit names the service, not an id.
-        let label = req.params.id;
-        try { label = (await getProxyServiceRaw(req.params.id)).domain || label; } catch { /* keep id */ }
         const viewer = await getViewer(req);
         const out = await deleteProxyService(req.params.id, { canEditNetwork: networkEditCheck(viewer) });
-        audit(viewer, 'proxy.delete', label,
-            out.cleanedResources && out.cleanedResources.length ? { deletedResources: out.cleanedResources.join(', ') } : undefined);
+        if (!out.alreadyGone) {
+            audit(viewer, 'proxy.delete', out.domain || req.params.id,
+                out.cleanedResources.length ? { deletedResources: out.cleanedResources.join(', ') } : undefined);
+        }
         res.json(out);
     } catch (err) {
-        console.error('Error deleting reverse-proxy service:', err.message);
-        res.status(err.status === 403 ? 403 : 502).json({ error: err.message || 'Failed to delete service' });
+        proxyWriteRefusal(res, 'delete', req.params.id, err, [403], 'Failed to delete service');
     }
 });
+
+async function routingPeerRefusal(viewer, peerId) {
+    const owner = peerListOwner(viewer);
+    if (owner === null) return '';
+    await ensurePeersFresh();
+    return (await getAllPeers(owner)).some(x => x.id === String(peerId)) ? '' : 'You can only add your own devices as routing peers.';
+}
 
 app.post('/api/reverse-proxy-services/expose-container', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const viewer = await getViewer(req);
+        const refusal = req.body && req.body.routerPeerId ? await routingPeerRefusal(viewer, req.body.routerPeerId) : '';
+        if (refusal) return res.status(403).json({ error: refusal });
         const out = await exposeDockerService(req.body || {}, { canEditNetwork: networkEditCheck(viewer) });
         audit(viewer, 'proxy.expose', String((req.body && req.body.serviceDomain) || ''), {
             container: String((req.body && req.body.containerDomain) || ''),
@@ -3101,8 +3099,7 @@ app.post('/api/reverse-proxy-services/expose-container', requirePerm('proxy.mana
         });
         res.json(out);
     } catch (err) {
-        console.error('Error exposing docker container:', err.message);
-        res.status(err.status === 400 || err.status === 403 ? err.status : 502).json({ error: err.message || 'Failed to expose container' });
+        proxyWriteRefusal(res, 'expose', String((req.body && req.body.serviceDomain) || ''), err, [400, 403], 'Failed to expose container');
     }
 });
 
@@ -4873,13 +4870,8 @@ app.post('/api/networks/:id/routers', async (req, res) => {
             return res.status(400).json({ error: 'a peer or at least one peer group is required' });
         }
         if (peer) {
-            const owner = peerListOwner(viewer);
-            if (owner !== null) {
-                await ensurePeersFresh();
-                if (!(await getAllPeers(owner)).some(x => x.id === String(peer))) {
-                    return res.status(403).json({ error: 'You can only add your own devices as routing peers.' });
-                }
-            }
+            const refusal = await routingPeerRefusal(viewer, peer);
+            if (refusal) return res.status(403).json({ error: refusal });
         } else if (!viewer.isAdmin && !managesNetworks(viewer)) {
             return res.status(403).json({ error: 'Only admins and network managers can add a peer group as a routing peer.' });
         }

@@ -55,8 +55,10 @@ function ssoServer() {
         netbird.seen.push(`${req.method} ${req.url}`);
         const path = req.url.split('?')[0];
         const a = netbird.answers[path];
+        const out = typeof a === 'function' ? a(req.method) : { status: 200, body: a === undefined ? [] : a };
+        res.statusCode = out.status;
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify(a === undefined ? [] : a));
+        res.end(JSON.stringify(out.body));
     });
     const deadDb = net.createServer((socket) => socket.destroy());
     const appServer = http.createServer();

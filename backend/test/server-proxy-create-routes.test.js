@@ -1,6 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const util = require('node:util');
 const { ssoServer } = require('./helpers/sso-server');
 
 const h = ssoServer();
@@ -61,4 +62,72 @@ test('create: protected in one request, refused with 400 when the protection is 
     });
     assert.equal(bad.status, 400, bad.text);
     assert.equal(created().length, before + 1);
+});
+
+const SERVICES = '/api/reverse-proxies/services';
+const captureConsole = () => {
+    const lines = [];
+    const saved = { error: console.error, warn: console.warn, log: console.log };
+    for (const k of Object.keys(saved)) console[k] = (...args) => lines.push(util.format(...args));
+    return { lines, restore: () => Object.assign(console, saved) };
+};
+
+test('create: the audit reads the first of the sent targets and counts them', async () => {
+    audits.length = 0;
+    const r = await h.call('admin', 'POST', '/api/reverse-proxy-services/create', {
+        domain: 'two.example.com', cluster: 'c1',
+        targets: [{ type: 'peer', target_type: 'peer', id: 'p1', port: 8443, protocol: 'https' }, { type: 'peer', target_type: 'peer', id: 'p2', port: 80, path: '/b' }],
+    });
+    assert.equal(r.status, 200, r.text);
+    const entry = audits.find(a => a.action === 'proxy.create');
+    assert.deepEqual({ targetType: entry.meta.targetType, port: entry.meta.port, protocol: entry.meta.protocol, targets: entry.meta.targets }, { targetType: 'peer', port: 8443, protocol: 'https', targets: 2 });
+});
+
+test('a NetBird error echoing a secret reaches neither the answer nor the server log', async () => {
+    const secret = crypto.randomBytes(16).toString('hex');
+    const echo = { message: `invalid auth: ${secret}` };
+    const stored = { id: 'svc-9', domain: 'nine.example.com', mode: 'http', enabled: true, proxy_cluster: 'c1', targets: [{ target_type: 'peer', target_id: 'p1', port: 80, protocol: 'http', enabled: true }], auth: {} };
+    const keep = h.netbird.answers[SERVICES];
+    h.netbird.answers[SERVICES] = () => ({ status: 400, body: echo });
+    h.netbird.answers[`${SERVICES}/svc-9`] = (method) => (method === 'GET' ? { status: 200, body: stored } : { status: 422, body: echo });
+    const out = captureConsole();
+    let create, update;
+    try {
+        create = await h.call('admin', 'POST', '/api/reverse-proxy-services/create', {
+            domain: 'secret.example.com', cluster: 'c1', target: { type: 'peer', id: 'p1', port: 80 },
+            auth: { password: { enabled: true, value: secret } },
+        });
+        update = await h.call('admin', 'PUT', '/api/reverse-proxy-services/svc-9', { auth: { headers: [{ header: 'X-Key', value: secret }] } });
+    } finally {
+        out.restore();
+        h.netbird.answers[SERVICES] = keep;
+    }
+    assert.deepEqual([create.status, create.json], [502, { error: "Couldn't create the service in NetBird.", nbStatus: 400 }]);
+    assert.deepEqual([update.status, update.json], [502, { error: "Couldn't save the service in NetBird.", nbStatus: 422 }]);
+    assert.ok(!create.text.includes(secret) && !update.text.includes(secret));
+    assert.ok(out.lines.length > 0, 'the failures are logged');
+    assert.ok(!out.lines.join('\n').includes(secret), out.lines.join('\n'));
+});
+
+test('domains: a failed read is an error, a confirmed list keeps its array shape', async () => {
+    h.netbird.answers['/api/reverse-proxies/domains'] = () => ({ status: 500, body: { message: 'boom' } });
+    const failed = await h.call('admin', 'GET', '/api/reverse-proxy-domains');
+    assert.equal(failed.status, 502, failed.text);
+    assert.equal(failed.json.error, "Couldn't read the domains from NetBird. Try again.");
+    h.netbird.answers['/api/reverse-proxies/domains'] = [{ id: 'd1', domain: 'proxy.example.com', type: 'free', target_cluster: 'c1' }];
+    const ok = await h.call('admin', 'GET', '/api/reverse-proxy-domains');
+    assert.equal(ok.status, 200, ok.text);
+    assert.deepEqual(ok.json.map(d => d.domain), ['proxy.example.com']);
+});
+
+test('target options say which lists were loaded', async () => {
+    h.netbird.answers['/api/networks/resources'] = () => ({ status: 503, body: {} });
+    const failed = await h.call('admin', 'GET', '/api/reverse-proxy-target-options');
+    assert.equal(failed.status, 200, failed.text);
+    assert.deepEqual({ peersLoaded: failed.json.peersLoaded, resourcesLoaded: failed.json.resourcesLoaded, resources: failed.json.resources }, { peersLoaded: true, resourcesLoaded: false, resources: [] });
+    h.netbird.answers['/api/networks/resources'] = [{ id: 'r1', name: 'App', address: 'app.internal', type: 'DOMAIN' }];
+    h.netbird.answers['/api/networks'] = [{ id: 'n1', name: 'Office', resources: ['r1'] }];
+    const ok = await h.call('admin', 'GET', '/api/reverse-proxy-target-options');
+    assert.equal(ok.json.resourcesLoaded, true);
+    assert.deepEqual(ok.json.resources, [{ id: 'r1', name: 'App', address: 'app.internal', type: 'domain', network: 'Office' }]);
 });
