@@ -4922,7 +4922,9 @@ app.get('/api/networks/:id/policy-options', async (req, res) => {
         const policySources = scope.anyGroup
             ? { canChoose: true, groups: allGroups, defaultIds }
             : { canChoose: scope.canChoose, groups: scope.allowed, defaultIds };
-        res.json({ groups: allGroups || scope.allowed, defaultProfileIds, policySources });
+        res.json(allGroups
+            ? { canChoose: true, groups: allGroups, defaultIds, defaultProfileIds, policySources }
+            : { canChoose: scope.canChoose, groups: scope.allowed, defaultIds, defaultProfileIds, policySources });
     } catch (err) {
         console.error('Error loading policy options:', err.message);
         res.status(500).json({ error: 'Internal server error' });

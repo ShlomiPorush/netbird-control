@@ -213,7 +213,8 @@ const resourceColumns = (
   {
     id: "has_policies",
     accessorFn: (resource) => (resource.policies?.length || 0) > 0,
-    filterFn: "equals",
+    filterFn: (row, columnId, value) =>
+      !!actions.policiesUnknown || row.getValue(columnId) === value,
   },
   {
     id: "actions",
