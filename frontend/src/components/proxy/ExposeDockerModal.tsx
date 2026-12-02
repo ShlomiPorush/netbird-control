@@ -75,8 +75,9 @@ export default function ExposeDockerModal({ clusters, onClose }: { clusters: Pro
   const networkListed = !!netId && editableNetworks.some((n) => n.id === netId);
   const detail = useNetworkDetail(networkListed ? netId : undefined);
   const routers = detail.data?.routers || [];
-  const routersListed = networkListed && !!detail.data && detail.data.routersListed !== false;
+  const routersListed = networkListed && detail.isSuccess && detail.data.routersListed !== false;
   const routersFailed = networkListed && !detail.isFetching && !routersListed;
+  const routersLoading = networkListed && detail.isFetching && !routersListed;
   const needsRouter = routersListed && routers.length === 0;
   const peers = options?.peersLoaded ? options.peers : [];
   const peersFailed = !optionsState.loading && !options?.peersLoaded;
@@ -196,7 +197,7 @@ export default function ExposeDockerModal({ clusters, onClose }: { clusters: Pro
                   />
                 </div>
 
-                {networkListed && detail.isFetching && !detail.data && <HelpText className="!mt-0">Loading the routing peers...</HelpText>}
+                {routersLoading && <HelpText className="!mt-0">Loading the routing peers...</HelpText>}
                 {routersFailed && (
                   <Callout variant="error" icon={<AlertTriangle size={14} className="shrink-0 relative top-[3px]" />}>
                     <span data-testid="expose-routers-failed">
