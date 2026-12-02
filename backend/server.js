@@ -4130,13 +4130,10 @@ app.post('/api/groups/:id/users', requireAdmin, async (req, res) => {
     }
 });
 
-// Networks list. Admins see all (with the AD groups granted edit access); regular
-// users see only the networks they may edit. Each item carries a `canEdit` flag.
 app.get('/api/networks', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         const [networks, grants] = await Promise.all([getNetworks(), getAllGrants()]);
-        // Resolve granted AD group ids → names for the admin UI
         let groupNames = {};
         if (viewer.isAdmin) {
             const adGroups = await getAdGroups().catch(() => []);
@@ -4149,13 +4146,11 @@ app.get('/api/networks', async (req, res) => {
                     ...n,
                     canEdit: canEditNetwork(viewer, n.id, grants),
                     canView: canViewNetwork(viewer, n.id, grants),
-                    grants: viewer.isAdmin ? grantedList.map(g => ({ id: g.id, name: groupNames[g.id] || g.id, access: g.access })) : undefined,
+                    grants: viewer.isAdmin ? grantedList.map(g => ({ id: g.id, name: groupNames[g.id] || g.id, access: g.access, policySource: g.policySource })) : undefined,
                 };
             })
             .filter(n => viewer.isAdmin || n.canView);
 
-        // Diagnostic: a non-admin who sees nothing while grants exist usually means a
-        // group-id mismatch (or Graph/NetBird groups not synced for this user).
         if (!viewer.isAdmin && out.length === 0) {
             const allGranted = [...new Set(Object.values(grants).flat().map(g => g.id))];
             if (allGranted.length) {
