@@ -12,8 +12,6 @@ const USERS = {
     manager: { perms: ['networks.manage'] },
     support: { perms: ['tenants.support'] },
     'proxy-editor': { groups: ['g-edit'], perms: ['proxy.manage'] },
-    'proxy-editor-peers': { groups: ['g-edit'], perms: ['proxy.manage', 'peers.all'] },
-    'proxy-manager': { perms: ['proxy.manage', 'networks.manage'] },
 };
 const GRANTS = {
     n1: [
@@ -27,7 +25,6 @@ const PEERS = [
     { id: 'p-own', user_id: 'editor' },
     { id: 'p-suffix', user_id: 'azure|editor' },
     { id: 'p-other', user_id: 'someone-else' },
-    { id: 'p-proxy', user_id: 'proxy-editor' },
 ];
 const NB_GROUPS = [{ id: 'nb-g-edit', name: 'Edit' }, { id: 'nb-g-edit-only', name: 'Edit Only' }, { id: 'nb-g-src', name: 'Source' }, { id: 'nb-other', name: 'Other' }];
 const peerOwners = [];
@@ -226,34 +223,11 @@ test('the network detail answers 502 when NetBird returns no network body', asyn
     }
 });
 
-const expose = (who, routerPeerId, headers) => h.call(who, 'POST', '/api/reverse-proxy-services/expose-container',
-    { networkId: 'n1', containerDomain: 'app.internal', serviceDomain: 'app.example.com', cluster: 'c1', port: 80, ...(routerPeerId ? { routerPeerId } : {}) }, headers);
-
-test('Expose Docker Container takes a routing peer only under the routers rule, before anything is created', async () => {
+test('Expose Docker Container takes any routing peer under Manage Reverse Proxy', async () => {
     peerOwners.length = 0; exposed.length = 0;
-    const own = await expose('proxy-editor', 'p-proxy');
-    assert.equal(own.status, 200, own.text);
-    const other = await expose('proxy-editor', 'p-other');
-    assert.equal(other.status, 403, other.text);
-    assert.equal(other.json.error, 'You can only add your own devices as routing peers.');
-    assert.deepEqual(exposed, ['p-proxy']);
-    assert.deepEqual(peerOwners, ['proxy-editor', 'proxy-editor']);
-});
-
-test('Expose Docker Container: View All Peers, admins, network managers and Tenant Support in a tenant take any peer', async () => {
-    for (const [who, headers] of [['proxy-editor-peers'], ['admin'], ['proxy-manager'], ['support', inTenant]]) {
-        peerOwners.length = 0; exposed.length = 0;
-        const r = await expose(who, 'p-other', headers);
-        assert.equal(r.status, 200, `${who}: ${r.text}`);
-        assert.deepEqual(exposed, ['p-other'], who);
-        assert.deepEqual(peerOwners, [], `${who} is not checked against a peer owner`);
-    }
-});
-
-test('Expose Docker Container without a routing peer checks no peer', async () => {
-    peerOwners.length = 0; exposed.length = 0;
-    const r = await expose('proxy-editor');
+    const r = await h.call('proxy-editor', 'POST', '/api/reverse-proxy-services/expose-container',
+        { networkId: 'n1', containerDomain: 'app.internal', serviceDomain: 'app.example.com', cluster: 'c1', port: 80, routerPeerId: 'p-other' });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(exposed, ['']);
+    assert.deepEqual(exposed, ['p-other']);
     assert.deepEqual(peerOwners, []);
 });

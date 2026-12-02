@@ -3006,7 +3006,7 @@ function networkEditCheck(viewer) {
 
 function proxyWriteRefusal(res, action, serviceId, err, keptStatuses, fallback) {
     const status = keptStatuses.includes(err.status) ? err.status : 502;
-    console.error('[proxy] %s %s failed: status %s', action, serviceId || '-', err.nbStatus || err.status || status);
+    console.error('[proxy] %s %s failed: status %s: %s', action, serviceId || '-', err.nbStatus || err.status || status, err.message);
     res.status(status).json({ error: err.message || fallback, ...(err.nbStatus ? { nbStatus: err.nbStatus } : {}) });
 }
 
@@ -3077,19 +3077,10 @@ app.delete('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async
     }
 });
 
-async function routingPeerRefusal(viewer, peerId) {
-    const owner = peerListOwner(viewer);
-    if (owner === null) return '';
-    await ensurePeersFresh();
-    return (await getAllPeers(owner)).some(x => x.id === String(peerId)) ? '' : 'You can only add your own devices as routing peers.';
-}
-
 app.post('/api/reverse-proxy-services/expose-container', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const viewer = await getViewer(req);
-        const refusal = req.body && req.body.routerPeerId ? await routingPeerRefusal(viewer, req.body.routerPeerId) : '';
-        if (refusal) return res.status(403).json({ error: refusal });
         const out = await exposeDockerService(req.body || {}, { canEditNetwork: networkEditCheck(viewer) });
         audit(viewer, 'proxy.expose', String((req.body && req.body.serviceDomain) || ''), {
             container: String((req.body && req.body.containerDomain) || ''),
@@ -4870,8 +4861,13 @@ app.post('/api/networks/:id/routers', async (req, res) => {
             return res.status(400).json({ error: 'a peer or at least one peer group is required' });
         }
         if (peer) {
-            const refusal = await routingPeerRefusal(viewer, peer);
-            if (refusal) return res.status(403).json({ error: refusal });
+            const owner = peerListOwner(viewer);
+            if (owner !== null) {
+                await ensurePeersFresh();
+                if (!(await getAllPeers(owner)).some(x => x.id === String(peer))) {
+                    return res.status(403).json({ error: 'You can only add your own devices as routing peers.' });
+                }
+            }
         } else if (!viewer.isAdmin && !managesNetworks(viewer)) {
             return res.status(403).json({ error: 'Only admins and network managers can add a peer group as a routing peer.' });
         }
