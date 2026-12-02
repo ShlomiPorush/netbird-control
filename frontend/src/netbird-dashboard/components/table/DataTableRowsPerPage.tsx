@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import Button from "@nb/components/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
 import { Table } from "@tanstack/react-table";

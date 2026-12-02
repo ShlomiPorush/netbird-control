@@ -21,6 +21,14 @@ To move to a newer upstream commit, run the script for the old commit and for th
 
 ## Changes made by hand after the import
 
+- `app/(dashboard)/group/page.tsx` (2026-12-02):
+  - The page is `/groups/:id` and reads the app's group detail and viewer instead of the group request and the permissions, group and routes providers. Loading shows a spinner, and a failed request shows "Group Not Found".
+  - The header shows the group's icon, its name and the in-use dot. For admins on an API-issued group other than `All`, a pencil opens the rename modal, which renames with the app's `useRenameGroup`.
+  - The tabs are Users, Peers, Policies, Resources, Network Routes, Nameservers, Zones and Setup Keys, with the counts from the group detail. `?tab=users|peers|policies|resources|routes|nameservers|zones|setup-keys` chooses the tab, and a change replaces the address. The default tab is Users, or Policies for `All`, and choosing the default tab removes the parameter. `All` keeps its Users, Peers and Setup Keys tabs.
+  - Membership changes and Add Policy need an admin and a group other than `All`. Create Resource and Add Setup Key need an admin.
+  - The Policies, Resources, Network Routes, Nameservers, Zones and Setup Keys tabs are the app's read-only tables (`components/groups/GroupReferenceSections.tsx`) instead of the dashboard's section modules.
+  - Uses React Router instead of `next/navigation` and `useRedirect`. Removed the page container and the restricted-access view.
+- `app/(dashboard)/groups/page.tsx` (2026-12-02): Reads the app's groups list and passes a failed first load to the table. Refresh asks the app to refresh from NetBird (`POST /api/refresh`) and reloads the groups. Removed the page container, the permissions provider, the restricted-access view and the lazy loading.
 - `app/(dashboard)/peer/page.tsx` (2026-12-01):
   - The page is `/peers/:id` and reads the app's peer detail and viewer instead of the peer, permissions, countries, routes and reverse proxy providers. A failed request shows "Peer Not Found", and loading shows the peer skeleton.
   - The tabs are Overview and Traffic Events, chosen by `?tab=overview|traffic`. Traffic Events shows the app's own traffic view inside an element with the `nb-legacy` class. Removed the network routes, accessible peers, services and remote jobs tabs.
@@ -37,6 +45,20 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The kind is `?kind=user-device|server`, user devices by default. A device owner sees all their devices without kinds. `?status=online|offline` sets the first status filter once.
   - Removed the page container (the shell provides it), the distributor redirect and the restricted-user install view.
   - Shows the loading state until the first load answers, also while it waits offline, and passes the error of a failed first load to the table, which then shows it instead of the getting-started card.
+- `app/(dashboard)/team/user/page.tsx` (2026-12-02):
+  - The page is `/users/:id` and reads the app's user detail and viewer instead of the users list, permissions and logged-in user providers. Loading shows a spinner, and a failed request (403 or 404) shows "User Not Found".
+  - The breadcrumb links to Users, or to Service Users for a service user, for admins. Other viewers see "My Account" without a link.
+  - The header shows the user's name, and for admins the app's actions instead of Cancel and Save Changes: Check Access (`/access?section=check&user=`, not for service users), Resend Invitation for an invited user, and Delete User for anyone but the owner and the viewer, with the app's confirmation that the user's devices are removed. After a delete the page opens `/users`.
+  - The two columns stack below `lg`. Below `sm` the name and e-mail wrap in full instead of being cut with a tooltip.
+  - The information card shows Name, E-Mail, Status from the app's status rules, the NetBird MFA row for admins (not for service users), the Block User switch for admins on anyone but the owner and the viewer, and Last login ("Never" when the user never signed in).
+  - Auto-assigned groups are a read-only list of group badges for every viewer, linked to the group page for admins, with "Not a member of any group." when empty. The role is the role selector, disabled. Removed the group selector, role editing, the owner-role rule and the save request.
+  - The peers come from the user detail. Removed the access tokens tab and its modal, and the tabs.
+  - Uses React Router instead of `next/navigation` and `useRedirect`.
+- `app/(dashboard)/team/users/page.tsx` (2026-12-02):
+  - One page serves both tabs: `/users` for Users and `/users?tab=service-users` for Service Users, with the heading and description of the dashboard's service users page on that tab. `/users?tab=groups` opens `/groups`.
+  - Reads the app's users list and groups instead of the users fetches, the groups provider and the permissions provider, and splits the list by `is_service_user`. A failed first load is passed to the table.
+  - Refresh asks the app to refresh from NetBird (`POST /api/refresh`) and reloads the users.
+  - Removed the page container, the restricted-access view, the identity provider and account MFA cards and the lazy loading.
 - `app/globals.css` (2026-12-01):
   - Removed `@import 'tailwindcss'` and `@custom-variant dark`. The app's stylesheet imports Tailwind once, defines its own dark variant, and imports this file.
   - Removed the tokens whose values equal the app's: the text line heights and the `netbird` and `nb-blue` palettes. Removed the Tailwind v3 base rules that the app already has.
@@ -50,6 +72,11 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `assets/countries/RoundedFlag.tsx` (2026-12-01): Uses `img` with the app's `/flags/4x3` files instead of `next/image`. Removed the unused React import.
 - `assets/icons/CircleIcon.tsx`, `components/NoPeersGettingStarted.tsx`, `components/skeletons/SkeletonTable.tsx`, `components/table/DataTableHeadingPortal.tsx`, `components/table/DataTableRefreshButton.tsx`, `components/table/DataTableResetFilterButton.tsx`, `components/table/filters/CheckboxListPicker.tsx`, `components/table/filters/GroupsPicker.tsx`, `components/table/filters/RadioPicker.tsx`, `components/table/filters/StatusPicker.tsx`, `components/table/filters/UsersPicker.tsx`, `components/ui/MemoizedNetBirdIcon.tsx`, `components/ui/NotificationCountBadge.tsx`, `modules/peers/PeerOperatingSystemIcon.tsx`, `modules/users/SmallUserAvatar.tsx` (2026-12-01): Removed the unused React import.
 - `assets/icons/NetBirdIcon.tsx`, `modules/peers/PeerOSCell.tsx` (2026-12-01): Use `img` instead of `next/image`.
+- `cloud/mfa/UserMFAListItem.tsx` (2026-12-02):
+  - Takes the user and resets MFA with the app's `useResetUserMfa` and confirmation dialog. A failed reset shows the server's message. Removed the auth service requests, the account MFA lookup, the status text, the Activate link, the toasts and the permission check; the page decides when the row shows.
+  - On a device without hover the help opens on tap in a popover.
+  - When the app reports that MFA reset is not available (`mfa_supported: false`), the button is disabled and the reason shows as text beside it.
+  - The label stays on one line.
 - `cloud/msp/MSPTenantsSwitcher.tsx` (2026-12-01):
   - Takes the tenants, the MSP account, the current account and a select callback as props, instead of reading the MSP, billing and application providers. The caller decides when the switcher shows.
   - Defines `TenantListItem` locally.
@@ -68,6 +95,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The overlay uses `fixed inset-0` instead of `nb-overlay-inset`, whose rule is not included, and the comment about that class is removed.
   - Uses index access instead of `Array.at`, which the app's TypeScript target does not include.
 - `components/CopyToClipboardText.tsx` (2026-12-01): Renders a button instead of a `div`, so the keyboard reaches it, and shows its icon on keyboard focus as on hover.
+- `components/PeerGroupSelector.tsx` (2026-12-02): Reduced to the groups list. It takes the groups as a prop and selects existing groups only. Removed the peers, resources and clusters tabs, the type-and-Enter group creation, the groups provider, the peers and resources requests, the policy, user and route counters, the peer-count badges and the disabled-group tooltip. The search placeholder reads "Search groups...".
 - `components/SidebarItem.tsx` (2026-12-01):
   - Uses React Router's `useLocation` and `useNavigate` instead of `next/navigation` and the navigation guard.
   - A non-exact item is active on its own path and the paths below it, instead of on every path that contains its text.
@@ -85,16 +113,17 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Setting the search to empty through the table, as a Reset button does, also remounts the search box, so the typed text and a pending debounced search are dropped.
 - `components/table/DataTableGlobalSearch.tsx` (2026-12-01): Removed the Mod+K shortcut and its label, because Mod+K opens the app's search.
 - `components/table/DataTableHeader.tsx` (2026-12-01): Removed the server-pagination sort sync and its `name` prop. Imports `Column` from `@tanstack/react-table`.
-- `components/table/DataTableRowsPerPage.tsx` (2026-12-01): Offers 10, 25, 50 and 100 rows. The items sit in a `CommandList`, and opening the menu focuses the command root, so the arrow keys and Enter work.
+- `components/table/DataTableRowsPerPage.tsx` (2026-12-02): Offers 10, 25, 50 and 100 rows. The items sit in a `CommandList`, and opening the menu focuses the command root, so the arrow keys and Enter work.
+- `components/ui/AddGroupButton.tsx` (2026-12-02): Creates the group with the app's `useCreateGroup` and then opens `/groups/:id`. A refusal shows the server's message in the modal, and the button shows the pending state. The name is trimmed and limited to 100 characters, and Enter creates the group. Removed the toast, the SWR refresh and the permission check; the caller decides when the button shows.
 - `components/ui/AddPeerDropdown.tsx` (2026-12-01): Offers User Device and Server only. Removed the peers fetch, the OIDC user and the first-run flag. The menu closes when an item opens the modal, so Escape and the trigger act on the modal and the menu as expected. Closing the modal asks the app to refresh and reloads the peers.
 - `components/ui/DarkModeToggle.tsx` (2026-12-01): Reads and sets the app's theme (`@/contexts/ThemeContext`, where "System" means no stored choice). Removed the "Beta" badge.
 - `components/ui/GroupBadge.tsx` (2026-12-01): The group page is a React Router link to `/groups/:id` (with `?tab=`) instead of a push to `/group?id=`. The click handler runs only when one is given.
-- `components/ui/GroupBadgeIcon.tsx` (2026-12-01): Identifies the group from the `id` and `issued` it is given. Removed the groups provider lookup and the unused React import.
+- `components/ui/GroupBadgeIcon.tsx` (2026-12-02): Identifies the group from the `id` and `issued` it is given. A group issued by an integration whose `id` names no known provider shows a workflow icon instead of the folder. Removed the groups provider lookup and the unused React import.
 - `components/ui/LoginExpiredBadge.tsx` (2026-12-01): Reads "Login Required".
-- `components/ui/MultipleGroups.tsx` (2026-12-01): Links follow `disableRedirect` instead of the permissions provider. Removed the users stack, the resources count and the description prop. On a device without hover the list opens on tap in a popover.
+- `components/ui/MultipleGroups.tsx` (2026-12-02): Links follow `disableRedirect` instead of the permissions provider. A list that redirects to the Resources tab shows each group's resource count. Removed the users stack and the description prop. On a device without hover the list opens on tap in a popover.
 - `components/ui/NoResults.tsx` (2026-12-01): The reset button calls `onResetFilters` only, without rewriting the address.
 - `components/ui/PageNotFound.tsx` (2026-12-01): Renders in the page flow without its own page container. Go Back uses React Router and opens the home page when there is no page to go back to. The card is full width below `md`.
-- `components/ui/PeerCountBadge.tsx` (2026-12-01): Shows the group's `peers_count` and links to `/groups/:id?tab=peers` through React Router. Removed the groups provider, the resource count and the exception that kept the `All` group from linking.
+- `components/ui/PeerCountBadge.tsx` (2026-12-02): Shows the group's `peers_count` and links to `/groups/:id?tab=peers` through React Router, or with `tab="resources"` shows `resources_count` and links to the Resources tab. Removed the groups provider and the exception that kept the `All` group from linking.
 - `components/ui/TextWithTooltip.tsx` (2026-12-01): Removed the unused React default import.
 - `components/ui/UserAvatar.tsx` (2026-12-01): Removed the external profile picture, so the initials avatar always shows.
 - `components/ui/UserDropdown.tsx` (2026-12-02):
@@ -103,6 +132,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Below the theme toggle, a Credits item opens the app's credits page and a Version item opens the source code of the running version, instead of the version info in the navigation.
 - `contexts/ApplicationProvider.tsx` (2026-12-01): Reduced to a context that the shell fills: the mobile navigation, the collapsed sidebar and the user. Removed the OIDC user, the users preload, the latest-release fetch and the API parameters.
 - `hooks/useCopyToClipboard.ts` (2026-12-01): Removed the toast and the `options` parameter. Copies with the app's `copyText`, which falls back to a hidden text area where the clipboard API is not available, and reports a copy only when it worked. The wrapper's element type is a type parameter.
+- `interfaces/User.ts` (2026-12-02): Reduced to the `Role` enum. The app's own user types describe the data.
 - `layouts/Header.tsx` (2026-12-02):
   - Shows the caller's `brand` (the app's icon and name) instead of the NetBird logo, so the app is not mistaken for the NetBird dashboard and each instance shows its own name.
   - Removed the announcement banner, the help and support menu, the MSP and distributor transfer modals and the assistant button.
@@ -116,6 +146,40 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Removed the padding for the collapsed rail, because the rail keeps its width in the layout.
   - Added `min-w-0`.
 - `modules/common-table-rows/LastTimeRow.tsx` (2026-12-01): Accepts a date string.
+- `modules/groups/AssignPeerToGroupModal.tsx` (2026-12-02): Lists the app's peers that are not in the group, with search by name, IP, owner or OS, and passes the selected peer ids to the caller. The modal stays open with the pending state until the change is saved, and a failed request shows the server's message in the modal. The header checkbox selects the current page. Below `md` the rows show as selectable cards and the search takes the full width. Removed the group name header and its rename modal, the save request, the toast, the users provider, the preselected members and the hidden columns.
+- `modules/groups/AssignUserToGroupModal.tsx` (2026-12-02): Lists the app's users that are neither service users nor in the group, with search by name, e-mail or role, and passes the selected user ids to the caller. The modal stays open with the pending state until the change is saved, and a failed request shows the server's message in the modal. The header checkbox selects the current page. Status and Last Login use the app's user rules. Below `md` the rows show as selectable cards and the search takes the full width.
+- `modules/groups/EditGroupNameModal.tsx` (2026-12-02): Checks for a duplicate name against the app's groups list. Saves through the caller's callback, shows a refusal in the modal and shows the pending state. The name is trimmed and limited to 100 characters, and Enter saves.
+- `modules/groups/GroupsMultiSelect.tsx` (2026-12-02): Deletes the selected groups with the app's `useBulkDeleteGroups` after the app's confirmation. A dialog lists the groups that the server could not delete, and a failed request shows the server's message. Removed the request per group, the toast, the groups provider and the permission check.
+- `modules/groups/details/GroupDetailsRemoveCell.tsx` (2026-12-02): Reduced to the Remove button. It takes the callback and a disabled state and does not pass the click to the row. Removed the peer and user variants and their providers.
+- `modules/groups/details/GroupDetailsTableContainer.tsx` (2026-12-02): Uses the `p-default` padding.
+- `modules/groups/details/GroupPeersSection.tsx` (2026-12-02): Assigning and removing stay locked while a peer change is saving or the group is reloading, so a second change is always built from the current members.
+  - Shows the group's peers from the app's group detail: Name with the owner, Address, OS with the version, Owner, Last Seen and Remove. Search covers name, IP, DNS label, owner and OS, and Refresh asks the app to refresh from NetBird. A row opens `/peers/:id`.
+  - Assign Peers and Remove save the group's full peer list, built from the group detail, with the app's `useSetGroupPeers`. Remove asks for confirmation. Removing the selection takes the selected rows of the current page only. A refusal shows the server's message.
+  - The selection, Assign Peers and Remove show only when the caller allows changes.
+  - Below `md` the rows show as the app's cards. The table scrolls inside its card instead of widening the page, the cells use a smaller padding, and the Name, Address and Owner columns shrink and truncate.
+  - Removed the group and permissions providers and the Install NetBird button.
+- `modules/groups/details/GroupUsersSection.tsx` (2026-12-02):
+  - Shows the group's users from the app's group detail in its own table: Name, Role, Status, a read-only Blocked badge, Last Login and Remove. Search covers name, e-mail and role, and Refresh asks the app to refresh from NetBird. A row opens `/users/:id`.
+  - Assign Users and Remove change the membership with the app's `useAssignGroupUsers`. A dialog lists the users that the server could not add or remove, and a failed request shows the server's message. Remove asks for confirmation. Removing the selection takes the selected rows of the current page only.
+  - The selection, Assign Users and Remove show only when the caller allows changes.
+  - Below `md` the rows show as the app's cards. The table scrolls inside its card instead of widening the page, and the cells use a smaller padding.
+  - Removed the dashboard's users table, the block switch, the Invite User button and the group and permissions providers.
+- `modules/groups/table/GroupsActionCell.tsx` (2026-12-02): The menu offers View Details and, for admins, Delete. Delete follows the app's rules: the `All` group and groups that a policy, resource, route, nameserver, zone or setup key references cannot be deleted, and the menu shows the reason as text. Delete asks for confirmation with the group's peer and user counts, deletes with the app's `useDeleteGroup` and shows a refusal. The menu also shows for `All`. Removed Rename, the group and permissions providers and the tooltips.
+- `modules/groups/table/GroupsCountCell.tsx` (2026-12-02): Uses React Router instead of `next/navigation`.
+- `modules/groups/table/GroupsNameCell.tsx` (2026-12-02): Opens `/groups/:id` through React Router without passing the click to the row, and the name truncates inside the cell.
+- `modules/groups/table/GroupsTable.tsx` (2026-12-02):
+  - Takes the app's groups list, which already holds the eight counts, and a refresh callback instead of `useGroupsUsage`.
+  - The in-use dot, the Usage filter, deletion and the bulk selection follow the app's rules (`components/groups/groupRules.ts`): a group is in use when any count is above zero, and `All` and groups with references cannot be deleted. A disabled checkbox shows the reason as its tooltip. The selection needs an admin.
+  - The count badges link to the group's tab and show for every group, `All` included.
+  - Search covers the name only. Filters, rows per page and Refresh sit in the toolbar. Filters and search are not kept; sorting and paging are kept as upstream keeps them.
+  - The bulk Delete takes the selected rows of the current page only.
+  - A row opens the group, except on the checkbox, the count badges and the menu. Below `md` the rows show as the app's cards. A failed first load shows the error with a Refresh button, and an empty list offers Create Group.
+  - Removed the group and permissions providers and `useGroupsUsage`.
+- `modules/peer/MinimalPeersTable.tsx` (2026-12-02):
+  - Takes the app's peers and a refresh callback instead of SWR and the permissions provider. A row opens `/peers/:id`.
+  - Search covers name, IP and DNS label. The Online and Offline buttons use a filter that keeps the false value, and All shows every peer.
+  - The OS column is a Version column with the version and OS, as on the Peers page.
+  - Shows 25 rows per page. Below `md` the rows show as the app's cards. Removed the selection column.
 - `modules/peer/PeerExpirationSettings.tsx` (2026-12-01): Shows the peer's Session Expiration and Require login after disconnect settings read-only, with the app's descriptions. Removed the update request, the toasts, the account settings and the permissions provider.
 - `modules/peer/PeerExpirationToggle.tsx` (2026-12-01): A read-only switch that takes the value, title and description. Removed the permission, setup-key and global-setting tooltips.
 - `modules/peer/PeerIssueIcon.tsx` (2026-12-01): Takes the state and message from the app's compliance rules, with the bypass expiry, the temporary device note and the reason. Removed the bypass, integrations and disapproval-reason modules.
@@ -139,11 +203,37 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - The setup key comes from the app's `useCreateSetupKey`, held in `SetupModalContent`: one key per opened modal, with the pending state and the error shared by every tab. The error shows in the modal.
   - Removed the toasts, the first-run greeting, the OIDC user, the auto-group and key-name props and the Matomo flow.
   - The server flow is titled "Install NetBird with Setup Key" before a key exists. The copy button uses the app's `copyText` and shows a check only when the copy worked.
+- `modules/users/table-cells/UserActionCell.tsx` (2026-12-02): Shows Resend for an invited user and the menu with Delete when the caller allows it. Delete uses the app's confirmation text and `useDeleteUser`, and a failure shows the server's message. Removed approve, reject, block and unblock, the toasts and the permission provider.
+- `modules/users/table-cells/UserBlockCell.tsx` (2026-12-02): Blocks and unblocks with the app's `useSetUserBlocked`. Both directions ask for confirmation, and a refusal shows the server's message. The page decides when the switch shows. Removed the toasts and the permission provider.
+- `modules/users/table-cells/UserNameCell.tsx` (2026-12-02): Uses the app's user and status rules and takes `isCurrent` from the caller. Shows the e-mail as the name when there is no name. The cell is at most 300 pixels wide and truncates. Removed the identity provider lookup and its badge.
+- `modules/users/table-cells/UserRoleCell.tsx` (2026-12-02): Uses the app's user type and shows "-" when there is no role. Removed the unused React import.
+- `modules/users/table-cells/UserStatusCell.tsx` (2026-12-02): Uses the app's status rules. Only the Invited status has a help tooltip, which opens on tap in a popover on a device without hover. Removed the local-auth and pending-approval tooltips and the account provider.
+- `modules/users/UserInviteModal.tsx` (2026-12-02):
+  - Sends the invitation with the app's `useInviteUser` (name, e-mail, role and auto-assigned groups). A failed invitation shows the server's message in the modal, and the button shows the pending state.
+  - The groups come from the app's groups list without `All`. The modal preselects the account's saved default groups once, dropping groups that no longer exist, and offers "Save Selection As Default" when the selection differs (`useSaveInviteDefaultGroups`).
+  - The role list offers Admin, Network Admin, Auditor and User.
+  - The name is limited to 100 characters, the e-mail is checked with the app's looser pattern instead of `validator.isValidEmail`, and Enter in the e-mail field sends the invitation. A line under the fields says that NetBird e-mails the invitation.
+  - Removed the self-hosted create-user and invite-link modes, the success modal, the toasts, the Matomo `flow` prop and the group helper.
+  - Uses `img` instead of `next/image`.
+- `modules/users/UserPeersSection.tsx` (2026-12-02): Takes the user's peers and a refresh callback instead of fetching every peer.
+- `modules/users/UserResendInviteButton.tsx` (2026-12-02): Takes the user id, e-mail, label and size, and resends with the app's `useResendInvite`. It shows "Sent" for 2 seconds after success and "Failed" with the server's message as its title for 4 seconds after a failure. Removed the toast and the permission check; the caller decides when it shows.
+- `modules/users/UserRoleSelector.tsx` (2026-12-02): Lists the general roles only, without the category tabs. Removed the ownership transfer confirmation, the MSP, logged-in user and Agent Network providers and the `currentUser` prop. A disabled selector keeps full opacity and hides the chevron, and a role without an entry shows its name.
+- `modules/users/UsersTable.tsx` (2026-12-02):
+  - Serves the Users and Service Users tabs with the same columns, search, filter and sorting. Takes the app's users and groups and a refresh callback instead of SWR and the providers.
+  - Status, its filter and its sorting use the app's status rules (Blocked, then Pending, then Invited, then Active). The only filter is Status; removed the Role and Groups filters and the pending-approval filter.
+  - Search covers name, e-mail and role. The viewer's own row is matched by user id or e-mail.
+  - The Groups column shows the auto-assigned groups with `MultipleGroups` and sorts by their count. Last Login shows "-" for a user who never signed in.
+  - The row actions are Resend for an invited user and a menu with Delete for anyone but the owner and the viewer.
+  - Each tab keeps its own sorting and paging in local storage; filters and search are not kept. Rows per page sit in the toolbar, and below `md` the rows show as the app's cards.
+  - The Invite User button shows on the Users tab only. The empty Service Users tab says that service users created in NetBird appear there. A failed first load shows the error with a Refresh button.
+  - Removed the invites table and its toggle, the add-user mode, the local-auth tooltip, the identity providers and the selection column.
+- `modules/users/UsersTabs.tsx` (2026-12-02): The tabs link to `/users` and `/users?tab=service-users` through React Router. Removed the permission check and the navigation guard. Uses the `p-default` padding.
 - `utils/helpers.ts` (2026-12-01): Removed `validator.isValidUrl`, which no retained file calls and whose pattern can backtrack exponentially.
 - `utils/netbird.ts` (2026-12-01): Reduced to the `netbird up` command and the package links, with no management URL, because the app manages NetBird Cloud.
 
 ## Assets
 
+- `assets/avatars/009.jpg`, `assets/avatars/030.jpg`, `assets/avatars/063.jpg`, `assets/avatars/086.jpg` (2026-12-02): the avatar pictures of the Invite User modal, from the same commit, unchanged.
 - `assets/netbird.svg`: the NetBird logo file from the same commit, unchanged. "NetBird" and its logo belong to their owner.
 - `assets/app-store-badge.png`, `assets/google-play-badge.png`, `assets/os-icons/apple.svg`, `assets/os-icons/FreeBSD.png`: the store badges and operating system logos from the same commit, unchanged. They belong to their owners.
 - Font: the dashboard's Inter font file is not included. The app uses the Inter font it already bundles (see the root `NOTICE`).

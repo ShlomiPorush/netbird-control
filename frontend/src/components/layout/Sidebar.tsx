@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 import { TROUBLESHOOT_ITEM, useNavSections } from './navigation';
 
 function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
-  const sections = useNavSections();
+  const sections = useNavSections('legacy');
   const TroubleshootIcon = TROUBLESHOOT_ITEM.icon;
   return (
     <>

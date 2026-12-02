@@ -1,4 +1,4 @@
-import { Home, Activity, ShieldCheck, Shield, Users, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay } from 'lucide-react';
+import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay } from 'lucide-react';
 import { useViewer } from '@/contexts/ViewerContext';
 import { usePendingRequestCount, useMspStatus } from '@/lib/queries';
 import { getTenantMode } from '@/lib/api';
@@ -18,7 +18,10 @@ interface NavItem {
   end?: boolean;
   badge?: 'pendingRequests' | 'remoteSessions';
   remoteAccess?: boolean;
+  shell?: Shell;
 }
+
+export type Shell = 'nb' | 'legacy';
 
 interface NavSection {
   title?: string;
@@ -49,7 +52,9 @@ const NAV: NavSection[] = [
     title: 'Identity',
     items: [
       { to: '/peers', label: 'Peers', icon: MonitorSmartphone, visibleInTenantMode: true },
-      { to: '/users', label: 'Users & Groups', icon: Users, adminOnly: true, visibleInTenantMode: true },
+      { to: '/users', label: 'Users & Groups', icon: Users, adminOnly: true, visibleInTenantMode: true, shell: 'legacy' },
+      { to: '/users', label: 'Users', icon: Users, adminOnly: true, visibleInTenantMode: true, shell: 'nb' },
+      { to: '/groups', label: 'Groups', icon: FolderGit2, adminOnly: true, visibleInTenantMode: true, shell: 'nb' },
     ],
   },
   {
@@ -81,7 +86,7 @@ const NAV: NavSection[] = [
 
 export const TROUBLESHOOT_ITEM = { to: '/troubleshoot', label: 'Troubleshoot', icon: Stethoscope };
 
-export function useNavSections(): VisibleNavSection[] {
+export function useNavSections(shell: Shell): VisibleNavSection[] {
   const { restricted, tenantAdmin, canApprove, can, canCheckAccess, viewer } = useViewer();
   const mspAvailable = !!useMspStatus(!restricted).data?.available;
   const inTenantMode = !!getTenantMode();
@@ -89,6 +94,7 @@ export function useNavSections(): VisibleNavSection[] {
   const openSessions = useRemoteSessions().count;
 
   const visible = (n: NavItem) => {
+    if (n.shell && n.shell !== shell) return false;
     if (inTenantMode && !n.visibleInTenantMode) return false;
     if (n.mspOnly && (!mspAvailable || restricted)) return false;
     if (n.remoteAccess) return !!viewer?.remoteAccess;

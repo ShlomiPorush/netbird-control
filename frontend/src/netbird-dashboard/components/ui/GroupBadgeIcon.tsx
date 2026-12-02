@@ -1,5 +1,5 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
-import { FolderGit2 } from "lucide-react";
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+import { FolderGit2, Workflow } from "lucide-react";
 import EntraIcon from "@nb/assets/icons/EntraIcon";
 import GoogleIcon from "@nb/assets/icons/GoogleIcon";
 import JumpcloudIcon from "@nb/assets/icons/JumpcloudIcon";
@@ -25,6 +25,7 @@ export const GroupBadgeIcon = ({
     isJWTGroup,
     isJumpcloudGroup,
     isOIDCGroup,
+    isIntegrationGroup,
   } = useGroupIdentification({ id, issued });
 
   if (isGoogleGroup)
@@ -38,6 +39,8 @@ export const GroupBadgeIcon = ({
   if (isOIDCGroup)
     return <OIDCIcon size={size} className={"shrink-0 mr-0.5"} />;
   if (isJWTGroup) return <JWTIcon size={size} className={"shrink-0"} />;
+  if (isIntegrationGroup)
+    return <Workflow size={size} className={"shrink-0"} />;
 
   return <FolderGit2 size={size} className={"shrink-0"} />;
 };
