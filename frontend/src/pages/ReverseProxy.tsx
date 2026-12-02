@@ -266,7 +266,7 @@ export default function ReverseProxy() {
         description="Your NetBird Cloud ingress services, and access logs for every request that went through them."
       />
 
-      {status.isLoading ? <LoadingState /> : (status.isError && !status.data) || status.data?.readError ? (
+      {status.isLoading ? <LoadingState /> : (status.isError && !status.data) || (status.data?.readError && !services.length) ? (
         <div className="flex flex-col items-center">
           <EmptyState title="NetBird Couldn't Be Reached" hint="Refresh to try again." icon={<Globe size={22} />} />
           <Button variant="secondary" onClick={refreshNow} disabled={refreshing}><RefreshCw size={15} className={cn(refreshing && 'animate-spin')} /> Refresh</Button>
