@@ -129,10 +129,10 @@ const CheckContent = ({ value, onChange, disabled }: Props) => {
           {CERT_MOBILE_NOTE}
         </Callout>
         {inspection.isError && (
-          <p className={"text-xs text-red-500"}>
+          <div className={"text-xs text-red-500"}>
             Couldn&apos;t check the certificates -{" "}
             {(inspection.error as Error).message}
-          </p>
+          </div>
         )}
         {certificates.length > 0 && (
           <div className={"mb-2 flex flex-col gap-4 w-full"}>
