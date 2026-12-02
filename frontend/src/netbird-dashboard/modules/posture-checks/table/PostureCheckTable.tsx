@@ -121,6 +121,7 @@ export default function PostureCheckTable({
 }: Props) {
   const path = useLocation().pathname;
 
+  // Default sorting state of the table
   const [sorting, setSorting] = useLocalStorage<SortingState>(
     "netbird-table-sort" + path,
     [
