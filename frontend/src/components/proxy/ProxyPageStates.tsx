@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, RefreshCcw } from 'lucide-react';
 import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
 import Button from '@nb/components/Button';
@@ -25,14 +25,7 @@ export function useProxyStatusRefresh(alsoDomains = false) {
   return { refresh, refreshing };
 }
 
-export type ProxyPageState = 'loading' | 'unavailable' | 'unreachable' | 'ready';
-
-export function proxyPageState(status: UseQueryResult<ReverseProxyStatus>): ProxyPageState {
-  if (status.isPending) return 'loading';
-  if (!status.data || status.data.readError) return 'unreachable';
-  if (!status.data.available) return 'unavailable';
-  return 'ready';
-}
+export { proxyPageState, type ProxyPageState } from '@/lib/proxyPages';
 
 export function ProxyNotAvailable() {
   return (

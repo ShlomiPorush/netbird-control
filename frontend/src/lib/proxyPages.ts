@@ -210,3 +210,18 @@ export function openLogPair(
 export function closeLogPair(state: LogFilterState): LogFilterState {
   return { summary: state.summary, pair: null };
 }
+
+export type ProxyPageState = 'loading' | 'unavailable' | 'unreachable' | 'ready';
+
+export interface ProxyStatusQuery {
+  isPending: boolean;
+  isError: boolean;
+  data?: { available: boolean; readError?: boolean };
+}
+
+export function proxyPageState(status: ProxyStatusQuery): ProxyPageState {
+  if (status.isPending) return 'loading';
+  if (status.isError || !status.data || status.data.readError) return 'unreachable';
+  if (!status.data.available) return 'unavailable';
+  return 'ready';
+}

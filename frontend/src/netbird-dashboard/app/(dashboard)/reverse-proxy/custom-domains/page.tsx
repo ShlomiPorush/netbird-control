@@ -29,6 +29,8 @@ export default function ReverseProxyDomainsPage() {
     domainsQ.isError && !domainsQ.data
       ? domainsQ.error?.message || "Couldn't read the domains from NetBird. Try again."
       : undefined;
+  const unreachable =
+    state === "unreachable" || (domainsQ.isError && !!domainsQ.data);
 
   return (
     <PageContainer>
@@ -47,7 +49,7 @@ export default function ReverseProxyDomainsPage() {
         </Paragraph>
       </div>
 
-      {state === "unreachable" && (
+      {unreachable && (
         <ProxyUnreachableCallout onRefresh={refresh} refreshing={refreshing} />
       )}
       {state === "unavailable" ? (

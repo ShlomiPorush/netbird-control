@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeLogFilters, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
+import { changeLogFilters, proxyPageState, clampPageIndex, leftoverResourcesNotice, closeLogPair, deleteServiceConfirm, logFiltersFromColumns, NO_LOG_FILTERS, openLogPair, pairColumnFilters, viewLogFilters, lastPageIndex, legacyProxyPath, nextPairLimit, pairLogFilters, PAIR_EXPANSION_LIMIT, serviceMatches, serviceStatus, toggleServiceConfirm } from '../src/lib/proxyPages.ts';
 
 const base = { status: 'failed', method: 'GET', userId: '', location: '10.0.0', from: '2026-12-01T00:00:00.000Z' };
 
@@ -161,4 +161,14 @@ test('a delete that left network resources behind names them and points to Netwo
   assert.equal(notice.message, "The service was deleted, but these network resources couldn't be deleted: a.internal, b.internal. Delete them in Networks.");
   assert.equal(notice.danger, false);
   assert.doesNotMatch(notice.title + notice.message, /[–—]/);
+});
+
+test('a failed status request shows NetBird as unreachable, also when older data is still cached', () => {
+  const data = { available: true, clusters: [], services: [] };
+  assert.equal(proxyPageState({ isPending: true, isError: false, data: undefined }), 'loading');
+  assert.equal(proxyPageState({ isPending: false, isError: false, data }), 'ready');
+  assert.equal(proxyPageState({ isPending: false, isError: true, data }), 'unreachable');
+  assert.equal(proxyPageState({ isPending: false, isError: true, data: undefined }), 'unreachable');
+  assert.equal(proxyPageState({ isPending: false, isError: false, data: { ...data, readError: true } }), 'unreachable');
+  assert.equal(proxyPageState({ isPending: false, isError: false, data: { ...data, available: false } }), 'unavailable');
 });
