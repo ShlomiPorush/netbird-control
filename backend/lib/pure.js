@@ -181,7 +181,7 @@ function proxyTargetKey(t) {
     const p = String((t && t.path) || '').trim();
     const path = !p || p === '/' ? '/' : (p.startsWith('/') ? p : `/${p}`);
     const type = (t && t.target_type) || '';
-    const host = type === 'cluster' ? String((t && t.host) || '').trim().toLowerCase() : '';
+    const host = type === 'cluster' || type === 'subnet' ? String((t && t.host) || '').trim().toLowerCase() : '';
     return `${type}|${(t && t.target_id) || ''}|${host}|${path}`;
 }
 // What mergeProxyTargets would carry from `e` onto `t` (keys `t` sets itself are excluded).

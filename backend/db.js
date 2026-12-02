@@ -2059,7 +2059,7 @@ async function updateProxyService(id, patch = {}, opts = {}) {
         const materialized = await materializeContainerTargets(plan);
         created = materialized.created;
         if (setsEnabled && mode === 'disable') linked = linked.concat(created.map(c => ({ rid: c.resourceId, networkId: c.networkId, r: { name: c.address } })));
-        try { body.targets = keepStoredUpstream(raw.targets, patch.targets, mergeProxyTargets(raw.targets, materialized.targets.map(buildProxyTarget))); }
+        try { body.targets = mergeProxyTargets(raw.targets, keepStoredUpstream(raw.targets, patch.targets, materialized.targets.map(buildProxyTarget))); }
         catch (e) { await rollbackContainerResources(created); throw e; }
     }
     if (patch.passHostHeader !== undefined) body.pass_host_header = !!patch.passHostHeader;
@@ -2084,7 +2084,6 @@ async function updateProxyService(id, patch = {}, opts = {}) {
     return { id, syncedResources: done, failedResources: failed };
 }
 
-// A service's resource-targets (host/domain/subnet ids) - peers and direct/cluster targets excluded.
 function proxyResourceTargetIds(svc) {
     return [...new Set((Array.isArray(svc && svc.targets) ? svc.targets : [])
         .filter(t => t && ['host', 'domain', 'subnet'].includes(t.target_type) && t.target_id)

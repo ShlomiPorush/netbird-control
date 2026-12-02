@@ -89,6 +89,23 @@ test('a subnet target keeps its stored host when the full list is sent, also aft
     }
 });
 
+test('custom headers stay with their subnet host when another target takes over its Location', async () => {
+    const secretHeader = { 'X-Upstream-Key': crypto.randomBytes(8).toString('hex') };
+    store(base({ targets: [subnet({ path: '/a', options: { custom_headers: secretHeader } }), subnet({ host: '10.1.0.6', path: '/b' })] }));
+    await updateProxyService('s1', { targets: [edited(subnet({ host: '10.1.0.6', path: '/b' }), { path: '/a' })] });
+    const [t] = put().targets;
+    assert.equal(t.host, '10.1.0.6');
+    assert.equal(t.path, '/a');
+    assert.equal((t.options || {}).custom_headers, undefined);
+});
+
+test('custom headers stay on their subnet target when it is saved unchanged', async () => {
+    const secretHeader = { 'X-Upstream-Key': crypto.randomBytes(8).toString('hex') };
+    store(base({ targets: [subnet({ path: '/a', options: { custom_headers: secretHeader } })] }));
+    await updateProxyService('s1', { targets: [edited(subnet({ path: '/a' }))] });
+    assert.deepEqual(put().targets[0].options.custom_headers, secretHeader);
+});
+
 test('a peer with Direct Upstream keeps its type, host and direct_upstream', async () => {
     store(base({ targets: [peerDirect()] }));
     await updateProxyService('s1', { targets: [edited(peerDirect())] });
