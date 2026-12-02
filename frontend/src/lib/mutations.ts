@@ -56,7 +56,7 @@ export function useDeleteResource(networkId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (rid: string) => api.del(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
       qc.invalidateQueries({ queryKey: ['access-profiles'] });
@@ -112,8 +112,9 @@ export function useMergeResources(networkId: string) {
 export function useCreateNetwork() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { name: string; description?: string }) => api.post<{ id: string }>('/api/networks', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['networks'] }),
+    networkMode: 'always',
+    mutationFn: (payload: { name: string; description?: string }) => api.post<{ id?: string }>('/api/networks', payload),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['networks'] }),
   });
 }
 
@@ -143,9 +144,10 @@ export function useDeleteNetwork() {
 export function useCreateRouter(networkId: string) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: 'always',
     mutationFn: (payload: { peer?: string; peerGroups?: string[]; metric: number; masquerade: boolean; enabled: boolean }) =>
       api.post(`/api/networks/${encodeURIComponent(networkId)}/routers`, payload),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
     },
@@ -156,7 +158,7 @@ export function useDeleteRouter(networkId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (rid: string) => api.del(`/api/networks/${encodeURIComponent(networkId)}/routers/${encodeURIComponent(rid)}`),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
     },
