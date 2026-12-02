@@ -5,7 +5,7 @@ import {
 } from "@nb/components/select/SelectDropdown";
 import { createElement, useMemo } from "react";
 import RoundedFlag from "@nb/assets/countries/RoundedFlag";
-import { useCountries } from "@nb/contexts/CountryProvider";
+import { useCountries } from "@/lib/queries";
 
 type Props = {
   value: string;
@@ -15,7 +15,7 @@ type Props = {
   truncate?: boolean;
 };
 export const CountrySelector = ({ value, onChange, iconSize = 20, popoverWidth, truncate }: Props) => {
-  const { countries, isLoading } = useCountries();
+  const { data: countries, isLoading } = useCountries();
 
   const countryList = useMemo(() => {
     return countries?.map((country) => {
@@ -35,10 +35,10 @@ export const CountrySelector = ({ value, onChange, iconSize = 20, popoverWidth, 
         icon: flag,
       } as SelectOption;
     }) as SelectOption[];
-  }, [countries]);
+  }, [countries, iconSize]);
 
   return (
-    <div className={"block w-full"}>
+    <div className={"block w-full min-w-0"}>
       <SelectDropdown
         isLoading={isLoading}
         showSearch={true}

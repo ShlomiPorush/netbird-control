@@ -1,5 +1,4 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
-import * as React from "react";
 import { iconProperties, IconProps } from "@nb/assets/icons/IconProperties";
 
 export const LinuxIcon = (props: IconProps) => {

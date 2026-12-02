@@ -3,20 +3,17 @@ import {
   SelectDropdown,
   SelectOption,
 } from "@nb/components/select/SelectDropdown";
-import useFetchApi from "@nb/utils/api";
 import { MapPin } from "lucide-react";
 import { createElement, useMemo } from "react";
-import { City } from "@nb/interfaces/City";
+import { useCities } from "@/lib/queries";
 
 type Props = {
   value: string;
   onChange: (value: string) => void;
   country: string;
 };
-export const CitySelector = ({ value, onChange, country = "de" }: Props) => {
-  const { data: cities, isLoading } = useFetchApi<City[]>(
-    `/locations/countries/${country}/cities`,
-  );
+export const CitySelector = ({ value, onChange, country }: Props) => {
+  const { data: cities, isLoading } = useCities(country);
 
   const cityList = useMemo(() => {
     const pinIcon = (props: {
@@ -42,7 +39,7 @@ export const CitySelector = ({ value, onChange, country = "de" }: Props) => {
   }, [cities]);
 
   return (
-    <div className={"block w-full"}>
+    <div className={"block w-full min-w-0"}>
       <SelectDropdown
         isLoading={isLoading}
         showSearch={true}
