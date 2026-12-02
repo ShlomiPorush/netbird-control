@@ -23,7 +23,6 @@ function ssoServer() {
     const codes = new Map();
     let ISSUER = '';
     let BASE = '';
-    // NetBird answers by path; anything else is an empty list.
     const netbird = { answers: {}, seen: [] };
 
     const issuer = http.createServer((req, res) => {

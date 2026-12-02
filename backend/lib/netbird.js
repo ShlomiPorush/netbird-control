@@ -664,6 +664,7 @@ function storeReverseProxyStatus(data) {
     return data;
 }
 const isSingleAddressCidr = (a) => /^[^:/]+\/32$/.test(a) || /^[^/]*:[^/]*\/128$/.test(a);
+const clustersUnsupported = (r) => !!r && (r.status === 404 || (r.body === null && nbListBody(r) !== null));
 const confirmedClusters = (r) => (r && r.status >= 200 && r.status < 300 && Array.isArray(r.body) ? r.body : null);
 const confirmedServices = (r) => (r && r.status === 404 ? [] : nbListBody(r));
 
@@ -730,7 +731,7 @@ async function getReverseProxyStatus() {
         netbirdReq('GET', '/api/reverse-proxies/clusters'),
         netbirdReq('GET', '/api/reverse-proxies/services'),
     ]);
-    if (clustersAnswer && clustersAnswer.status === 404) return storeReverseProxyStatus({ available: false, clusters: [], services: [] });
+    if (clustersUnsupported(clustersAnswer)) return storeReverseProxyStatus({ available: false, clusters: [], services: [] });
     const clusters = confirmedClusters(clustersAnswer);
     const services = confirmedServices(servicesAnswer);
     const data = { available: true, ...(clusters && services ? {} : { readError: true }), clusters: [], services: [] };

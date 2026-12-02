@@ -59,7 +59,7 @@ test('a NetBird 5xx, 429, 401, dropped connection or unreadable body is a read e
 });
 
 test('when only the clusters read fails, the confirmed services list is kept', async () => {
-    for (const failed of [json(500, { message: 'boom' }), { drop: true }, json(200, null)]) {
+    for (const failed of [json(500, { message: 'boom' }), { drop: true }, json(403, { message: 'forbidden' }), { status: 200, raw: '{"oops":true}' }]) {
         await answer({ [CLUSTERS]: failed, [SERVICES]: json(200, [service]) });
         const status = await nb.getReverseProxyStatus();
         assert.equal(status.available, true);
@@ -69,9 +69,11 @@ test('when only the clusters read fails, the confirmed services list is kept', a
     }
 });
 
-test('a 404 on the clusters read is a confirmed "not available"', async () => {
-    await answer({ [CLUSTERS]: json(404, { message: 'not found' }), [SERVICES]: json(404, { message: 'not found' }) });
-    assert.deepEqual(await nb.getReverseProxyStatus(), { available: false, clusters: [], services: [] });
+test('a 404 or a JSON null on the clusters read is a confirmed "not available"', async () => {
+    for (const unsupported of [json(404, { message: 'not found' }), { status: 200, raw: 'null' }]) {
+        await answer({ [CLUSTERS]: unsupported, [SERVICES]: json(404, { message: 'not found' }) });
+        assert.deepEqual(await nb.getReverseProxyStatus(), { available: false, clusters: [], services: [] }, JSON.stringify(unsupported));
+    }
 });
 
 test('a services answer of JSON null is a confirmed empty list', async () => {
@@ -101,6 +103,18 @@ test('a read error is cached for 15 seconds and a confirmed answer for 60', asyn
     assert.equal(proxyReads().length, 4);
     t.mock.timers.tick(2_000);
     assert.equal((await nb.getReverseProxyStatus()).readError, true);
+});
+
+test('a cache bust, as the page Refresh does, reads again inside the 15 seconds', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 2_000_000 });
+    await answer({ [CLUSTERS]: json(200, [cluster]), [SERVICES]: json(502, {}) });
+    assert.equal((await nb.getReverseProxyStatus()).readError, true);
+    st.answers.main[SERVICES] = json(200, [service]);
+    t.mock.timers.tick(1_000);
+    nb.bustReverseProxyCache();
+    const fresh = await nb.getReverseProxyStatus();
+    assert.equal(fresh.readError, undefined);
+    assert.deepEqual(fresh.services.map((s) => s.id), ['svc-1']);
 });
 
 test('a tenant reads and caches in its own slot', async () => {
