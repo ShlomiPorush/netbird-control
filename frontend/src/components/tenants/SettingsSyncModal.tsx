@@ -33,7 +33,6 @@ export function SettingsSyncModal({ tenant, onClose }: { tenant: MspTenant; onCl
     setError('');
     try {
       await apply.mutateAsync(tenant.id);
-      await drift.refetch();
     } catch (e) {
       setError((e as Error).message);
     }
