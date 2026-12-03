@@ -34,7 +34,8 @@ before(async () => {
     await addEvent({ ...db, flow_id: 'f2', user_id: BOB, source_addr: '10.0.0.10:50002' });
     await addEvent({ ...files, flow_id: 'f3', user_id: ALICE, source_addr: '[fd00::1]:51820' });
     await addEvent({ ...files, flow_id: 'f4', user_id: BOB, source_addr: '[fd00::10]:51821' });
-    await addEvent({ flow_id: 'f5', user_id: ALICE, source_id: 'peer-laptop', source_name: 'laptop', source_addr: '100.64.0.9:41000', protocol: 17 });
+    await addEvent({ flow_id: 'f5', user_id: ALICE, source_id: 'peer-laptop', source_name: 'laptop', source_addr: '100.64.0.9:41000', destination_addr: null, protocol: 17 });
+    await addEvent({ flow_id: 'f11', user_id: ALICE, source_id: 'peer-laptop', source_name: 'laptop', source_addr: '100.64.0.9:41001', destination_addr: '', protocol: 17 });
     await addEvent({ ...gateway, flow_id: 'f6', user_id: ALICE, reference: 'remote-access:rdp' });
     await addEvent({ ...gateway, flow_id: 'f6', user_id: ALICE, reference: 'remote-access:rdp', message: 'TYPE_END' });
     await addEvent({ ...gateway, flow_id: 'f7', user_id: BOB, reference: 'remote-access:rdp' });
@@ -62,11 +63,11 @@ const flowsOf = (events) => new Set(events.map((e) => e.flow_id || e.id));
 
 test('every summary row leads back to exactly its own connections and events through its pair keys', { skip }, async () => {
     const rows = ok(await summary('admin')).rows;
-    assert.equal(rows.length, 8);
+    assert.equal(rows.length, 9);
     assert.equal(new Set(rows.map((r) => `${r.pairSource}\n${r.pairDestination}`)).size, rows.length);
     for (const row of rows) {
-        assert.match(row.pairSource, /^k:/);
-        assert.match(row.pairDestination, /^k:/);
+        assert.match(row.pairSource, /^[kn]:/);
+        assert.match(row.pairDestination, /^[kn]:/);
         const detailed = ok(await logs('admin', { ...pairOf(row), summary_scope: '1' }));
         const label = `${row.pairSource} -> ${row.pairDestination}`;
         assert.equal(detailed.total, row.connections, label);
@@ -94,11 +95,13 @@ test('an IPv6 source with a port pairs with its own address only', { skip }, asy
     assert.deepEqual(ok(await logs('admin', pairOf(v6))).events.map((e) => e.source_addr), ['[fd00::1]:51820']);
 });
 
-test('a pair with no destination address leads back to its own events', { skip }, async () => {
-    const rows = ok(await summary('admin')).rows;
-    const empty = rows.find((r) => r.sourceId === 'peer-laptop');
-    assert.equal(empty.pairDestination, 'k:');
-    assert.deepEqual(ok(await logs('admin', pairOf(empty))).events.map((e) => e.flow_id), ['f5']);
+test('a missing and an empty destination address from one source stay two pairs', { skip }, async () => {
+    const rows = ok(await summary('admin')).rows.filter((r) => r.sourceId === 'peer-laptop');
+    assert.deepEqual(rows.map((r) => r.pairDestination).sort(), ['k:', 'n:']);
+    assert.equal(rows[0].pairSource, rows[1].pairSource);
+    const flowsOfPair = async (row) => ok(await logs('admin', pairOf(row))).events.map((e) => e.flow_id);
+    assert.deepEqual(await flowsOfPair(rows.find((r) => r.pairDestination === 'n:')), ['f5']);
+    assert.deepEqual(await flowsOfPair(rows.find((r) => r.pairDestination === 'k:')), ['f11']);
 });
 
 test('two Browser Gateway users behind one address get separate pairs', { skip }, async () => {
@@ -128,11 +131,18 @@ test("a restricted user's pair filter never returns another user's events", { sk
 
 test('pair_source and pair_destination are sent together or not at all', { skip }, async () => {
     for (const path of ['/api/logs', '/api/logs/summary']) {
-        for (const params of [{ pair_source: 'k:x' }, { pair_destination: 'k:x' }, { pair_source: 'k:x', pair_destination: '' }]) {
-            const r = await s.get('admin', `${path}?${qs(params)}`);
-            assert.equal(r.status, 400, `${path} ${JSON.stringify(params)}`);
-            assert.match(r.json.error, /pair_source and pair_destination/);
+        const refused = [
+            'pair_source=k%3Ax', 'pair_destination=k%3Ax', 'pair_source=k%3Ax&pair_destination=',
+            'pair_source=&pair_destination=', 'pair_source=k%3Ax&pair_source=k%3Ay&pair_destination=k%3Az',
+            'pair_source=k%3Ax&pair_destination=k%3Ay&pair_destination=k%3Az',
+        ];
+        for (const query of refused) {
+            const r = await s.get('admin', `${path}?${query}`);
+            assert.equal(r.status, 400, `${path} ${query}`);
+            assert.equal(r.json.error, 'Send pair_source and pair_destination together.');
         }
+        assert.equal((await s.get('admin', path)).status, 200);
+        assert.equal((await s.get('admin', `${path}?pair_source=k%3Ax&pair_destination=k%3Ay`)).status, 200);
     }
 });
 

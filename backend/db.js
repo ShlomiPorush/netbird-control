@@ -9503,25 +9503,25 @@ async function resolveUsersForEvents(events) {
     return userMap;
 }
 
-async function resolveUsersForAdminEvents(events) {
-    const userMap = {};
-    const fromPayload = {};
-    for (const e of events) {
-        const uid = e.initiator_id;
-        if (!uid || fromPayload[uid]) continue;
-        const raw = e.raw_json || {};
-        if (raw.initiator_name || raw.initiator_email) {
-            fromPayload[uid] = { user_id: uid, display_name: raw.initiator_name || '', email: raw.initiator_email || '' };
-        }
-    }
+function storedInitiator(event) {
+    const raw = event.raw_json && typeof event.raw_json === 'object' ? event.raw_json : {};
+    const text = (v) => (typeof v === 'string' ? v : '');
+    return { initiator_name: text(raw.initiator_name), initiator_email: text(raw.initiator_email) };
+}
 
+async function resolveAdminEventInitiators(events) {
+    const users = {};
     const initiatorIds = [...new Set(events.filter(e => e.initiator_id).map(e => e.initiator_id))];
     await Promise.all(initiatorIds.map(async (uid) => {
         const row = await resolveActiveAccountUser(uid).catch(() => null);
-        userMap[uid] = (row && (row.display_name || row.email)) ? row : (fromPayload[uid] || { user_id: uid, display_name: '', email: '' });
+        users[uid] = (row && (row.display_name || row.email)) ? row : { user_id: uid, display_name: '', email: '' };
     }));
-
-    return userMap;
+    const named = events.map((e) => {
+        const known = e.initiator_id ? users[e.initiator_id] : null;
+        if (!known || known.display_name || known.email) return e;
+        return { ...e, ...storedInitiator(e) };
+    });
+    return { users, events: named };
 }
 
 // ─── Peer (router) resolution via NetBird Management API ───
@@ -13339,7 +13339,7 @@ module.exports = {
     listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess,
     getSecurityConfig, setSecurityConfig,
     getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS,
-    resolveUser, resolveUsersForEvents, resolveUsersForAdminEvents, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
+    resolveUser, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
     ensurePeersFresh, ensureUsersFresh, resetNbCaches, netbirdApiConfigured,
     inviteUser, resendUserInvite, USER_ROLES, createSetupKey,
     getInviteDefaultGroups, setInviteDefaultGroups,

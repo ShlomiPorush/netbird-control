@@ -124,7 +124,7 @@ const ROUTED_TYPES = ['HOST_RESOURCE', 'DOMAIN_RESOURCE', 'SUBNET_RESOURCE'];
 const WEB_CONNECTION_REFERENCE = 'remote-access:web-connection';
 const PAIR_SOURCE = `CASE WHEN source_type = 'BROWSER_GATEWAY' THEN 'bgw:' || COALESCE(user_id, '') ELSE COALESCE(NULLIF(source_id, ''), regexp_replace(source_addr, ':[0-9]+$', '')) END`;
 const PAIR_DESTINATION = `COALESCE(NULLIF(destination_id, ''), NULLIF(destination_name, ''), regexp_replace(destination_addr, ':[0-9]+$', ''))`;
-const pairKey = (expr) => `'k:' || COALESCE(${expr}, '')`;
+const pairKey = (expr) => `CASE WHEN (${expr}) IS NULL THEN 'n:' ELSE 'k:' || (${expr}) END`;
 const RESOURCE_TYPE_OF = { host: 'HOST_RESOURCE', subnet: 'SUBNET_RESOURCE', domain: 'DOMAIN_RESOURCE' };
 
 // Per-account index of known endpoint ids: { peers: Set | null, resources: Map<id, type> | null }.

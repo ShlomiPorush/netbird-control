@@ -10,6 +10,7 @@ const IVAN = 'oauth2|azure|ivan';
 const JUDY = 'oauth2|azure|judy';
 const KIM = 'oauth2|azure|kim';
 const MIA = 'oauth2|azure|mia';
+const NORA = 'oauth2|azure|nora';
 let bodyPath = '';
 
 before(async () => {
@@ -22,9 +23,13 @@ before(async () => {
         ('t-1', $1, '2026-11-20T10:00:01Z', 'user role updated', $2, $3, $4, '{}'),
         ('t-2', $1, '2026-11-20T10:00:02Z', 'group added to user', $5, $3, $6, $7),
         ('t-3', $1, '2026-11-20T10:00:03Z', 'user role updated', $8, $8, $9, '{}'),
-        ('m-1', '', '2026-11-20T10:00:04Z', 'user role updated', $8, $8, $9, '{}')`,
+        ('m-1', '', '2026-11-20T10:00:04Z', 'user role updated', $8, $8, $9, '{}'),
+        ('t-4', $1, '2026-11-20T10:00:05Z', 'group added', $10, '', '{}', $11),
+        ('t-5', $1, '2026-11-20T10:00:06Z', 'group added', $10, '', '{}', $12)`,
         [TENANT, IVAN, JUDY, JSON.stringify({ user_id: JUDY }), KIM, JSON.stringify({ user_name: '', group: 'ops' }),
-            JSON.stringify({ initiator_name: 'Stored Kim', initiator_email: 'kim@stored.example' }), MIA, JSON.stringify({ user_id: MIA })]);
+            JSON.stringify({ initiator_name: 'Stored Kim', initiator_email: 'kim@stored.example' }), MIA, JSON.stringify({ user_id: MIA }),
+            NORA, JSON.stringify({ initiator_name: 'Nora Before', initiator_email: 'nora@old.example' }),
+            JSON.stringify({ initiator_name: 'Nora After', initiator_email: 'nora@new.example' })]);
     await s.sql(`INSERT INTO app_audit (tenant, actor_name, action, target) VALUES ('', 'admin', 'group.create', 'main-group'), ($1, 'admin', 'group.create', 'tenant-group')`, [TENANT]);
     await s.sql(`INSERT INTO ip_assignments (tenant, ip, peer_id, peer_name, first_seen, last_seen, released_at) VALUES
         ('', '100.64.0.1', 'p-released', 'released', '2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z', '2026-11-28T00:00:00Z'),
@@ -67,7 +72,7 @@ test('Tenant Support reads the tenant Audit Logs in tenant mode, but never Notif
 
 test('a tenant NetBird event never shows a main-account name or e-mail', { skip }, async () => {
     const res = ok(await s.get('support', '/api/admin-logs', { tenant: true }));
-    assert.deepEqual(res.events.map((e) => e.id).sort(), ['t-1', 't-2', 't-3']);
+    assert.deepEqual(res.events.map((e) => e.id).sort(), ['t-1', 't-2', 't-3', 't-4', 't-5']);
     assert.deepEqual(res.users[IVAN], { user_id: IVAN, display_name: '', email: '' });
     const byId = Object.fromEntries(res.events.map((e) => [e.id, e]));
     assert.deepEqual(byId['t-1'].meta, { user_id: JUDY });
@@ -76,10 +81,22 @@ test('a tenant NetBird event never shows a main-account name or e-mail', { skip 
 
 test('the initiator name stored on an event names the initiator only', { skip }, async () => {
     const res = ok(await s.get('support', '/api/admin-logs', { tenant: true }));
-    assert.deepEqual(res.users[KIM], { user_id: KIM, display_name: 'Stored Kim', email: 'kim@stored.example' });
-    const affected = res.events.find((e) => e.id === 't-2').meta;
+    assert.deepEqual(res.users[KIM], { user_id: KIM, display_name: '', email: '' });
+    const event = res.events.find((e) => e.id === 't-2');
+    assert.equal(event.initiator_name, 'Stored Kim');
+    assert.equal(event.initiator_email, 'kim@stored.example');
+    const affected = event.meta;
     assert.equal(affected.user_name, 'judy');
     assert.doesNotMatch(JSON.stringify(res.events.map((e) => e.meta)), /Stored Kim|kim@stored\.example/);
+});
+
+test('each event of an initiator outside the mirror keeps its own stored name', { skip }, async () => {
+    const res = ok(await s.get('support', '/api/admin-logs', { tenant: true }));
+    const byId = Object.fromEntries(res.events.map((e) => [e.id, e]));
+    assert.deepEqual(res.users[NORA], { user_id: NORA, display_name: '', email: '' });
+    assert.deepEqual([byId['t-4'].initiator_name, byId['t-4'].initiator_email], ['Nora Before', 'nora@old.example']);
+    assert.deepEqual([byId['t-5'].initiator_name, byId['t-5'].initiator_email], ['Nora After', 'nora@new.example']);
+    assert.equal(byId['t-3'].initiator_name, undefined);
 });
 
 test('the same user id in two accounts resolves to the active account', { skip }, async () => {
