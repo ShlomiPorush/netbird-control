@@ -9,6 +9,7 @@ import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { useEditorConfirm } from '@/components/proxy/EditorConfirm';
+import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
 import { addDigestEmail, canSendDigest, digestSendText } from '@/lib/mspTenants';
 import { useSaveMspDigest, useSendMspDigest } from '@/lib/mutations';
 import { useMspDigest } from '@/lib/queries';
@@ -19,7 +20,8 @@ const DAY_OPTIONS = WEEKDAYS.map((label, i) => ({ label, value: String(i) }));
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({ label: `${String(h).padStart(2, '0')}:00`, value: String(h) }));
 
 export function DigestModal({ onClose }: { onClose: () => void }) {
-  const { data } = useMspDigest(true);
+  const digest = useMspDigest(true);
+  const data = digest.data;
   const save = useSaveMspDigest();
   const send = useSendMspDigest();
   const { ask, dialog } = useEditorConfirm();
@@ -97,7 +99,16 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
           color="netbird"
         />
         <div className="px-8 pb-6">
-          {!form ? (
+          {!form && digest.error ? (
+            <LoadErrorCallout
+              error={digest.error}
+              noun="the digest settings"
+              onRetry={() => void digest.refetch()}
+              retrying={digest.isFetching}
+              testId="msp-digest-load"
+              className=""
+            />
+          ) : !form ? (
             <div className="flex items-center justify-center gap-2 py-8 text-sm text-nb-gray-400">
               <Loader2 size={16} className="animate-spin" /> Loading…
             </div>

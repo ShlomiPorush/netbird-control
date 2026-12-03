@@ -38,7 +38,7 @@ import {
 } from "@/lib/mspTenants";
 import type { MspBillingPlan, MspTenant } from "@/lib/types";
 
-const ROW_CLICK_IGNORED = new Set(["actions", "readiness", "plan"]);
+const ROW_CLICK_IGNORED = new Set(["actions"]);
 
 const searchFilter: FilterFn<MspTenant> = (row, _columnId, value) =>
   tenantMatches(row.original, String(value ?? ""));
