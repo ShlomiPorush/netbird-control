@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export const SEARCH_DELAY_MS = 800;
+const SEARCH_DELAY_MS = 800;
 
-export function useSearchText(apply: (value: string) => void, delay = SEARCH_DELAY_MS) {
+export function useSearchText(apply: (value: string) => void) {
   const [text, setTextState] = useState('');
   const applied = useRef('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -16,8 +16,8 @@ export function useSearchText(apply: (value: string) => void, delay = SEARCH_DEL
       if (value === applied.current) return;
       applied.current = value;
       applyRef.current(value);
-    }, delay);
-  }, [delay]);
+    }, SEARCH_DELAY_MS);
+  }, []);
 
   const clear = useCallback(() => {
     clearTimeout(timer.current);
