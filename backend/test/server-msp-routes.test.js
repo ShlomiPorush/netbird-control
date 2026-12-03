@@ -65,8 +65,22 @@ test('the tenant token route needs a string, and only an empty string clears', a
     assert.deepEqual(tokenSaves, []);
     const cleared = await admin('PUT', '/api/msp/tenants/tenant-1/token', { token: '' });
     assert.equal(cleared.status, 200, cleared.text);
-    const saved = await admin('PUT', '/api/msp/tenants/tenant-1/token', { token: crypto.randomBytes(24).toString('hex') });
-    assert.equal(saved.status, 200, saved.text);
+    const value = crypto.randomBytes(24).toString('hex');
+    audits.length = 0;
+    const logged = [];
+    const consoleBefore = { log: console.log, warn: console.warn, error: console.error };
+    for (const level of Object.keys(consoleBefore)) console[level] = (...args) => { logged.push(args.map(String).join(' ')); };
+    let saved;
+    try {
+        saved = await admin('PUT', '/api/msp/tenants/tenant-1/token', { token: value });
+    } finally {
+        Object.assign(console, consoleBefore);
+    }
+    assert.ok(saved.status === 200, 'saving a tenant token answers 200');
+    assert.ok(!saved.text.includes(value), 'the response does not hold the token');
+    assert.ok(!logged.some((line) => line.includes(value)), 'no log line holds the token');
+    assert.ok(audits.some((a) => a.action === 'tenant.token'), 'the token save is audited');
+    assert.ok(!audits.some((a) => JSON.stringify(a.meta ?? null).includes(value)), 'no audit meta holds the token');
     assert.deepEqual(tokenSaves, [{ id: 'tenant-1', cleared: true }, { id: 'tenant-1', cleared: false }]);
 });
 
