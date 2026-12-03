@@ -9,7 +9,7 @@ import { GradientFadedBackground } from "@nb/components/ui/GradientFadedBackgrou
 import { Mark } from "@nb/components/ui/Mark";
 import { cn } from "@nb/utils/helpers";
 import { GlobeIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useVerifyTenantDomain } from "@/lib/mutations";
 import type { MspTenant } from "@/lib/types";
 
@@ -32,7 +32,7 @@ export const MSPDomainVerificationModal = ({
 
   const domain = tenant.domain;
 
-  const start = () => {
+  const check = (askedByUser: boolean) => {
     setError("");
     verify.mutate(tenant.id, {
       onSuccess: (out) => {
@@ -41,13 +41,19 @@ export const MSPDomainVerificationModal = ({
           return;
         }
         if (out.dnsChallenge) setChallenge(out.dnsChallenge);
-        setError(
-          "DNS record not found. DNS changes may take some time to apply - please try again later.",
-        );
+        if (askedByUser) {
+          setError(
+            "DNS record not found. DNS changes may take some time to apply - please try again later.",
+          );
+        }
       },
       onError: (e) => setError(e.message),
     });
   };
+
+  useEffect(() => {
+    if (!initialChallenge) check(false);
+  }, []);
 
   return (
     <Modal open={true} onOpenChange={(next) => !next && onCancel()}>
@@ -98,7 +104,9 @@ export const MSPDomainVerificationModal = ({
                     `nb-verification=${challenge}`
                   ) : (
                     <span className={"italic text-nb-gray-400"}>
-                      Not returned yet - select Start Verification
+                      {verify.isPending
+                        ? "Checking…"
+                        : "Not returned yet - select Start Verification"}
                     </span>
                   )
                 }
@@ -129,7 +137,7 @@ export const MSPDomainVerificationModal = ({
             </Button>
             <Button
               variant={"primary"}
-              onClick={start}
+              onClick={() => check(true)}
               disabled={verify.isPending}
               data-testid={"tenant-domain-verification-start"}
             >
