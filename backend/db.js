@@ -2188,10 +2188,6 @@ async function exposeDockerService(cfg = {}, opts = {}) {
     }
 }
 
-// ─── MSP tenants (NetBird Cloud Managed Service Provider portal) ───
-// Same endpoints the official dashboard's Tenants section uses. Tenant CRUD is always a
-// MAIN-account operation; per-tenant usage/subscription pass the tenant id explicitly as
-// ?account= (exactly like upstream). Availability itself comes from getMspStatus().
 async function readMspTenantList(strict) {
     if (!strict || !netbirdApiConfigured()) return netbirdGet('/api/integrations/msp/tenants');
     const r = await netbirdReq('GET', '/api/integrations/msp/tenants');
@@ -2301,10 +2297,6 @@ function tenantReadinessOf(t, settingsMap) {
     };
 }
 
-// GET /api/msp/fleet-report backing - a one-row-per-tenant management snapshot built ENTIRELY from
-// the app's own DB + settings. The tenant list comes from listMspTenants (withUsage:false → no
-// per-tenant billing calls); every metric below is read from the peers mirror, nb_notifications,
-// events/admin_events and the readiness settings - no per-tenant NetBird API calls.
 async function getFleetReport({ strict = false } = {}) {
     const tenants = (await listMspTenants({ withUsage: false, strict }))
         .filter(t => String(t.status).toLowerCase() !== 'invited');
@@ -2451,9 +2443,6 @@ async function setMspDigestConfig(input) {
     await setSetting('msp_digest', JSON.stringify(cfg));
     return cfg;
 }
-// Build the fleet report and send a compact digest. `force` = the admin's "Send Now": skips the
-// enabled/schedule/daily gates but STILL stamps the daily marker, so today's scheduled tick won't
-// duplicate it. Runs from the main account (schedulers never enter tenant context) → main's Telegram.
 async function sendMspDigest({ force = false } = {}) {
     const cfg = await getMspDigestConfig();
     const now = await tzNowParts();
@@ -3465,8 +3454,6 @@ async function deleteMspTenant(tenantId) {
     }
 }
 
-// Domain ownership verification. Success = verified; failure carries the dns_challenge the
-// customer must publish on the tenant domain as a TXT record: `nb-verification=<challenge>`.
 async function verifyMspTenantDomain(id) {
     const r = await netbirdPost(`/api/integrations/msp/tenants/${encodeURIComponent(id)}/dns`, {});
     if (nbWriteOk(r)) return { verified: true };

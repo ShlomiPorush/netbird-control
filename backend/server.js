@@ -1839,9 +1839,6 @@ app.get('/api/msp/tenants/:id/drift', requireAdmin, async (req, res) => {
     }
 });
 
-// ─── Fleet Report (main account only, read-only) - a management snapshot across every tenant ───
-// Built entirely from the app's own DB + settings (no per-tenant NetBird calls). /api/msp is a
-// tenant-PLAIN prefix, so the middleware passes it through here where an X-Tenant-Account is refused.
 app.get('/api/msp/fleet-report', requireAdmin, async (req, res) => {
     if (req.headers['x-tenant-account']) return res.status(400).json({ error: 'The fleet report runs from the main account only' });
     try {
@@ -1877,8 +1874,6 @@ app.put('/api/msp-digest', requireAdmin, async (req, res) => {
         res.status(400).json({ error: err.message || 'Failed to save' });
     }
 });
-// Send the digest RIGHT NOW (does not require enabled; still stamps the daily gate so today's
-// scheduled run won't duplicate it). Admin only, audited.
 app.post('/api/msp-digest/send', requireAdmin, async (req, res) => {
     if (req.headers['x-tenant-account']) return res.status(400).json({ error: 'The MSP digest is managed from the main account only' });
     try {
