@@ -6,7 +6,6 @@ import {
   applyTrafficColumnFilters,
   flowsFromEvents,
   hasTrafficFilters,
-  isAppRecorded,
   machinePeerLink,
   NO_TRAFFIC_FILTERS,
   nextPairLimit,
@@ -140,16 +139,12 @@ test('a Browser Gateway row is app recorded and never shows a router', () => {
     reference: 'remote-access:rdp', reporter_name: 'gw-1',
   });
   const [flow] = flowsFromEvents([row], users);
-  assert.equal(isAppRecorded(row), true);
   assert.equal(flow.source.type, 'BROWSER_GATEWAY');
   assert.equal(routerOf(flow), null);
   assert.equal(machinePeerLink(flow.source), undefined);
 });
 
-test('Remote Browser rows are app recorded; NetBird rows are not', () => {
-  assert.equal(isAppRecorded(peerRow({ reference: 'remote-access:web' })), true);
-  assert.equal(isAppRecorded(peerRow({ reference: 'remote-access:web-connection' })), true);
-  assert.equal(isAppRecorded(peerRow({})), false);
+test('a Remote Browser row without a flow id stays a single row', () => {
   const [flow] = flowsFromEvents([peerRow({ id: 'w1', flow_id: '', reference: 'remote-access:web-connection', raw_json: { remoteAccess: { kind: 'gap', missed: 3 } } })]);
   assert.equal(flow.id, 'row:w1');
   assert.deepEqual(flow.rows[0].raw_json, { remoteAccess: { kind: 'gap', missed: 3 } });

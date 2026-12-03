@@ -134,15 +134,7 @@ export function rowForType(row: TrafficRow, type: string): LogEvent {
   return row.rows.find((r) => r.message === type) ?? row.rows[0];
 }
 
-export function headEventType(row: TrafficRow): string {
-  return (row.events.find((e) => e.type === 'TYPE_START') ?? row.events[0])?.type ?? 'TYPE_UNKNOWN';
-}
-
-export function isAppRecorded(row: LogEvent): boolean {
-  return text(row.reference).startsWith('remote-access:web') || row.source_type === 'BROWSER_GATEWAY';
-}
-
-export function isRoutedRow(row: TrafficRow): boolean {
+function isRoutedRow(row: TrafficRow): boolean {
   return RESOURCE_MACHINE_TYPES.has(row.destination.type);
 }
 

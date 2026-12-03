@@ -1,4 +1,4 @@
-import { ChevronRight, Code2 } from 'lucide-react';
+import { Code2 } from 'lucide-react';
 import { cn } from '@nb/utils/helpers';
 import { TrafficEventsBytesCell } from '@nb/cloud/traffic-events/table/TrafficEventsBytesCell';
 import { TrafficEventsMachineCell } from '@nb/cloud/traffic-events/table/TrafficEventsMachineCell';
@@ -89,10 +89,7 @@ export function TrafficEventCards({ flows, expanded, onToggle, onViewRaw, showRo
               className="p-3 cursor-pointer"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-start gap-1">
-                  <ChevronRight size={15} className={cn('mt-2 shrink-0 text-nb-gray-400 transition-transform', open && 'rotate-90')} />
-                  <div className="min-w-0 -ml-1"><TrafficEventsTextCell event={flow} /></div>
-                </div>
+                <div className="min-w-0 -ml-2"><TrafficEventsTextCell event={flow} expanded={open} /></div>
                 <TrafficRawButton row={flow.rows[0]} onViewRaw={onViewRaw} />
               </div>
               <CardBody row={flow} showRouter={showRouter} />

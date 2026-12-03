@@ -267,10 +267,11 @@ export default function TrafficEventsTable({
     <>
       <DataTable
         data={rows}
+        className={"!block"}
         isLoading={isLoading}
         inset={false}
         text={"Traffic Events"}
-        tableCellClassName={"py-2"}
+        tableCellClassName={"py-2 px-3"}
         columns={columns}
         sorting={sorting}
         setSorting={onSortingChange as never}

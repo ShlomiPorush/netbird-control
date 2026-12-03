@@ -266,6 +266,7 @@ export function TrafficSummaryTable({
     <>
       <DataTable
         data={rows}
+        className="!block"
         isLoading={isLoading}
         inset={false}
         text="Pairs"

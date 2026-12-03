@@ -7,7 +7,7 @@ import { Callout } from '@nb/components/Callout';
 import SquareIcon from '@nb/components/SquareIcon';
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { formatRadioChip, type RadioOption, RadioPicker } from '@nb/components/table/filters/RadioPicker';
-import { TextInputPicker } from '@nb/components/table/filters/TextInputPicker';
+import { formatTextChip, TextInputPicker } from '@nb/components/table/filters/TextInputPicker';
 import { formatUsersChip, type UserOption, UsersPicker } from '@nb/components/table/filters/UsersPicker';
 import type { TableFilterDef } from '@nb/components/table/TableFilters';
 import TrafficEventsIcon from '@nb/assets/icons/TrafficEventsIcon';
@@ -120,7 +120,7 @@ const pairDef: TableFilterDef = {
   id: TRAFFIC_FILTER.pair,
   label: 'Pair',
   renderPicker: () => <PairNote />,
-  formatChip: (v) => (v ? `Pair: ${(v as TrafficPair).label}` : null),
+  formatChip: (v) => (v ? (v as TrafficPair).label : null),
 };
 
 export function useTrafficFilterDefs(users: UserOption[], seesAll: boolean, withMenu = true) {
@@ -142,13 +142,13 @@ export function useTrafficFilterDefs(users: UserOption[], seesAll: boolean, with
         id: TRAFFIC_FILTER.source,
         label: 'Source',
         renderPicker: (p) => <TextInputPicker value={p.value as string | undefined} onChange={p.onChange} close={p.close} placeholder="Source IP / peer..." />,
-        formatChip: (v) => (typeof v === 'string' && v ? `Source: ${v}` : null),
+        formatChip: (v) => formatTextChip(v as string | undefined),
       },
       {
         id: TRAFFIC_FILTER.destination,
         label: 'Destination',
         renderPicker: (p) => <TextInputPicker value={p.value as string | undefined} onChange={p.onChange} close={p.close} placeholder="Destination IP / peer..." />,
-        formatChip: (v) => (typeof v === 'string' && v ? `Destination: ${v}` : null),
+        formatChip: (v) => formatTextChip(v as string | undefined),
       },
     ] : [];
     return { menu, chips: [...menu, pairDef] };

@@ -341,7 +341,7 @@ export const TrafficEventDescription = ({
       </div>
       <div
         className={cn(
-          "text-nb-gray-250 text-sm min-w-[22rem] max-w-[23rem] font-light",
+          "text-nb-gray-250 text-sm md:min-w-[22rem] max-w-[23rem] font-light",
         )}
       >
         {getMessage()}

@@ -25,6 +25,7 @@ import {
   DETAILED_SORT_KEYS,
   errorStatus,
   flowsFromEvents,
+  hasTrafficFilters,
   NO_TRAFFIC_FILTERS,
   sortParams,
   SUMMARY_DEFAULT_SORT,
@@ -116,8 +117,7 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
   const summaryRows = useMemo(() => summaryTableRows(summaryQ.data?.rows || [], summaryQ.data?.users || {}), [summaryQ.data]);
 
   const rangeChanged = rangeIsFilter && !isDefaultLogRange(range);
-  const hasFilters = !!filters.search || filters.type !== 'All' || !!filters.protocol || !!filters.source
-    || !!filters.destination || !!filters.user || !!filters.pair || rangeChanged;
+  const hasFilters = hasTrafficFilters(filters) || rangeChanged;
 
   const onResetFilters = () => {
     setFilters(NO_TRAFFIC_FILTERS);
@@ -127,6 +127,7 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
   const onDrill = (pair: TrafficPair) => {
     updateFilters((f) => ({ ...f, pair }));
     changeView('detailed');
+    window.scrollTo({ top: 0 });
   };
   const onRefresh = () => {
     refresh.mutateAsync().catch(() => undefined);
