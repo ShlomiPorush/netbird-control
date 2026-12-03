@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import { Input } from "@nb/components/Input";
 import { useDebounce } from "@nb/hooks/useDebounce";
 import { Search } from "lucide-react";
@@ -10,6 +10,7 @@ interface Props extends React.InputHTMLAttributes<HTMLInputElement> {
   className?: string;
   isLoading?: boolean;
   onClick?: () => void;
+  debounce?: boolean;
 }
 
 export default function DataTableGlobalSearch({
@@ -18,6 +19,7 @@ export default function DataTableGlobalSearch({
   className = "min-w-[300px] max-w-[400px] grow",
   isLoading,
   onClick,
+  debounce = true,
   ...props
 }: Readonly<Props>) {
   const ref = React.useRef<HTMLInputElement>(null);
@@ -25,11 +27,10 @@ export default function DataTableGlobalSearch({
   const debouncedValue = useDebounce(inputValue, 800);
 
   useEffect(() => {
-    setGlobalSearch(debouncedValue);
+    if (debounce) setGlobalSearch(debouncedValue);
   }, [debouncedValue]);
 
   useEffect(() => {
-    // Coalesce undefined → "" so a reset also clears the visible input text.
     const next = globalSearch ?? "";
     if (next !== inputValue) {
       setInputValue(next);
@@ -37,7 +38,8 @@ export default function DataTableGlobalSearch({
   }, [globalSearch]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(e.target.value);
+    if (debounce) setInputValue(e.target.value);
+    else setGlobalSearch(e.target.value);
   };
 
   return (
@@ -53,7 +55,7 @@ export default function DataTableGlobalSearch({
         }
       }}
       icon={<Search size={15} />}
-      value={inputValue}
+      value={debounce ? inputValue : (globalSearch ?? "")}
       onChange={handleChange}
       maxWidthClass={className}
       disabled={false}

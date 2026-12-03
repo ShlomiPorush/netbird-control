@@ -1,9 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle } from 'lucide-react';
-import Button from '@nb/components/Button';
 import ButtonGroup from '@nb/components/ButtonGroup';
-import { Callout } from '@nb/components/Callout';
 import SquareIcon from '@nb/components/SquareIcon';
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { formatRadioChip, type RadioOption, RadioPicker } from '@nb/components/table/filters/RadioPicker';
@@ -13,8 +10,6 @@ import type { TableFilterDef } from '@nb/components/table/TableFilters';
 import TrafficEventsIcon from '@nb/assets/icons/TrafficEventsIcon';
 import type { LogParams } from '@/lib/queries';
 import {
-  errorStatus,
-  loadErrorText,
   PROTOCOL_OPTIONS,
   readTrafficView,
   TRAFFIC_FILTER,
@@ -153,21 +148,6 @@ export function useTrafficFilterDefs(users: UserOption[], seesAll: boolean, with
     ] : [];
     return { menu, chips: [...menu, pairDef] };
   }, [users, seesAll, withMenu]);
-}
-
-export function TrafficLoadError({ error, onRetry, retrying }: { error: unknown; onRetry: () => void; retrying: boolean }) {
-  return (
-    <div className="p-default pt-4" data-testid="traffic-error" data-status={errorStatus(error) ?? ''}>
-      <Callout variant="error" icon={<AlertCircle size={14} className="shrink-0 relative top-[3px]" />}>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span>{loadErrorText(error)}</span>
-          <Button variant="secondary" size="xs" onClick={onRetry} disabled={retrying} data-testid="traffic-retry">
-            {retrying ? 'Retrying…' : 'Retry'}
-          </Button>
-        </div>
-      </Callout>
-    </div>
-  );
 }
 
 export function TrafficEmptyCard({ title, description }: { title: string; description: string }) {

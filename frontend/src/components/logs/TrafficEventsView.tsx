@@ -8,12 +8,12 @@ import { RawModal } from '@/components/logs/RawModal';
 import { summaryTableRows, TrafficSummaryTable } from '@/components/logs/TrafficSummaryTable';
 import {
   TrafficEmptyCard,
-  TrafficLoadError,
   TrafficTypeToggle,
   TrafficViewToggle,
   useTrafficFilterDefs,
   useTrafficView,
 } from '@/components/logs/TrafficToolbar';
+import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
 import { LogLoader, useSettledDelay } from '@/components/ui/LogLoader';
 import { Pagination } from '@/components/ui/Pagination';
 import { formatUserId } from '@/lib/logfmt';
@@ -36,6 +36,7 @@ import {
   trafficParams,
 } from '@/lib/trafficEvents';
 import type { LogEvent } from '@/lib/types';
+import { useSearchText } from '@/lib/useSearchText';
 
 export const TRAFFIC_SEARCH_PLACEHOLDER = 'Search by ip, port, peer or resource...';
 
@@ -102,6 +103,8 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
     firstPage();
   }, [firstPage]);
 
+  const searchText = useSearchText((value) => updateFilters((f) => ({ ...f, search: value })));
+
   const usersQ = useLogUsers(seesAll && showTypeAndFilters);
   const users = useMemo<UserOption[]>(
     () => (usersQ.data || []).map((u) => ({ id: u.user_id, name: u.display_name || formatUserId(u.user_id), email: u.email || '' })),
@@ -120,6 +123,7 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
   const hasFilters = hasTrafficFilters(filters) || rangeChanged;
 
   const onResetFilters = () => {
+    searchText.clear();
     setFilters(NO_TRAFFIC_FILTERS);
     setRange(defaultRange());
     firstPage();
@@ -136,7 +140,6 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
     setPerPage(n);
     firstPage();
   }, [firstPage]);
-  const onSearch = useCallback((value: string) => updateFilters((f) => ({ ...f, search: value })), [updateFilters]);
   const onDetailedSort = useCallback((next: Updater<SortingState>) => {
     setDetailedSort((s) => functionalUpdate(next, s));
     setDetailedPage(1);
@@ -151,7 +154,7 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
   const refused = errorStatus(activeQ.error) === 403;
   const shownCount = refused ? 0 : view === 'detailed' ? flows.length : summaryRows.length;
   const errorBox = activeQ.isError ? (
-    <TrafficLoadError error={activeQ.error} onRetry={() => { activeQ.refetch(); }} retrying={activeQ.isFetching} />
+    <LoadErrorCallout error={activeQ.error} onRetry={() => { activeQ.refetch(); }} retrying={activeQ.isFetching} testId="traffic" />
   ) : null;
   const emptyCard = view === 'detailed'
     ? <TrafficEmptyCard title="No Events Found" description="Try adjusting your filters or date range." />
@@ -195,8 +198,8 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
     hasFilters: body.tableHasFilters,
     perPage,
     onPerPage,
-    search: filters.search,
-    onSearch,
+    search: searchText.text,
+    onSearch: searchText.setText,
     searchPlaceholder: TRAFFIC_SEARCH_PLACEHOLDER,
     columnFilters,
     onColumnFiltersChange,
@@ -206,7 +209,7 @@ export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showType
     onRefresh,
     isRefreshing: refresh.isPending || activeQ.isFetching,
     onResetFilters,
-    resetActive: hasFilters,
+    resetActive: hasFilters || !!searchText.text,
     toolbarStart,
     aboveRows: body.aboveRows,
     getStartedCard: body.getStartedCard,

@@ -269,15 +269,29 @@ describe('action colour by the final segment', () => {
 describe('initiator and links', () => {
   const users: Record<string, UserRef> = { 'a|1': { display_name: 'Ada', email: 'ada@example.com' }, 'b|2': { email: 'bob@example.com' } };
 
+  const by = (initiator_id?: string, extra: Partial<AdminEvent> = {}): AdminEvent => ({ initiator_id, ...extra });
+
   test('initiator names follow the app rules', () => {
-    assert.equal(initiatorName('a|1', users), 'Ada');
-    assert.equal(initiatorName('b|2', users), 'bob@example.com');
-    assert.equal(initiatorName('sys', users), 'System');
-    assert.equal(initiatorName('svc123', users), 'Service Account');
-    assert.equal(initiatorName('oidc|' + 'x'.repeat(40), users), 'oidc|' + 'x'.repeat(25) + '…');
-    assert.equal(initiatorName(undefined, users), '-');
-    assert.equal(initiatorEmail('a|1', users), 'ada@example.com');
-    assert.equal(initiatorEmail('b|2', users), '');
+    assert.equal(initiatorName(by('a|1'), users), 'Ada');
+    assert.equal(initiatorName(by('b|2'), users), 'bob@example.com');
+    assert.equal(initiatorName(by('sys'), users), 'System');
+    assert.equal(initiatorName(by('svc123'), users), 'Service Account');
+    assert.equal(initiatorName(by('oidc|' + 'x'.repeat(40)), users), 'oidc|' + 'x'.repeat(25) + '…');
+    assert.equal(initiatorName(by(undefined), users), '-');
+    assert.equal(initiatorEmail(by('a|1'), users), 'ada@example.com');
+    assert.equal(initiatorEmail(by('b|2'), users), '');
+  });
+
+  test('an initiator outside the mirror shows the name stored on each event', () => {
+    const gone = { 'c|3': { display_name: '', email: '' } };
+    const first = by('c|3', { initiator_name: 'Cy Before', initiator_email: 'cy@old.example' });
+    const second = by('c|3', { initiator_name: 'Cy After', initiator_email: 'cy@new.example' });
+    assert.equal(initiatorName(first, gone), 'Cy Before');
+    assert.equal(initiatorEmail(first, gone), 'cy@old.example');
+    assert.equal(initiatorName(second, gone), 'Cy After');
+    assert.equal(toNetbirdActivity(second, gone).event.initiator_name, 'Cy After');
+    assert.equal(initiatorName(by('a|1', { initiator_name: 'Stale' }), users), 'Ada');
+    assert.equal(initiatorName(by('c|3'), gone), 'c|3');
   });
 
   test('only http and https references become links', () => {

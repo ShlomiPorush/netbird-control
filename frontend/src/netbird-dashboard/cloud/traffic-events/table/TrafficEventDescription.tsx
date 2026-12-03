@@ -15,11 +15,19 @@ import { getTrafficEventTypeText } from "@nb/cloud/traffic-events/TrafficEventsT
 import { stripZeroPort } from "@nb/cloud/traffic-events/utils/parseAddress";
 import { appTrafficSentence } from "@/components/logs/AppTrafficSentence";
 import { formatTimestamp } from "@/lib/logfmt";
-import { rowForType, type TrafficRow } from "@/lib/trafficEvents";
+import {
+  describesNeutrally,
+  flowHead,
+  neutralTrafficVerb,
+  trafficKind,
+  type TrafficRow,
+} from "@/lib/trafficEvents";
 
 type Props = {
   event: TrafficRow;
   type: TrafficEventType;
+  timestamp?: string;
+  count?: number;
   showCaret?: boolean;
   expanded?: boolean;
 };
@@ -44,12 +52,12 @@ const getNamePrefix = (m: TrafficEventMachine) => {
 export const TrafficEventDescription = ({
   event,
   type,
+  timestamp,
+  count = 0,
   showCaret = false,
   expanded = false,
 }: Props) => {
   const routerName = <Mark>{event.reporterName || "Unknown"}</Mark>;
-
-  const timestamp = event.events?.find((e) => e.type === type)?.timestamp;
 
   const { isAggregated } = getTrafficEventCounts(event);
   const eventWindow = useMemo(() => {
@@ -62,9 +70,7 @@ export const TrafficEventDescription = ({
   }, [event.window_start, event.window_end]);
 
   const info = useMemo(() => {
-    const isP2P =
-      event.source.id === event.reporter_id ||
-      event.destination.id === event.reporter_id;
+    const isP2P = trafficKind(event) === "p2p";
     const isInbound = event.direction === TrafficEventDirection.INGRESS;
     const isOutbound = event.direction === TrafficEventDirection.EGRESS;
     const isStarted = type === TrafficEventType.CONNECTED;
@@ -157,12 +163,20 @@ export const TrafficEventDescription = ({
   };
 
   const getMessage = () => {
-    const appSentence = appTrafficSentence(rowForType(event, type), (text) => (
-      <Mark>{text}</Mark>
-    ));
+    const headRow = flowHead(event).row;
+    const appSentence =
+      headRow && appTrafficSentence(headRow, (text) => <Mark>{text}</Mark>);
     if (appSentence) return appSentence;
 
     if (isAggregated) return aggregatedMessage();
+
+    if (describesNeutrally(event)) {
+      return (
+        <>
+          {info.sourceName} {neutralTrafficVerb(type)} {info.destinationName}
+        </>
+      );
+    }
 
     if (
       info.isP2P &&
@@ -338,6 +352,16 @@ export const TrafficEventDescription = ({
             <span>{formatTimestamp(timestamp)}</span>
           )}
         </span>
+        {count > 0 && (
+          <span
+            className={
+              "inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-netbird/15 text-netbird text-[0.65rem] font-bold"
+            }
+            data-testid={"traffic-flow-count"}
+          >
+            {count}
+          </span>
+        )}
       </div>
       <div
         className={cn(

@@ -204,8 +204,18 @@ export function capitalise(text: string): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
-export function initiatorName(initiatorId: string | undefined, users: Record<string, UserRef>): string {
-  const info = initiatorId ? users[initiatorId] : undefined;
+export function initiatorRef(ev: AdminEvent, users: Record<string, UserRef>): UserRef | undefined {
+  const id = String(ev.initiator_id ?? '');
+  const known = id ? users[id] : undefined;
+  if (known?.display_name || known?.email) return known;
+  const name = typeof ev.initiator_name === 'string' ? ev.initiator_name : '';
+  const email = typeof ev.initiator_email === 'string' ? ev.initiator_email : '';
+  return name || email ? { display_name: name, email } : known;
+}
+
+export function initiatorName(ev: AdminEvent, users: Record<string, UserRef>): string {
+  const initiatorId = ev.initiator_id ? String(ev.initiator_id) : undefined;
+  const info = initiatorRef(ev, users);
   if (info?.display_name) return info.display_name;
   if (info?.email) return info.email;
   if (initiatorId === 'sys') return 'System';
@@ -214,8 +224,8 @@ export function initiatorName(initiatorId: string | undefined, users: Record<str
   return '-';
 }
 
-export function initiatorEmail(initiatorId: string | undefined, users: Record<string, UserRef>): string {
-  const info = initiatorId ? users[initiatorId] : undefined;
+export function initiatorEmail(ev: AdminEvent, users: Record<string, UserRef>): string {
+  const info = initiatorRef(ev, users);
   return info?.display_name && info.email ? info.email : '';
 }
 
@@ -228,7 +238,7 @@ export interface NetbirdActivity {
 export function toNetbirdActivity(ev: AdminEvent, users: Record<string, UserRef> = {}): NetbirdActivity {
   const { code, visual } = resolveActivityCode(ev);
   const id = String(ev.initiator_id ?? '');
-  const ref = id ? users[id] : undefined;
+  const ref = initiatorRef(ev, users);
   const name = ref?.display_name || ref?.email || '';
   const meta = asRecord(ev.meta);
   const allowed = sentenceMeta(code, { ...meta, initiator_name: name });

@@ -17,7 +17,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import RoundedFlag from "@nb/assets/countries/RoundedFlag";
 import {
   type TrafficEventMachine,
@@ -50,7 +50,6 @@ export const TrafficEventsMachineCell = ({
   event,
   isSource = false,
 }: Props) => {
-  const navigate = useNavigate();
   const machine = isSource ? event.source : event.destination;
   const link = machinePeerLink(machine);
 
@@ -175,10 +174,7 @@ export const TrafficEventsMachineCell = ({
         </div>
       }
     >
-      <MachineCard
-        machine={machine}
-        onClick={link ? () => navigate(link) : undefined}
-      />
+      <MachineCard machine={machine} href={link} />
     </FullTooltip>
   );
 };
@@ -212,31 +208,19 @@ export const ListItem = ({
 
 type MachineCardProps = {
   machine: TrafficEventMachine;
-  onClick?: () => void;
+  href?: string;
 };
-export const MachineCard = ({ machine, onClick }: MachineCardProps) => {
+export const MachineCard = ({ machine, href }: MachineCardProps) => {
   const isPeer = machine.type === TrafficEventMachineType.PEER;
   const address = machine.address || "-";
   const service = getPortServiceName(addressPort(machine.address));
-
-  return (
-    <button
-      type={"button"}
-      className={cn(
-        "flex shrink-0 items-center gap-2.5 text-nb-gray-300 text-left py-0.5 pl-2 pr-3 rounded-md group/machine",
-        "hover:bg-nb-gray-920",
-        onClick ? "cursor-pointer" : "cursor-default",
-      )}
-      onClick={
-        onClick
-          ? (e) => {
-              e.stopPropagation();
-              onClick();
-            }
-          : undefined
-      }
-      data-peer-link={onClick ? "true" : undefined}
-    >
+  const className = cn(
+    "flex shrink-0 items-center gap-2.5 text-nb-gray-300 text-left py-0.5 pl-2 pr-3 rounded-md group/machine",
+    "hover:bg-nb-gray-920",
+    href ? "cursor-pointer" : "cursor-default",
+  );
+  const body = (
+    <>
       <div
         className={cn(
           "flex items-center justify-center rounded-md h-9 w-9 shrink-0 bg-nb-gray-900 transition-all",
@@ -270,7 +254,7 @@ export const MachineCard = ({ machine, onClick }: MachineCardProps) => {
         <span
           className={cn(
             "mb-1 font-normal text-[0.85rem] text-nb-gray-100 flex items-center gap-2",
-            onClick && "group-hover/machine:underline",
+            href && "group-hover/machine:underline",
           )}
         >
           <TextWithTooltip
@@ -292,6 +276,21 @@ export const MachineCard = ({ machine, onClick }: MachineCardProps) => {
           )}
         </span>
       </div>
+    </>
+  );
+
+  return href ? (
+    <Link
+      to={href}
+      className={className}
+      onClick={(e) => e.stopPropagation()}
+      data-peer-link={"true"}
+    >
+      {body}
+    </Link>
+  ) : (
+    <button type={"button"} className={className}>
+      {body}
     </button>
   );
 };

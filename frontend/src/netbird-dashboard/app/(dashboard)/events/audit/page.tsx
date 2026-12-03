@@ -43,6 +43,7 @@ import {
 } from "@/lib/netbirdActivity";
 import { type LogParams, useAdminLogs, useCountries } from "@/lib/queries";
 import type { AdminEvent, UserRef } from "@/lib/types";
+import { useSearchText } from "@/lib/useSearchText";
 
 type Row = { id: string; ev: AdminEvent };
 
@@ -100,8 +101,8 @@ function NetbirdEventEntry({
       color={visualCode ? getColorFromCode(visualCode) : "blue-darker"}
       user={{
         id,
-        name: initiatorName(id, users),
-        email: initiatorEmail(id, users) || undefined,
+        name: initiatorName(ev, users),
+        email: initiatorEmail(ev, users) || undefined,
       }}
       time={formatTimestamp(ev.timestamp)}
       badges={
@@ -224,15 +225,16 @@ export default function Activity() {
   });
 
   const firstPage = () => setPage(1);
-  const onSearch = useCallback((value: string) => {
+  const searchText = useSearchText((value) => {
     setSearch(value);
     setPage(1);
-  }, []);
+  });
   const onPerPage = useCallback((n: number) => {
     setPerPage(n);
     setPage(1);
   }, []);
   const onReset = () => {
+    searchText.clear();
     setSearch("");
     setCategory("");
     setRange(undefined);
@@ -259,11 +261,11 @@ export default function Activity() {
         columns={columns}
         perPage={perPage}
         onPerPage={onPerPage}
-        search={search}
-        onSearch={onSearch}
+        search={searchText.text}
+        onSearch={searchText.setText}
         searchPlaceholder="Search admin events…"
         hasFilters={body.tableHasFilters}
-        resetActive={hasFilters}
+        resetActive={hasFilters || !!searchText.text}
         onReset={onReset}
         onRefresh={() => {
           refresh.mutateAsync().catch(() => undefined);

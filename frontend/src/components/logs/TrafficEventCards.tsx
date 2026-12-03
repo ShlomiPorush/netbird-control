@@ -1,4 +1,4 @@
-import { Code2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Code2 } from 'lucide-react';
 import { cn } from '@nb/utils/helpers';
 import { TrafficEventsBytesCell } from '@nb/cloud/traffic-events/table/TrafficEventsBytesCell';
 import { TrafficEventsMachineCell } from '@nb/cloud/traffic-events/table/TrafficEventsMachineCell';
@@ -80,17 +80,23 @@ export function TrafficEventCards({ flows, expanded, onToggle, onViewRaw, showRo
         const open = expanded.has(flow.id);
         return (
           <div key={flow.id} className="rounded-lg border border-nb-gray-900 bg-nb-gray-940" data-traffic-card="flow">
-            <div
-              role="button"
-              tabIndex={0}
-              aria-expanded={open}
-              onClick={() => onToggle(flow.id)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(flow.id); } }}
-              className="p-3 cursor-pointer"
-            >
+            <div className="p-3">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 -ml-2"><TrafficEventsTextCell event={flow} expanded={open} /></div>
-                <TrafficRawButton row={flow.rows[0]} onViewRaw={onViewRaw} />
+                <div className="min-w-0 -ml-2"><TrafficEventsTextCell event={flow} expanded={open} showCaret={false} /></div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <TrafficRawButton row={flow.rows[0]} onViewRaw={onViewRaw} />
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-label={open ? 'Hide Events' : 'Show Events'}
+                    title={open ? 'Hide Events' : 'Show Events'}
+                    onClick={() => onToggle(flow.id)}
+                    data-testid="traffic-card-toggle"
+                    className="text-nb-gray-400 hover:text-netbird"
+                  >
+                    {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                  </button>
+                </div>
               </div>
               <CardBody row={flow} showRouter={showRouter} />
             </div>

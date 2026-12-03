@@ -14,6 +14,7 @@ import { columnSortParams, OUTBOUND_CHANNELS, OUTBOUND_SORT_KEYS, OUTBOUND_STATU
 import { formatTimestamp } from '@/lib/logfmt';
 import { useOutboundLog } from '@/lib/queries';
 import type { OutboundEntry } from '@/lib/types';
+import { useSearchText } from '@/lib/useSearchText';
 
 type Row = { id: string; m: OutboundEntry };
 
@@ -129,13 +130,13 @@ export default function NotificationsPage() {
   });
 
   const firstPage = () => setPage(1);
-  const onSearch = useCallback((value: string) => { setSearch(value); setPage(1); }, []);
+  const searchText = useSearchText((value) => { setSearch(value); setPage(1); });
   const onPerPage = useCallback((n: number) => { setPerPage(n); setPage(1); }, []);
   const onSortingChange = useCallback((next: Updater<SortingState>) => {
     setSorting((s) => functionalUpdate(next, s));
     setPage(1);
   }, []);
-  const onReset = () => { setSearch(''); setChannel(''); setStatus(''); setRange(undefined); firstPage(); };
+  const onReset = () => { searchText.clear(); setSearch(''); setChannel(''); setStatus(''); setRange(undefined); firstPage(); };
   const shown = body.showRows ? rows : [];
 
   return (
@@ -149,13 +150,13 @@ export default function NotificationsPage() {
         columns={columns}
         perPage={perPage}
         onPerPage={onPerPage}
-        search={search}
-        onSearch={onSearch}
+        search={searchText.text}
+        onSearch={searchText.setText}
         searchPlaceholder="Search by recipient, message or feature…"
         sorting={sorting}
         onSortingChange={onSortingChange}
         hasFilters={body.tableHasFilters}
-        resetActive={hasFilters}
+        resetActive={hasFilters || !!searchText.text}
         onReset={onReset}
         onRefresh={() => { query.refetch(); }}
         isRefreshing={query.isFetching}

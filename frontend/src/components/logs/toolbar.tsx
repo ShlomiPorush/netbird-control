@@ -112,4 +112,3 @@ export function ToolbarMenu({ icon, label, options, value, onChange, align = 'st
     </div>
   );
 }
-

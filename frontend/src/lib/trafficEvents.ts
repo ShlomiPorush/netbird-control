@@ -130,8 +130,44 @@ export function toggleExpanded(expanded: ReadonlySet<string>, id: string): Set<s
   return next;
 }
 
-export function rowForType(row: TrafficRow, type: string): LogEvent {
-  return row.rows.find((r) => r.message === type) ?? row.rows[0];
+export function flowHead(row: TrafficRow): { row: LogEvent | undefined; type: string; timestamp: string } {
+  const latest = row.events[0];
+  return { row: row.rows[0], type: latest?.type ?? 'TYPE_UNKNOWN', timestamp: latest?.timestamp ?? '' };
+}
+
+export function flowEventCount(row: TrafficRow): number {
+  return row.rows.length >= 2 ? row.rows.length : 0;
+}
+
+export type TrafficKind = 'p2p' | 'routed' | 'unknown';
+
+type Classifiable = Pick<TrafficEvent, 'reporter_id' | 'source' | 'destination'>;
+
+export function trafficKind(event: Classifiable): TrafficKind {
+  const reporter = event.reporter_id;
+  if (reporter && (reporter === event.source.id || reporter === event.destination.id)) return 'p2p';
+  const destinationType: string = event.destination.type;
+  if (destinationType === 'PEER') return 'p2p';
+  if (RESOURCE_MACHINE_TYPES.has(destinationType) || destinationType === 'ROUTE') return 'routed';
+  return 'unknown';
+}
+
+export function hasKnownDirection(direction: string): boolean {
+  return direction === 'INGRESS' || direction === 'EGRESS';
+}
+
+export function describesNeutrally(event: Classifiable & Pick<TrafficEvent, 'direction'>): boolean {
+  return !hasKnownDirection(event.direction) || trafficKind(event) === 'unknown';
+}
+
+const NEUTRAL_VERBS: Record<string, string> = {
+  TYPE_START: 'requested connection to',
+  TYPE_END: 'stopped connection to',
+  TYPE_DROP: 'was blocked connecting to',
+};
+
+export function neutralTrafficVerb(type: string): string {
+  return NEUTRAL_VERBS[type] ?? 'connection to';
 }
 
 function isRoutedRow(row: TrafficRow): boolean {
@@ -197,7 +233,7 @@ export function pairOfSummaryRow(row: TrafficSummaryRow): TrafficPair {
 }
 
 export function summaryRowId(row: TrafficSummaryRow): string {
-  return `${row.pairSource}|${row.pairDestination}`;
+  return JSON.stringify([row.pairSource, row.pairDestination]);
 }
 
 export function pairParams(pair: TrafficPair | null): Pick<LogParams, 'pair_source' | 'pair_destination'> {

@@ -4,9 +4,14 @@ import type { LogEvent, TrafficSummaryRow } from '../src/lib/types.ts';
 import {
   addressPort,
   applyTrafficColumnFilters,
+  describesNeutrally,
+  flowEventCount,
+  flowHead,
   flowsFromEvents,
+  hasKnownDirection,
   hasTrafficFilters,
   machinePeerLink,
+  neutralTrafficVerb,
   NO_TRAFFIC_FILTERS,
   nextPairLimit,
   PAIR_EXPANSION_LIMIT,
@@ -15,7 +20,6 @@ import {
   pairOfSummaryRow,
   readTrafficView,
   routerOf,
-  rowForType,
   sortParams,
   splitAddress,
   summaryPorts,
@@ -23,6 +27,7 @@ import {
   summaryTrafficRow,
   toggleExpanded,
   trafficColumnFilters,
+  trafficKind,
   trafficParams,
   visibleTrafficRows,
   DETAILED_SORT_KEYS,
@@ -73,8 +78,54 @@ test('a START and END flow becomes one flow with bytes summed and both rows kept
   assert.equal(flow.subRows[0].rx_bytes, 1200);
   assert.equal(flow.subRows[1].rx_bytes, 0);
   assert.equal(flow.subRows[1].parentId, 'flow:f-1');
-  assert.equal(rowForType(flow, 'TYPE_START').id, '1');
-  assert.equal(rowForType(flow, 'TYPE_DROP').id, '2');
+});
+
+test('a flow head shows its latest row: START then END gives an END head with the END time and raw row', () => {
+  const rows = [
+    peerRow({ id: '1', message: 'TYPE_START', timestamp: '2026-12-03T10:00:00.000Z' }),
+    peerRow({ id: '2', message: 'TYPE_END', timestamp: '2026-12-03T10:05:00.000Z' }),
+  ];
+  const [flow] = flowsFromEvents(rows, users);
+  const head = flowHead(flow);
+  assert.equal(head.type, 'TYPE_END');
+  assert.equal(head.timestamp, '2026-12-03T10:05:00.000Z');
+  assert.equal(head.row?.id, '2');
+  assert.equal(flow.rows[0], head.row);
+  assert.equal(flowEventCount(flow), 2);
+  assert.equal(flowEventCount(flow.subRows[0]), 0);
+  assert.equal(flowHead(flow.subRows[1]).type, 'TYPE_START');
+  const [solo] = flowsFromEvents([peerRow({ flow_id: '' })]);
+  assert.equal(flowEventCount(solo), 0);
+  assert.equal(flowHead(solo).type, 'TYPE_START');
+});
+
+test('traffic is P2P only when a non-empty reporter is one of the two ends', () => {
+  const [p2p] = flowsFromEvents([peerRow({})]);
+  assert.equal(trafficKind(p2p), 'p2p');
+  const [blank] = flowsFromEvents([peerRow({ reporter_id: '', source_id: '', destination_id: '', destination_type: 'UNKNOWN' })]);
+  assert.equal(trafficKind(blank), 'unknown');
+  assert.ok(describesNeutrally(blank));
+  const [peerDestination] = flowsFromEvents([peerRow({ reporter_id: '', source_id: '' })]);
+  assert.equal(trafficKind(peerDestination), 'p2p');
+  const [routed] = flowsFromEvents([peerRow({ reporter_id: 'router', destination_id: 'res-1', destination_type: 'HOST_RESOURCE' })]);
+  assert.equal(trafficKind(routed), 'routed');
+  const [unreported] = flowsFromEvents([peerRow({ reporter_id: '', source_id: '', destination_id: '', destination_type: 'DOMAIN_RESOURCE' })]);
+  assert.equal(trafficKind(unreported), 'routed');
+  const [otherReporter] = flowsFromEvents([peerRow({ reporter_id: 'router', destination_type: 'UNKNOWN' })]);
+  assert.equal(trafficKind(otherReporter), 'unknown');
+});
+
+test('a missing direction gives a neutral sentence that keeps source and destination', () => {
+  const [missing] = flowsFromEvents([peerRow({ direction: '' })]);
+  assert.equal(missing.direction, 'DIRECTION_UNKNOWN');
+  assert.equal(hasKnownDirection(missing.direction), false);
+  assert.ok(describesNeutrally(missing));
+  const [known] = flowsFromEvents([peerRow({})]);
+  assert.equal(describesNeutrally(known), false);
+  assert.equal(neutralTrafficVerb('TYPE_START'), 'requested connection to');
+  assert.equal(neutralTrafficVerb('TYPE_END'), 'stopped connection to');
+  assert.equal(neutralTrafficVerb('TYPE_DROP'), 'was blocked connecting to');
+  assert.equal(neutralTrafficVerb('TYPE_UNKNOWN'), 'connection to');
 });
 
 test('the flow keeps the source machine, geo, user and protocol from its rows', () => {
@@ -192,7 +243,12 @@ const summaryRow = (over: Partial<TrafficSummaryRow> = {}): TrafficSummaryRow =>
 test('a summary row gives its exact pair keys and a readable label', () => {
   const pair = pairOfSummaryRow(summaryRow({ sourceLabel: 'Laptop (Dana)' }));
   assert.deepEqual(pair, { source: 'k:peer-a', destination: 'k:peer-b', label: 'Laptop (Dana) → server' });
-  assert.equal(summaryRowId(summaryRow()), 'k:peer-a|k:peer-b');
+  assert.equal(summaryRowId(summaryRow()), '["k:peer-a","k:peer-b"]');
+  assert.notEqual(summaryRowId(summaryRow({ pairDestination: 'n:' })), summaryRowId(summaryRow({ pairDestination: 'k:' })));
+  assert.notEqual(
+    summaryRowId(summaryRow({ pairSource: 'k:a|k:b', pairDestination: 'k:c' })),
+    summaryRowId(summaryRow({ pairSource: 'k:a', pairDestination: 'k:b|k:c' })),
+  );
   assert.equal(pairOfSummaryRow(summaryRow({ sourceName: '', sourceHost: '', destinationName: '', destinationHost: '', pairSource: 'k:', pairDestination: 'k:' })).label, 'Unknown → Unknown');
 });
 
@@ -266,7 +322,7 @@ test('the remembered view defaults to Summary', () => {
 
 test('a summary row becomes machines for the shared cells, with links only where today has them', () => {
   const peer = summaryTrafficRow(summaryRow({ sourceGeo: 'IL, Tel Aviv', destinationGeo: 'Tel Aviv', userId: 'u-1' }), users);
-  assert.equal(peer.id, 'k:peer-a|k:peer-b');
+  assert.equal(peer.id, '["k:peer-a","k:peer-b"]');
   assert.equal(peer.source.name, 'laptop');
   assert.deepEqual(peer.source.geo_location, { country_code: 'IL', city_name: 'Tel Aviv' });
   assert.deepEqual(peer.destination.geo_location, { country_code: '', city_name: 'Tel Aviv' });

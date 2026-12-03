@@ -132,7 +132,7 @@
     "src/components/skeletons/SkeletonTable.tsx": "2026-12-01",
     "src/components/table/DataTable.tsx": "2026-12-03",
     "src/components/table/DataTableContext.tsx": "2026-12-01",
-    "src/components/table/DataTableGlobalSearch.tsx": "2026-12-01",
+    "src/components/table/DataTableGlobalSearch.tsx": "2026-12-03",
     "src/components/table/DataTableHeader.tsx": "2026-12-01",
     "src/components/table/DataTableHeadingPortal.tsx": "2026-12-01",
     "src/components/table/DataTableMultiSelectPopup.tsx": "2026-12-01",

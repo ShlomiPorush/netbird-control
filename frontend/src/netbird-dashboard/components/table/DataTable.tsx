@@ -175,6 +175,8 @@ interface DataTableProps<TData, TValue> {
   getStartedCard?: React.ReactNode;
   placeholders?: TData[];
   renderExpandedRow?: (row: TData) => React.ReactNode;
+  expandedRowIds?: string[];
+  onExpandedRowIdsChange?: (ids: string[]) => void;
   renderRow?: (row: TData, children: React.ReactNode) => React.ReactNode;
   minimal?: boolean;
   className?: string;
@@ -226,6 +228,7 @@ interface DataTableProps<TData, TValue> {
   totalRecords?: number;
   globalFilter?: string;
   onGlobalFilterChange?: (value: string) => void;
+  debounceSearch?: boolean;
   columnFilters?: ColumnFiltersState;
   onColumnFiltersChange?: (filters: ColumnFiltersState) => void;
   initialFilters?: ColumnFiltersState;
@@ -249,6 +252,8 @@ export function DataTable<TData, TValue>({
   onRowClick,
   getStartedCard,
   renderExpandedRow,
+  expandedRowIds,
+  onExpandedRowIdsChange,
   renderRow,
   minimal,
   className,
@@ -297,6 +302,7 @@ export function DataTable<TData, TValue>({
   totalRecords,
   globalFilter,
   onGlobalFilterChange,
+  debounceSearch = true,
   columnFilters: externalColumnFilters,
   onColumnFiltersChange: externalOnColumnFiltersChange,
   initialFilters,
@@ -456,7 +462,15 @@ export function DataTable<TData, TValue>({
     table,
   ]);
 
-  const [accordion, setAccordion] = useState<string[]>();
+  const [localAccordion, setLocalAccordion] = useState<string[]>();
+  const accordion = expandedRowIds ?? localAccordion;
+  const toggleAccordion = (rowId: string) => {
+    const next = accordion?.includes(rowId)
+      ? accordion.filter((item) => item !== rowId)
+      : [...(accordion ?? []), rowId];
+    if (onExpandedRowIdsChange) onExpandedRowIdsChange(next);
+    else setLocalAccordion(next);
+  };
 
   const TableComponent = as === "table" ? Table : "div";
   const TableHeaderComponent = as === "table" ? TableHeader : "div";
@@ -538,6 +552,7 @@ export function DataTable<TData, TValue>({
             className={searchClassName}
             disabled={false} // Never disable the search input
             key={searchKey}
+            debounce={debounceSearch}
             onClick={onSearchClick}
             isLoading={isLoading}
             globalSearch={
@@ -677,13 +692,7 @@ export function DataTable<TData, TValue>({
                             if (expandedRow) {
                               e.preventDefault();
                               e.stopPropagation();
-                              setAccordion((prev) => {
-                                if (prev?.includes(rowId)) {
-                                  return prev.filter((item) => item !== rowId);
-                                } else {
-                                  return [...(prev ?? []), rowId];
-                                }
-                              });
+                              toggleAccordion(rowId);
                             }
                           }}
                         >

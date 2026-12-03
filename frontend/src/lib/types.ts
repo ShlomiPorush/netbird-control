@@ -622,6 +622,8 @@ export interface AdminEvent {
   timestamp?: string;
   message?: string;
   initiator_id?: string;
+  initiator_name?: string;
+  initiator_email?: string;
   user_id?: string;
   meta?: Record<string, unknown>;
   reference?: string;

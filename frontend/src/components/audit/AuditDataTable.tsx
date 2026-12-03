@@ -87,6 +87,7 @@ export function AuditDataTable<T>({
         manualFiltering={true}
         globalFilter={search}
         onGlobalFilterChange={onSearch}
+        debounceSearch={false}
         manualColumnFiltering={true}
         columnFilters={columnFilters}
         onColumnFiltersChange={onColumnFiltersChange}

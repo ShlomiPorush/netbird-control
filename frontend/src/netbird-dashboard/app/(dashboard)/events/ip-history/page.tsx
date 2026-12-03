@@ -20,6 +20,7 @@ import { columnSortParams, IP_HISTORY_SORT_KEYS } from '@/lib/auditPages';
 import { formatTimestamp, formatUserId } from '@/lib/logfmt';
 import { useIpHistory, useIpHistoryUsers } from '@/lib/queries';
 import type { IpAssignment } from '@/lib/types';
+import { useSearchText } from '@/lib/useSearchText';
 
 const USER_FILTER = 'userId';
 
@@ -194,13 +195,13 @@ export default function IpHistoryPage() {
     ),
   });
 
-  const onSearch = useCallback((value: string) => { setSearch(value); setPage(1); }, []);
+  const searchText = useSearchText((value) => { setSearch(value); setPage(1); });
   const onPerPage = useCallback((n: number) => { setPerPage(n); setPage(1); }, []);
   const onSortingChange = useCallback((next: Updater<SortingState>) => {
     setSorting((s) => functionalUpdate(next, s));
     setPage(1);
   }, []);
-  const onReset = () => { setSearch(''); setAt(''); setUser(''); setPage(1); };
+  const onReset = () => { searchText.clear(); setSearch(''); setAt(''); setUser(''); setPage(1); };
   const shown = body.showRows ? rows : [];
 
   return (
@@ -216,8 +217,8 @@ export default function IpHistoryPage() {
         columnVisibility={{ [USER_FILTER]: false }}
         perPage={perPage}
         onPerPage={onPerPage}
-        search={search}
-        onSearch={onSearch}
+        search={searchText.text}
+        onSearch={searchText.setText}
         searchPlaceholder="Search by IP, user or device…"
         sorting={sorting}
         onSortingChange={onSortingChange}
@@ -225,7 +226,7 @@ export default function IpHistoryPage() {
         onColumnFiltersChange={onColumnFiltersChange}
         filters={filters}
         hasFilters={body.tableHasFilters}
-        resetActive={hasFilters}
+        resetActive={hasFilters || !!searchText.text}
         onReset={onReset}
         onRefresh={() => { query.refetch(); }}
         isRefreshing={query.isFetching}

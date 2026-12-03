@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { FlagIcon, GlobeIcon, MailIcon, MapPin, MonitorIcon, User2 } from 'lucide-react';
 import CopyToClipboardText from '@nb/components/CopyToClipboardText';
 import FullTooltip from '@nb/components/FullTooltip';
@@ -29,7 +28,6 @@ function deviceFields(r: IpAssignment): { icon: ReactNode; label: string; value:
 }
 
 export function IpDeviceCell({ row }: { row: IpAssignment }) {
-  const navigate = useNavigate();
   const link = row.peerId ? `/peers/${encodeURIComponent(row.peerId)}` : undefined;
   return (
     <FullTooltip
@@ -55,7 +53,7 @@ export function IpDeviceCell({ row }: { row: IpAssignment }) {
           dns_label: row.dnsLabel,
           geo_location: { city_name: '', country_code: '' },
         }}
-        onClick={link ? () => navigate(link) : undefined}
+        href={link}
       />
     </FullTooltip>
   );

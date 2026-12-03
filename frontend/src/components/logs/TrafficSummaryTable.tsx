@@ -1,9 +1,8 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import type { ColumnDef, ColumnFiltersState, OnChangeFn, SortingState } from '@tanstack/react-table';
 import { ArrowRight, ChevronDown, ChevronRight, Share2, UserIcon } from 'lucide-react';
 import Badge from '@nb/components/Badge';
 import Button from '@nb/components/Button';
-import { Callout } from '@nb/components/Callout';
 import { DataTable } from '@nb/components/table/DataTable';
 import DataTableHeader from '@nb/components/table/DataTableHeader';
 import DataTableRefreshButton from '@nb/components/table/DataTableRefreshButton';
@@ -15,11 +14,12 @@ import { TrafficEventsBytesCell } from '@nb/cloud/traffic-events/table/TrafficEv
 import { TrafficEventsMachineCell } from '@nb/cloud/traffic-events/table/TrafficEventsMachineCell';
 import { TrafficEventsPairTable } from '@nb/cloud/traffic-events/TrafficEventsTable';
 import { hiddenFilterColumns } from '@/components/proxy/ProxyLogsFilters';
+import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
 import { formatTimestamp, getPortServiceName } from '@/lib/logfmt';
 import { type LogParams, useLogs } from '@/lib/queries';
 import {
+  errorStatus,
   flowsFromEvents,
-  loadErrorText,
   nextPairLimit,
   PAIR_EXPANSION_START,
   pairExpansionFooter,
@@ -141,57 +141,65 @@ function PairEvents({ base, row, onDrill, onViewRaw }: {
   const pair = useMemo(() => pairOfSummaryRow(row), [row]);
   const q = useLogs(pairExpansionParams(base, pair, limit));
   const flows = useMemo(() => flowsFromEvents(q.data?.events || [], q.data?.users || {}), [q.data]);
-  const footer = pairExpansionFooter(flows.length, q.data?.total || 0, limit);
+  const refused = errorStatus(q.error) === 403;
+  const shown = refused ? [] : flows;
+  const footer = pairExpansionFooter(shown.length, q.data?.total || 0, limit);
+  const errorBox = q.isError ? (
+    <LoadErrorCallout
+      error={q.error}
+      noun="connections"
+      onRetry={() => { q.refetch(); }}
+      retrying={q.isFetching}
+      testId="pair"
+      className="px-4 py-3"
+    />
+  ) : null;
 
   let body: ReactNode;
   if (q.isPending) body = <div className="px-6 py-4 text-sm text-nb-gray-400">Loading connections…</div>;
-  else if (q.isError && !flows.length) body = <div className="px-4 py-3"><Callout variant="error">{loadErrorText(q.error)}</Callout></div>;
-  else if (!flows.length) body = <div className="px-6 py-4 text-sm text-nb-gray-400">No connections found for this pair under the current filters.</div>;
-  else body = <TrafficEventsPairTable flows={flows} onViewRaw={onViewRaw} />;
+  else if (!shown.length && !errorBox) body = <div className="px-6 py-4 text-sm text-nb-gray-400">No connections found for this pair under the current filters.</div>;
+  else body = <>{errorBox}{shown.length > 0 && <TrafficEventsPairTable flows={shown} onViewRaw={onViewRaw} />}</>;
 
   return (
     <div className="bg-nb-gray-960 py-2" onClick={(e) => e.stopPropagation()} data-pair-events>
       {body}
-      <div className="px-6 pt-3 pb-2 flex flex-wrap items-center gap-3">
-        {!!flows.length && <span className="text-[0.72rem] text-nb-gray-400" data-pair-count>{footer.text}</span>}
-        {footer.loadMore && (
-          <Button variant="secondary" size="xs" onClick={() => setLimit(nextPairLimit(limit))} disabled={q.isFetching} data-testid="pair-load-more">
-            {q.isFetching ? 'Loading…' : 'Load More'}
+      {!refused && (
+        <div className="px-6 pt-3 pb-2 flex flex-wrap items-center gap-3">
+          {!!shown.length && <span className="text-[0.72rem] text-nb-gray-400" data-pair-count>{footer.text}</span>}
+          {footer.loadMore && (
+            <Button variant="secondary" size="xs" onClick={() => setLimit(nextPairLimit(limit))} disabled={q.isFetching} data-testid="pair-load-more">
+              {q.isFetching ? 'Loading…' : 'Load More'}
+            </Button>
+          )}
+          <Button variant="secondary" size="xs" onClick={() => onDrill(pair)} data-testid="pair-view-details">
+            View Full Details <ArrowRight size={13} />
           </Button>
-        )}
-        <Button variant="secondary" size="xs" onClick={() => onDrill(pair)} data-testid="pair-view-details">
-          View Full Details <ArrowRight size={13} />
-        </Button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function SummaryCards({ rows, base, onDrill, onViewRaw }: {
+function SummaryCards({ rows, base, openId, onToggle, onDrill, onViewRaw }: {
   rows: SummaryTableRow[];
   base: LogParams;
+  openId: string | null;
+  onToggle: (id: string) => void;
   onDrill: (pair: TrafficPair) => void;
   onViewRaw: (r: LogEvent) => void;
 }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = (id: string) => setOpen((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  });
   return (
     <div className="p-default flex flex-col gap-2.5">
       {rows.map((r) => {
-        const isOpen = open.has(r.id);
+        const isOpen = openId === r.id;
         return (
           <div key={r.id} className="rounded-lg border border-nb-gray-900 bg-nb-gray-940" data-summary-card>
             <div
               role="button"
               tabIndex={0}
               aria-expanded={isOpen}
-              onClick={() => toggle(r.id)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(r.id); } }}
+              onClick={() => onToggle(r.id)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(r.id); } }}
               className="p-3 cursor-pointer"
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -228,6 +236,13 @@ function SummaryCards({ rows, base, onDrill, onViewRaw }: {
   );
 }
 
+function useOpenPair(signature: string) {
+  const [open, setOpen] = useState<{ signature: string; id: string | null }>({ signature, id: null });
+  const openId = open.signature === signature ? open.id : null;
+  const setOpenId = useCallback((id: string | null) => setOpen({ signature, id }), [signature]);
+  return [openId, setOpenId] as const;
+}
+
 type Props = {
   rows: SummaryTableRow[];
   base: LogParams;
@@ -262,6 +277,8 @@ export function TrafficSummaryTable({
   columnFilters = [], onColumnFiltersChange, menuFilters, chipFilters, onDrill, onViewRaw, onRefresh, isRefreshing,
   onResetFilters, resetActive, toolbarStart, toolbarEnd, aboveRows, getStartedCard, pager,
 }: Props) {
+  const [openId, setOpenId] = useOpenPair(JSON.stringify([base, sorting, perPage]));
+  const togglePair = (id: string) => setOpenId(openId === id ? null : id);
   return (
     <>
       <DataTable
@@ -283,6 +300,7 @@ export function TrafficSummaryTable({
         manualFiltering={true}
         globalFilter={search}
         onGlobalFilterChange={onSearch}
+        debounceSearch={false}
         manualColumnFiltering={true}
         columnFilters={columnFilters}
         onColumnFiltersChange={onColumnFiltersChange}
@@ -298,7 +316,11 @@ export function TrafficSummaryTable({
           </>
         )}
         renderExpandedRow={(r) => <PairEvents base={base} row={r.summary} onDrill={onDrill} onViewRaw={onViewRaw} />}
-        mobileRows={() => <SummaryCards rows={rows} base={base} onDrill={onDrill} onViewRaw={onViewRaw} />}
+        expandedRowIds={openId ? [openId] : []}
+        onExpandedRowIdsChange={(ids) => setOpenId(ids.find((id) => id !== openId) ?? null)}
+        mobileRows={() => (
+          <SummaryCards rows={rows} base={base} openId={openId} onToggle={togglePair} onDrill={onDrill} onViewRaw={onViewRaw} />
+        )}
         searchPlaceholder={searchPlaceholder}
         getStartedCard={getStartedCard}
       >

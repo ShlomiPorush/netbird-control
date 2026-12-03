@@ -17,6 +17,7 @@ import { formatTimestamp } from '@/lib/logfmt';
 import { useNetbirdRefresh } from '@/lib/mutations';
 import { type LogParams, useAuditLog, useNetworks } from '@/lib/queries';
 import type { AuditEvent } from '@/lib/types';
+import { useSearchText } from '@/lib/useSearchText';
 
 type Row = { id: string; ev: AuditEvent };
 type NetName = (action: string, target?: string) => string;
@@ -92,9 +93,9 @@ export default function AppChangesPage() {
   });
 
   const firstPage = () => setPage(1);
-  const onSearch = useCallback((value: string) => { setSearch(value); setPage(1); }, []);
+  const searchText = useSearchText((value) => { setSearch(value); setPage(1); });
   const onPerPage = useCallback((n: number) => { setPerPage(n); setPage(1); }, []);
-  const onReset = () => { setSearch(''); setCategory(''); setRange(undefined); firstPage(); };
+  const onReset = () => { searchText.clear(); setSearch(''); setCategory(''); setRange(undefined); firstPage(); };
 
   return (
     <PageContainer>
@@ -106,11 +107,11 @@ export default function AppChangesPage() {
         columns={columns}
         perPage={perPage}
         onPerPage={onPerPage}
-        search={search}
-        onSearch={onSearch}
+        search={searchText.text}
+        onSearch={searchText.setText}
         searchPlaceholder="Search by action, target or user…"
         hasFilters={body.tableHasFilters}
-        resetActive={hasFilters}
+        resetActive={hasFilters || !!searchText.text}
         onReset={onReset}
         onRefresh={() => { refresh.mutateAsync().catch(() => undefined); }}
         isRefreshing={refresh.isPending || query.isFetching}

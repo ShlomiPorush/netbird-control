@@ -285,6 +285,7 @@ export default function TrafficEventsTable({
         manualFiltering={true}
         globalFilter={search}
         onGlobalFilterChange={onSearch}
+        debounceSearch={false}
         manualColumnFiltering={true}
         columnFilters={columnFilters}
         onColumnFiltersChange={onColumnFiltersChange}
