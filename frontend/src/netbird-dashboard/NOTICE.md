@@ -22,6 +22,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 ## Changes made by hand after the import
 
 - `app/(dashboard)/access-control/page.tsx` (2026-12-02): The page is `/policies`. It reads the app's policies list, turns it into the app's summary rows for the table (`components/policies/policyRules.ts`), and passes a failed first load to the table. The description is the app's text. Refresh asks the app to refresh from NetBird (`POST /api/refresh`), and closing Tidy Names reloads the policies. Removed the page container, the groups, permissions and policies providers, the restricted-access view and the lazy loading.
+- `app/(dashboard)/events/audit/page.tsx` (2026-12-03): The page is `/events/audit`, named NetBird Events, with the dashboard's description and Learn more link. It reads the app's NetBird events one server page at a time (search, category, date range, sort, page and rows per page) and shows them in the dashboard's timeline. Each row shows the sentence of the event's activity code, or the event text when the code or its details are not known, the source badge (Via App or NetBird), the External badge, the initiator id, an Open link for an http(s) reference and View Raw. The enriched details sit under the sentence. Refresh asks the app to refresh from NetBird (`POST /api/refresh`). Removed the restricted-access view, the Event Streaming card, the client-side table over the whole list and the SWR request.
 - `app/(dashboard)/events/traffic/page.tsx` (2026-12-03): The page is `/events/traffic` with the app's heading text and the Learn more link. It shows the app's traffic view (`components/logs/TrafficEventsView.tsx`), which keeps the Activity page's controls, Summary and Detailed views, filters, date range and reads. Admins, holders of `activity.all` and Tenant Support while managing a tenant get the user filter. Removed the experimental notice, the restricted-access view, the billing lock, the Event Streaming card, the account setting gate, the server-pagination, peers and permissions providers and `next/navigation`.
 - `app/(dashboard)/group/page.tsx` (2026-12-02):
   - The page is `/groups/:id` and reads the app's group detail and viewer instead of the group request and the permissions, group and routes providers. Loading shows a spinner, and a failed request shows "Group Not Found".
@@ -104,6 +105,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - A peer without an operating system, and an endpoint of unknown type, show a generic device icon.
   - The address shows as stored, with the app's well-known service name for an unambiguous port.
   - The hover card shows the name as Peer, Resource, Route or Exit Node, the user and e-mail on the source when the row has a user, and the region only when it is known, with the country name from the browser. Removed the countries provider and `next/navigation`.
+  - `ListItem` is exported, so the app's IP History device cell uses the same hover card rows.
 - `cloud/traffic-events/table/TrafficEventsReporterCell.tsx` (2026-12-03): Shows the router for routed rows only, except Browser Gateway rows, with the router name from the row and the user's e-mail. It links to `/peers/:id` through React Router and has no connected dot. Removed the peers provider and `next/navigation`.
 - `cloud/traffic-events/table/TrafficEventsTextCell.tsx` (2026-12-03): Takes `expanded` and `isSubRow` instead of reading the accordion state, so the line under the dot joins an opened flow to its rows. An unknown event type has a gray dot. Removed the comment and the unused React import.
 - `cloud/traffic-events/utils/parseAddress.ts` (2026-12-03): A port is split off only from `[v6]:port` and from an address with a single colon followed by digits, so a bare IPv6 address keeps no port. Removed the comments.
@@ -220,6 +222,14 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Tidy Names and Add Policy sit on the right. Tidy Names opens the app's modal (`components/policies/TidyNamesModal.tsx`).
   - A failed first load shows an error card with Refresh instead of the getting-started card.
   - Removed the temporary policies toggle, the group page mode, the `?id=` filter, the SWR requests and the Next.js routing.
+- `modules/activity/ActivityDescription.tsx` (2026-12-03):
+  - Takes a `countryName` function from the caller, which the NetBird Events page builds from the app's countries list, instead of the countries provider.
+  - Removed the debug tooltip that showed the event's details on local and non-production builds, and the comments.
+  - Checks text with a local helper instead of lodash `isEmpty`, and own properties with `Object.prototype.hasOwnProperty`. Exports `Value` for the App Changes rows.
+  - The fallback for an event without a sentence shows the event text only.
+- `modules/activity/ActivityEntryRow.tsx` (2026-12-03): A layout component that takes the icon, colour, user, time, badges, a line under the name, actions, description and details from the caller, so the NetBird Events and App Changes pages share the dashboard's timeline row. The time is the app's formatted time. The name line wraps on phones, and the e-mail shows only when it is known. Removed the users provider, dayjs and the activity code lookups.
+- `modules/activity/ActivityTypeIcon.tsx` (2026-12-03): Removed the unused React import.
+- `modules/activity/utils.ts` (2026-12-03): `getColorFromCode` matches the last part of the code exactly instead of searching for a word in it: create, add, join, invite, approve, accept and activate are green; delete, bulk_delete, remove, revoke, block, reject, expire, purge and their past forms are red; overuse is orange; everything else, such as update or unblock, is sky. The colours are a string type instead of an enum.
 - `modules/common-table-rows/LastTimeRow.tsx` (2026-12-01): Accepts a date string.
 - `modules/groups/AssignPeerToGroupModal.tsx` (2026-12-02): Lists the app's peers that are not in the group, with search by name, IP, owner or OS, and passes the selected peer ids to the caller. The modal stays open with the pending state until the change is saved, and a failed request shows the server's message in the modal. The header checkbox selects the current page. Below `md` the rows show as selectable cards and the search takes the full width. Removed the group name header and its rename modal, the save request, the toast, the users provider, the preselected members and the hidden columns.
 - `modules/groups/AssignUserToGroupModal.tsx` (2026-12-02): Lists the app's users that are neither service users nor in the group, with search by name, e-mail or role, and passes the selected user ids to the caller. The modal stays open with the pending state until the change is saved, and a failed request shows the server's message in the modal. The header checkbox selects the current page. Status and Last Login use the app's user rules. Below `md` the rows show as selectable cards and the search takes the full width.
@@ -403,6 +413,14 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `modules/users/UsersTabs.tsx` (2026-12-02): The tabs link to `/users` and `/users?tab=service-users` through React Router. Removed the permission check and the navigation guard. Uses the `p-default` padding.
 - `utils/helpers.ts` (2026-12-01): Removed `validator.isValidUrl`, which no retained file calls and whose pattern can backtrack exponentially.
 - `utils/netbird.ts` (2026-12-01): Reduced to the `netbird up` command and the package links, with no management URL, because the app manages NetBird Cloud.
+
+## NetBird activity codes
+
+`codes/activityCodes.ts` maps each activity message to its activity code. It is generated from `management/server/activity/codes.go` in <https://github.com/netbirdio/netbird>, tag `v0.83.2`, licensed under the GNU Affero General Public License v3.0. Only the messages and codes are taken.
+
+## netbird-control's own files in this folder
+
+These files are written for netbird-control and do not come from the dashboard: `app/(dashboard)/events/app-changes/page.tsx`, `app/(dashboard)/events/ip-history/page.tsx` and `app/(dashboard)/events/notifications/page.tsx`. They sit here beside the dashboard's pages and are offered under the same license as this folder.
 
 ## Assets
 
