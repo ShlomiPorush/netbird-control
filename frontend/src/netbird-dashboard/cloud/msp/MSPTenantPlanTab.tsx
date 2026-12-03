@@ -1,4 +1,5 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
+import { Callout } from "@nb/components/Callout";
 import { TabsContent, TabsTrigger } from "@nb/components/Tabs";
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { CreditCardIcon, Loader2 } from "lucide-react";
@@ -41,20 +42,17 @@ export const TenantPlanCards = ({
   const changing = useIsMutating({ mutationKey }) > 0;
   const pendingPriceIds = useMutationState({
     filters: { mutationKey, status: "pending" },
-    select: (m) => m.state.variables as string,
+    select: (m) => (m.state.variables as MspBillingPlan | undefined)?.priceId,
   });
   const [confirming, setConfirming] = useState(false);
-  const [boughtTier, setBoughtTier] = useState("");
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState("");
 
   const currency = catalog.data?.currency || "usd";
   const plans = catalog.data?.plans || [];
   const tenantName = tenant.name || tenant.domain;
-  const currentPlan = catalogPlanFor(
-    boughtTier || planTier(tenant.plan),
-    plans,
-  );
+  const currentPlan = catalogPlanFor(planTier(tenant.plan), plans);
+  const planUnknown = !tenant.plan;
 
   const choose = async (plan: MspBillingPlan) => {
     setConfirming(true);
@@ -67,8 +65,7 @@ export const TenantPlanCards = ({
         { danger: true },
       );
       if (!ok) return;
-      await change.mutateAsync(plan.priceId);
-      setBoughtTier(plan.tier);
+      await change.mutateAsync(plan);
       setDone(`${tenantName} is now on the ${plan.name} plan.`);
       onChanged?.();
     } catch (e) {
@@ -109,6 +106,11 @@ export const TenantPlanCards = ({
 
   return (
     <div className={"flex flex-col gap-4"}>
+      {planUnknown && !disabled && isActiveTenant(tenant.status) && (
+        <Callout variant={"warning"} data-testid={"tenant-plan-unknown"}>
+          The current plan could not be read. Refresh and try again.
+        </Callout>
+      )}
       <div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>
         {plans.map((plan) => (
           <PlanCard
@@ -117,7 +119,7 @@ export const TenantPlanCards = ({
             plan={plan}
             currency={currency}
             isSubscribing={changing && pendingPriceIds.includes(plan.priceId)}
-            disabled={disabled || confirming || changing}
+            disabled={disabled || planUnknown || confirming || changing}
             onClick={choose}
             buttonText={words}
           />

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -1048,8 +1048,14 @@ export function useChangeTenantPlan(tenantId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: tenantPlanMutationKey(tenantId),
-    mutationFn: (priceId: string) =>
-      api.post(`/api/msp/tenants/${encodeURIComponent(tenantId)}/subscription`, { priceId }),
+    mutationFn: (plan: MspBillingPlan) =>
+      api.post(`/api/msp/tenants/${encodeURIComponent(tenantId)}/subscription`, { priceId: plan.priceId }),
+    onSuccess: async (_data, plan) => {
+      await qc.cancelQueries({ queryKey: ['msp-tenants'] });
+      qc.setQueryData<MspTenant[]>(['msp-tenants'], (rows) =>
+        rows?.map((t) => (t.id === tenantId ? { ...t, plan: { tier: plan.tier, remainingTrialDays: null } } : t)),
+      );
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
@@ -1083,7 +1089,10 @@ export function useSaveMspDigest() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: MspDigestConfig) => api.put<MspDigestConfig>('/api/msp-digest', payload),
-    onSuccess: (cfg) => qc.setQueryData(['msp-digest'], cfg),
+    onSuccess: async (cfg) => {
+      await qc.cancelQueries({ queryKey: ['msp-digest'] });
+      qc.setQueryData(['msp-digest'], cfg);
+    },
   });
 }
 export function useSendMspDigest() {
