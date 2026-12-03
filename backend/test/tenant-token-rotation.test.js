@@ -118,6 +118,25 @@ test('the rotation skips a tenant whose token was cleared after the job read its
     assert.equal(nb.hasTenantToken('tenant-e'), false);
 });
 
+test('the rotation skips a tenant that was deleted after the job read its candidates', async () => {
+    deleteStatus = 503;
+    await db.provisionTenantServiceUser('tenant-h');
+    deleteStatus = 200;
+    staleCandidates = due('tenant-h');
+    assert.deepEqual(await db.deleteMspTenant('tenant-h'), { ok: true, cleaned: true });
+    calls.length = 0;
+    order.length = 0;
+    try {
+        assert.deepEqual(await db.rotateTenantTokens(), { rotated: 0 });
+    } finally {
+        staleCandidates = null;
+    }
+    assert.deepEqual(calls, []);
+    assert.deepEqual(order, []);
+    assert.deepEqual(['msp_tenant_token:tenant-h', 'msp_tenant_su:tenant-h'].filter((k) => store.has(k)), []);
+    assert.equal(nb.hasTenantToken('tenant-h'), false);
+});
+
 test('the rotation skips a tenant that a manual rotation already fixed', async () => {
     deleteStatus = 503;
     await db.provisionTenantServiceUser('tenant-f');
