@@ -31,7 +31,7 @@ import {
   type TrafficPair,
   type TrafficRow,
 } from '@/lib/trafficEvents';
-import type { LogEvent, TrafficSummaryRow, UserRef } from '@/lib/types';
+import type { LogEvent, LogsResponse, TrafficSummaryRow, UserRef } from '@/lib/types';
 
 export type SummaryTableRow = TrafficRow & { summary: TrafficSummaryRow };
 
@@ -131,18 +131,17 @@ export function summaryTableRows(rows: TrafficSummaryRow[], users: Record<string
   return rows.map((r) => ({ ...summaryTrafficRow(r, users), summary: r }));
 }
 
-function PairEvents({ base, row, onDrill, onViewRaw }: {
-  base: LogParams;
-  row: TrafficSummaryRow;
+type PairQuery = ReturnType<typeof useLogs>;
+
+function PairEvents({ pair, q, data, limit, onLoadMore, onDrill, onViewRaw }: {
+  pair: TrafficPair;
+  q: PairQuery;
+  data: LogsResponse | undefined;
+  limit: number;
+  onLoadMore: () => void;
   onDrill: (pair: TrafficPair) => void;
   onViewRaw: (r: LogEvent) => void;
 }) {
-  const [limit, setLimit] = useState(PAIR_EXPANSION_START);
-  const pair = useMemo(() => pairOfSummaryRow(row), [row]);
-  const q = useLogs(pairExpansionParams(base, pair, limit));
-  const [lastData, setLastData] = useState(q.data);
-  if (q.data && q.data !== lastData) setLastData(q.data);
-  const data = q.data ?? lastData;
   const flows = useMemo(() => flowsFromEvents(data?.events || [], data?.users || {}), [data]);
   const refused = errorStatus(q.error) === 403;
   const shown = refused ? [] : flows;
@@ -159,7 +158,7 @@ function PairEvents({ base, row, onDrill, onViewRaw }: {
   ) : null;
 
   let body: ReactNode;
-  if (q.isPending) body = <div className="px-6 py-4 text-sm text-nb-gray-400">Loading connections…</div>;
+  if (!data && !q.isError) body = <div className="px-6 py-4 text-sm text-nb-gray-400">Loading connections…</div>;
   else if (!shown.length && !errorBox) body = <div className="px-6 py-4 text-sm text-nb-gray-400">No connections found for this pair under the current filters.</div>;
   else body = <>{errorBox}{shown.length > 0 && <TrafficEventsPairTable flows={shown} onViewRaw={onViewRaw} />}</>;
 
@@ -170,7 +169,7 @@ function PairEvents({ base, row, onDrill, onViewRaw }: {
         <div className="px-6 pt-3 pb-2 flex flex-wrap items-center gap-3">
           {!!shown.length && <span className="text-[0.72rem] text-nb-gray-400" data-pair-count>{footer.text}</span>}
           {footer.loadMore && (
-            <Button variant="secondary" size="xs" onClick={() => setLimit(nextPairLimit(limit))} disabled={q.isFetching} data-testid="pair-load-more">
+            <Button variant="secondary" size="xs" onClick={onLoadMore} disabled={q.isFetching} data-testid="pair-load-more">
               {q.isFetching ? 'Loading…' : 'Load More'}
             </Button>
           )}
@@ -183,13 +182,11 @@ function PairEvents({ base, row, onDrill, onViewRaw }: {
   );
 }
 
-function SummaryCards({ rows, base, openId, onToggle, onDrill, onViewRaw }: {
+function SummaryCards({ rows, openId, onToggle, renderPair }: {
   rows: SummaryTableRow[];
-  base: LogParams;
   openId: string | null;
   onToggle: (id: string) => void;
-  onDrill: (pair: TrafficPair) => void;
-  onViewRaw: (r: LogEvent) => void;
+  renderPair: (row: SummaryTableRow) => ReactNode;
 }) {
   return (
     <div className="p-default flex flex-col gap-2.5">
@@ -229,7 +226,7 @@ function SummaryCards({ rows, base, openId, onToggle, onDrill, onViewRaw }: {
             </div>
             {isOpen && (
               <div className="border-t border-nb-gray-900">
-                <PairEvents base={base} row={r.summary} onDrill={onDrill} onViewRaw={onViewRaw} />
+                {renderPair(r)}
               </div>
             )}
           </div>
@@ -239,11 +236,30 @@ function SummaryCards({ rows, base, openId, onToggle, onDrill, onViewRaw }: {
   );
 }
 
-function useOpenPair(signature: string) {
-  const [open, setOpen] = useState<{ signature: string; id: string | null }>({ signature, id: null });
-  const openId = open.signature === signature ? open.id : null;
-  const setOpenId = useCallback((id: string | null) => setOpen({ signature, id }), [signature]);
-  return [openId, setOpenId] as const;
+function useOpenPair(rows: SummaryTableRow[], base: LogParams, signature: string) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAIR_EXPANSION_START);
+  const [kept, setKept] = useState<LogsResponse>();
+  const select = useCallback((id: string | null) => {
+    setOpenId(id);
+    setLimit(PAIR_EXPANSION_START);
+    setKept(undefined);
+  }, []);
+
+  const [seenSignature, setSeenSignature] = useState(signature);
+  if (seenSignature !== signature) {
+    setSeenSignature(signature);
+    select(null);
+  }
+
+  const openRow = rows.find((r) => r.id === openId);
+  const q = useLogs(openRow ? pairExpansionParams(base, pairOfSummaryRow(openRow.summary), limit) : base, !!openRow);
+  const fresh = q.isPlaceholderData ? undefined : q.data;
+  if (fresh && fresh !== kept) setKept(fresh);
+  const data = fresh ?? kept;
+  const loadMore = useCallback(() => setLimit(nextPairLimit), []);
+
+  return { openId, select, q, data, limit, loadMore };
 }
 
 type Props = {
@@ -280,8 +296,19 @@ export function TrafficSummaryTable({
   columnFilters = [], onColumnFiltersChange, menuFilters, chipFilters, onDrill, onViewRaw, onRefresh, isRefreshing,
   onResetFilters, resetActive, toolbarStart, toolbarEnd, aboveRows, getStartedCard, pager,
 }: Props) {
-  const [openId, setOpenId] = useOpenPair(JSON.stringify([base, sorting, perPage]));
-  const togglePair = (id: string) => setOpenId(openId === id ? null : id);
+  const { openId, select, q, data, limit, loadMore } = useOpenPair(rows, base, JSON.stringify([base, sorting, perPage]));
+  const togglePair = (id: string) => select(openId === id ? null : id);
+  const renderPair = (r: SummaryTableRow) => (
+    <PairEvents
+      pair={pairOfSummaryRow(r.summary)}
+      q={q}
+      data={data}
+      limit={limit}
+      onLoadMore={loadMore}
+      onDrill={onDrill}
+      onViewRaw={onViewRaw}
+    />
+  );
   return (
     <>
       <DataTable
@@ -318,11 +345,11 @@ export function TrafficSummaryTable({
             {aboveRows}
           </>
         )}
-        renderExpandedRow={(r) => <PairEvents base={base} row={r.summary} onDrill={onDrill} onViewRaw={onViewRaw} />}
+        renderExpandedRow={renderPair}
         expandedRowIds={openId ? [openId] : []}
-        onExpandedRowIdsChange={(ids) => setOpenId(ids.find((id) => id !== openId) ?? null)}
+        onExpandedRowIdsChange={(ids) => select(ids.find((id) => id !== openId) ?? null)}
         mobileRows={() => (
-          <SummaryCards rows={rows} base={base} openId={openId} onToggle={togglePair} onDrill={onDrill} onViewRaw={onViewRaw} />
+          <SummaryCards rows={rows} openId={openId} onToggle={togglePair} renderPair={renderPair} />
         )}
         searchPlaceholder={searchPlaceholder}
         getStartedCard={getStartedCard}
