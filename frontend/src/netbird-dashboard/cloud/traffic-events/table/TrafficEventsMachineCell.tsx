@@ -183,7 +183,7 @@ export const TrafficEventsMachineCell = ({
   );
 };
 
-const ListItem = ({
+export const ListItem = ({
   icon,
   label,
   value,

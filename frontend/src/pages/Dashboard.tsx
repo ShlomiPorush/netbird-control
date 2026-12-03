@@ -18,7 +18,7 @@ import { Badge, Card, LinkButton, PageHeader } from '@/components/ui';
 import { TargetChips } from '@/components/access/targets';
 import { CloudStatusBanner } from '@/components/admin/CloudStatus';
 import { IngestionProblemRows, useIngestionAttention } from '@/components/IngestionProblems';
-import { ACTION_LABELS } from '@/pages/Admin';
+import { ACTION_LABELS } from '@/lib/auditLabels';
 
 /** Home: an overview dashboard. Admins get fleet health + "needs attention" + recent activity;
  *  a restricted user gets a personal view (their devices, their requests, their traffic). */
@@ -300,8 +300,7 @@ function AdminDashboard() {
           )}
         </Section>
 
-        {/* Recent app changes */}
-        <Section title="Recent Changes" action={seeAll('/admin')}>
+        <Section title="Recent Changes" action={seeAll('/events/app-changes')}>
           {!audit.length ? (
             <p className="py-6 text-center text-sm text-nb-gray-500">No changes recorded yet.</p>
           ) : (

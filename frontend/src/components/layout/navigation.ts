@@ -83,7 +83,11 @@ const NAV: NavSection[] = [
   {
     title: 'Administration',
     items: [
-      { to: '/admin', label: 'Admin', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true },
+      { to: '/events/app-changes', label: 'Audit Logs', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true, shell: 'legacy' },
+      { to: '/events/app-changes', label: 'App Changes', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Audit Logs' },
+      { to: '/events/audit', label: 'NetBird Events', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Audit Logs' },
+      { to: '/events/ip-history', label: 'IP History', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Audit Logs' },
+      { to: '/events/notifications', label: 'Notifications', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', shell: 'nb', nbGroup: 'Audit Logs' },
       { to: '/tenants', label: 'Tenants', icon: Building2, adminOnly: true, mspOnly: true },
       { to: '/operations', label: 'Operations', icon: Wrench, adminOnly: true, visibleInTenantMode: true },
       { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true, visibleInTenantMode: true },
