@@ -273,6 +273,7 @@ export default function Activity() {
           <>
             <ToolbarSelect
               testId="audit-category"
+              width={200}
               value={category}
               onChange={(v) => {
                 setCategory(v);
