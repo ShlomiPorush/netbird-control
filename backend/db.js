@@ -3284,74 +3284,67 @@ async function setMspProvisioningToken(token) {
     return { hasProvisioningToken: !!tok };
 }
 
-// Create (or reuse) a service user named like the APP inside the tenant, issue it a fresh
-// 365-day token, delete its older tokens, and store the token for routine tenant calls.
-// Idempotent - also serves rotation. Runs with the provisioning token + ?account=.
-async function provisionTenantServiceUser(tenantId) {
+const nbStatusOf = (r) => `(HTTP ${(r && r.status) || 0})`;
+async function provisionTenantServiceUser(tenantId, { onlyIfDue = false } = {}) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
     const prov = getMspProvisioningToken();
     if (!prov) throw new Error('No MSP provisioning token is configured (Settings - NetBird API).');
     const appName = (await getSetting('app_name').catch(() => null)) || 'NetBird Control';
-    return withLock('tenant', [id], () => runWithTenant(id, async () => {
-        // Reuse an existing service user with the app's name, else create one.
-        const users = await netbirdGet('/api/users?service_user=true');
-        let su = (Array.isArray(users) ? users : []).find(u => u && u.is_service_user && (u.name || '') === appName);
-        if (!su) {
-            const r = await netbirdPost('/api/users', { name: appName, role: 'admin', is_service_user: true, auto_groups: [] });
-            if (!r || r.status >= 300 || !r.body || !r.body.id) {
-                throw new Error('Failed to create the tenant service user: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
-            }
-            su = r.body;
-        }
-        const tr = await netbirdPost(`/api/users/${encodeURIComponent(su.id)}/tokens`, { name: `${appName} token`, expires_in: 365 });
-        const plain = tr && tr.body && (tr.body.plain_token || (tr.body.personal_access_token && tr.body.plain_token));
-        const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
-        if (!tr || tr.status >= 300 || !plain) {
-            throw new Error('Failed to issue the tenant token: ' + (tr && ((tr.body && (tr.body.message || tr.body.error)) || tr.raw || tr.error || tr.status)));
-        }
-        const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
-        const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
-        if (!Array.isArray(listed)) {
-            await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
-            throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
-        }
-        const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
-        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
-        const left = [];
-        for (const tid of olds) {
-            const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
-            if (!nbWriteOk(resp, true)) left.push(tid);
-        }
-        await setSetting(`msp_tenant_su:${id}`, JSON.stringify({ ...meta, pendingRevoke: left }));
-        return { serviceUser: appName, userId: su.id, expiresAt: meta.expiresAt };
-    }, { authToken: prov }));
+    return withLock('tenant', [id], async () => {
+        if (onlyIfDue && !tenantRotationDue(await getSetting(`msp_tenant_su:${id}`))) return { skipped: true };
+        return runWithTenant(id, () => issueTenantServiceUserToken(id, appName), { authToken: prov });
+    });
+}
+async function issueTenantServiceUserToken(id, appName) {
+    const users = await netbirdGet('/api/users?service_user=true');
+    let su = (Array.isArray(users) ? users : []).find(u => u && u.is_service_user && (u.name || '') === appName);
+    if (!su) {
+        const r = await netbirdPost('/api/users', { name: appName, role: 'admin', is_service_user: true, auto_groups: [] });
+        if (!r || r.status >= 300 || !r.body || !r.body.id) throw new Error(`Failed to create the tenant service user ${nbStatusOf(r)}`);
+        su = r.body;
+    }
+    const tr = await netbirdPost(`/api/users/${encodeURIComponent(su.id)}/tokens`, { name: `${appName} token`, expires_in: 365 });
+    const plain = tr && tr.body && (tr.body.plain_token || (tr.body.personal_access_token && tr.body.plain_token));
+    const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
+    if (!tr || tr.status >= 300 || !plain) throw new Error(`Failed to issue the tenant token ${nbStatusOf(tr)}`);
+    const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
+    const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
+    if (!Array.isArray(listed)) {
+        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
+        throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
+    }
+    const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
+    await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
+    const left = [];
+    for (const tid of olds) {
+        const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
+        if (!nbWriteOk(resp, true)) left.push(tid);
+    }
+    await setSetting(`msp_tenant_su:${id}`, JSON.stringify({ ...meta, pendingRevoke: left }));
+    return { serviceUser: appName, userId: su.id, expiresAt: meta.expiresAt };
 }
 
-// Scheduler: rotate tenant tokens that are within 30 days of their 365-day expiry.
-// Silent when there is nothing to do; throws when rotation is DUE but impossible
-// (missing provisioning token / API failure) so tracked() raises the 3-strikes alert.
+function tenantRotationDue(raw) {
+    let meta;
+    try { meta = JSON.parse(raw); } catch { return false; }
+    if (!meta || typeof meta !== 'object') return false;
+    const expiring = !!meta.expiresAt && new Date(meta.expiresAt).getTime() < Date.now() + 30 * 86400_000;
+    const revokeLeft = (Array.isArray(meta.pendingRevoke) && meta.pendingRevoke.length > 0) || !!meta.tokensUnlisted;
+    return expiring || revokeLeft;
+}
 async function rotateTenantTokens() {
     const r = await pool.query(`SELECT key, value FROM app_settings WHERE key LIKE 'msp_tenant_su:%'`).catch(() => ({ rows: [] }));
-    const due = [];
-    for (const row of r.rows) {
-        try {
-            const meta = JSON.parse(row.value);
-            const expiring = meta && meta.expiresAt && new Date(meta.expiresAt).getTime() < Date.now() + 30 * 86400_000;
-            const revokeLeft = meta && ((Array.isArray(meta.pendingRevoke) && meta.pendingRevoke.length > 0) || meta.tokensUnlisted);
-            if (expiring || revokeLeft) {
-                due.push(row.key.slice('msp_tenant_su:'.length));
-            }
-        } catch { /* unreadable metadata - re-provisioning will rewrite it */ }
-    }
+    const due = r.rows.filter(row => tenantRotationDue(row.value)).map(row => row.key.slice('msp_tenant_su:'.length));
     if (!due.length) return { rotated: 0 };
     const errors = [];
+    let rotated = 0;
     for (const id of due) {
-        try { await provisionTenantServiceUser(id); }
+        try { if (!(await provisionTenantServiceUser(id, { onlyIfDue: true })).skipped) rotated++; }
         catch (e) { errors.push(`${id}: ${e.message}`); }
     }
     if (errors.length) throw new Error(`Tenant token rotation failed for ${errors.length}/${due.length}: ${errors[0]}`);
-    return { rotated: due.length };
+    return { rotated };
 }
 
 function dropTenantCredentials(id) {
