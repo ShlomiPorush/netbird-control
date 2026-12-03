@@ -1886,6 +1886,7 @@ app.post('/api/msp-digest/send', requireAdmin, async (req, res) => {
         res.json(out || { telegram: false, emails: 0 });
     } catch (err) {
         console.error('Error sending MSP digest:', err.message);
+        if (err.code === 'digest_no_recipient') return res.status(502).json({ error: err.message, code: err.code });
         res.status(500).json({ error: 'Internal server error' });
     }
 });

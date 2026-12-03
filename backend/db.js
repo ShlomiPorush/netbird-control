@@ -2458,6 +2458,9 @@ async function sendMspDigest({ force = false } = {}) {
         const last = await getSetting('msp_digest_last').catch(() => '');
         if (last === now.dateKey) return { telegram: false, emails: 0 }; // already sent today
     }
+    const telegramOn = !!(cfg.telegram && getTelegramConfig().enabled);
+    const emailOn = !!(cfg.emails.length && getSmtpConfig().enabled);
+    if (!telegramOn && !emailOn) return { telegram: false, emails: 0 };
 
     const report = await getFleetReport();
     const tenants = report.tenants;
@@ -2503,11 +2506,11 @@ async function sendMspDigest({ force = false } = {}) {
         if (miss.length) html += `\n   ⚠️ missing: ${tgEsc(miss.join(', '))}`;
     }
     if (!tenants.length) html += `\n\n• none`;
-    const tgSent = cfg.telegram ? await sendTelegram('alerts', html).catch(() => null) : null;
+    const tgSent = telegramOn ? await sendTelegram('alerts', html).catch(() => null) : null;
 
     // Email (simple HTML table, via the existing mailer + its outbound logging).
     let emailsSent = 0;
-    if (cfg.emails.length && getSmtpConfig().enabled) {
+    if (emailOn) {
         const esc = htmlEsc;
         let body = `<p>${tenants.length} tenant(s) · generated ${esc(genLabel)}</p>`;
         body += `<p><b>Fleet totals:</b> ${totActiveUsers} active users · ${totBilledUsers} billed users · ${totPeers} peers · ${totIssues} known issue(s)</p>`;
@@ -2525,7 +2528,9 @@ async function sendMspDigest({ force = false } = {}) {
         const sent = await Promise.all(cfg.emails.map(to => sendMail({ to, subject: 'MSP Weekly Digest', html: mailLayout('MSP Weekly Digest', body), tag: 'msp-digest' }).catch(() => null)));
         emailsSent = sent.filter(r => r && r.ok).length;
     }
-    if (!tgSent && !emailsSent && ((cfg.telegram && getTelegramConfig().enabled) || (cfg.emails.length && getSmtpConfig().enabled))) throw new Error('The MSP digest reached no recipient. Check the Telegram and SMTP settings.');
+    if (!tgSent && !emailsSent) {
+        throw Object.assign(new Error('The MSP digest reached no recipient. Check the Telegram and SMTP settings.'), { code: 'digest_no_recipient' });
+    }
     console.log('[MspDigest] weekly digest sent');
     await setSetting('msp_digest_last', now.dateKey);
     return { telegram: !!tgSent, emails: emailsSent };
