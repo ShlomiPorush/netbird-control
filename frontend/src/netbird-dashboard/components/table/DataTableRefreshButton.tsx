@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import Button from "@nb/components/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@nb/components/Tooltip";
 import { motion } from "framer-motion";
@@ -8,8 +8,13 @@ import { useState } from "react";
 type Props = {
   onClick: () => void;
   isDisabled?: boolean;
+  isRefreshing?: boolean;
 };
-export default function DataTableRefreshButton({ onClick, isDisabled }: Props) {
+export default function DataTableRefreshButton({
+  onClick,
+  isDisabled,
+  isRefreshing = false,
+}: Props) {
   const [rotate, setRotate] = useState(false);
   const [disabled, setDisabled] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -40,9 +45,14 @@ export default function DataTableRefreshButton({ onClick, isDisabled }: Props) {
           disabled={isDisabled == true ? true : disabled}
         >
           <motion.div
-            key={rotate ? "rotate" : "no-rotate"}
+            key={isRefreshing ? "refreshing" : rotate ? "rotate" : "no-rotate"}
             animate={{ rotate: -360 }}
-            transition={{ duration: 0.8 }}
+            transition={
+              isRefreshing
+                ? { duration: 0.8, repeat: Infinity, ease: "linear" }
+                : { duration: 0.8 }
+            }
+            data-refreshing={isRefreshing || undefined}
           >
             <RefreshCcw size={16} />
           </motion.div>

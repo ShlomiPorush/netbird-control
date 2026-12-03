@@ -386,7 +386,7 @@ peers: it uses the copy as it is.
 - **A failed sign-in asks again.** When the server refuses the user name or password (RDP with
   Network Level Authentication, or SSH), the tab shows the sign-in form again with the user name
   kept. Signing in opens a new session to the same server, checked like any other, and the
-  Activity page keeps a record of each attempt. Over RDP, a locked, disabled or expired account
+  Traffic Events page keeps a record of each attempt. Over RDP, a locked, disabled or expired account
   ends the session instead; SSH servers report every refused sign-in the same way, so SSH always
   asks again. SSH asks for a user name and password only; to use a private key, connect again
   from the Remote Access page. Every password field has a button that shows what was typed.

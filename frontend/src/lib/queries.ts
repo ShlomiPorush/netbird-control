@@ -22,6 +22,9 @@ export type LogParams = {
   category?: string;
   sort?: string;
   dir?: string;
+  pair_source?: string;
+  pair_destination?: string;
+  summary_scope?: string;
 };
 
 const REFRESH_MS = 10_000;

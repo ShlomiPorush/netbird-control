@@ -4,11 +4,10 @@ import { useSaveFeaturePerms } from '@/lib/mutations';
 import type { FeaturePermKey, FeaturePermsConfig, FeaturePermUser } from '@/lib/types';
 import { Button, Card, LoadingState, Field, GroupMultiSelect } from '@/components/ui';
 
-// The grantable capabilities, in display order. Keys must match backend PERMISSION_KEYS.
 const FEATURE_PERMS: { key: FeaturePermKey; label: string; description: string }[] = [
-  { key: 'activity.all', label: 'View All Activity', description: 'See traffic events of every user and device on the Activity page - not just their own - including the user filter.' },
+  { key: 'activity.all', label: 'View All Activity', description: 'See traffic events of every user and device on the Traffic Events page - not just their own - including the user filter.' },
   { key: 'peers.all', label: 'View All Peers', description: 'See every peer in the account on the Peers page - not just their own devices.' },
-  { key: 'audit.view', label: 'View Audit Logs', description: 'Open the Admin page: app audit trail, NetBird admin activity, statistics, and IP history.' },
+  { key: 'audit.view', label: 'View Audit Logs', description: 'Open the Audit Logs pages: App Changes, NetBird Events, IP History and Notifications.' },
   { key: 'temp.manage', label: 'Manage Temporary Access', description: 'Open the Temporary Access page and create, extend, or revoke temporary access grants (including recurring rules).' },
   { key: 'networks.manage', label: 'Manage All Networks', description: 'Admin-grade access to every network: view and edit all resources, routing peers and per-resource policies, and create, rename or delete networks. Includes seeing all peers (needed to pick routing peers).' },
   { key: 'proxy.manage', label: 'Manage Reverse Proxy', description: 'Open the Reverse Proxy page (services, access logs) and create new proxy services, including the Expose Docker Container wizard.' },

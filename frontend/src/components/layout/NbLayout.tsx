@@ -13,6 +13,7 @@ import PeerIcon from '@nb/assets/icons/PeerIcon';
 import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
 import SettingsIcon from '@nb/assets/icons/SettingsIcon';
 import TeamIcon from '@nb/assets/icons/TeamIcon';
+import TrafficEventsIcon from '@nb/assets/icons/TrafficEventsIcon';
 import Badge from '@nb/components/Badge';
 import Button from '@nb/components/Button';
 import SidebarItem from '@nb/components/SidebarItem';
@@ -37,7 +38,8 @@ import { useAppShell } from './useAppShell';
 const MSP_ACCOUNT_ID = 'msp-account';
 
 const NETBIRD_NAV_ICONS: Record<string, ComponentType<IconProps>> = {
-  '/activity': ActivityIcon,
+  '/events/traffic': TrafficEventsIcon,
+  '/events/app-changes': ActivityIcon,
   '/peers': PeerIcon,
   '/users': TeamIcon,
   '/groups': GroupsIcon,

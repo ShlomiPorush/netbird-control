@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-03. See NOTICE.md.
 "use client";
 import { TableContentSkeleton } from "@nb/components/skeletons/SkeletonTable";
 import { DataTableInstanceProvider } from "@nb/components/table/DataTableContext";
@@ -175,6 +175,8 @@ interface DataTableProps<TData, TValue> {
   getStartedCard?: React.ReactNode;
   placeholders?: TData[];
   renderExpandedRow?: (row: TData) => React.ReactNode;
+  expandedRowIds?: string[];
+  onExpandedRowIdsChange?: (ids: string[]) => void;
   renderRow?: (row: TData, children: React.ReactNode) => React.ReactNode;
   minimal?: boolean;
   className?: string;
@@ -191,6 +193,7 @@ interface DataTableProps<TData, TValue> {
   showSearchAndFilters?: boolean;
   rightSide?: (table: TanStackTable<TData>) => React.ReactNode;
   manualPagination?: boolean;
+  manualSorting?: boolean;
   manualFiltering?: boolean;
   manualColumnFiltering?: boolean;
   showHeader?: boolean;
@@ -225,6 +228,7 @@ interface DataTableProps<TData, TValue> {
   totalRecords?: number;
   globalFilter?: string;
   onGlobalFilterChange?: (value: string) => void;
+  debounceSearch?: boolean;
   columnFilters?: ColumnFiltersState;
   onColumnFiltersChange?: (filters: ColumnFiltersState) => void;
   initialFilters?: ColumnFiltersState;
@@ -248,6 +252,8 @@ export function DataTable<TData, TValue>({
   onRowClick,
   getStartedCard,
   renderExpandedRow,
+  expandedRowIds,
+  onExpandedRowIdsChange,
   renderRow,
   minimal,
   className,
@@ -264,6 +270,7 @@ export function DataTable<TData, TValue>({
   searchClassName,
   rightSide,
   manualPagination = false,
+  manualSorting,
   manualFiltering = false,
   manualColumnFiltering = false,
   showHeader = true,
@@ -295,6 +302,7 @@ export function DataTable<TData, TValue>({
   totalRecords,
   globalFilter,
   onGlobalFilterChange,
+  debounceSearch = true,
   columnFilters: externalColumnFilters,
   onColumnFiltersChange: externalOnColumnFiltersChange,
   initialFilters,
@@ -305,7 +313,6 @@ export function DataTable<TData, TValue>({
   mobileRows,
 }: Readonly<DataTableProps<TData, TValue>>) {
   const path = useLocation().pathname;
-  const isInitialRender = useRef(true);
   const [tableElement, setTableElement] = useState<HTMLTableElement | null>(
     null,
   );
@@ -371,7 +378,7 @@ export function DataTable<TData, TValue>({
     autoResetAll: false,
     autoResetExpanded: false,
     manualPagination: manualPagination,
-    manualSorting: serverSidePagination,
+    manualSorting: manualSorting ?? serverSidePagination,
     manualFiltering: manualFiltering || manualColumnFiltering,
     pageCount: pageCount,
     state: {
@@ -404,16 +411,12 @@ export function DataTable<TData, TValue>({
     onSortingChange: setSorting,
     onPaginationChange: (updater) => {
       if (manualPagination) {
-        if (isInitialRender.current) {
-          isInitialRender.current = false;
-          return;
-        }
-        if (typeof updater === "function") {
-          const newState = updater(manualPaginationState);
-          onPaginationChange?.(newState);
-        } else {
-          onPaginationChange?.(updater);
-        }
+        const newState =
+          typeof updater === "function"
+            ? updater(manualPaginationState)
+            : updater;
+        if (isEqual(newState, manualPaginationState)) return;
+        onPaginationChange?.(newState);
       } else {
         setPaginationState(updater);
       }
@@ -459,7 +462,15 @@ export function DataTable<TData, TValue>({
     table,
   ]);
 
-  const [accordion, setAccordion] = useState<string[]>();
+  const [localAccordion, setLocalAccordion] = useState<string[]>();
+  const accordion = expandedRowIds ?? localAccordion;
+  const toggleAccordion = (rowId: string) => {
+    const next = accordion?.includes(rowId)
+      ? accordion.filter((item) => item !== rowId)
+      : [...(accordion ?? []), rowId];
+    if (onExpandedRowIdsChange) onExpandedRowIdsChange(next);
+    else setLocalAccordion(next);
+  };
 
   const TableComponent = as === "table" ? Table : "div";
   const TableHeaderComponent = as === "table" ? TableHeader : "div";
@@ -541,6 +552,7 @@ export function DataTable<TData, TValue>({
             className={searchClassName}
             disabled={false} // Never disable the search input
             key={searchKey}
+            debounce={debounceSearch}
             onClick={onSearchClick}
             isLoading={isLoading}
             globalSearch={
@@ -680,13 +692,7 @@ export function DataTable<TData, TValue>({
                             if (expandedRow) {
                               e.preventDefault();
                               e.stopPropagation();
-                              setAccordion((prev) => {
-                                if (prev?.includes(rowId)) {
-                                  return prev.filter((item) => item !== rowId);
-                                } else {
-                                  return [...(prev ?? []), rowId];
-                                }
-                              });
+                              toggleAccordion(rowId);
                             }
                           }}
                         >

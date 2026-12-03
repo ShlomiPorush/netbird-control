@@ -622,6 +622,8 @@ export interface AdminEvent {
   timestamp?: string;
   message?: string;
   initiator_id?: string;
+  initiator_name?: string;
+  initiator_email?: string;
   user_id?: string;
   meta?: Record<string, unknown>;
   reference?: string;
@@ -651,7 +653,6 @@ export interface AuditEvent {
   meta?: Record<string, unknown> | null;
 }
 
-// One email / Telegram message the app actually sent (Admin → Notifications).
 export interface OutboundEntry {
   id: number;
   timestamp: string;
@@ -999,6 +1000,8 @@ export interface TrafficSummaryRow {
   lastSeen: string;
   ports: string[];
   protocols: number[];
+  pairSource: string;
+  pairDestination: string;
 }
 export interface TrafficSummaryResponse {
   rows: TrafficSummaryRow[];

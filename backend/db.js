@@ -1273,9 +1273,7 @@ async function tgResolveAnyId(id) {
     return null;
 }
 
-// Resolve a NetBird meta id (group_id / network_id / resource_id / peer_id / policy_id / user_id)
-// to a human name via the warm caches, so a notification names the thing instead of a hash.
-async function tgResolveIdName(key, id) {
+async function tgResolveIdName(key, id, lookupUser = resolveUser) {
     const v = String(id || '');
     if (!v) return '';
     try {
@@ -1284,25 +1282,21 @@ async function tgResolveIdName(key, id) {
         if (/resource/i.test(key)) { const u = await getUsageData(); const r = (u.resources || []).find(x => x.id === v); return (r && (r.name || r.address)) || ''; }
         if (/peer/i.test(key)) { const ps = await getAllPeers(); const p = (ps || []).find(x => x.id === v); return (p && (p.name || p.hostname)) || ''; }
         if (/policy/i.test(key)) { const u = await getUsageData(); const p = (u.policies || []).find(x => x.id === v); return (p && p.name) || ''; }
-        // Reverse-proxy (ingress) service ids: resolve via the cached cloud service list.
         if (/service|ingress/i.test(key)) { const st = await getReverseProxyStatus().catch(() => null); const s = st && (st.services || []).find(x => x.id === v); return (s && s.name) || ''; }
-        if (/user|account/i.test(key)) { const usr = await resolveUser(v); return (usr && (usr.display_name || usr.email)) || ''; }
-    } catch { /* fall through - the id will just be dropped */ }
-    // Deleted objects fall off the live caches - recover the name from stored event history.
+        if (/user|account/i.test(key)) { const usr = await lookupUser(v); return (usr && (usr.display_name || usr.email)) || ''; }
+    } catch { }
     return await tgNameFromHistory(v);
 }
 
-// Turn NetBird event meta into a human-friendly object: for each opaque `<x>_id` that has no
-// `<x>_name` sibling, resolve the id to a name. tgFormatFields then drops the leftover raw ids.
-async function tgEnrichNbMeta(meta) {
+async function tgEnrichNbMeta(meta, lookupUser) {
     if (!meta || typeof meta !== 'object') return meta;
     const out = { ...meta };
     for (const [k, v] of Object.entries(meta)) {
         if (!tgIsIdKey(k)) continue;
-        const base = k.replace(/[_\s]?id$/i, '');           // group_id → group, id → ''
+        const base = k.replace(/[_\s]?id$/i, '');
         const nameKey = base ? `${base}_name` : 'name';
-        if (out[nameKey]) continue;                          // already carries a name
-        const name = await tgResolveIdName(k, v);
+        if (out[nameKey]) continue;
+        const name = await tgResolveIdName(k, v, lookupUser);
         if (name) out[nameKey] = name;
     }
     return out;
@@ -3702,12 +3696,9 @@ async function getProxyServiceStats() {
     }));
 }
 
-// Resolve opaque ids in a NetBird event's meta to NAMES for display - the admin-events page
-// renders meta verbatim, so this is where service/group/network/peer/user ids get translated.
-// A resolved id is DROPPED and replaced by its `<x>_name` key; unresolved ids stay visible.
 async function enrichAdminEventMeta(meta) {
     if (!meta || typeof meta !== 'object') return meta;
-    const out = await tgEnrichNbMeta(meta).catch(() => null);
+    const out = await tgEnrichNbMeta(meta, resolveActiveAccountUser).catch(() => null);
     if (!out || typeof out !== 'object') return meta;
     const res = { ...out };
     for (const k of Object.keys(meta)) {
@@ -9494,49 +9485,43 @@ async function getUserPeerGroupIds(userId, oid) {
     return [...ids];
 }
 
+async function resolveActiveAccountUser(userId) {
+    const r = await pool.query(
+        `SELECT user_id, display_name, email FROM users WHERE tenant = $2 AND user_id = $1`, [userId, tnt()]
+    );
+    return r.rows[0] || null;
+}
+
 async function resolveUsersForEvents(events) {
     const userIds = [...new Set(events.filter(e => e.user_id).map(e => e.user_id))];
     const userMap = {};
 
     await Promise.all(userIds.map(async (uid) => {
-        const user = await resolveUser(uid);
-        if (user) userMap[uid] = user;
+        userMap[uid] = (await resolveActiveAccountUser(uid)) || { user_id: uid, display_name: '', email: '' };
     }));
 
     return userMap;
 }
 
-async function resolveUsersForAdminEvents(events) {
-    const userMap = {};
-    // Look in the ACTIVE account's users mirror FIRST - a tenant's initiator lives under the tenant,
-    // not main (resolveUser stays main-pinned for viewer/notification identity, so admin-event display
-    // does its own account-scoped lookup here). Main is the fallback for a shared/app id.
-    const acct = tnt();
-    const scopes = acct ? [acct, ''] : [''];
-    // Last resort: the audit-events API pull carries the initiator's name/email ON the event itself
-    // (the streaming webhook does not), so a tenant initiator with no mirror row is still named.
-    const fromPayload = {};
-    for (const e of events) {
-        const uid = e.initiator_id;
-        if (!uid || fromPayload[uid]) continue;
-        const raw = e.raw_json || {};
-        if (raw.initiator_name || raw.initiator_email) {
-            fromPayload[uid] = { user_id: uid, display_name: raw.initiator_name || '', email: raw.initiator_email || '' };
-        }
-    }
+function storedInitiator(event) {
+    const raw = event.raw_json && typeof event.raw_json === 'object' ? event.raw_json : {};
+    const text = (v) => (typeof v === 'string' ? v : '');
+    return { initiator_name: text(raw.initiator_name), initiator_email: text(raw.initiator_email) };
+}
 
+async function resolveAdminEventInitiators(events) {
+    const users = {};
     const initiatorIds = [...new Set(events.filter(e => e.initiator_id).map(e => e.initiator_id))];
     await Promise.all(initiatorIds.map(async (uid) => {
-        for (const t of scopes) {
-            const r = await pool.query(
-                `SELECT user_id, display_name, email FROM users WHERE tenant = $2 AND user_id = $1`, [uid, t]
-            ).catch(() => ({ rows: [] }));
-            if (r.rows[0] && (r.rows[0].display_name || r.rows[0].email)) { userMap[uid] = r.rows[0]; return; }
-        }
-        userMap[uid] = fromPayload[uid] || { user_id: uid, display_name: '', email: '' };
+        const row = await resolveActiveAccountUser(uid).catch(() => null);
+        users[uid] = (row && (row.display_name || row.email)) ? row : { user_id: uid, display_name: '', email: '' };
     }));
-
-    return userMap;
+    const named = events.map((e) => {
+        const known = e.initiator_id ? users[e.initiator_id] : null;
+        if (!known || known.display_name || known.email) return e;
+        return { ...e, ...storedInitiator(e) };
+    });
+    return { users, events: named };
 }
 
 // ─── Peer (router) resolution via NetBird Management API ───
@@ -13354,7 +13339,7 @@ module.exports = {
     listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess,
     getSecurityConfig, setSecurityConfig,
     getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS,
-    resolveUser, resolveUsersForEvents, resolveUsersForAdminEvents, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
+    resolveUser, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
     ensurePeersFresh, ensureUsersFresh, resetNbCaches, netbirdApiConfigured,
     inviteUser, resendUserInvite, USER_ROLES, createSetupKey,
     getInviteDefaultGroups, setInviteDefaultGroups,

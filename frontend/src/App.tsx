@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { legacyProxyPath } from '@/lib/proxyPages';
+import { AUDIT_PATHS, legacyAdminPath } from '@/lib/auditPages';
 import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
 import { RemoteSessionsProvider } from '@/components/remote/RemoteSessions';
@@ -9,12 +10,7 @@ import { currentLaunchLink, getTenantMode, switchAccount } from '@/lib/api';
 import { Button } from '@/components/ui';
 import type { ReactNode } from 'react';
 
-// Route-level code splitting: each page is its own chunk, fetched on first visit
-// (previously the whole app shipped as one bundle). The Suspense fallback lives in
-// Layout around the <Outlet />, so the nav chrome stays put while a chunk loads.
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
-const Activity = lazy(() => import('@/pages/Activity'));
-const Admin = lazy(() => import('@/pages/Admin'));
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
 const NbPeers = lazy(() => import('@nb/app/(dashboard)/peers/page'));
 const NbPeer = lazy(() => import('@nb/app/(dashboard)/peer/page'));
@@ -31,6 +27,11 @@ const NbProxyServices = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/ser
 const NbProxyDomains = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/custom-domains/page'));
 const NbProxyClusters = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/clusters/page'));
 const NbProxyLogs = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/logs/page'));
+const NbTrafficEvents = lazy(() => import('@nb/app/(dashboard)/events/traffic/page'));
+const NbAppChanges = lazy(() => import('@nb/app/(dashboard)/events/app-changes/page'));
+const NbNetbirdEvents = lazy(() => import('@nb/app/(dashboard)/events/audit/page'));
+const NbIpHistory = lazy(() => import('@nb/app/(dashboard)/events/ip-history/page'));
+const NbNotifications = lazy(() => import('@nb/app/(dashboard)/events/notifications/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
@@ -80,6 +81,15 @@ function ReverseProxyRedirect() {
   return <Navigate to={legacyProxyPath(params.get('tab'))} replace />;
 }
 
+function AdminTabRedirect() {
+  const [params] = useSearchParams();
+  return <Navigate to={legacyAdminPath(params.get('tab'), !!getTenantMode())} replace />;
+}
+
+function MainAccountOnly({ children }: { children: ReactNode }) {
+  return getTenantMode() ? <Navigate to={AUDIT_PATHS.appChanges} replace /> : <>{children}</>;
+}
+
 function LaunchInMainAccount() {
   return (
     <div className="max-w-xl rounded-xl border border-netbird/40 bg-netbird/5 p-5">
@@ -121,12 +131,17 @@ export default function App() {
         <Route path="reverse-proxy/domains" element={<PermRoute perm="proxy.manage"><NbProxyDomains /></PermRoute>} />
         <Route path="reverse-proxy/clusters" element={<PermRoute perm="proxy.manage"><NbProxyClusters /></PermRoute>} />
         <Route path="reverse-proxy/logs" element={<PermRoute perm="proxy.manage"><NbProxyLogs /></PermRoute>} />
+        <Route path="events/traffic" element={<NbTrafficEvents />} />
+        <Route path="events/app-changes" element={<PermRoute perm="audit.view"><NbAppChanges /></PermRoute>} />
+        <Route path="events/audit" element={<PermRoute perm="audit.view"><NbNetbirdEvents /></PermRoute>} />
+        <Route path="events/ip-history" element={<PermRoute perm="audit.view"><NbIpHistory /></PermRoute>} />
+        <Route path="events/notifications" element={<PermRoute perm="audit.view"><MainAccountOnly><NbNotifications /></MainAccountOnly></PermRoute>} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
-        <Route path="activity" element={<Activity />} />
-        <Route path="admin" element={<PermRoute perm="audit.view"><Admin /></PermRoute>} />
+        <Route path="activity" element={<Navigate to="/events/traffic" replace />} />
+        <Route path="admin" element={<PermRoute perm="audit.view"><AdminTabRedirect /></PermRoute>} />
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
         <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
         {/* Old standalone pages now live under Operations - keep deep links alive. */}
