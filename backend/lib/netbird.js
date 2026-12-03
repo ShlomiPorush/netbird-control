@@ -105,8 +105,8 @@ async function checkTenantAccount(cred) {
 }
 function refusalOf(cred) {
     if (cred.switched) return "NetBird did not confirm that the MSP Provisioning Token works in this tenant, so nothing was sent. Its user must be in one of the tenant's permission groups.";
-    if (!cred.token) return 'This tenant has no API token, so nothing was sent. An administrator can create one on the Tenants page (the key icon).';
-    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can replace the token on the Tenants page (the key icon).';
+    if (!cred.token) return 'This tenant has no API token, so nothing was sent. An administrator can create one in Tenant API Access on the Tenants page.';
+    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can replace the token in Tenant API Access on the Tenants page.';
 }
 function sendChecked(cred, method, label, attempt, from429, refused) {
     const checked = async () => {
