@@ -184,6 +184,7 @@ test('without a provisioning token the rotation skips a tenant cleared since it 
         assert.deepEqual(await db.rotateTenantTokens(), { rotated: 0 });
         staleCandidates = due('tenant-j');
         await assert.rejects(db.rotateTenantTokens(), (e) => e.message === 'Tenant token rotation failed for 1/1: tenant-j: No MSP provisioning token is configured (Settings - NetBird API).');
+        await assert.rejects(db.provisionTenantServiceUser('tenant-i'), (e) => e.message === 'No MSP provisioning token is configured (Settings - NetBird API).');
     } finally {
         staleCandidates = null;
         nb.setMspProvisioningTokenInMemory(PROV);
