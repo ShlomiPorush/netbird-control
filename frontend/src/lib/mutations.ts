@@ -1050,7 +1050,7 @@ export function useChangeTenantPlan(tenantId: string) {
     mutationKey: tenantPlanMutationKey(tenantId),
     mutationFn: (priceId: string) =>
       api.post(`/api/msp/tenants/${encodeURIComponent(tenantId)}/subscription`, { priceId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
 export function useApplyTenantDefaults() {
