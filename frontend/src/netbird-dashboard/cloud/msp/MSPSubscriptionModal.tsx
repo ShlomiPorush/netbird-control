@@ -22,6 +22,7 @@ export const MSPSubscriptionModal = ({
   onSetUpAccess,
 }: Props) => {
   const hasAccess = !!tenant.hasApiToken;
+  const locked = !hasAccess || !tenant.plan;
 
   return (
     <Modal open={true} onOpenChange={(next) => !next && onClose()}>
@@ -40,15 +41,16 @@ export const MSPSubscriptionModal = ({
           color={"netbird"}
         />
         <div className={"px-8 pb-1 flex flex-col gap-4"}>
-          {!hasAccess && (
+          {locked && (
             <Callout
               variant={"warning"}
               data-testid={"tenant-plan-picker-no-access"}
             >
               <div className={"flex flex-wrap items-center gap-3"}>
               <span className={"flex-1 min-w-[200px]"}>
-                Set up Tenant API Access to choose a plan now, or continue with
-                the trial.
+                {hasAccess
+                  ? "The current plan could not be read yet. Check Tenant API Access, or continue with the trial."
+                  : "Set up Tenant API Access to choose a plan now, or continue with the trial."}
               </span>
               <Button
                 variant={"secondary"}
@@ -65,7 +67,7 @@ export const MSPSubscriptionModal = ({
           <TenantPlanCards
             tenant={tenant}
             words={PLAN_PICKER_WORDS}
-            disabled={!hasAccess}
+            disabled={locked}
             onChanged={onClose}
           />
         </div>
