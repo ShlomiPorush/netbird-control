@@ -92,7 +92,7 @@ export function TrafficEventCards({ flows, expanded, onToggle, onViewRaw, showRo
                     title={open ? 'Hide Events' : 'Show Events'}
                     onClick={() => onToggle(flow.id)}
                     data-testid="traffic-card-toggle"
-                    className="text-nb-gray-400 hover:text-netbird"
+                    className="p-2 -m-2 rounded-md text-nb-gray-400 hover:text-netbird"
                   >
                     {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                   </button>

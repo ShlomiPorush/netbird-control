@@ -82,13 +82,13 @@ export const TrafficEventDescription = ({
     const sourceName = (
       <>
         {getNamePrefix(event.source)}
-        <Mark>{event.source.name || sourceAddress}</Mark>
+        <Mark>{event.source.name || sourceAddress || "Unknown"}</Mark>
       </>
     );
     const destinationName = (
       <>
         {getNamePrefix(event.destination)}
-        <Mark>{event.destination.name || destinationAddress}</Mark>
+        <Mark>{event.destination.name || destinationAddress || "Unknown"}</Mark>
       </>
     );
 

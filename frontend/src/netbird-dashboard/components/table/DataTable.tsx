@@ -550,7 +550,7 @@ export function DataTable<TData, TValue>({
         >
           <DataTableGlobalSearch
             className={searchClassName}
-            disabled={false} // Never disable the search input
+            disabled={false}
             key={searchKey}
             debounce={debounceSearch}
             onClick={onSearchClick}

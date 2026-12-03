@@ -2904,7 +2904,6 @@ app.get('/api/logs/stats', requireAdmin, async (req, res) => {
     }
 });
 
-// Admin logs - admin only
 app.get('/api/admin-logs', requirePerm('audit.view'), async (req, res) => {
     try {
         const { search, from, to, category, sort, dir, page, per_page } = req.query;
