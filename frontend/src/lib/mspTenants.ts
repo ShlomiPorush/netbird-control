@@ -280,8 +280,20 @@ export function isDigestDirty(form: MspDigestConfig, saved: MspDigestConfig): bo
   );
 }
 
-export function canSendDigest(form: MspDigestConfig, saved: MspDigestConfig, emailDraft: string): boolean {
-  return !isDigestDirty(form, saved) && !emailDraft.trim();
+export interface DigestFormState {
+  edited: MspDigestConfig | null;
+  latest: MspDigestConfig | undefined;
+  emailDraft: string;
+  saving: boolean;
+  fetching: boolean;
+}
+
+export function hasUnsavedDigestChanges(s: DigestFormState): boolean {
+  return !!s.emailDraft.trim() || (!!s.edited && !!s.latest && isDigestDirty(s.edited, s.latest));
+}
+
+export function canSendDigest(s: DigestFormState): boolean {
+  return !!s.latest && !s.saving && !s.fetching && !hasUnsavedDigestChanges(s);
 }
 
 export function digestSendText(result: MspDigestSendResult): string {

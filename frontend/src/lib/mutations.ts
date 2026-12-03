@@ -1083,7 +1083,7 @@ export function useSaveMspDigest() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: MspDigestConfig) => api.put<MspDigestConfig>('/api/msp-digest', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-digest'] }),
+    onSuccess: (cfg) => qc.setQueryData(['msp-digest'], cfg),
   });
 }
 export function useSendMspDigest() {

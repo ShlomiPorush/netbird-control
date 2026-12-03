@@ -10,7 +10,7 @@ import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { useEditorConfirm } from '@/components/proxy/EditorConfirm';
 import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
-import { addDigestEmail, canSendDigest, digestSendText } from '@/lib/mspTenants';
+import { addDigestEmail, canSendDigest, digestSendText, hasUnsavedDigestChanges } from '@/lib/mspTenants';
 import { useSaveMspDigest, useSendMspDigest } from '@/lib/mutations';
 import { useMspDigest } from '@/lib/queries';
 import type { MspDigestConfig } from '@/lib/types';
@@ -21,24 +21,17 @@ const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({ label: `${String(h)
 
 export function DigestModal({ onClose }: { onClose: () => void }) {
   const digest = useMspDigest(true);
-  const data = digest.data;
+  const latest = digest.data;
   const save = useSaveMspDigest();
   const send = useSendMspDigest();
   const { ask, dialog } = useEditorConfirm();
-  const [form, setForm] = useState<MspDigestConfig | null>(null);
-  const [saved, setSaved] = useState<MspDigestConfig | null>(null);
-  const [draft, setDraft] = useState('');
+  const [edited, setEdited] = useState<MspDigestConfig | null>(null);
+  const form = edited ?? latest ?? null;
+  const [emailDraft, setEmailDraft] = useState('');
   const [emailError, setEmailError] = useState('');
   const [error, setError] = useState('');
   const [savedNote, setSavedNote] = useState(false);
   const [sendMsg, setSendMsg] = useState('');
-
-  useEffect(() => {
-    if (data && !form) {
-      setForm(data);
-      setSaved(data);
-    }
-  }, [data, form]);
 
   useEffect(() => {
     if (!savedNote) return;
@@ -47,17 +40,22 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
   }, [savedNote]);
 
   const busy = save.isPending || send.isPending;
-  const sendable = !!form && !!saved && canSendDigest(form, saved, draft);
+  const digestState = { edited, latest, emailDraft, saving: save.isPending, fetching: digest.isFetching };
+  const sendable = canSendDigest(digestState);
 
-  const patch = (next: Partial<MspDigestConfig>) => setForm((f) => (f ? { ...f, ...next } : f));
+  const patch = (next: Partial<MspDigestConfig>) =>
+    setEdited((current) => {
+      const base = current ?? latest;
+      return base ? { ...base, ...next } : current;
+    });
 
   const addDraft = () => {
     if (!form) return;
-    const out = addDigestEmail(form.emails, draft);
+    const out = addDigestEmail(form.emails, emailDraft);
     setEmailError(out.error);
     if (out.error) return;
-    patch({ emails: out.emails });
-    setDraft('');
+    if (out.emails !== form.emails) patch({ emails: out.emails });
+    setEmailDraft('');
   };
 
   const onSave = async () => {
@@ -65,9 +63,8 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
     setError('');
     setSendMsg('');
     try {
-      const cfg = await save.mutateAsync(form);
-      setForm(cfg);
-      setSaved(cfg);
+      await save.mutateAsync(form);
+      setEdited(null);
       setSavedNote(true);
     } catch (e) {
       setError((e as Error).message);
@@ -171,11 +168,11 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
                 )}
                 <Input
                   type="email"
-                  value={draft}
+                  value={emailDraft}
                   placeholder="ops@example.com"
                   error={emailError}
                   onChange={(e) => {
-                    setDraft(e.target.value);
+                    setEmailDraft(e.target.value);
                     if (emailError) setEmailError('');
                   }}
                   onKeyDown={(e) => {
@@ -201,7 +198,7 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
               variant="secondary"
               onClick={onSend}
               disabled={!sendable || busy}
-              title={form && !sendable ? 'Save your changes first' : undefined}
+              title={hasUnsavedDigestChanges(digestState) ? 'Save your changes first' : undefined}
               data-testid="msp-digest-send"
             >
               <Send size={14} /> {send.isPending ? 'Sending…' : 'Send Now'}

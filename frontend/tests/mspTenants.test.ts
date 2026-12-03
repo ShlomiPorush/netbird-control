@@ -4,6 +4,7 @@ import type { FleetReportTenant, MspBillingPlan, MspDigestConfig, MspTenant, Ten
 import {
   addDigestEmail,
   canSendDigest,
+  hasUnsavedDigestChanges,
   digestSendText,
   estimatedMonthlyCost,
   fleetClientsText,
@@ -282,11 +283,25 @@ test('the digest form is dirty as soon as any field differs from the saved confi
   assert.equal(isDigestDirty({ ...SAVED, emails: ['other@example.com'] }, SAVED), true);
 });
 
-test('Send Now waits for saved changes and for a typed address that is not a chip yet', () => {
-  assert.equal(canSendDigest(SAVED, SAVED, ''), true);
-  assert.equal(canSendDigest({ ...SAVED, hour: 10 }, SAVED, ''), false);
-  assert.equal(canSendDigest(SAVED, SAVED, 'new@example.com'), false);
-  assert.equal(canSendDigest(SAVED, SAVED, '  '), true);
+const IDLE = { edited: null, latest: SAVED, emailDraft: '', saving: false, fetching: false };
+
+test('Send Now compares the edits with the latest saved config, not with an older copy', () => {
+  assert.equal(canSendDigest(IDLE), true);
+  assert.equal(canSendDigest({ ...IDLE, edited: { ...SAVED, emails: [...SAVED.emails] } }), true);
+  assert.equal(canSendDigest({ ...IDLE, edited: { ...SAVED, hour: 10 } }), false);
+  const newer = { ...SAVED, emails: ['new-owner@example.com'] };
+  assert.equal(canSendDigest({ ...IDLE, edited: SAVED, latest: newer }), false);
+  assert.equal(hasUnsavedDigestChanges({ ...IDLE, edited: SAVED, latest: newer }), true);
+});
+
+test('Send Now waits for a typed address, a save and a reload of the digest settings', () => {
+  assert.equal(canSendDigest({ ...IDLE, emailDraft: 'new@example.com' }), false);
+  assert.equal(hasUnsavedDigestChanges({ ...IDLE, emailDraft: 'new@example.com' }), true);
+  assert.equal(canSendDigest({ ...IDLE, emailDraft: '  ' }), true);
+  assert.equal(canSendDigest({ ...IDLE, saving: true }), false);
+  assert.equal(canSendDigest({ ...IDLE, fetching: true }), false);
+  assert.equal(hasUnsavedDigestChanges({ ...IDLE, fetching: true }), false);
+  assert.equal(canSendDigest({ ...IDLE, latest: undefined }), false);
 });
 
 test('the send result says when nothing went out', () => {
