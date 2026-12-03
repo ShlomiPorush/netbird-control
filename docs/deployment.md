@@ -28,11 +28,10 @@ deleted, the run stops and asks you to restore the deleted package version, so t
 | Label | Value | Used by |
 |---|---|---|
 | `netbird-control.zero-downtime-update` | `1` | `scripts/update.sh`: the image can run beside another instance of itself. |
-| `netbird-control.compose-sha256` | sha256 of the repository's `docker-compose.yml` at the release commit | A rollout tool: a release whose value differs from the running image's changed the host's Compose file, so it is updated by hand. |
 | `netbird-control.rollout-from` | The oldest running release this image may run beside | A rollout tool and `scripts/update.sh`: a running release older than this is updated by hand. |
 | `docker-rollout.pre-stop-hook` | `touch /tmp/drain && sleep 20` | docker rollout: it runs this in the old container before it stops it (see [Health Check](#health-check)). |
 
-`.github/scripts/image-labels.sh` computes `compose-sha256` and `rollout-from` for the release workflow and for the
+`.github/scripts/image-labels.sh` computes `rollout-from` for the release workflow and for the
 `docker-build` check, which builds the image on every pull request and checks that the labels, the pre-stop label and the
 health check are on it.
 
@@ -49,7 +48,7 @@ yet counts as the release being published. Nobody edits a version by hand:
 
 The release that first contains these two-instance changes is marked `two-instances-safe`, so it labels itself as its own
 `rollout-from`: it is deployed by hand, once, and the releases after it roll out without downtime until a new marker
-appears. Images up to 1.9.1 carry neither `compose-sha256` nor `rollout-from`.
+appears. Images up to 1.9.1 carry no `rollout-from`.
 
 ## Health Check
 
@@ -169,8 +168,8 @@ your install runs under another project name, the move has a short downtime, and
 
 ## Updating by Hand
 
-A release that cannot roll out, because its `rollout-from` is newer than the running release or it changed the host's
-Compose file, is updated with a short downtime. The first release with these two-instance changes is one of them. An install
+A release that cannot roll out, because its `rollout-from` is newer than the running release, is updated with a short
+downtime. The first release with these two-instance changes is one of them. An install
 that runs under another Compose project name moves first (see [Moving an Existing Install to the Project
 Name](#moving-an-existing-install-to-the-project-name)). Then run this
 in the directory of `docker-compose.yml` and `.env`, with the version you update to. It pulls the image, checks that

@@ -17,7 +17,6 @@ function repo(t) {
     git('config', 'core.autocrlf', 'false');
     fs.mkdirSync(path.join(dir, '.github', 'scripts'), { recursive: true });
     for (const f of ['image-labels.sh', 'changelog.js']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(dir, '.github', 'scripts', f));
-    fs.writeFileSync(path.join(dir, 'docker-compose.yml'), 'services: {}\n');
     const release = (version, markers, { tag = true } = {}) => {
         fs.writeFileSync(path.join(dir, 'VERSION'), version);
         fs.writeFileSync(path.join(dir, 'ROLLOUT_BREAKS'), markers.map((m) => `${m}\n`).join(''));
