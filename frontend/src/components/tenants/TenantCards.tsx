@@ -9,7 +9,7 @@ import { TenantPlanCell } from '@nb/cloud/msp/table/TenantPlanCell';
 import { TenantPlanCostCell } from '@nb/cloud/msp/table/TenantPlanCostCell';
 import { TenantUsersCell } from '@nb/cloud/msp/table/TenantUsersCell';
 import { cn } from '@/lib/cn';
-import { estimatedMonthlyCost, isManageableTenant, isPendingTenant, tenantCredentialState } from '@/lib/mspTenants';
+import { estimatedMonthlyCost, isManageableTenant, isPendingTenant, planCellState, tenantCredentialState } from '@/lib/mspTenants';
 import type { MspTenant } from '@/lib/types';
 import { ReadinessBadge, ReadinessList } from './ReadinessChip';
 import { TenantStatusBadge } from './TenantStatusBadge';
@@ -51,13 +51,19 @@ function TenantCard({ tenant }: { tenant: MspTenant }) {
         <TenantStatusBadge status={tenant.status} />
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-nb-gray-400">
-        <TenantPlanCell
-          status={tenant.status}
-          plan={tenant.plan}
-          onUpgrade={() => ctx.openEditTenantModal(tenant, 'plan')}
-        />
-        <TenantUsersCell tenant={tenant} />
-        <TenantPeersCell tenant={tenant} />
+        {planCellState(tenant.status, tenant.plan).kind !== 'none' && (
+          <TenantPlanCell
+            status={tenant.status}
+            plan={tenant.plan}
+            onUpgrade={() => ctx.openEditTenantModal(tenant, 'plan')}
+          />
+        )}
+        {tenant.usage && (
+          <>
+            <TenantUsersCell tenant={tenant} />
+            <TenantPeersCell tenant={tenant} />
+          </>
+        )}
         {estimatedMonthlyCost(tenant, ctx.plans) !== null && (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             Est. <TenantPlanCostCell tenant={tenant} plans={ctx.plans} currency={ctx.currency} /> / month

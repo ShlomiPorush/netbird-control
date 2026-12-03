@@ -77,14 +77,14 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Reads the app's users list and groups instead of the users fetches, the groups provider and the permissions provider, and splits the list by `is_service_user`. A failed first load is passed to the table.
   - Refresh asks the app to refresh from NetBird (`POST /api/refresh`) and reloads the users.
   - Removed the page container, the restricted-access view, the identity provider and account MFA cards and the lazy loading.
-- `app/globals.css` (2026-12-01):
+- `app/globals.css` (2026-12-03):
   - Removed `@import 'tailwindcss'` and `@custom-variant dark`. The app's stylesheet imports Tailwind once, defines its own dark variant, and imports this file.
   - Removed the tokens whose values equal the app's: the text line heights and the `netbird` and `nb-blue` palettes. Removed the Tailwind v3 base rules that the app already has.
   - Moved the tokens whose values differ from the app's onto `.nb-shell` and `.dark .nb-shell`: `--radius-sm`, `--blur-sm`, the `gray`, `red`, `yellow`, `green`, `blue`, `indigo`, `purple`, `pink`, `neutral`, `zinc`, `sky`, `amber` and `orange` palettes, the `nb-gray` ramp with its light and dark channels, and the skeleton colours.
   - Scoped the element rules under `.nb-shell`: the page background, `h1`, `h2`, `p`, the dark heading and paragraph colours, `outline-none`, `[placeholder]`, `.sticky` and `.animate-fade-in`.
   - Added a text colour and colour scheme on `.nb-shell`, and a scoped `shadow-sm` rule, because Tailwind writes the `--shadow-sm` value into the utility.
   - Renamed the `pulse` keyframes to `nb-slow-pulse`. Removed the `ping` keyframes, which equal Tailwind's.
-  - Made `.table-fixed-scroll` a block below the `md` breakpoint, so the phone card list cannot widen the page.
+  - Made `.table-fixed-scroll` a block at every width. The page does not scroll sideways, so a wide table scrolls inside its own wrapper and the toolbar stays within the page width.
   - Excluded elements inside an element with the `nb-legacy` class from the scoped element rules, so the app's own components keep their look there.
   - Removed the rules for modules that are not included: sonner toasts, VNC, xterm, React Flow and the control center, assistant markdown, timescape, the stepper, the animated gradient, and the overlay inset with its `:root` variables.
 - `assets/countries/RoundedFlag.tsx` (2026-12-01): Uses `img` with the app's `/flags/4x3` files instead of `next/image`. Removed the unused React import.

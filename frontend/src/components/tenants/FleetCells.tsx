@@ -7,7 +7,7 @@ import { TenantPlanCell } from '@nb/cloud/msp/table/TenantPlanCell';
 import EmptyRow from '@nb/modules/common-table-rows/EmptyRow';
 import { cn } from '@/lib/cn';
 import { formatTimestamp } from '@/lib/logfmt';
-import { fleetClientsText, fleetServiceUserState } from '@/lib/mspTenants';
+import { fleetClientsText, fleetServiceUserState, planCellState } from '@/lib/mspTenants';
 import type { FleetReportTenant } from '@/lib/types';
 import { TenantStatusBadge } from './TenantStatusBadge';
 
@@ -113,9 +113,11 @@ export function FleetCards({ table }: { table: Table<FleetReportTenant> }) {
             </div>
             <TenantStatusBadge status={t.status} />
           </div>
-          <div className="mt-2">
-            <TenantPlanCell status={t.status} plan={t.plan} />
-          </div>
+          {planCellState(t.status, t.plan).kind !== 'none' && (
+            <div className="mt-2">
+              <TenantPlanCell status={t.status} plan={t.plan} />
+            </div>
+          )}
           <div className="mt-2.5 grid grid-cols-2 gap-3 text-xs">
             <Labeled label="Users"><FleetUsers t={t} /></Labeled>
             <Labeled label="Peers"><FleetPeers t={t} /></Labeled>
