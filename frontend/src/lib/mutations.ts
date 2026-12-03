@@ -1002,14 +1002,9 @@ export function useSetCleanupIgnore() {
   });
 }
 
-// ─── MSP tenants ───
 export function useSaveTenant() {
   const qc = useQueryClient();
   return useMutation({
-    // Create returns { id, status, dnsChallenge, setup } - the caller opens the TXT modal when
-    // a challenge comes back and warns when a requested setup step failed. Update returns { ok }
-    // (id/dnsChallenge/setup absent). `payload.setup` (create only) toggles the initial-setup steps;
-    // response `setup` reports each: null = skipped/not requested, true/false = attempted result.
     mutationFn: ({ id, payload }: { id?: string; payload: { name: string; domain?: string; groups: { id: string; role: string }[]; setup?: { seed: boolean; provision: boolean; notifications: boolean; events: boolean } } }): Promise<{ ok?: boolean; id?: string; status?: string; dnsChallenge?: string; setup?: { provisioned: boolean | null; seeded: boolean | null; notifications: boolean | null; events: boolean | null } }> =>
       id
         ? api.put(`/api/msp/tenants/${encodeURIComponent(id)}`, payload)
@@ -1032,15 +1027,13 @@ export function useSetProvisioningToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-status'] }),
   });
 }
-// Provision (or rotate) a tenant's managed service user + token.
 export function useProvisionTenant() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post<{ serviceUser: string; expiresAt: string }>(`/api/msp/tenants/${encodeURIComponent(id)}/provision`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// Write-only; an empty string clears it.
 export function useSetTenantToken() {
   const qc = useQueryClient();
   return useMutation({
@@ -1049,18 +1042,17 @@ export function useSetTenantToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// REAL BILLING ACTION: subscribe a tenant to a paid plan, billed to the MSP account. The server
-// picks POST (free/trial) or PUT (already paying) against NetBird itself.
-export function useChangeTenantPlan() {
+export const tenantPlanMutationKey = (tenantId: string) => ['tenant-plan', tenantId];
+
+export function useChangeTenantPlan(tenantId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, priceId }: { id: string; priceId: string }) =>
-      api.post(`/api/msp/tenants/${encodeURIComponent(id)}/subscription`, { priceId }),
+    mutationKey: tenantPlanMutationKey(tenantId),
+    mutationFn: (priceId: string) =>
+      api.post(`/api/msp/tenants/${encodeURIComponent(tenantId)}/subscription`, { priceId }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// Settings Sync: REPLACE this tenant's Event Filtering + Blocklist + Data Retention with main's
-// current config (webhook tokens are NOT touched). The caller refetches the drift afterwards.
 export function useApplyTenantDefaults() {
   const qc = useQueryClient();
   return useMutation({
@@ -1087,15 +1079,13 @@ export function useSaveNetbirdSettings() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['netbird-settings'] }),
   });
 }
-// ── Weekly MSP digest (admin, main only) ──
 export function useSaveMspDigest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: MspDigestConfig) => api.put('/api/msp-digest', payload),
+    mutationFn: (payload: MspDigestConfig) => api.put<MspDigestConfig>('/api/msp-digest', payload),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-digest'] }),
   });
 }
-// Skips the schedule.
 export function useSendMspDigest() {
   return useMutation({
     mutationFn: () => api.post<MspDigestSendResult>('/api/msp-digest/send', {}),
