@@ -3284,7 +3284,7 @@ async function setMspProvisioningToken(token) {
     return { hasProvisioningToken: !!tok };
 }
 
-const nbStatusOf = (r) => `(HTTP ${(r && r.status) || 0})`;
+const nbStatusOf = (r) => (r && r.refused ? `: ${r.error}` : `(HTTP ${(r && r.status) || 0})`);
 async function provisionTenantServiceUser(tenantId, { onlyIfDue = false } = {}) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');

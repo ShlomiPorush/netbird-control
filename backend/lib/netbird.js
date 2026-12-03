@@ -334,7 +334,7 @@ async function withNbRateLimitRetry(label, maxWaitMs, attempt, from429) {
 }
 const nbWaitFor = (method) => (String(method).toUpperCase() === 'GET' ? NB_429_READ_WAIT_MS : NB_429_WRITE_WAIT_MS);
 const writeFrom429 = (a) => ({ status: 429, body: a.body, raw: a.raw });
-const refusedWrite = (error) => ({ status: 502, error, raw: error });
+const refusedWrite = (error) => ({ status: 502, error, raw: error, refused: true });
 
 
 // Generic authenticated GET to the NetBird API → parsed JSON (array/object) or null
