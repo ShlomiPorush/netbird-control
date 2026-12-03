@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-03. See NOTICE.md.
 "use client";
 
 import Badge from "@nb/components/Badge";
@@ -121,11 +121,7 @@ function PeerOverview({ peer }: Readonly<{ peer: PeerDetail }>) {
           <PeerOverviewTabContent peer={peer} />
         </TabsContent>
         <TabsContent value={"traffic"} className={"pb-8"}>
-          <div className={"p-default"}>
-            <div className={"nb-legacy"}>
-              <PeerTrafficEvents query={trafficQuery} />
-            </div>
-          </div>
+          <PeerTrafficEvents query={trafficQuery} />
         </TabsContent>
       </Tabs>
       {showRaw && (

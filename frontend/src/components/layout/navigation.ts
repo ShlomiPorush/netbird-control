@@ -47,7 +47,7 @@ const NAV: NavSection[] = [
   {
     items: [
       { to: '/', label: 'Home', icon: Home, end: true, visibleInTenantMode: true },
-      { to: '/activity', label: 'Activity', icon: Activity, visibleInTenantMode: true },
+      { to: '/events/traffic', label: 'Traffic Events', icon: Activity, visibleInTenantMode: true },
     ],
   },
   {

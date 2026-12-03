@@ -340,7 +340,7 @@ function AdminDashboard() {
       )}
 
       {/* Traffic chart */}
-      <Section title="Traffic - Last 24 Hours" action={seeAll('/activity')}>
+      <Section title="Traffic - Last 24 Hours" action={seeAll('/events/traffic')}>
         <HourlyChart data={hourly} />
       </Section>
     </div>
@@ -380,7 +380,7 @@ function PersonalDashboard() {
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
         <StatTile icon={<MonitorSmartphone size={14} />} label="My Devices" value={<>{online}<span className="text-base font-normal text-nb-gray-400"> / {peers.length}</span></>} sub="online now" to="/peers" />
         {!inTenant && <StatTile icon={<Inbox size={14} />} label="Pending Requests" value={myPending} to="/request-access" />}
-        <StatTile icon={<ActivityIcon size={14} />} label="Events · 24h" value={hourly.reduce((s, d) => s + d.count, 0).toLocaleString()} to="/activity" />
+        <StatTile icon={<ActivityIcon size={14} />} label="Events · 24h" value={hourly.reduce((s, d) => s + d.count, 0).toLocaleString()} to="/events/traffic" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
@@ -423,7 +423,7 @@ function PersonalDashboard() {
         )}
       </div>
 
-      <Section title="My Traffic - Last 24 Hours" action={seeAll('/activity')}>
+      <Section title="My Traffic - Last 24 Hours" action={seeAll('/events/traffic')}>
         <HourlyChart data={hourly} />
       </Section>
     </div>

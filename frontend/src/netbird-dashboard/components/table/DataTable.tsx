@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-03. See NOTICE.md.
 "use client";
 import { TableContentSkeleton } from "@nb/components/skeletons/SkeletonTable";
 import { DataTableInstanceProvider } from "@nb/components/table/DataTableContext";
@@ -191,6 +191,7 @@ interface DataTableProps<TData, TValue> {
   showSearchAndFilters?: boolean;
   rightSide?: (table: TanStackTable<TData>) => React.ReactNode;
   manualPagination?: boolean;
+  manualSorting?: boolean;
   manualFiltering?: boolean;
   manualColumnFiltering?: boolean;
   showHeader?: boolean;
@@ -264,6 +265,7 @@ export function DataTable<TData, TValue>({
   searchClassName,
   rightSide,
   manualPagination = false,
+  manualSorting,
   manualFiltering = false,
   manualColumnFiltering = false,
   showHeader = true,
@@ -305,7 +307,6 @@ export function DataTable<TData, TValue>({
   mobileRows,
 }: Readonly<DataTableProps<TData, TValue>>) {
   const path = useLocation().pathname;
-  const isInitialRender = useRef(true);
   const [tableElement, setTableElement] = useState<HTMLTableElement | null>(
     null,
   );
@@ -371,7 +372,7 @@ export function DataTable<TData, TValue>({
     autoResetAll: false,
     autoResetExpanded: false,
     manualPagination: manualPagination,
-    manualSorting: serverSidePagination,
+    manualSorting: manualSorting ?? serverSidePagination,
     manualFiltering: manualFiltering || manualColumnFiltering,
     pageCount: pageCount,
     state: {
@@ -404,16 +405,12 @@ export function DataTable<TData, TValue>({
     onSortingChange: setSorting,
     onPaginationChange: (updater) => {
       if (manualPagination) {
-        if (isInitialRender.current) {
-          isInitialRender.current = false;
-          return;
-        }
-        if (typeof updater === "function") {
-          const newState = updater(manualPaginationState);
-          onPaginationChange?.(newState);
-        } else {
-          onPaginationChange?.(updater);
-        }
+        const newState =
+          typeof updater === "function"
+            ? updater(manualPaginationState)
+            : updater;
+        if (isEqual(newState, manualPaginationState)) return;
+        onPaginationChange?.(newState);
       } else {
         setPaginationState(updater);
       }

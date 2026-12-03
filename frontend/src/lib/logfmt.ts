@@ -80,6 +80,11 @@ export function getServiceName(addr?: string): string {
   return PORT_MAP[parseInt(m[1], 10)] || '';
 }
 
+export function getPortServiceName(port?: string | number): string {
+  if (port === undefined || port === '') return '';
+  return PORT_MAP[Number(port)] || '';
+}
+
 function getIcmpLabel(t?: number, c?: number): string {
   if (t === undefined) return '';
   const codeMap = ICMP_CODE_NAMES[t];

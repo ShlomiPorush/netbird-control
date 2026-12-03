@@ -4,7 +4,6 @@ import { Building2, Loader2, SearchIcon, XIcon } from 'lucide-react';
 import { SkeletonTheme } from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
 import AccessControlIcon from '@nb/assets/icons/AccessControlIcon';
-import ActivityIcon from '@nb/assets/icons/ActivityIcon';
 import GroupsIcon from '@nb/assets/icons/GroupsIcon';
 import type { IconProps } from '@nb/assets/icons/IconProperties';
 import MSPIcon from '@nb/assets/icons/MSPIcon';
@@ -13,6 +12,7 @@ import PeerIcon from '@nb/assets/icons/PeerIcon';
 import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
 import SettingsIcon from '@nb/assets/icons/SettingsIcon';
 import TeamIcon from '@nb/assets/icons/TeamIcon';
+import TrafficEventsIcon from '@nb/assets/icons/TrafficEventsIcon';
 import Badge from '@nb/components/Badge';
 import Button from '@nb/components/Button';
 import SidebarItem from '@nb/components/SidebarItem';
@@ -37,7 +37,7 @@ import { useAppShell } from './useAppShell';
 const MSP_ACCOUNT_ID = 'msp-account';
 
 const NETBIRD_NAV_ICONS: Record<string, ComponentType<IconProps>> = {
-  '/activity': ActivityIcon,
+  '/events/traffic': TrafficEventsIcon,
   '/peers': PeerIcon,
   '/users': TeamIcon,
   '/groups': GroupsIcon,

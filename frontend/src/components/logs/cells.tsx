@@ -1,43 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { Monitor, Copy, Check, ArrowDown, ArrowUp, Share2 } from 'lucide-react';
+import { Monitor, Copy, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { getServiceName, formatBytes, isRoutedEvent, type ProtoClass } from '@/lib/logfmt';
-import type { LogEvent } from '@/lib/types';
-
-// NetBird "gray" Badge.
-const grayBadge =
-  'inline-flex items-center gap-1.5 rounded-md border text-[0.75rem] py-1.5 px-3 tracking-wider font-medium whitespace-nowrap ' +
-  'bg-nb-gray-100 dark:bg-nb-gray-930/60 border-nb-gray-200 dark:border-nb-gray-800/40 text-nb-gray-600 dark:text-nb-gray-300';
-
-// Protocol & Port - gray protocol badge (Share2 + name) + separate gray port/ICMP badges.
-export function ProtocolBadge({ cls, label, icmpLabel, port }: { cls: ProtoClass; label: string; icmpLabel?: string; port?: ReactNode }) {
-  const hasPort = port != null && String(port) !== '' && String(port) !== '0';
-  return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <span className={cn(grayBadge, cls !== 'icmp' && 'uppercase')}><Share2 size={12} />{label}</span>
-      {hasPort && <span className={cn(grayBadge, 'uppercase')}>{port}</span>}
-      {icmpLabel && <span className={grayBadge}>{icmpLabel}</span>}
-    </div>
-  );
-}
-
-export function TrafficCell({ rx, tx, raw }: { rx: unknown; tx: unknown; raw?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex flex-col gap-1 text-xs font-medium text-nb-gray-600 dark:text-nb-gray-300">
-        <span className="inline-flex items-center gap-2 whitespace-nowrap">
-          <ArrowDown size={15} className="text-sky-500 dark:text-sky-400" /> {formatBytes(rx)}
-        </span>
-        <span className="inline-flex items-center gap-2 whitespace-nowrap">
-          <ArrowUp size={15} className="text-netbird" /> {formatBytes(tx)}
-        </span>
-      </div>
-      {raw}
-    </div>
-  );
-}
+import { getServiceName } from '@/lib/logfmt';
 
 interface TipField { icon: ReactNode; label: string; value?: string }
 
@@ -144,73 +110,3 @@ export function PeerCell({ name, addr, fields, icon, peerId }: { name: string; a
   );
 }
 
-interface WebConnectionRecord { kind?: string; missed?: number; action?: string; name?: string; size?: number; complete?: boolean }
-
-function webConnectionRecord(raw: unknown): WebConnectionRecord {
-  const remoteAccess = raw && typeof raw === 'object' ? (raw as { remoteAccess?: unknown }).remoteAccess : undefined;
-  if (!remoteAccess || typeof remoteAccess !== 'object') return {};
-  const { kind, missed, action, name, size, complete } = remoteAccess as Record<string, unknown>;
-  return {
-    kind: typeof kind === 'string' ? kind : undefined,
-    missed: typeof missed === 'number' && missed > 0 ? missed : undefined,
-    action: typeof action === 'string' ? action : undefined,
-    name: typeof name === 'string' ? name : undefined,
-    size: typeof size === 'number' ? size : undefined,
-    complete: complete === false ? false : undefined,
-  };
-}
-
-const FILE_ACTIONS: Record<string, string> = {
-  saved: 'saved',
-  downloaded: 'copied to a computer',
-  uploaded: 'received from a computer',
-  deleted: 'deleted',
-};
-
-function webFileDescription(record: WebConnectionRecord) {
-  const file = <span className="text-netbird font-medium">{record.name || 'a file'}</span>;
-  const size = record.size !== undefined ? <> ({formatBytes(record.size)})</> : null;
-  const action = record.action === 'downloaded' && record.complete === false ? 'partly copied to a computer' : FILE_ACTIONS[record.action || ''] || 'changed';
-  return <>Remote Browser {action} {file}{size}</>;
-}
-
-export function EventDescription({ ev }: { ev: LogEvent }) {
-  const isStart = ev.message === 'TYPE_START';
-  const action = isStart ? 'requested connection to' : 'stopped connection to';
-  const srcName = ev.source_name || ev.source_dns_label || 'Unknown';
-  const dstAddr = ev.destination_addr || '';
-  const dstName = ev.destination_name || '';
-  const peer = <span className="text-nb-gray-700 dark:text-nb-gray-300 font-medium">{srcName}</span>;
-  const reference = String(ev.reference || '');
-
-  if (reference === 'remote-access:web-connection') {
-    const record = webConnectionRecord(ev.raw_json);
-    if (record.kind === 'gap') {
-      return <>Remote Browser connections not recorded{record.missed ? ` (${record.missed} missed)` : ''}</>;
-    }
-    if (record.kind === 'file') return webFileDescription(record);
-    const site = <span className="text-netbird font-medium">{dstName || dstAddr || 'unknown'}</span>;
-    return <>Remote Browser connected to {site}{dstName && dstAddr && dstName !== dstAddr ? <> ({dstAddr})</> : null}</>;
-  }
-  if (reference === 'remote-access:web') {
-    return isStart ? <>Remote Browser session opened</> : <>Remote Browser session ended</>;
-  }
-
-  // A browser RDP/SSH session through the Browser Gateway (recorded by NetBird Control).
-  if (ev.source_type === 'BROWSER_GATEWAY') {
-    const res = <span className="text-netbird font-medium">{dstName || dstAddr}</span>;
-    const kind = String(ev.reference || '').endsWith(':ssh') ? 'SSH' : 'RDP';
-    return isStart
-      ? <>Browser {kind} session opened to {res}{dstName && dstAddr ? <> ({dstAddr})</> : null}</>
-      : <>Browser {kind} session to {res} ended</>;
-  }
-
-  if (isRoutedEvent(ev) && dstName) {
-    const res = <span className="text-netbird font-medium">{dstName}</span>;
-    return isStart
-      ? <>Routing peer {peer} received connection to Resource {res}</>
-      : <>Peer {peer} {action} {res}</>;
-  }
-  const target = dstAddr || dstName || 'unknown';
-  return <>Peer {peer} {action} {target}</>;
-}

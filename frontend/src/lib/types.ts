@@ -999,6 +999,8 @@ export interface TrafficSummaryRow {
   lastSeen: string;
   ports: string[];
   protocols: number[];
+  pairSource: string;
+  pairDestination: string;
 }
 export interface TrafficSummaryResponse {
   rows: TrafficSummaryRow[];

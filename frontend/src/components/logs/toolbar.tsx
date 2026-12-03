@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Check, Filter as FilterIcon } from 'lucide-react';
+import { ChevronDown, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { registerPopup } from '@/lib/popupBus';
 
@@ -8,33 +8,6 @@ const secondaryBtn =
   'inline-flex items-center gap-2 h-[42px] px-4 rounded-md border text-sm font-medium whitespace-nowrap transition-colors shadow-xs ' +
   'bg-white border-gray-200 text-gray-900 hover:bg-gray-100 ' +
   'dark:bg-nb-gray-920 dark:text-nb-gray-400 dark:border-nb-gray-700/40 dark:hover:text-white dark:hover:bg-nb-gray-910';
-
-/** All / P2P / Routed segmented control (active = white "tertiary" variant). */
-export function Segmented({ options, value, onChange }: {
-  options: { value: string; label: string }[]; value: string; onChange: (v: string) => void;
-}) {
-  return (
-    <div className="inline-flex h-[42px] rounded-md overflow-hidden border border-gray-200 dark:border-nb-gray-700/40 shadow-xs">
-      {options.map((o) => {
-        const active = o.value === value;
-        return (
-          <button
-            key={o.value}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              'px-4 h-full text-sm font-medium transition-colors border-r last:border-r-0 border-gray-200 dark:border-nb-gray-700/40',
-              active
-                ? 'bg-white text-gray-800 dark:bg-white dark:text-gray-800'
-                : 'bg-white text-gray-900 hover:bg-gray-100 dark:bg-nb-gray-920 dark:text-nb-gray-400 dark:hover:text-white dark:hover:bg-nb-gray-910',
-            )}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 function usePopover() {
   const [open, setOpen] = useState(false);
@@ -140,49 +113,3 @@ export function ToolbarMenu({ icon, label, options, value, onChange, align = 'st
   );
 }
 
-/** "Filter" button consolidating protocol / source / destination, like NetBird. */
-export function FilterPopover({
-  protocol, onProtocol, source, onSource, destination, onDestination, onClear,
-}: {
-  protocol: string; onProtocol: (v: string) => void;
-  source: string; onSource: (v: string) => void;
-  destination: string; onDestination: (v: string) => void;
-  onClear: () => void;
-}) {
-  const { open, setOpen, ref } = usePopover();
-  const count = (protocol ? 1 : 0) + (source ? 1 : 0) + (destination ? 1 : 0);
-  const fieldCls = 'mt-1.5 h-9 w-full rounded-md border px-3 text-sm outline-hidden bg-white border-gray-200 dark:bg-nb-gray-900 dark:border-nb-gray-700 dark:text-nb-gray-100 focus:border-netbird/60';
-  return (
-    <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className={secondaryBtn}>
-        <FilterIcon size={16} className="text-nb-gray-500 dark:text-nb-gray-300" />
-        Filter
-        {count > 0 && <span className="inline-flex items-center justify-center h-4 min-w-[16px] px-1 rounded-full bg-netbird text-white text-[0.65rem] font-bold">{count}</span>}
-      </button>
-      {open && (
-        <div className="absolute top-full right-0 mt-1.5 z-50 w-64 rounded-md border border-gray-200 dark:border-nb-gray-800 bg-white dark:bg-nb-gray-950 shadow-xl p-3 space-y-3">
-          <div>
-            <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-nb-gray-500">Protocol</span>
-            <select value={protocol} onChange={(e) => onProtocol(e.target.value)} className={fieldCls + ' cursor-pointer'}>
-              <option value="">All Protocols</option>
-              <option value="6">TCP</option>
-              <option value="17">UDP</option>
-              <option value="1">ICMP</option>
-            </select>
-          </div>
-          <div>
-            <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-nb-gray-500">Source</span>
-            <input value={source} onChange={(e) => onSource(e.target.value)} placeholder="Source IP / peer…" autoComplete="off" className={fieldCls} />
-          </div>
-          <div>
-            <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-nb-gray-500">Destination</span>
-            <input value={destination} onChange={(e) => onDestination(e.target.value)} placeholder="Destination IP / peer…" autoComplete="off" className={fieldCls} />
-          </div>
-          {count > 0 && (
-            <button onClick={() => { onClear(); }} className="text-[0.8rem] text-netbird hover:underline">Clear filters</button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}

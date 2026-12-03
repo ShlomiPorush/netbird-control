@@ -13,7 +13,6 @@ import type { ReactNode } from 'react';
 // (previously the whole app shipped as one bundle). The Suspense fallback lives in
 // Layout around the <Outlet />, so the nav chrome stays put while a chunk loads.
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
-const Activity = lazy(() => import('@/pages/Activity'));
 const Admin = lazy(() => import('@/pages/Admin'));
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
 const NbPeers = lazy(() => import('@nb/app/(dashboard)/peers/page'));
@@ -31,6 +30,7 @@ const NbProxyServices = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/ser
 const NbProxyDomains = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/custom-domains/page'));
 const NbProxyClusters = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/clusters/page'));
 const NbProxyLogs = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/logs/page'));
+const NbTrafficEvents = lazy(() => import('@nb/app/(dashboard)/events/traffic/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
@@ -121,11 +121,12 @@ export default function App() {
         <Route path="reverse-proxy/domains" element={<PermRoute perm="proxy.manage"><NbProxyDomains /></PermRoute>} />
         <Route path="reverse-proxy/clusters" element={<PermRoute perm="proxy.manage"><NbProxyClusters /></PermRoute>} />
         <Route path="reverse-proxy/logs" element={<PermRoute perm="proxy.manage"><NbProxyLogs /></PermRoute>} />
+        <Route path="events/traffic" element={<NbTrafficEvents />} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
-        <Route path="activity" element={<Activity />} />
+        <Route path="activity" element={<Navigate to="/events/traffic" replace />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><Admin /></PermRoute>} />
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
         <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
