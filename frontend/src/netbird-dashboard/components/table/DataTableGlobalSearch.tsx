@@ -31,6 +31,7 @@ export default function DataTableGlobalSearch({
   }, [debouncedValue]);
 
   useEffect(() => {
+    // Coalesce undefined → "" so a reset also clears the visible input text.
     const next = globalSearch ?? "";
     if (next !== inputValue) {
       setInputValue(next);

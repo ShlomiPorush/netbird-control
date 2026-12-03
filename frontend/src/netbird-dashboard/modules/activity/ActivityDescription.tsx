@@ -17,6 +17,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
 
   if (!m) return null;
 
+  /**
+   * Setup Key
+   */
 
   if (event.activity_code == "setupkey.revoke")
     return (
@@ -67,6 +70,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Dashboard
+   */
   if (event.activity_code == "dashboard.login")
     return (
       <div className={"inline"}>
@@ -74,6 +80,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Policy
+   */
 
   if (event.activity_code == "policy.update")
     return (
@@ -96,6 +105,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Route
+   */
 
   if (event.activity_code == "route.delete") {
     let hasDomains = m?.domains && m?.domains.length > 0;
@@ -130,6 +142,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
     );
   }
 
+  /**
+   * User
+   */
 
   if (event.activity_code == "user.peer.delete")
     return (
@@ -250,6 +265,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * User Invite Link
+   */
 
   if (event.activity_code == "user.invite.link.create")
     return (
@@ -283,6 +301,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Service User
+   */
 
   if (event.activity_code == "service.user.create")
     return (
@@ -298,6 +319,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Peer
+   */
 
   if (event.activity_code == "peer.group.delete")
     return (
@@ -388,6 +412,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Group
+   */
 
   if (event.activity_code == "group.add")
     return (
@@ -411,6 +438,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Account
+   */
 
   if (event.activity_code == "account.create")
     return (
@@ -437,6 +467,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Nameserver
+   */
 
   if (event.activity_code == "nameserver.group.add")
     return (
@@ -459,6 +492,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Personal Access Token
+   */
 
   if (event.activity_code == "personal.access.token.create")
     return (
@@ -476,6 +512,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Integration
+   */
 
   if (event.activity_code == "integration.create") {
     if (!event.meta.platform) return "Integration created";
@@ -543,6 +582,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
     );
   }
 
+  /**
+   * DNS
+   */
 
   if (event.activity_code == "dns.setting.disabled.management.group.add")
     return (
@@ -560,6 +602,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Posture Checks
+   */
 
   if (event.activity_code == "posture.check.updated")
     return (
@@ -585,6 +630,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
   if (event.activity_code == "transferred.owner.role")
     return <div className={"inline"}>Owner role was transferred</div>;
 
+  /**
+   * EDR
+   */
   if (event.activity_code == "integrated-validator.api.created")
     return (
       <div className={"inline"}>
@@ -693,6 +741,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Resource
+   */
   if (event.activity_code == "resource.group.add")
     return (
       <div className={"inline"}>
@@ -709,6 +760,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Reverse Proxy
+   */
 
   if (event.activity_code == "service.peer.expose")
     return (
@@ -735,6 +789,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Networks
+   */
 
   if (event.activity_code == "network.resource.create")
     return (
@@ -805,6 +862,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Jobs
+   */
 
   if (event.activity_code == "peer.job.create")
     return (
@@ -814,6 +874,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Flow Settings
+   */
 
   if (event.activity_code == "account.settings.extra.flow.group.remove")
     return (
@@ -829,6 +892,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Identity Provider
+   */
 
   if (event.activity_code == "identityprovider.create")
     return (
@@ -851,6 +917,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Reverse Proxy
+   */
 
   if (event.activity_code == "service.create")
     return (
@@ -878,6 +947,9 @@ export default function ActivityDescription({ event, countryName }: Props) {
       </div>
     );
 
+  /**
+   * Distributor
+   */
 
   if (event.activity_code == "reseller.msp.created")
     return (
@@ -970,6 +1042,8 @@ const edrRejectReasons: Record<string, string> = {
   DUPLICATE_MATCH: "duplicate serial number",
 };
 
+// Vendor reasons are free text, so only own keys are translated: a reason such
+// as "constructor" must not resolve to an Object.prototype member.
 const edrRejectReason = (reason: string) =>
   Object.prototype.hasOwnProperty.call(edrRejectReasons, reason)
     ? edrRejectReasons[reason]

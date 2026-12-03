@@ -1,9 +1,6 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
-import {
-  getTrafficEventCounts,
-  TrafficEventType,
-} from "@nb/cloud/traffic-events/interfaces/TrafficEvent";
+import { TrafficEventType } from "@nb/cloud/traffic-events/interfaces/TrafficEvent";
 import { TrafficEventDescription } from "@nb/cloud/traffic-events/table/TrafficEventDescription";
 import { flowEventCount, flowHead, type TrafficRow } from "@/lib/trafficEvents";
 
@@ -24,12 +21,7 @@ export const TrafficEventsTextCell = ({
   const head = flowHead(event);
   const type = head.type as TrafficEventType;
 
-  const { isAggregated, drops } = getTrafficEventCounts(event);
-  const hasPolicy = !!event.policy?.id;
-  const isExpandable = isAggregated
-    ? hasPolicy
-    : event.events?.length > 1;
-  const isAggregatedBlocked = isAggregated && drops > 0;
+  const isExpandable = event.events?.length > 1;
   const showLine = (isExpandable && expanded) || isSubRow;
 
   return (
@@ -58,7 +50,6 @@ export const TrafficEventsTextCell = ({
           type === TrafficEventType.BLOCKED && "bg-red-500",
           type === TrafficEventType.CONNECTED && "bg-green-500",
           type === TrafficEventType.UNKNOWN && "bg-nb-gray-500",
-          isAggregated && (isAggregatedBlocked ? "bg-red-500" : "bg-green-500"),
         )}
       ></span>
       <TrafficEventDescription

@@ -1,11 +1,9 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
-import dayjs from "dayjs";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
 import { useMemo } from "react";
 import {
-  getTrafficEventCounts,
   TrafficEventDirection,
   type TrafficEventMachine,
   TrafficEventMachineType,
@@ -59,16 +57,6 @@ export const TrafficEventDescription = ({
 }: Props) => {
   const routerName = <Mark>{event.reporterName || "Unknown"}</Mark>;
 
-  const { isAggregated } = getTrafficEventCounts(event);
-  const eventWindow = useMemo(() => {
-    if (!event.window_start || !event.window_end) return undefined;
-    const first = dayjs(event.window_start);
-    const last = dayjs(event.window_end);
-    if (!first.isValid() || !last.isValid()) return undefined;
-    if (first.isSame(last)) return undefined;
-    return { first, last };
-  }, [event.window_start, event.window_end]);
-
   const info = useMemo(() => {
     const isP2P = trafficKind(event) === "p2p";
     const isInbound = event.direction === TrafficEventDirection.INGRESS;
@@ -106,69 +94,11 @@ export const TrafficEventDescription = ({
     };
   }, [event, type]);
 
-  const aggregatedMessage = () => {
-    const { starts, ends, drops } = getTrafficEventCounts(event);
-    const connections = (n: number) =>
-      `${n.toLocaleString()} ${n === 1 ? "connection" : "connections"}`;
-
-    const joinClauses = (clauses: string[]) =>
-      clauses.map((clause, index) => (
-        <React.Fragment key={clause}>
-          {index > 0 && (index === clauses.length - 1 ? " and " : ", ")}
-          {clause}
-        </React.Fragment>
-      ));
-
-    const startVerb = info.isInbound ? "accepted" : "started";
-    const initiated = [
-      starts > 0 && `${startVerb} ${connections(starts)}`,
-      ends > 0 && `ended ${connections(ends)}`,
-    ].filter(Boolean) as string[];
-
-    const sentences: React.ReactNode[] = [];
-    if (initiated.length > 0) {
-      sentences.push(
-        info.isInbound ? (
-          <>
-            {info.destinationName} {joinClauses(initiated)} from{" "}
-            {info.sourceName}
-          </>
-        ) : (
-          <>
-            {info.sourceName} {joinClauses(initiated)} to {info.destinationName}
-          </>
-        ),
-      );
-    }
-    if (drops > 0) {
-      sentences.push(
-        <>
-          {info.sourceName} got blocked {drops.toLocaleString()}{" "}
-          {drops === 1 ? "time" : "times"} trying to connect to{" "}
-          {info.destinationName}
-        </>,
-      );
-    }
-
-    return (
-      <>
-        {sentences.map((sentence, index) => (
-          <React.Fragment key={index}>
-            {index > 0 && ". "}
-            {sentence}
-          </React.Fragment>
-        ))}
-      </>
-    );
-  };
-
   const getMessage = () => {
     const headRow = flowHead(event).row;
     const appSentence =
       headRow && appTrafficSentence(headRow, (text) => <Mark>{text}</Mark>);
     if (appSentence) return appSentence;
-
-    if (isAggregated) return aggregatedMessage();
 
     if (describesNeutrally(event)) {
       return (
@@ -178,6 +108,9 @@ export const TrafficEventDescription = ({
       );
     }
 
+    /**
+     * Connection between a peer and a resource
+     */
     if (
       info.isP2P &&
       info.isOutbound &&
@@ -204,6 +137,9 @@ export const TrafficEventDescription = ({
       );
     }
 
+    /**
+     * With routing peers
+     */
     if (
       !info.isP2P &&
       info.isInbound &&
@@ -282,6 +218,9 @@ export const TrafficEventDescription = ({
       );
     }
 
+    /**
+     * P2P connection between two peers
+     */
     if (info.isP2P && info.isOutbound && info.isStarted) {
       return (
         <>
@@ -330,6 +269,7 @@ export const TrafficEventDescription = ({
       );
     }
 
+    // Fallback to generic message
     return (
       <>{getTrafficEventTypeText(info.type, info.isP2P, event.direction)}</>
     );
@@ -339,18 +279,7 @@ export const TrafficEventDescription = ({
     <div>
       <div className={"flex items-center mb-1.5 gap-2"}>
         <span className={"text-xs text-nb-gray-300 block"}>
-          {isAggregated && eventWindow ? (
-            <span>
-              {eventWindow.first.format("MMM D, YYYY [at] h:mm A")} &ndash;{" "}
-              {eventWindow.last.format(
-                eventWindow.first.isSame(eventWindow.last, "day")
-                  ? "h:mm A"
-                  : "MMM D, h:mm A",
-              )}
-            </span>
-          ) : (
-            <span>{formatTimestamp(timestamp)}</span>
-          )}
+          <span>{formatTimestamp(timestamp)}</span>
         </span>
         {count > 0 && (
           <span
