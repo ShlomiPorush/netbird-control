@@ -26,74 +26,90 @@ import {
   FleetUsers,
 } from '@/components/tenants/FleetCells';
 import { MspGate } from '@/components/tenants/MspGate';
+import { MobileSortSelect } from '@/components/ui/MobileSortSelect';
 import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
 import { formatTimestamp } from '@/lib/logfmt';
 import { planTier, tenantStatus } from '@/lib/mspTenants';
 import { useFleetReport } from '@/lib/queries';
+import type { SortOption } from '@/lib/tableSort';
 import type { FleetReportTenant } from '@/lib/types';
+
+const FLEET_LABELS = {
+  name: 'Tenant',
+  status: 'Status',
+  plan: 'Plan',
+  users: 'Users',
+  peers: 'Peers',
+  clients: 'Clients',
+  issues: 'Known Issues',
+  integrations: 'Integrations',
+  last_event: 'Last Event',
+};
+
+const FLEET_SORT_OPTIONS: SortOption[] = Object.entries(FLEET_LABELS).map(([id, label]) => ({ id, label }));
 
 const columns: ColumnDef<FleetReportTenant>[] = [
   {
     id: 'name',
     accessorFn: (t) => (t.name || t.domain).toLowerCase(),
     sortingFn: 'text',
-    header: ({ column }) => <DataTableHeader column={column}>Tenant</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.name}</DataTableHeader>,
     cell: ({ row }) => <TenantNameCell tenant={row.original} />,
   },
   {
     id: 'status',
     accessorFn: (t) => tenantStatus(t.status).label,
     sortingFn: 'text',
-    header: ({ column }) => <DataTableHeader column={column}>Status</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.status}</DataTableHeader>,
     cell: ({ row }) => <FleetStatus t={row.original} />,
   },
   {
     id: 'plan',
     accessorFn: (t) => (t.plan ? planTier(t.plan) : ''),
     sortingFn: 'text',
-    header: ({ column }) => <DataTableHeader column={column}>Plan</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.plan}</DataTableHeader>,
     cell: ({ row }) => <TenantPlanCell status={row.original.status} plan={row.original.plan} />,
   },
   {
     id: 'users',
     accessorFn: (t) => t.users?.total ?? -1,
     sortingFn: 'basic',
-    header: ({ column }) => <DataTableHeader column={column}>Users</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.users}</DataTableHeader>,
     cell: ({ row }) => <FleetUsers t={row.original} />,
   },
   {
     id: 'peers',
     accessorFn: (t) => t.peers.total,
     sortingFn: 'basic',
-    header: ({ column }) => <DataTableHeader column={column}>Peers</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.peers}</DataTableHeader>,
     cell: ({ row }) => <FleetPeers t={row.original} />,
   },
   {
     id: 'clients',
     accessorFn: (t) => t.versions.outdated,
     sortingFn: 'basic',
-    header: ({ column }) => <DataTableHeader column={column}>Clients</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.clients}</DataTableHeader>,
     cell: ({ row }) => <FleetClients t={row.original} />,
   },
   {
     id: 'issues',
     accessorFn: (t) => t.knownIssues,
     sortingFn: 'basic',
-    header: ({ column }) => <DataTableHeader column={column}>Known Issues</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.issues}</DataTableHeader>,
     cell: ({ row }) => <FleetIssues t={row.original} />,
   },
   {
     id: 'integrations',
     accessorFn: (t) => [t.webhookEvents, t.webhookNotif, t.telegram, t.serviceUser.ok].filter(Boolean).length,
     sortingFn: 'basic',
-    header: ({ column }) => <DataTableHeader column={column}>Integrations</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.integrations}</DataTableHeader>,
     cell: ({ row }) => <FleetIntegrations t={row.original} />,
   },
   {
     id: 'last_event',
     accessorFn: (t) => t.lastEventAt || '',
     sortingFn: 'text',
-    header: ({ column }) => <DataTableHeader column={column}>Last Event</DataTableHeader>,
+    header: ({ column }) => <DataTableHeader column={column}>{FLEET_LABELS.last_event}</DataTableHeader>,
     cell: ({ row }) => <FleetLastEvent t={row.original} />,
   },
 ];
@@ -147,6 +163,12 @@ function FleetReportTable({ headingTarget }: { headingTarget: HTMLHeadingElement
               <Button variant="secondary" onClick={() => setDigestOpen(true)} data-testid="fleet-report-digest">
                 <Mail size={15} /> Digest
               </Button>
+              <MobileSortSelect
+                className="md:hidden"
+                options={FLEET_SORT_OPTIONS}
+                sorting={table.getState().sorting}
+                onSortingChange={table.setSorting}
+              />
               <DataTableRowsPerPage table={table} disabled={!total} />
               {data?.generatedAt && (
                 <span className="text-[0.78rem] text-nb-gray-400">
