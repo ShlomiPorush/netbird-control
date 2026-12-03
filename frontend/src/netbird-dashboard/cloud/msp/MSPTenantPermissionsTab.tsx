@@ -20,6 +20,7 @@ import {
   type StackUser,
 } from "@nb/modules/users/HorizontalUsersStack";
 import { UserRoles, UserRoleSelector } from "@nb/modules/users/UserRoleSelector";
+import { groupsNotAdded } from "@/lib/mspTenants";
 import { useGroups, useUsers } from "@/lib/queries";
 import type { TenantGroup } from "@/lib/types";
 
@@ -37,14 +38,14 @@ export const MSPTenantPermissionsTab = ({
 
   const groupOptions = useMemo<Group[] | undefined>(
     () =>
-      allGroups?.map((g) => ({
+      groupsNotAdded(allGroups, tenantGroups)?.map((g) => ({
         id: g.id,
         name: g.name,
         issued: g.issued as Group["issued"],
         peers_count: g.peers_count,
         resources_count: g.resources_count,
       })),
-    [allGroups],
+    [allGroups, tenantGroups],
   );
 
   const groups = useMemo<Group[]>(
@@ -158,7 +159,7 @@ const ListItem = ({
   members,
   onRemove,
   onChange,
-  role = Role.Admin,
+  role,
 }: ListItemProps) => {
   const selectedRole =
     UserRoles.find((r) => r.value === role) ||
@@ -177,7 +178,7 @@ const ListItem = ({
       </div>
       <div className={"flex items-center gap-1 justify-end ml-auto"}>
         <UserRoleSelector
-          value={selectedRole.value}
+          value={role}
           onChange={onChange}
           hideOwner={true}
           hideBillingAdmin={true}

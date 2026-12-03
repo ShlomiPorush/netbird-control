@@ -211,6 +211,10 @@ export function switchIdFor(t: Pick<MspTenant, 'id' | 'domain'>, switcher: MspSw
   return item ? item.id : t.id;
 }
 
+export function groupsNotAdded<T extends { id: string }>(groups: T[] | undefined, added: { id: string }[]): T[] | undefined {
+  return groups?.filter((g) => !added.some((a) => a.id === g.id));
+}
+
 const TENANT_DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 export const normalizeTenantDomain = (domain: string) => domain.trim().toLowerCase();

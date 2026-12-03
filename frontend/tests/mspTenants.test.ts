@@ -10,6 +10,7 @@ import {
   fleetServiceUserState,
   formatCost,
   formatPlanPrice,
+  groupsNotAdded,
   incompleteSetupSteps,
   INVALID_EMAIL_TEXT,
   isDigestDirty,
@@ -204,6 +205,14 @@ test('Manage switches with the switcher item that belongs to the tenant', () => 
   assert.equal(switchIdFor({ id: 't-9', domain: 'globex.example' }, switcher), 'sw-2');
   assert.equal(switchIdFor({ id: 't-7', domain: 'other.example' }, switcher), 't-7');
   assert.equal(switchIdFor({ id: 't-8', domain: '' }, [{ ...switcher[0], id: 'sw-3', accountId: '', domain: '' }]), 't-8');
+});
+
+test('the Add Group picker lists only the groups the tenant does not have yet', () => {
+  const all = [{ id: 'g-1', name: 'All' }, { id: 'g-2', name: 'Admins' }, { id: 'g-3', name: 'Support' }];
+  assert.deepEqual(groupsNotAdded(all, [{ id: 'g-2' }])?.map((g) => g.id), ['g-1', 'g-3']);
+  assert.deepEqual(groupsNotAdded(all, [])?.map((g) => g.id), ['g-1', 'g-2', 'g-3']);
+  assert.deepEqual(groupsNotAdded(all, all), []);
+  assert.equal(groupsNotAdded(undefined, [{ id: 'g-2' }]), undefined);
 });
 
 test('the tenant domain is checked like the server checks it', () => {
