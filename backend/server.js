@@ -1743,12 +1743,13 @@ app.delete('/api/msp/tenants/:id', requireAdmin, async (req, res) => {
     }
 });
 
-// Per-tenant API token (write-only): a PAT created INSIDE the tenant account. NetBird's
-// permission groups can't contain service users, so this is the reliable way to give the
-// app tenant access. Empty token = clear.
 app.put('/api/msp/tenants/:id/token', requireAdmin, async (req, res) => {
+    const token = (req.body || {}).token;
+    if (typeof token !== 'string' || (token !== '' && !token.trim())) {
+        return res.status(400).json({ error: 'Send token as a string; an empty string clears it.' });
+    }
     try {
-        const out = await setMspTenantToken(req.params.id, (req.body || {}).token);
+        const out = await setMspTenantToken(req.params.id, token);
         audit(await getViewer(req), 'tenant.token', String(req.params.id), { set: out.hasApiToken });
         res.json(out);
     } catch (err) {
