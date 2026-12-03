@@ -48,6 +48,4 @@ for marker in "${MARKERS[@]}"; do
   fi
 done
 
-COMPOSE_SHA256=$(git show HEAD:docker-compose.yml | sha256sum | cut -d ' ' -f 1)
-echo "netbird-control.compose-sha256=$COMPOSE_SHA256"
 echo "netbird-control.rollout-from=$ROLLOUT_FROM"
