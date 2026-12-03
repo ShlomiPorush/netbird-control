@@ -3449,7 +3449,7 @@ async function deleteMspTenant(tenantId) {
         await dropTenantCredentials(id);
         return { ok: true, cleaned: true };
     } catch (e) {
-        console.error(`[MSP] tenant ${id} was deleted in NetBird, but its local token could not be removed:`, e.message);
+        console.error('[MSP] tenant %s was deleted in NetBird, but its local token could not be removed:', id, e.message);
         return { ok: true, cleaned: false };
     }
 }
