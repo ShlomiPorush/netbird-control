@@ -10,7 +10,7 @@ import { TenantApiAccessModal } from "@/components/tenants/TenantApiAccessModal"
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { switchAccount } from "@/lib/api";
 import { switchIdFor } from "@/lib/mspTenants";
-import { useDeleteTenant, useVerifyTenantDomain } from "@/lib/mutations";
+import { useDeleteTenant } from "@/lib/mutations";
 import { useMspBillingPlans, useMspSwitcher, useMspTenants } from "@/lib/queries";
 import type { MspBillingPlan, MspTenant } from "@/lib/types";
 
@@ -18,18 +18,17 @@ type Props = {
   children: React.ReactNode;
 };
 
-type Verification = { tenant: MspTenant; challenge?: string; error?: string };
+type Verification = { tenant: MspTenant; challenge?: string };
 
 type TenantsContextValue = {
   tenants?: MspTenant[];
   plans?: MspBillingPlan[];
   currency: string;
-  verifyingId: string | null;
   openCreateTenantModal: () => void;
   openEditTenantModal: (tenant: MspTenant, initialTab?: TenantModalTab) => void;
   openTokenModal: (tenant: MspTenant) => void;
   openSettingsSyncModal: (tenant: MspTenant) => void;
-  verifyDomain: (tenant: MspTenant) => Promise<void>;
+  openDomainVerificationModal: (tenant: MspTenant) => void;
   manageTenant: (tenant: MspTenant) => void;
   deleteTenant: (tenant: MspTenant) => Promise<void>;
 };
@@ -42,7 +41,6 @@ export const TenantsProvider = ({ children }: Props) => {
   const { data: tenants } = useMspTenants();
   const switcher = useMspSwitcher().data;
   const catalog = useMspBillingPlans().data;
-  const verify = useVerifyTenantDomain();
   const { mutateAsync: removeTenant } = useDeleteTenant();
   const confirm = useConfirm();
 
@@ -54,7 +52,6 @@ export const TenantsProvider = ({ children }: Props) => {
   const [pickerFor, setPickerFor] = useState<MspTenant | null>(null);
   const [tokenFor, setTokenFor] = useState<MspTenant | null>(null);
   const [syncFor, setSyncFor] = useState<MspTenant | null>(null);
-  const [verifyingId, setVerifyingId] = useState<string | null>(null);
 
   const live = useCallback(
     (tenant: MspTenant) => tenants?.find((t) => t.id === tenant.id) ?? tenant,
@@ -63,26 +60,8 @@ export const TenantsProvider = ({ children }: Props) => {
 
   const openPicker = useCallback((tenant: MspTenant) => {
     setVerification(null);
-    setEditing(null);
     setPickerFor(tenant);
   }, []);
-
-  const { mutateAsync: verifyRequest } = verify;
-  const verifyDomain = useCallback(
-    async (tenant: MspTenant) => {
-      setVerifyingId(tenant.id);
-      try {
-        const out = await verifyRequest(tenant.id);
-        if (out.verified) openPicker(tenant);
-        else setVerification({ tenant, challenge: out.dnsChallenge });
-      } catch (e) {
-        setVerification({ tenant, error: (e as Error).message });
-      } finally {
-        setVerifyingId(null);
-      }
-    },
-    [verifyRequest, openPicker],
-  );
 
   const deleteTenant = useCallback(
     async (tenant: MspTenant) => {
@@ -114,18 +93,17 @@ export const TenantsProvider = ({ children }: Props) => {
       tenants,
       plans: catalog?.plans,
       currency: catalog?.currency || "usd",
-      verifyingId,
       openCreateTenantModal: () => setEditing({ tenant: null }),
       openEditTenantModal: (tenant, initialTab) =>
         setEditing({ tenant, initialTab }),
       openTokenModal: setTokenFor,
       openSettingsSyncModal: setSyncFor,
-      verifyDomain,
+      openDomainVerificationModal: (tenant) => setVerification({ tenant }),
       manageTenant: (tenant) =>
         switchAccount({ id: switchIdFor(tenant, switcher || []) }),
       deleteTenant,
     }),
-    [tenants, catalog, verifyingId, verifyDomain, switcher, deleteTenant],
+    [tenants, catalog, switcher, deleteTenant],
   );
 
   return (
@@ -144,9 +122,9 @@ export const TenantsProvider = ({ children }: Props) => {
 
       {verification && (
         <MSPDomainVerificationModal
+          key={verification.tenant.id}
           tenant={verification.tenant}
           challenge={verification.challenge}
-          error={verification.error}
           onVerified={() => openPicker(verification.tenant)}
           onCancel={() => setVerification(null)}
         />

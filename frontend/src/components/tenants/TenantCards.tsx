@@ -76,8 +76,7 @@ function TenantCard({ tenant }: { tenant: MspTenant }) {
           <Button
             variant="secondary"
             size="xs"
-            disabled={ctx.verifyingId === tenant.id}
-            onClick={() => ctx.verifyDomain(tenant)}
+            onClick={() => ctx.openDomainVerificationModal(tenant)}
           >
             <ShieldCheckIcon size={14} /> Verify Domain
           </Button>

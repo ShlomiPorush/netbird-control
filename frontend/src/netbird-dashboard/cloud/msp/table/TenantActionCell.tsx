@@ -40,8 +40,7 @@ export const TenantActionCell = ({ tenant }: Props) => {
     openEditTenantModal,
     openTokenModal,
     openSettingsSyncModal,
-    verifyDomain,
-    verifyingId,
+    openDomainVerificationModal,
     manageTenant,
     deleteTenant,
   } = useTenants();
@@ -56,8 +55,7 @@ export const TenantActionCell = ({ tenant }: Props) => {
           variant={"default-outline"}
           size={"sm"}
           className={"max-h-[38px]"}
-          disabled={verifyingId === tenant.id}
-          onClick={() => verifyDomain(tenant)}
+          onClick={() => openDomainVerificationModal(tenant)}
           data-testid={"tenant-verify"}
         >
           <ShieldCheckIcon size={14} />

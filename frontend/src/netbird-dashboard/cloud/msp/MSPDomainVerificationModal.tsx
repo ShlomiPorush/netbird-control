@@ -16,7 +16,6 @@ import type { MspTenant } from "@/lib/types";
 type Props = {
   tenant: MspTenant;
   challenge?: string;
-  error?: string;
   onVerified: () => void;
   onCancel: () => void;
 };
@@ -24,31 +23,30 @@ type Props = {
 export const MSPDomainVerificationModal = ({
   tenant,
   challenge: initialChallenge,
-  error: initialError,
   onVerified,
   onCancel,
 }: Props) => {
   const verify = useVerifyTenantDomain();
   const [challenge, setChallenge] = useState(initialChallenge || "");
-  const [error, setError] = useState(initialError || "");
+  const [error, setError] = useState("");
 
   const domain = tenant.domain;
 
-  const start = async () => {
+  const start = () => {
     setError("");
-    try {
-      const out = await verify.mutateAsync(tenant.id);
-      if (out.verified) {
-        onVerified();
-        return;
-      }
-      if (out.dnsChallenge) setChallenge(out.dnsChallenge);
-      setError(
-        "DNS record not found. DNS changes may take some time to apply - please try again later.",
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    verify.mutate(tenant.id, {
+      onSuccess: (out) => {
+        if (out.verified) {
+          onVerified();
+          return;
+        }
+        if (out.dnsChallenge) setChallenge(out.dnsChallenge);
+        setError(
+          "DNS record not found. DNS changes may take some time to apply - please try again later.",
+        );
+      },
+      onError: (e) => setError(e.message),
+    });
   };
 
   return (

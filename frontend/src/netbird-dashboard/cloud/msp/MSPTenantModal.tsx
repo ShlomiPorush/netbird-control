@@ -86,7 +86,7 @@ export const MSPTenantModal = ({
   onClose,
   onCreatedWithChallenge,
 }: Props) => {
-  const { verifyDomain, verifyingId } = useTenants();
+  const { openDomainVerificationModal } = useTenants();
   const save = useSaveTenant();
   const { ask, dialog } = useEditorConfirm();
 
@@ -271,8 +271,7 @@ export const MSPTenantModal = ({
                         <Button
                           variant={"secondary"}
                           size={"xs"}
-                          disabled={verifyingId === tenant.id}
-                          onClick={() => verifyDomain(tenant)}
+                          onClick={() => openDomainVerificationModal(tenant)}
                         >
                           <ShieldCheckIcon size={14} />
                           Verify Domain
