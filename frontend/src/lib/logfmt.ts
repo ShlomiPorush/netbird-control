@@ -73,13 +73,6 @@ const ICMP_CODE_NAMES: Record<number, Record<number, string>> = {
   11: { 0: 'TTL Exceeded', 1: 'Fragment Reassembly Exceeded' },
 };
 
-export function getServiceName(addr?: string): string {
-  if (!addr || addr === '-') return '';
-  const m = addr.match(/:(\d+)$/);
-  if (!m) return '';
-  return PORT_MAP[parseInt(m[1], 10)] || '';
-}
-
 export function getPortServiceName(port?: string | number): string {
   if (port === undefined || port === '') return '';
   return PORT_MAP[Number(port)] || '';
