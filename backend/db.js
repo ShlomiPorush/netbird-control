@@ -2252,7 +2252,6 @@ async function listMspTenants({ withUsage = true, strict = false } = {}) {
     return tenants;
 }
 
-// ── Tenant readiness + Fleet Report + Weekly MSP digest (all DB/settings, no per-tenant NetBird) ──
 // Semver helpers: parse "major.minor.patch" (a leading v and any pre-release suffix are ignored),
 // return null on anything unparseable. cmpSemver compares full triples (b may be null - any real
 // version wins); cmpSemverMinor compares major.minor ONLY, so patch-level lag never flags a client.
@@ -2452,7 +2451,7 @@ async function sendMspDigest({ force = false } = {}) {
         // AT-or-AFTER the configured hour on the configured day (see internalBackupTick).
         if (now.dow !== cfg.day || now.hour < cfg.hour) return { telegram: false, emails: 0 };
         const last = await getSetting('msp_digest_last').catch(() => '');
-        if (last === now.dateKey) return { telegram: false, emails: 0 }; // already sent today
+        if (last === now.dateKey) return { telegram: false, emails: 0 };
     }
     const telegramOn = !!(cfg.telegram && getTelegramConfig().enabled);
     const emailOn = !!(cfg.emails.length && getSmtpConfig().enabled);
@@ -3306,7 +3305,7 @@ async function issueTenantServiceUserToken(id, appName) {
         su = r.body;
     }
     const tr = await netbirdPost(`/api/users/${encodeURIComponent(su.id)}/tokens`, { name: `${appName} token`, expires_in: 365 });
-    const plain = tr && tr.body && (tr.body.plain_token || (tr.body.personal_access_token && tr.body.plain_token));
+    const plain = tr && tr.body && tr.body.plain_token;
     const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
     if (!tr || tr.status >= 300 || !plain) throw new Error(`Failed to issue the tenant token ${nbStatusOf(tr)}`);
     const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
