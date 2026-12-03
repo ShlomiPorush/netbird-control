@@ -140,10 +140,13 @@ function PairEvents({ base, row, onDrill, onViewRaw }: {
   const [limit, setLimit] = useState(PAIR_EXPANSION_START);
   const pair = useMemo(() => pairOfSummaryRow(row), [row]);
   const q = useLogs(pairExpansionParams(base, pair, limit));
-  const flows = useMemo(() => flowsFromEvents(q.data?.events || [], q.data?.users || {}), [q.data]);
+  const [lastData, setLastData] = useState(q.data);
+  if (q.data && q.data !== lastData) setLastData(q.data);
+  const data = q.data ?? lastData;
+  const flows = useMemo(() => flowsFromEvents(data?.events || [], data?.users || {}), [data]);
   const refused = errorStatus(q.error) === 403;
   const shown = refused ? [] : flows;
-  const footer = pairExpansionFooter(shown.length, q.data?.total || 0, limit);
+  const footer = pairExpansionFooter(shown.length, data?.total || 0, limit);
   const errorBox = q.isError ? (
     <LoadErrorCallout
       error={q.error}
