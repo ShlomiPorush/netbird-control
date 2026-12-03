@@ -65,7 +65,7 @@ function SourceBadge({ viaApp }: { viaApp: boolean }) {
       data-testid="source-badge"
     >
       <span
-        className={`${BADGE_SHAPE} relative border border-nb-gray-300 bg-nb-gray-100 text-nb-gray-600 dark:border-nb-gray-800 dark:bg-nb-gray-900 dark:text-nb-gray-400`}
+        className={`${BADGE_SHAPE} relative border border-nb-gray-800 bg-nb-gray-900 text-nb-gray-400`}
       >
         NetBird
       </span>

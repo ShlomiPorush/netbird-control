@@ -45,8 +45,8 @@ function UserValue({ row }: { row: IpAssignment }) {
 
 function StatusBadge({ row }: { row: IpAssignment }) {
   return row.releasedAt
-    ? <Badge variant="gray" size="xs">Released</Badge>
-    : <Badge variant="green" size="xs">Active</Badge>;
+    ? <Badge variant="gray" size="xs" className="inline-flex">Released</Badge>
+    : <Badge variant="green" size="xs" className="inline-flex">Active</Badge>;
 }
 
 function TimeText({ value }: { value: string | null }) {
@@ -170,11 +170,11 @@ export default function IpHistoryPage() {
     formatChip: (v) => formatUsersChip(v as string | undefined, users, 'id'),
   }], [users]);
   const columnFilters = useMemo<ColumnFiltersState>(() => (user ? [{ id: USER_FILTER, value: user }] : []), [user]);
-  const onColumnFiltersChange = useCallback((next: ColumnFiltersState) => {
-    const value = next.find((f) => f.id === USER_FILTER)?.value;
+  const onColumnFiltersChange = useCallback((next: Updater<ColumnFiltersState>) => {
+    const value = functionalUpdate(next, columnFilters).find((f) => f.id === USER_FILTER)?.value;
     setUser(typeof value === 'string' ? value : '');
     setPage(1);
-  }, []);
+  }, [columnFilters]);
 
   const rows = useMemo<Row[]>(() => (query.data?.rows || []).map((a) => ({ id: String(a.id), a })), [query.data]);
 
