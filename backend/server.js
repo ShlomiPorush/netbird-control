@@ -2827,16 +2827,22 @@ app.get('/api/outbound-log/:id/body', requirePerm('audit.view'), async (req, res
     }
 });
 
-// Get logs with filtering & pagination. Non-admins are restricted to their own events.
+function trafficPairFilter(query) {
+    const pairSource = typeof query.pair_source === 'string' ? query.pair_source : '';
+    const pairDestination = typeof query.pair_destination === 'string' ? query.pair_destination : '';
+    if (!pairSource !== !pairDestination) return { error: 'Send pair_source and pair_destination together.' };
+    return pairSource ? { pair_source: pairSource, pair_destination: pairDestination } : {};
+}
+
 app.get('/api/logs', async (req, res) => {
     try {
-        // Keep the NetBird caches warm so user_id and reporter_id resolve to names
+        const pair = trafficPairFilter(req.query);
+        if (pair.error) return res.status(400).json({ error: pair.error });
         ensureUsersFresh().catch(err => console.error('User refresh error:', err.message));
         ensurePeersFresh().catch(err => console.error('Peer refresh error:', err.message));
 
         const viewer = await getViewer(req);
-        const { search, source, destination, type, protocol, from, to, user, exclude_addr, page, per_page, sort, dir } = req.query;
-        // The SQL runs on its own client, so it stops when the browser drops the request (a newer search).
+        const { search, source, destination, type, protocol, from, to, user, exclude_addr, page, per_page, sort, dir, summary_scope } = req.query;
         const result = await queryEvents({
             run: (sql) => withCancelOnClose(res, sql),
             search,
@@ -2849,19 +2855,18 @@ app.get('/api/logs', async (req, res) => {
             user,
             sort, dir,
             exclude_addr: exclude_addr || undefined,
-            // Restrict to own events unless admin or granted 'View All Activity'
+            ...pair,
+            summary_scope: summary_scope === '1',
             viewer_oid: (viewer.isAdmin || (viewer.perms && viewer.perms['activity.all'])) ? undefined : (viewer.oid || '__no_match__'),
             page: parseInt(page, 10) || 1,
             per_page: Math.min(200, parseInt(per_page, 10) || 10)
         });
 
-        // Resolve user identities for the returned events
-        const users = await resolveUsersForEvents(result.events);
-        result.users = users;
+        result.users = await resolveUsersForEvents(result.events);
 
         res.json(result);
     } catch (err) {
-        if (err && err.requestClosed) return; // the browser dropped the request; its query was cancelled
+        if (err && err.requestClosed) return;
         console.error('Error querying logs:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
@@ -2925,10 +2930,10 @@ app.get('/api/admin-logs', requirePerm('audit.view'), async (req, res) => {
     }
 });
 
-// Traffic summary - the filtered events aggregated per source→destination pair. Same filters
-// and viewer scoping as /api/logs; powers the Activity page's Summary view.
 app.get('/api/logs/summary', async (req, res) => {
     try {
+        const pair = trafficPairFilter(req.query);
+        if (pair.error) return res.status(400).json({ error: pair.error });
         const viewer = await getViewer(req);
         const { search, source, destination, type, protocol, from, to, user, page, per_page, sort, dir } = req.query;
         const result = await queryTrafficSummary({
@@ -2938,15 +2943,15 @@ app.get('/api/logs/summary', async (req, res) => {
             from: from || undefined,
             to: to || undefined,
             user: user || undefined,
+            ...pair,
             viewer_oid: (viewer.isAdmin || (viewer.perms && viewer.perms['activity.all'])) ? undefined : (viewer.oid || '__no_match__'),
             page: parseInt(page, 10) || 1,
             per_page: Math.min(parseInt(per_page, 10) || 25, 200),
         });
-        // Resolve each pair's user_id to a display name/email (same resolver as /api/logs).
         result.users = await resolveUsersForEvents(result.rows.map(r => ({ user_id: r.userId })));
         res.json(result);
     } catch (err) {
-        if (err && err.requestClosed) return; // the browser dropped the request; its query was cancelled
+        if (err && err.requestClosed) return;
         console.error('Error querying traffic summary:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }

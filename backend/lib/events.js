@@ -122,6 +122,9 @@ function mapApiTrafficEvent(e) {
 // The stored raw_json always keeps the payload exactly as NetBird sent it.
 const ROUTED_TYPES = ['HOST_RESOURCE', 'DOMAIN_RESOURCE', 'SUBNET_RESOURCE'];
 const WEB_CONNECTION_REFERENCE = 'remote-access:web-connection';
+const PAIR_SOURCE = `CASE WHEN source_type = 'BROWSER_GATEWAY' THEN 'bgw:' || COALESCE(user_id, '') ELSE COALESCE(NULLIF(source_id, ''), regexp_replace(source_addr, ':[0-9]+$', '')) END`;
+const PAIR_DESTINATION = `COALESCE(NULLIF(destination_id, ''), NULLIF(destination_name, ''), regexp_replace(destination_addr, ':[0-9]+$', ''))`;
+const pairKey = (expr) => `'k:' || COALESCE(${expr}, '')`;
 const RESOURCE_TYPE_OF = { host: 'HOST_RESOURCE', subnet: 'SUBNET_RESOURCE', domain: 'DOMAIN_RESOURCE' };
 
 // Per-account index of known endpoint ids: { peers: Set | null, resources: Map<id, type> | null }.
@@ -268,7 +271,7 @@ async function getAdminStats() {
 
 const IP_SORT_COLS = {
     ip: 'ip', external: 'connection_ip', user: 'user_name', device: 'peer_name',
-    firstSeen: 'first_seen', lastSeen: 'last_seen', status: '(released_at IS NULL)',
+    firstSeen: 'first_seen', lastSeen: 'COALESCE(released_at, last_seen)', status: '(released_at IS NULL)',
 };
 
 // Search the history. `q` matches the NetBird IP, public connection IP, peer or user; `at` is a
@@ -324,21 +327,15 @@ async function getIpHistoryUsers() {
     return r.rows.map(x => ({ user_id: x.user_id, display_name: x.display_name || '', email: x.email || '' }));
 }
 
-// Shared WHERE builder for the events table - used by the detailed query AND the summary
-// aggregation, so both views always filter identically (including viewer scoping).
-function buildEventConds({ search, source, destination, type, protocol, from, to, user, exclude_addr, viewer_oid } = {}) {
+function buildEventConds({ search, source, destination, type, protocol, from, to, user, exclude_addr, viewer_oid, pair_source, pair_destination, summary_scope } = {}) {
     let conditions = [];
     let params = [];
     let paramIndex = 1;
 
-    // Scope to the active account - main ('') or a tenant, identically. Applied first so every
-    // events query built from this WHERE (detailed + summary) filters by tenant.
     conditions.push(`tenant = $${paramIndex}`);
     params.push(tnt());
     paramIndex++;
 
-    // SSO: restrict a regular user to their own events. The event user_id is
-    // "oauth2|azure-oauth2|<oid>", so match by exact id or by the oid suffix.
     if (viewer_oid) {
         conditions.push(`(user_id = $${paramIndex} OR user_id LIKE '%|' || $${paramIndex})`);
         params.push(viewer_oid);
@@ -384,14 +381,10 @@ function buildEventConds({ search, source, destination, type, protocol, from, to
         params.push('PEER');
         paramIndex++;
     } else if (type === 'Routed') {
-        // Every network resource kind is routed through a routing peer, not only single hosts.
         conditions.push(`destination_type = ANY($${paramIndex})`);
         params.push(ROUTED_TYPES);
         paramIndex++;
     } else if (type === 'Proxy') {
-        // Reverse-proxy (ingress) traffic has no explicit marker in NetBird's flow events - the
-        // proxy participates as a regular peer. NetBird-managed ingress peers are always named
-        // "proxy-<20-char id>", so match events where either side is such a peer.
         conditions.push(`(source_name ~* $${paramIndex} OR destination_name ~* $${paramIndex})`);
         params.push('^proxy-[a-z0-9]{16,}$');
         paramIndex++;
@@ -425,6 +418,16 @@ function buildEventConds({ search, source, destination, type, protocol, from, to
         conditions.push(`(source_addr NOT ILIKE $${paramIndex} AND destination_addr NOT ILIKE $${paramIndex})`);
         params.push(`%${exclude_addr}%`);
         paramIndex++;
+    }
+
+    if (pair_source !== undefined && pair_destination !== undefined) {
+        conditions.push(`(${pairKey(PAIR_SOURCE)}) = $${paramIndex} AND (${pairKey(PAIR_DESTINATION)}) = $${paramIndex + 1}`);
+        params.push(String(pair_source), String(pair_destination));
+        paramIndex += 2;
+    }
+
+    if (summary_scope) {
+        conditions.push(`COALESCE(reference, '') <> '${WEB_CONNECTION_REFERENCE}'`);
     }
 
     return { whereClause: conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : '', params, paramIndex };
@@ -569,31 +572,19 @@ async function getDistinctSources() {
     return result.rows.map(r => r.source_name);
 }
 
-// Traffic summary: the filtered events aggregated into one row per source→destination pair
-// ("conversation"), so the log reads as WHO talked to WHAT instead of an event firehose.
-// Uses the exact same filters/scoping as the detailed view (buildEventConds).
 async function queryTrafficSummary(opts) {
     const { page = 1, per_page = 25 } = opts || {};
-    const { whereClause, params, paramIndex } = buildEventConds(opts);
+    const { whereClause: where, params, paramIndex } = buildEventConds({ ...opts, summary_scope: true });
     const sumSort = SUMMARY_SORT_COLS[opts && opts.sort] || SUMMARY_SORT_COLS.lastSeen;
     const sumDir = String((opts && opts.dir) || '').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
-
-    // Pair keys: prefer the stable id; fall back to the address with the ephemeral :port
-    // stripped (otherwise every source port would become its own "pair").
-    // Browser remote sessions all share the source name "Browser Gateway" and may share a NAT
-    // address, so they pair per USER - never one user's sessions under another's name.
-    const SRC = `CASE WHEN source_type = 'BROWSER_GATEWAY' THEN 'bgw:' || COALESCE(user_id, '') ELSE COALESCE(NULLIF(source_id, ''), regexp_replace(source_addr, ':[0-9]+$', '')) END`;
-    const DST = `COALESCE(NULLIF(destination_id, ''), NULLIF(destination_name, ''), regexp_replace(destination_addr, ':[0-9]+$', ''))`;
-
-    const where = `${whereClause} AND COALESCE(reference, '') <> '${WEB_CONNECTION_REFERENCE}'`;
-    const run = (opts && opts.run) || ((sql) => sql(pool)); // see queryEvents
+    const run = (opts && opts.run) || ((sql) => sql(pool));
     const offset = (Math.max(1, page) - 1) * per_page;
-    // pair_total counts every pair in the same pass as the page (see queryEvents): a separate
-    // count query read the whole filtered slice from disk a second time.
     const { r, total, totalCapped } = await run(async (db) => {
         const r = await db.query(
-            // nosemgrep: javascript.lang.security.audit.sqli.node-postgres-sqli.node-postgres-sqli -- SRC/DST/whereClause are internal fixed fragments (see above); user values are parameterized.
+            // nosemgrep: javascript.lang.security.audit.sqli.node-postgres-sqli.node-postgres-sqli -- PAIR_SOURCE/PAIR_DESTINATION/where are internal fixed fragments; user values are parameterized.
             `SELECT
+                ${pairKey(PAIR_SOURCE)} AS pair_source,
+                ${pairKey(PAIR_DESTINATION)} AS pair_destination,
                 MAX(source_name) AS source_name,
                 MAX(NULLIF(source_id, '')) AS source_id,
                 MAX(source_type) AS source_type,
@@ -602,7 +593,6 @@ async function queryTrafficSummary(opts) {
                 MAX(destination_name) AS destination_name,
                 MAX(NULLIF(destination_id, '')) AS destination_id,
                 MAX(destination_dns_label) AS destination_dns,
-                -- A known type wins over UNKNOWN or empty in the same pair (plain MAX would pick UNKNOWN).
                 COALESCE(MAX(NULLIF(NULLIF(destination_type, 'UNKNOWN'), '')), MAX(destination_type)) AS destination_type,
                 regexp_replace(MAX(destination_addr), ':[0-9]+$', '') AS destination_host,
                 MAX(NULLIF(user_id, '')) AS user_id,
@@ -614,27 +604,23 @@ async function queryTrafficSummary(opts) {
                 COALESCE(SUM(tx_bytes), 0)::bigint AS tx,
                 MIN(timestamp) AS first_seen,
                 MAX(timestamp) AS last_seen,
-                -- The FILTER keeps only addresses ending in ":<digits>", so the text after the last
-                -- ':' is exactly that port. split_part costs a fraction of a capture-group
-                -- substring(... from ':([0-9]+)$'), which was most of this query's CPU time.
                 array_agg(DISTINCT split_part(destination_addr, ':', -1))
                     FILTER (WHERE destination_addr ~ ':[0-9]+$') AS ports,
                 array_agg(DISTINCT protocol) AS protocols,
                 COUNT(*) OVER () AS pair_total
              FROM events ${where}
-             GROUP BY ${SRC}, ${DST}
+             GROUP BY ${PAIR_SOURCE}, ${PAIR_DESTINATION}
              ORDER BY ${sumSort} ${sumDir} NULLS LAST, MAX(timestamp) DESC
              LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
             [...params, per_page, offset]
         );
 
-        // Capped like every log list. Only a page past the last pair has no row to carry the count.
         const { total, totalCapped } = r.rows.length
             ? capTotal(Number(r.rows[0].pair_total) || 0)
             : offset > 0
                 ? await cappedCount(
-                    // nosemgrep: javascript.lang.security.audit.sqli.node-postgres-sqli.node-postgres-sqli -- SRC/DST are const SQL fragments defined above; whereClause comes from buildEventConds (fixed fragments, $n placeholders); user values ride in `params`.
-                    `SELECT 1 FROM events ${where} GROUP BY ${SRC}, ${DST}`,
+                    // nosemgrep: javascript.lang.security.audit.sqli.node-postgres-sqli.node-postgres-sqli -- PAIR_SOURCE/PAIR_DESTINATION are const SQL fragments; where comes from buildEventConds (fixed fragments, $n placeholders); user values ride in `params`.
+                    `SELECT 1 FROM events ${where} GROUP BY ${PAIR_SOURCE}, ${PAIR_DESTINATION}`,
                     params, db)
                 : { total: 0, totalCapped: false };
         return { r, total, totalCapped };
@@ -643,8 +629,7 @@ async function queryTrafficSummary(opts) {
     const pmap = await proxyLabelMap();
     return {
         rows: r.rows.map(x => ({
-            // sourceName/destinationName stay RAW - the expanded row and "jump to Detailed"
-            // filter the DB by these values. The *Label fields are what the UI displays.
+            pairSource: x.pair_source, pairDestination: x.pair_destination,
             sourceName: x.source_name || '', sourceId: x.source_id || null, sourceType: x.source_type || '', sourceDns: x.source_dns || '', sourceHost: x.source_host || '',
             sourceLabel: resolveProxyPeerName(x.source_name || '', pmap),
             destinationLabel: resolveProxyPeerName(x.destination_name || '', pmap),
