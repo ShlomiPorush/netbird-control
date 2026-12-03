@@ -2192,8 +2192,14 @@ async function exposeDockerService(cfg = {}, opts = {}) {
 // Same endpoints the official dashboard's Tenants section uses. Tenant CRUD is always a
 // MAIN-account operation; per-tenant usage/subscription pass the tenant id explicitly as
 // ?account= (exactly like upstream). Availability itself comes from getMspStatus().
-async function listMspTenants({ withUsage = true } = {}) {
-    const raw = await netbirdGet('/api/integrations/msp/tenants');
+async function readMspTenantList(strict) {
+    if (!strict || !netbirdApiConfigured()) return netbirdGet('/api/integrations/msp/tenants');
+    const r = await netbirdReq('GET', '/api/integrations/msp/tenants');
+    if (!nbWriteOk(r) || !Array.isArray(r.body)) throw new Error(`NetBird did not return the tenant list (HTTP ${(r && r.status) || 0})`);
+    return r.body;
+}
+async function listMspTenants({ withUsage = true, strict = false } = {}) {
+    const raw = await readMspTenantList(strict);
     const tenants = (Array.isArray(raw) ? raw : []).filter(t => t && t.id).map(t => ({
         id: t.id,
         name: t.name || '',
@@ -2299,8 +2305,8 @@ function tenantReadinessOf(t, settingsMap) {
 // the app's own DB + settings. The tenant list comes from listMspTenants (withUsage:false → no
 // per-tenant billing calls); every metric below is read from the peers mirror, nb_notifications,
 // events/admin_events and the readiness settings - no per-tenant NetBird API calls.
-async function getFleetReport() {
-    const tenants = (await listMspTenants({ withUsage: false }))
+async function getFleetReport({ strict = false } = {}) {
+    const tenants = (await listMspTenants({ withUsage: false, strict }))
         .filter(t => String(t.status).toLowerCase() !== 'invited');
     const ids = tenants.map(t => t.id);
 

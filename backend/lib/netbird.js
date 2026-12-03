@@ -764,21 +764,23 @@ async function getReverseProxyStatus() {
     return storeReverseProxyStatus(data);
 }
 
-// ─── MSP (Managed Service Provider) status ───
-// Cloud-only: GET /api/integrations/msp answers with the MSP object when the MAIN account
-// is an activated MSP parent (non-empty activated_at). Self-hosted / non-MSP accounts get
-// an error body → { available: false } and the whole Tenants feature stays hidden.
-// Cached 5 minutes; always about the main account (never called in tenant context).
 let _msp = { at: 0, data: null };
 function bustMspCache() { _msp = { at: 0, data: null }; }
+function mspStatusOf(r) {
+    const status = (r && r.status) || 0;
+    const raw = r && r.body;
+    if (status >= 200 && status < 300 && raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        return raw.activated_at
+            ? { available: true, name: raw.name || '', domain: raw.domain || '', status: raw.status || '' }
+            : { available: false };
+    }
+    if (status === 403 || status === 404) return { available: false };
+    throw new Error(`NetBird did not answer the MSP status (HTTP ${status})`);
+}
 async function getMspStatus() {
     if (!netbirdApiConfigured()) return { available: false };
     if (_msp.data && Date.now() - _msp.at < 5 * 60_000) return _msp.data;
-    const raw = await netbirdGet('/api/integrations/msp');
-    const active = !!(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.activated_at);
-    const data = active
-        ? { available: true, name: raw.name || '', domain: raw.domain || '', status: raw.status || '' }
-        : { available: false };
+    const data = mspStatusOf(await netbirdReq('GET', '/api/integrations/msp'));
     _msp = { at: Date.now(), data };
     return data;
 }

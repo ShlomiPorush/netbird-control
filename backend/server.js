@@ -1644,7 +1644,7 @@ app.post('/api/msp/tenants/:id/provision', requireAdmin, async (req, res) => {
 
 app.get('/api/msp/tenants', requirePerm('tenants.support'), async (req, res) => {
     try {
-        res.json(await listMspTenants());
+        res.json(await listMspTenants({ strict: true }));
     } catch (err) {
         console.error('Error listing MSP tenants:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -1844,7 +1844,7 @@ app.get('/api/msp/tenants/:id/drift', requireAdmin, async (req, res) => {
 app.get('/api/msp/fleet-report', requireAdmin, async (req, res) => {
     if (req.headers['x-tenant-account']) return res.status(400).json({ error: 'The fleet report runs from the main account only' });
     try {
-        res.json(await getFleetReport());
+        res.json(await getFleetReport({ strict: true }));
     } catch (err) {
         console.error('Error building fleet report:', err.message);
         res.status(500).json({ error: 'Internal server error' });
