@@ -5,54 +5,100 @@ import SquareIcon from "@nb/components/SquareIcon";
 import { DataTable } from "@nb/components/table/DataTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
 import DataTableRefreshButton from "@nb/components/table/DataTableRefreshButton";
+import DataTableResetFilterButton from "@nb/components/table/DataTableResetFilterButton";
 import { DataTableRowsPerPage } from "@nb/components/table/DataTableRowsPerPage";
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
-import { ColumnDef, SortingState, Table } from "@tanstack/react-table";
-import { HelpCircle, PlusCircle, ReceiptTextIcon } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
-import React, { Fragment } from "react";
-import { useSWRConfig } from "swr";
+import { useQueryClient } from "@tanstack/react-query";
+import { ColumnDef, FilterFn, SortingState } from "@tanstack/react-table";
+import { HelpCircle, PlusCircle } from "lucide-react";
+import { useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import MSPIcon from "@nb/assets/icons/MSPIcon";
 import { useTenants } from "@nb/cloud/msp/contexts/TenantsProvider";
-import { Tenant } from "@nb/cloud/msp/interfaces/Tenant";
 import { MSPTenantDocsLink } from "@nb/cloud/msp/MSPTenantDocsLink";
 import { TenantActionCell } from "@nb/cloud/msp/table/TenantActionCell";
-import { TenantGroupsCell } from "@nb/cloud/msp/table/TenantGroupsCell";
 import { TenantNameCell } from "@nb/cloud/msp/table/TenantNameCell";
 import { TenantPeersCell } from "@nb/cloud/msp/table/TenantPeersCell";
 import { TenantPlanCell } from "@nb/cloud/msp/table/TenantPlanCell";
 import { TenantPlanCostCell } from "@nb/cloud/msp/table/TenantPlanCostCell";
 import { TenantUsersCell } from "@nb/cloud/msp/table/TenantUsersCell";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
-import { LockedFeatureInfoCard } from "@nb/modules/billing/locked-feature/LockedFeatureInfoCard";
-import { LockedFeatureOverlay } from "@nb/modules/billing/locked-feature/LockedFeatureOverlay";
-import { useMSP } from "@nb/cloud/msp/contexts/MSPProvider";
+import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
+import { ReadinessChip } from "@/components/tenants/ReadinessChip";
+import { TenantCards } from "@/components/tenants/TenantCards";
+import { TenantStatusBadge } from "@/components/tenants/TenantStatusBadge";
+import { LoadErrorCallout } from "@/components/ui/LoadErrorCallout";
+import { formatTimestamp } from "@/lib/logfmt";
+import {
+  estimatedMonthlyCost,
+  planTier,
+  readinessPassed,
+  tenantMatches,
+  tenantStatus,
+} from "@/lib/mspTenants";
+import type { MspBillingPlan, MspTenant } from "@/lib/types";
 
-const TenantsTableColumns: ColumnDef<Tenant>[] = [
+const ROW_CLICK_IGNORED = new Set(["actions", "readiness", "plan"]);
+
+const searchFilter: FilterFn<MspTenant> = (row, _columnId, value) =>
+  tenantMatches(row.original, String(value ?? ""));
+
+const CostCell = ({ tenant }: { tenant: MspTenant }) => {
+  const { plans, currency } = useTenants();
+  return (
+    <TenantPlanCostCell tenant={tenant} plans={plans} currency={currency} />
+  );
+};
+
+const PlanCell = ({ tenant }: { tenant: MspTenant }) => {
+  const { openEditTenantModal } = useTenants();
+  return (
+    <TenantPlanCell
+      status={tenant.status}
+      plan={tenant.plan}
+      onUpgrade={() => openEditTenantModal(tenant, "plan")}
+    />
+  );
+};
+
+const tenantsTableColumns = (
+  plans: MspBillingPlan[] | undefined,
+): ColumnDef<MspTenant>[] => [
   {
     id: "name",
-    accessorKey: "name",
+    accessorFn: (t) => (t.name || t.domain).toLowerCase(),
+    sortingFn: "text",
     header: ({ column }) => (
       <DataTableHeader column={column}>Tenant</DataTableHeader>
     ),
     cell: ({ row }) => <TenantNameCell tenant={row.original} />,
   },
   {
-    id: "domain",
-    accessorKey: "domain",
+    id: "status",
+    accessorFn: (t) => tenantStatus(t.status).label,
+    sortingFn: "text",
+    header: ({ column }) => (
+      <DataTableHeader column={column}>Status</DataTableHeader>
+    ),
+    cell: ({ row }) => (
+      <div className={"flex"}>
+        <TenantStatusBadge status={row.original.status} />
+      </div>
+    ),
   },
   {
     id: "plan",
-    accessorKey: "plan",
+    accessorFn: (t) => (t.plan ? planTier(t.plan) : ""),
+    sortingFn: "text",
     header: ({ column }) => (
       <DataTableHeader column={column}>Plan</DataTableHeader>
     ),
-    cell: ({ row }) => <TenantPlanCell tenant={row.original} />,
+    cell: ({ row }) => <PlanCell tenant={row.original} />,
   },
   {
     id: "users",
-    accessorKey: "users",
+    accessorFn: (t) => t.usage?.activeUsers ?? -1,
+    sortingFn: "basic",
     header: ({ column }) => (
       <DataTableHeader column={column}>Users</DataTableHeader>
     ),
@@ -60,7 +106,8 @@ const TenantsTableColumns: ColumnDef<Tenant>[] = [
   },
   {
     id: "peers",
-    accessorKey: "peers",
+    accessorFn: (t) => t.usage?.activePeers ?? -1,
+    sortingFn: "basic",
     header: ({ column }) => (
       <DataTableHeader column={column}>Peers</DataTableHeader>
     ),
@@ -68,7 +115,8 @@ const TenantsTableColumns: ColumnDef<Tenant>[] = [
   },
   {
     id: "cost",
-    accessorKey: "id",
+    accessorFn: (t) => estimatedMonthlyCost(t, plans) ?? -1,
+    sortingFn: "basic",
     header: ({ column }) => (
       <DataTableHeader column={column}>
         Est. Cost / Month
@@ -90,177 +138,181 @@ const TenantsTableColumns: ColumnDef<Tenant>[] = [
         </FullTooltip>
       </DataTableHeader>
     ),
-    cell: ({ row }) => <TenantPlanCostCell tenant={row.original} />,
+    cell: ({ row }) => <CostCell tenant={row.original} />,
   },
   {
-    id: "groups",
-    accessorKey: "peers",
+    id: "readiness",
+    accessorFn: (t) => readinessPassed(t.readiness),
+    sortingFn: "basic",
     header: ({ column }) => (
-      <DataTableHeader column={column}>Permission Groups</DataTableHeader>
+      <DataTableHeader column={column}>Readiness</DataTableHeader>
     ),
-    cell: ({ row }) => <TenantGroupsCell tenant={row.original} />,
+    cell: ({ row }) =>
+      row.original.readiness ? (
+        <ReadinessChip readiness={row.original.readiness} />
+      ) : (
+        <EmptyRow />
+      ),
+  },
+  {
+    id: "created_at",
+    accessorFn: (t) => t.createdAt || "",
+    sortingFn: "text",
+    header: ({ column }) => (
+      <DataTableHeader column={column}>Created</DataTableHeader>
+    ),
+    cell: ({ row }) =>
+      row.original.createdAt ? (
+        <span className={"text-sm text-nb-gray-400 whitespace-nowrap"}>
+          {formatTimestamp(row.original.createdAt)}
+        </span>
+      ) : (
+        <EmptyRow />
+      ),
   },
   {
     id: "actions",
     accessorKey: "id",
     header: "",
+    enableSorting: false,
     cell: ({ row }) => <TenantActionCell tenant={row.original} />,
-  },
-  {
-    id: "created_at",
-    accessorKey: "created_at",
   },
 ];
 
 type Props = {
-  tenants?: Tenant[];
+  tenants?: MspTenant[];
   isLoading: boolean;
+  isFetching: boolean;
+  error: unknown;
   headingTarget?: HTMLHeadingElement | null;
 };
 
 export default function MSPTenantsTable({
   tenants,
   isLoading,
+  isFetching,
+  error,
   headingTarget,
 }: Readonly<Props>) {
-  const { hasReseller } = useMSP();
-  const { mutate } = useSWRConfig();
-  const { permission } = usePermissions();
-  const path = usePathname();
-  const router = useRouter();
+  const qc = useQueryClient();
+  const { pathname } = useLocation();
+  const { openEditTenantModal, plans } = useTenants();
 
-  // Default sorting state of the table
   const [sorting, setSorting] = useLocalStorage<SortingState>(
-    "netbird-table-sort" + path,
-    [
-      {
-        id: "created_at",
-        desc: true,
-      },
-      {
-        id: "name",
-        desc: false,
-      },
-      {
-        id: "domain",
-        desc: false,
-      },
-    ],
+    "netbird-table-sort" + pathname,
+    [{ id: "name", desc: false }],
   );
 
-  const refreshSubscriptions = (table: Table<Tenant>) => {
-    const visibleTenants = table
-      ?.getPaginationRowModel()
-      .rows.map((row) => row.original);
+  const columns = useMemo(() => tenantsTableColumns(plans), [plans]);
 
-    const tenantIds = visibleTenants.map((tenant) => tenant.id);
-    if (tenantIds.length === 0) return;
-
-    tenantIds.forEach((id) => {
-      mutate(`/integrations/billing/usage?account=${id}`);
-      mutate(`/integrations/billing/subscription?account=${id}`);
-    });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["msp-tenants"] });
+    qc.invalidateQueries({ queryKey: ["msp-switcher"] });
+    qc.invalidateQueries({ queryKey: ["msp-billing-plans"] });
   };
 
+  const noTenants = !tenants || tenants.length === 0;
+
   return (
-    <>
-      <LockedFeatureInfoCard
-        className={"px-4 sm:px-6 md:px-8 mt-0 mb-8"}
-        featureText={"Managing Tenants"}
-        feature={"MSP"}
-        offerTrial={false}
-      />
-
-      <LockedFeatureOverlay
-        opacity={tenants && tenants?.length > 0 ? 35 : 60}
-        feature={"MSP"}
-      >
-        <DataTable
-          headingTarget={headingTarget}
-          useRowId={true}
-          text={"Tenants"}
-          sorting={sorting}
-          setSorting={setSorting}
-          columns={TenantsTableColumns}
-          data={tenants}
-          searchPlaceholder={"Search by name, email or group..."}
-          columnVisibility={{
-            created_at: false,
-            domain: false,
-          }}
-          isLoading={isLoading}
-          getStartedCard={
-            <GetStartedTest
-              icon={
-                <SquareIcon
-                  icon={<MSPIcon size={20} className={"fill-nb-gray-200"} />}
-                  color={"gray"}
-                  size={"large"}
-                />
-              }
-              title={"Add New Tenant"}
-              description={
-                "It looks like you don't have any tenants yet. Add a new tenant to get started."
-              }
-              button={<AddTenantButton />}
-              learnMore={<MSPTenantDocsLink />}
-            />
-          }
-          rightSide={() => (
-            <div className={"ml-auto flex gap-14"}>
-              {tenants && tenants.length > 0 && (
-                <div className={"flex gap-4 items-center"}>
-                  {permission?.billing?.update && !hasReseller && (
-                    <Button
-                      variant={"secondary"}
-                      onClick={() => router.push("/settings?tab=invoices")}
-                    >
-                      <ReceiptTextIcon size={16} />
-                      Invoices
-                    </Button>
-                  )}
-
-                  <AddTenantButton />
-                </div>
-              )}
-            </div>
-          )}
-        >
-          {(table) => {
-            return (
-              <>
-                <DataTableRowsPerPage
-                  table={table}
-                  disabled={tenants?.length == 0}
-                />
-
-                <DataTableRefreshButton
-                  isDisabled={tenants?.length == 0}
-                  onClick={() => {
-                    mutate("/integrations/msp/tenants");
-                    mutate("/integrations/msp/switcher");
-                    mutate("/integrations/billing/invoice");
-                    mutate("/groups");
-                    mutate("/users");
-                    refreshSubscriptions(table);
-                  }}
-                />
-              </>
-            );
-          }}
-        </DataTable>
-      </LockedFeatureOverlay>
-    </>
+    <DataTable
+      headingTarget={headingTarget}
+      text={"Tenants"}
+      sorting={sorting}
+      setSorting={setSorting}
+      columns={columns}
+      data={tenants}
+      isLoading={isLoading}
+      keepFiltersInLocalStorage={false}
+      initialPageSize={25}
+      paginationPaddingClassName={"px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"}
+      globalFilterFn={searchFilter}
+      showResetFilterButton={false}
+      noResultsTitle={"No Matching Tenants"}
+      noResultsDescription={"Try a different search."}
+      searchPlaceholder={"Search by name or domain..."}
+      aboveTable={() =>
+        error && tenants ? (
+          <LoadErrorCallout
+            error={error}
+            noun={"tenants"}
+            onRetry={refresh}
+            retrying={isFetching}
+            testId={"tenants-list"}
+          />
+        ) : null
+      }
+      onRowClick={(row, cell) => {
+        if (ROW_CLICK_IGNORED.has(cell)) return;
+        openEditTenantModal(row.original);
+      }}
+      mobileRows={(table) => <TenantCards table={table} />}
+      getStartedCard={
+        error ? (
+          <LoadErrorCallout
+            error={error}
+            noun={"tenants"}
+            onRetry={refresh}
+            retrying={isFetching}
+            testId={"tenants-list"}
+          />
+        ) : (
+          <GetStartedTest
+            icon={
+              <SquareIcon
+                icon={<MSPIcon size={20} className={"fill-nb-gray-200"} />}
+                color={"gray"}
+                size={"large"}
+              />
+            }
+            title={"Add New Tenant"}
+            description={
+              "It looks like you don't have any tenants yet. Add a new tenant to get started."
+            }
+            button={<AddTenantButton />}
+            learnMore={<MSPTenantDocsLink />}
+          />
+        )
+      }
+      rightSide={() =>
+        !noTenants && (
+          <div className={"ml-auto flex gap-4 items-center"}>
+            <AddTenantButton />
+          </div>
+        )
+      }
+    >
+      {(table) => (
+        <>
+          <DataTableRowsPerPage table={table} disabled={noTenants} />
+          <DataTableRefreshButton
+            onClick={refresh}
+            isRefreshing={isFetching}
+          />
+          <DataTableResetFilterButton
+            table={table}
+            onClick={() => {
+              table.setPageIndex(0);
+              table.resetColumnFilters(true);
+              table.setGlobalFilter("");
+            }}
+          />
+        </>
+      )}
+    </DataTable>
   );
 }
 
 const AddTenantButton = () => {
   const { openCreateTenantModal } = useTenants();
   return (
-    <Button variant={"primary"} size={"sm"} onClick={openCreateTenantModal}>
+    <Button
+      variant={"primary"}
+      size={"sm"}
+      onClick={openCreateTenantModal}
+      data-testid={"tenant-add"}
+    >
       <PlusCircle size={16} />
       Add Tenant
     </Button>
   );
 };
-

@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import InlineLink from "@nb/components/InlineLink";
 import { ExternalLinkIcon } from "lucide-react";
-import * as React from "react";
 
 export const MSPTenantDocsLink = () => {
   return (

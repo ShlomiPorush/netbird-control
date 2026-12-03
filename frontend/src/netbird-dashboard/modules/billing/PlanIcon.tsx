@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
 import { BriefcaseIcon, Sparkles, UserIcon, UsersIcon } from "lucide-react";
-import * as React from "react";
 
 type Props = {
   name: string;

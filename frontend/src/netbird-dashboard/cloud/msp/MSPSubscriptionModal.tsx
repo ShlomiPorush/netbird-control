@@ -1,99 +1,87 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
+import Button from "@nb/components/Button";
+import { Callout } from "@nb/components/Callout";
 import { InlineButtonLink } from "@nb/components/InlineLink";
-import { Modal, ModalClose, ModalContent } from "@nb/components/modal/Modal";
+import { Modal, ModalContent } from "@nb/components/modal/Modal";
 import ModalHeader from "@nb/components/modal/ModalHeader";
 import Paragraph from "@nb/components/Paragraph";
-import { CreditCardIcon } from "lucide-react";
-import * as React from "react";
-import { useTenantPlan } from "@nb/cloud/msp/hooks/useTenantPlan";
-import { Tenant } from "@nb/cloud/msp/interfaces/Tenant";
-import { PlanCard, PlanLoadingSkeleton } from "@nb/modules/billing/PlanCard";
+import { CreditCardIcon, KeyRound } from "lucide-react";
+import { TenantPlanCards } from "@nb/cloud/msp/MSPTenantPlanTab";
+import { PLAN_PICKER_WORDS } from "@/lib/mspTenants";
+import type { MspTenant } from "@/lib/types";
 
 type Props = {
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  tenant: Tenant;
+  tenant: MspTenant;
+  onClose: () => void;
+  onSetUpAccess: () => void;
 };
 
-export const MSPSubscriptionModal = ({ open, setOpen, tenant }: Props) => {
-  return (
-    <Modal open={open} onOpenChange={setOpen} key={open ? 1 : 0}>
-      <MSPSubscriptionModalContent tenant={tenant} setOpen={setOpen} />
-    </Modal>
-  );
-};
-
-type SubscriptionModalContentProps = {
-  tenant: Tenant;
-  setOpen: (open: boolean) => void;
-};
-
-const MSPSubscriptionModalContent = ({
+export const MSPSubscriptionModal = ({
   tenant,
-  setOpen,
-}: SubscriptionModalContentProps) => {
-  const {
-    plans,
-    isLoading,
-    currentPlan,
-    currency,
-    isSubscribing,
-    subscribe,
-    subscription,
-  } = useTenantPlan({ tenant });
+  onClose,
+  onSetUpAccess,
+}: Props) => {
+  const hasAccess = !!tenant.hasApiToken;
 
   return (
-    <ModalContent
-      maxWidthClass={"max-w-3xl"}
-      showClose={false}
-      onEscapeKeyDown={(e) => e.preventDefault()}
-      onInteractOutside={(e) => e.preventDefault()}
-      onPointerDownOutside={(e) => e.preventDefault()}
-    >
-      <ModalHeader
-        icon={<CreditCardIcon size={18} />}
-        title={`NetBird Plan for ${tenant.name}`}
-        description={"Select the plan that best fits your tenant's needs."}
-        color={"netbird"}
-      />
-      <div className={"px-8 pb-1"}>
-        <div className={"grid grid-cols-1 sm:grid-cols-1 lg:grid-cols-2 gap-4"}>
-          {(!plans || isLoading) && (
-            <>
-              <PlanLoadingSkeleton height={378} />
-              <PlanLoadingSkeleton height={378} />
-            </>
+    <Modal open={true} onOpenChange={(next) => !next && onClose()}>
+      <ModalContent
+        maxWidthClass={"max-w-3xl"}
+        showClose={false}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        onPointerDownOutside={(e) => e.preventDefault()}
+        data-testid={"tenant-plan-picker"}
+      >
+        <ModalHeader
+          icon={<CreditCardIcon size={18} />}
+          title={`NetBird Plan for ${tenant.name || tenant.domain}`}
+          description={"Select the plan that best fits your tenant's needs."}
+          color={"netbird"}
+        />
+        <div className={"px-8 pb-1 flex flex-col gap-4"}>
+          {!hasAccess && (
+            <Callout
+              variant={"warning"}
+              data-testid={"tenant-plan-picker-no-access"}
+            >
+              <div className={"flex flex-wrap items-center gap-3"}>
+              <span className={"flex-1 min-w-[200px]"}>
+                Set up Tenant API Access to choose a plan now, or continue with
+                the trial.
+              </span>
+              <Button
+                variant={"secondary"}
+                size={"xs"}
+                onClick={onSetUpAccess}
+                data-testid={"tenant-plan-picker-access"}
+              >
+                <KeyRound size={14} />
+                Tenant API Access
+              </Button>
+              </div>
+            </Callout>
           )}
-          {!isLoading &&
-            plans?.map((plan) => {
-              return (
-                <PlanCard
-                  currentPlan={currentPlan}
-                  currentSubscription={subscription}
-                  plan={plan}
-                  currency={currency}
-                  isSubscribing={isSubscribing}
-                  onClick={() => subscribe(plan).finally(() => setOpen(false))}
-                  key={plan.name}
-                  buttonText={{
-                    upgrade: "Continue with",
-                    downgrade: "Downgrade to",
-                  }}
-                />
-              );
-            })}
+          <TenantPlanCards
+            tenant={tenant}
+            words={PLAN_PICKER_WORDS}
+            disabled={!hasAccess}
+            onChanged={onClose}
+          />
         </div>
-        <div className={"pt-6 flex items-center justify-center"}>
+        <div className={"px-8 pt-6 pb-8 flex items-center justify-center"}>
           <Paragraph className={"inline text-sm"}>
             Haven’t decided for a plan yet?{" "}
-            <ModalClose asChild={true}>
-              <InlineButtonLink variant={"white"}>
-                Continue with Trial
-              </InlineButtonLink>
-            </ModalClose>
+            <InlineButtonLink
+              variant={"white"}
+              onClick={onClose}
+              data-testid={"tenant-plan-picker-trial"}
+            >
+              Continue With Trial
+            </InlineButtonLink>
           </Paragraph>
         </div>
-      </div>
-    </ModalContent>
+      </ModalContent>
+    </Modal>
   );
 };

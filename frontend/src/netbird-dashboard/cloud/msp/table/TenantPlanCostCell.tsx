@@ -1,26 +1,17 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
-import * as React from "react";
-import Skeleton from "react-loading-skeleton";
-import { useTenantPlan } from "@nb/cloud/msp/hooks/useTenantPlan";
-import { Tenant, TenantStatus } from "@nb/cloud/msp/interfaces/Tenant";
-import { Currency } from "@nb/interfaces/Plan";
 import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
+import { estimatedMonthlyCost, formatCost } from "@/lib/mspTenants";
+import type { MspBillingPlan, MspTenant } from "@/lib/types";
 
 type Props = {
-  tenant: Tenant;
+  tenant: Pick<MspTenant, "status" | "usage" | "plan">;
+  plans?: MspBillingPlan[];
+  currency: string;
 };
 
-export const TenantPlanCostCell = ({ tenant }: Props) => {
-  const { isLoading, currency, estimatedPrice } = useTenantPlan({
-    tenant,
-  });
-
-  const isActive = tenant.status === TenantStatus.Active;
-  const isInvited = tenant.status === TenantStatus.Invited;
-  const isExisting = tenant.status === TenantStatus.Existing;
-
-  if (isLoading) return <Skeleton width={70} height={20} />;
-  if (isInvited || isExisting) return <EmptyRow />;
+export const TenantPlanCostCell = ({ tenant, plans, currency }: Props) => {
+  const cost = estimatedMonthlyCost(tenant, plans);
+  if (cost === null) return <EmptyRow />;
 
   return (
     <div className={"flex gap-2.5 items-center text-sm text-nb-gray-300"}>
@@ -29,9 +20,7 @@ export const TenantPlanCostCell = ({ tenant }: Props) => {
           "font-medium text-nb-gray-200/90 tracking-wide whitespace-nowrap"
         }
       >
-        {currency == Currency.USD && "$ "}
-        {(isActive ? estimatedPrice : 0).toFixed(2)}
-        {currency == Currency.EUR && " €"}
+        {formatCost(cost, currency)}
       </span>
     </div>
   );

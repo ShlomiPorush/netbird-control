@@ -5,13 +5,13 @@ import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromString } from "@nb/utils/helpers";
 import { orderBy } from "lodash";
-import * as React from "react";
 import { useMemo } from "react";
-import { User } from "@nb/interfaces/User";
 import { SmallUserAvatar } from "@nb/modules/users/SmallUserAvatar";
 
+export type StackUser = { id: string; name?: string; email?: string };
+
 type Props = {
-  users: User[];
+  users: StackUser[];
   max?: number;
   avatarClassName?: string;
   side?: "left" | "right" | "top" | "bottom";
@@ -29,7 +29,7 @@ export const HorizontalUsersStack = ({
 
   const userCountText = useMemo(() => {
     if (isAllGroup) return "All Users";
-    return `${users?.length || 0} User(s)`;
+    return `${users?.length || 0} User${users?.length === 1 ? "" : "s"}`;
   }, [users, isAllGroup]);
 
   return (
@@ -94,7 +94,7 @@ export const HorizontalUsersStack = ({
             }}
           >
             <UserAvatarCircle
-              name={user?.name || user?.id}
+              name={user?.name || user?.email || user?.id}
               className={avatarClassName}
               hoverEffect={true}
             />

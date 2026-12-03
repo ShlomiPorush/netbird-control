@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import { Checkbox } from "@nb/components/Checkbox";
 import { CommandItem } from "@nb/components/Command";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
@@ -41,6 +41,7 @@ interface MultiSelectProps {
   align?: "start" | "end";
   side?: "top" | "bottom";
   placeholderForSearch?: string;
+  customTrigger?: React.ReactNode;
 }
 export function PeerGroupSelector({
   groups,
@@ -56,11 +57,12 @@ export function PeerGroupSelector({
   align = "start",
   side = "bottom",
   placeholderForSearch = "Search groups...",
+  customTrigger,
 }: Readonly<MultiSelectProps>) {
   const searchRef = React.useRef<HTMLInputElement>(null);
 
   const [inputRef, { width }] = useElementSize<
-    HTMLButtonElement | HTMLSpanElement
+    HTMLButtonElement | HTMLDivElement
   >();
 
   const [open, setOpen] = useState(false);
@@ -117,6 +119,11 @@ export function PeerGroupSelector({
       }}
     >
       <PopoverTrigger asChild>
+        {customTrigger ? (
+          <div ref={inputRef} className={"w-full"}>
+            {customTrigger}
+          </div>
+        ) : (
         <button
           type={"button"}
           className={cn(
@@ -164,6 +171,7 @@ export function PeerGroupSelector({
             />
           </div>
         </button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         className="w-full p-0 shadow-sm dark:shadow-nb-gray-950"

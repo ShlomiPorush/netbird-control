@@ -7,11 +7,6 @@ import type { TenantDefaultsProfile } from '@/lib/types';
 import { Button, Card, Field, FieldHint, Input, LoadingState } from '@/components/ui';
 import { CategoryHeader, SettingRow, Toggle, NetbirdCategoryCards, CARD, ROWS } from './NetbirdFields';
 
-// ─── Tenant Defaults (admin, main only, MSP) - the profile new tenants are seeded with and that
-// "Apply Defaults" on the Tenants page applies. Independent of this account's own live settings.
-// The full NetBird field UI is shared with the live NetBird Settings editor (NetbirdCategoryCards);
-// only Tenant Defaults adds the master toggle, App Defaults (retention + copy flags) and the
-// "Load Current Main Values" prefill. ───
 export function TenantDefaults() {
   const { data, isLoading } = useTenantDefaults();
   const save = useSaveTenantDefaults();
@@ -43,8 +38,8 @@ export function TenantDefaults() {
   return (
     <div className="max-w-2xl">
       <p className="text-nb-gray-500 text-sm mb-4">
-        These defaults are applied to every <b>new</b> tenant on creation, and by <b>Apply Defaults</b> on the
-        Tenants page. They are independent of your own account's settings - editing them here never changes
+        These defaults are applied to every <b>new</b> tenant on creation, and by <b>Apply Defaults</b> in
+        Settings Sync on the Tenants page. They are independent of your own account's settings - editing them here never changes
         this main account.
       </p>
 

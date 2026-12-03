@@ -12,64 +12,97 @@ import {
   PlusIcon,
 } from "lucide-react";
 import * as React from "react";
-import { TenantGroup } from "@nb/cloud/msp/interfaces/Tenant";
-import { useUsers } from "@nb/contexts/UsersProvider";
+import { useMemo } from "react";
 import { Group } from "@nb/interfaces/Group";
 import { Role } from "@nb/interfaces/User";
-import { HorizontalUsersStack } from "@nb/modules/users/HorizontalUsersStack";
+import {
+  HorizontalUsersStack,
+  type StackUser,
+} from "@nb/modules/users/HorizontalUsersStack";
 import { UserRoles, UserRoleSelector } from "@nb/modules/users/UserRoleSelector";
+import { useGroups, useUsers } from "@/lib/queries";
+import type { TenantGroup } from "@/lib/types";
 
 type Props = {
-  groups: Group[];
-  onGroupsChange: React.Dispatch<React.SetStateAction<Group[]>>;
-  tenantGroups?: TenantGroup[];
+  tenantGroups: TenantGroup[];
   setTenantGroups: React.Dispatch<React.SetStateAction<TenantGroup[]>>;
 };
 
 export const MSPTenantPermissionsTab = ({
-  groups,
-  onGroupsChange,
   tenantGroups,
   setTenantGroups,
 }: Props) => {
-  const { users } = useUsers();
+  const { data: allGroups } = useGroups();
+  const { data: users } = useUsers();
 
-  const handleGroupRemove = (group: Group) => {
-    onGroupsChange((prev) => prev.filter((g) => g.name !== group.name));
-    setTenantGroups((prev) => prev.filter((g) => g.name !== group.name));
-  };
+  const groupOptions = useMemo<Group[] | undefined>(
+    () =>
+      allGroups?.map((g) => ({
+        id: g.id,
+        name: g.name,
+        issued: g.issued as Group["issued"],
+        peers_count: g.peers_count,
+        resources_count: g.resources_count,
+      })),
+    [allGroups],
+  );
 
-  const handleListItemChange = (group: Group, role: Role) => {
-    const tenantGroup = tenantGroups?.find((g) => g.id === group.id);
-    if (tenantGroup) {
-      setTenantGroups((prev) =>
-        prev.map((g) => (g.id === group.id ? { ...g, role } : g)),
-      );
-    } else {
-      setTenantGroups((prev) => [
-        ...(prev || []),
-        { id: group.id, name: group.name, role },
-      ]);
-    }
-  };
+  const groups = useMemo<Group[]>(
+    () =>
+      tenantGroups.map((tg) => ({
+        id: tg.id,
+        name:
+          allGroups?.find((g) => g.id === tg.id)?.name || tg.name || tg.id,
+      })),
+    [tenantGroups, allGroups],
+  );
+
+  const onGroupsChange: React.Dispatch<React.SetStateAction<Group[]>> = (
+    action,
+  ) =>
+    setTenantGroups((prev) => {
+      const current = prev.map((tg) => ({ id: tg.id, name: tg.name || tg.id }));
+      const next = typeof action === "function" ? action(current) : action;
+      return next.map((g) => {
+        const kept = prev.find((tg) => tg.id === g.id);
+        return kept ?? { id: g.id as string, name: g.name, role: Role.Admin };
+      });
+    });
+
+  const handleGroupRemove = (group: Group) =>
+    setTenantGroups((prev) => prev.filter((g) => g.id !== group.id));
+
+  const handleListItemChange = (group: Group, role: Role) =>
+    setTenantGroups((prev) =>
+      prev.map((g) => (g.id === group.id ? { ...g, role } : g)),
+    );
+
+  const membersOf = (groupId?: string): StackUser[] =>
+    (users || [])
+      .filter((u) => u.groups?.some((g) => g.id === groupId))
+      .map((u) => ({ id: u.id, name: u.name, email: u.email }));
 
   return (
     <div>
-      <div className={"flex gap-4 justify-between w-full items-start"}>
+      <div
+        className={"flex flex-wrap gap-4 justify-between w-full items-start"}
+      >
         <div>
-          <Label>Permissions (required)</Label>
+          <Label>Permissions (Required)</Label>
           <HelpText>
             Add user groups to grant them access to this tenant.
           </HelpText>
         </div>
         <div>
           <PeerGroupSelector
+            groups={groupOptions}
             customTrigger={
               <Button
                 variant={"secondary"}
                 size={"xs"}
                 stopPropagation={false}
                 className={"pl-3"}
+                data-testid={"tenant-add-group"}
               >
                 <PlusIcon size={14} />
                 Add Group
@@ -77,35 +110,35 @@ export const MSPTenantPermissionsTab = ({
             }
             onChange={onGroupsChange}
             values={groups}
-            hideAllGroup={true}
-            popoverWidth={450}
+            popoverWidth={320}
             showResourceCounter={false}
             align={"end"}
-            users={users}
           />
         </div>
       </div>
 
-      {groups?.length > 0 && (
+      {groups.length > 0 && (
         <div
           className={cn(
             "rounded-md overflow-hidden mt-3 py-2.5",
             "border border-nb-gray-900 bg-nb-gray-920/30",
           )}
+          data-testid={"tenant-permission-groups"}
         >
-          {groups.map((group) => {
-            const tenantGroup = tenantGroups?.find((g) => g.id === group.id);
-
-            return (
-              <ListItem
-                group={group}
-                key={group?.id || group?.name}
-                role={tenantGroup?.role}
-                onRemove={() => handleGroupRemove(group)}
-                onChange={(role) => handleListItemChange(group, role)}
-              />
-            );
-          })}
+          {groups.map((group) => (
+            <ListItem
+              group={group}
+              key={group.id || group.name}
+              role={
+                tenantGroups.find((g) => g.id === group.id)?.role as
+                  | Role
+                  | undefined
+              }
+              members={membersOf(group.id)}
+              onRemove={() => handleGroupRemove(group)}
+              onChange={(role) => handleListItemChange(group, role)}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -114,6 +147,7 @@ export const MSPTenantPermissionsTab = ({
 
 type ListItemProps = {
   group: Group;
+  members: StackUser[];
   onRemove?: () => void;
   role?: Role;
   onChange: (role: Role) => void;
@@ -121,30 +155,29 @@ type ListItemProps = {
 
 const ListItem = ({
   group,
+  members,
   onRemove,
   onChange,
   role = Role.Admin,
 }: ListItemProps) => {
-  const { users } = useUsers();
-  const selectedRole = UserRoles.find((r) => r.value === role) || UserRoles[0];
-
-  const usersOfGroup =
-    users?.filter((user) => user.auto_groups.includes(group.id as string)) ||
-    [];
+  const selectedRole =
+    UserRoles.find((r) => r.value === role) ||
+    UserRoles.find((r) => r.value === Role.Admin)!;
 
   return (
     <div
-      key={group.id}
-      className={"flex justify-between items-center py-2 px-4"}
+      className={
+        "flex flex-wrap gap-2 justify-between items-center py-2 px-4"
+      }
     >
-      <div className={"flex items-center gap-2"}>
-        <GroupBadge group={group} showNewBadge={true} />
-        <ArrowRightIcon size={14} />
-        <HorizontalUsersStack users={usersOfGroup} />
+      <div className={"flex items-center gap-2 min-w-0"}>
+        <GroupBadge group={group} />
+        <ArrowRightIcon size={14} className={"shrink-0"} />
+        <HorizontalUsersStack users={members} />
       </div>
-      <div className={"flex items-center gap-1 justify-end"}>
+      <div className={"flex items-center gap-1 justify-end ml-auto"}>
         <UserRoleSelector
-          value={role}
+          value={selectedRole.value}
           onChange={onChange}
           hideOwner={true}
           hideBillingAdmin={true}
@@ -161,7 +194,7 @@ const ListItem = ({
               stopPropagation={false}
             >
               <selectedRole.icon size={14} width={14} />
-              {selectedRole?.name}
+              {selectedRole.name}
               <ChevronDownIcon size={14} />
             </Button>
           }
@@ -170,6 +203,7 @@ const ListItem = ({
           className={"h-[35px]"}
           variant={"default-outline"}
           onClick={onRemove}
+          aria-label={`Remove ${group.name}`}
         >
           <MinusCircleIcon size={14} />
         </Button>

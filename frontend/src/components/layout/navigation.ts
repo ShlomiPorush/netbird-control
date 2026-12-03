@@ -1,4 +1,4 @@
-import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay, ListChecks } from 'lucide-react';
+import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay, ListChecks, ClipboardList } from 'lucide-react';
 import { useViewer } from '@/contexts/ViewerContext';
 import { usePendingRequestCount, useMspStatus } from '@/lib/queries';
 import { getTenantMode } from '@/lib/api';
@@ -88,7 +88,9 @@ const NAV: NavSection[] = [
       { to: '/events/audit', label: 'NetBird Events', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Audit Logs' },
       { to: '/events/ip-history', label: 'IP History', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Audit Logs' },
       { to: '/events/notifications', label: 'Notifications', icon: ShieldCheck, adminOnly: true, perm: 'audit.view', shell: 'nb', nbGroup: 'Audit Logs' },
-      { to: '/tenants', label: 'Tenants', icon: Building2, adminOnly: true, mspOnly: true },
+      { to: '/tenants', label: 'Tenants', icon: Building2, adminOnly: true, mspOnly: true, shell: 'legacy' },
+      { to: '/tenants', label: 'Tenants', icon: Building2, adminOnly: true, mspOnly: true, shell: 'nb', nbGroup: 'Tenants', end: true },
+      { to: '/tenants/fleet-report', label: 'Fleet Report', icon: ClipboardList, adminOnly: true, mspOnly: true, shell: 'nb', nbGroup: 'Tenants' },
       { to: '/operations', label: 'Operations', icon: Wrench, adminOnly: true, visibleInTenantMode: true },
       { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true, visibleInTenantMode: true },
     ],

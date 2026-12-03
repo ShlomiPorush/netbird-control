@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
 import Button from "@nb/components/Button";
 import Card from "@nb/components/Card";
-import InlineLink from "@nb/components/InlineLink";
 import { Modal, ModalContent, ModalFooter } from "@nb/components/modal/Modal";
 import ModalHeader from "@nb/components/modal/ModalHeader";
 import Paragraph from "@nb/components/Paragraph";
@@ -9,50 +8,58 @@ import Steps from "@nb/components/Steps";
 import { GradientFadedBackground } from "@nb/components/ui/GradientFadedBackground";
 import { Mark } from "@nb/components/ui/Mark";
 import { cn } from "@nb/utils/helpers";
-import { ExternalLinkIcon, GlobeIcon } from "lucide-react";
-import * as React from "react";
+import { GlobeIcon } from "lucide-react";
 import { useState } from "react";
-import { useTenants } from "@nb/cloud/msp/contexts/TenantsProvider";
-import { Tenant } from "@nb/cloud/msp/interfaces/Tenant";
+import { useVerifyTenantDomain } from "@/lib/mutations";
+import type { MspTenant } from "@/lib/types";
 
 type Props = {
-  open: boolean;
-  setOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  tenant: Tenant;
-  token: string;
-  onSuccess: () => void;
+  tenant: MspTenant;
+  challenge?: string;
+  error?: string;
+  onVerified: () => void;
   onCancel: () => void;
 };
 
 export const MSPDomainVerificationModal = ({
-  open,
-  setOpen,
   tenant,
-  token,
-  onSuccess,
+  challenge: initialChallenge,
+  error: initialError,
+  onVerified,
   onCancel,
 }: Props) => {
-  const { verifyDomain } = useTenants();
-  const [isLoading, setIsLoading] = useState(false);
+  const verify = useVerifyTenantDomain();
+  const [challenge, setChallenge] = useState(initialChallenge || "");
+  const [error, setError] = useState(initialError || "");
 
   const domain = tenant.domain;
 
-  const verify = async () => {
-    setIsLoading(true);
-    verifyDomain(tenant, false)
-      .then(() => onSuccess())
-      .finally(() => setIsLoading(false));
+  const start = async () => {
+    setError("");
+    try {
+      const out = await verify.mutateAsync(tenant.id);
+      if (out.verified) {
+        onVerified();
+        return;
+      }
+      if (out.dnsChallenge) setChallenge(out.dnsChallenge);
+      setError(
+        "DNS record not found. DNS changes may take some time to apply - please try again later.",
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
   return (
-    <Modal open={open} onOpenChange={setOpen}>
+    <Modal open={true} onOpenChange={(next) => !next && onCancel()}>
       <ModalContent
         maxWidthClass={cn("relative", "max-w-xl")}
         showClose={false}
-        className={""}
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
         onPointerDownOutside={(e) => e.preventDefault()}
+        data-testid={"tenant-domain-verification"}
       >
         <GradientFadedBackground />
         <ModalHeader
@@ -61,7 +68,7 @@ export const MSPDomainVerificationModal = ({
           description={domain}
           color={"netbird"}
         />
-        <div className={"px-8 flex flex-col gap-0"}>
+        <div className={"px-8 pb-6 flex flex-col gap-0"}>
           <Steps className={"pt-0"}>
             <Steps.Step step={1}>
               <p className={"font-normal"}>
@@ -85,10 +92,19 @@ export const MSPDomainVerificationModal = ({
                 value={domain}
               />
               <Card.ListItem
-                copy
+                copy={!!challenge}
                 copyText={"TXT Value"}
                 label={"Value"}
-                value={`nb-verification=${token}`}
+                value={
+                  challenge ? (
+                    `nb-verification=${challenge}`
+                  ) : (
+                    <span className={"italic text-nb-gray-400"}>
+                      Not returned yet - select Start Verification
+                    </span>
+                  )
+                }
+                valueToCopy={challenge ? `nb-verification=${challenge}` : ""}
               />
             </Card.List>
           </Card>
@@ -99,39 +115,27 @@ export const MSPDomainVerificationModal = ({
             }
           </Paragraph>
 
-          <div
-            className={
-              "bg-nb-gray-900/70 px-4 py-3 rounded-md border border-nb-gray-800/70 my-6 !text-nb-gray-300 text-sm"
-            }
-          >
-            If you do not have access to your DNS configuration, you can also
-            verify your domain by sending us an email to{" "}
-            <InlineLink
-              href={"mailto:support@netbird.io"}
-              className={"inline font-medium"}
+          {error && (
+            <p
+              className={"mt-3 text-sm text-amber-600 dark:text-amber-400"}
+              data-testid={"tenant-domain-verification-error"}
             >
-              {" "}
-              support@netbird.io
-            </InlineLink>
-            . The email should be sent from the domain you are trying to verify.
-          </div>
+              {error}
+            </p>
+          )}
         </div>
         <ModalFooter className={"items-center"}>
-          <div className={"w-full"}>
-            <Paragraph className={"text-sm mt-auto"}>
-              Learn more about
-              <InlineLink href={"#"} target={"_blank"}>
-                Domain Verification
-                <ExternalLinkIcon size={12} />
-              </InlineLink>
-            </Paragraph>
-          </div>
           <div className={"flex gap-3 w-full justify-end"}>
             <Button variant={"secondary"} onClick={onCancel}>
               Verify Later
             </Button>
-            <Button variant={"primary"} onClick={verify} disabled={isLoading}>
-              Start Verification
+            <Button
+              variant={"primary"}
+              onClick={start}
+              disabled={verify.isPending}
+              data-testid={"tenant-domain-verification-start"}
+            >
+              {verify.isPending ? "Verifying…" : "Start Verification"}
             </Button>
           </div>
         </ModalFooter>

@@ -1,354 +1,176 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
-import { notify } from "@nb/components/Notification";
-import useFetchApi, { useApiCall } from "@nb/utils/api";
 import * as React from "react";
-import { useMemo, useState } from "react";
-import { useSWRConfig } from "swr";
-import {
-  Tenant,
-  TenantDNSResponse,
-  TenantStatus,
-} from "@nb/cloud/msp/interfaces/Tenant";
-import { MSPAccountExistsModal } from "@nb/cloud/msp/MSPAccountExistsModal";
+import { useCallback, useMemo, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import { MSPDomainVerificationModal } from "@nb/cloud/msp/MSPDomainVerificationModal";
 import { MSPSubscriptionModal } from "@nb/cloud/msp/MSPSubscriptionModal";
-import { MSPTenantModal } from "@nb/cloud/msp/MSPTenantModal";
-import { MSPUnlinkModal } from "@nb/cloud/msp/MSPUnlinkModal";
-import { useDialog } from "@nb/contexts/DialogProvider";
-import { Currency, Plan } from "@nb/interfaces/Plan";
-import { User } from "@nb/interfaces/User";
+import { MSPTenantModal, type TenantModalTab } from "@nb/cloud/msp/MSPTenantModal";
+import { SettingsSyncModal } from "@/components/tenants/SettingsSyncModal";
+import { TenantApiAccessModal } from "@/components/tenants/TenantApiAccessModal";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { switchAccount } from "@/lib/api";
+import { switchIdFor } from "@/lib/mspTenants";
+import { useDeleteTenant, useVerifyTenantDomain } from "@/lib/mutations";
+import { useMspBillingPlans, useMspSwitcher, useMspTenants } from "@/lib/queries";
+import type { MspBillingPlan, MspTenant } from "@/lib/types";
 
 type Props = {
   children: React.ReactNode;
 };
 
-const TenantsContext = React.createContext(
-  {} as {
-    tenants?: Tenant[];
-    openCreateTenantModal: () => void;
-    openEditTenantModal: (tenant: Tenant, initialTab?: string) => void;
-    openDomainVerificationModal: (tenant: Tenant, dnsChallenge: string) => void;
-    setCurrentTenant: React.Dispatch<React.SetStateAction<Tenant | undefined>>;
-    verifyDomain: (tenant?: Tenant, openModal?: boolean) => Promise<void>;
-    openUnlinkTenantModal: (tenant: Tenant) => void;
-    openAccountExistsModal: (tenant: Tenant) => void;
-    unlinkTenant: (tenant: Tenant, owner: User) => Promise<void>;
-    deleteTenant: (tenant: Tenant) => Promise<void>;
-    updateSubscription: (
-      tenant: Tenant,
-      plan: Plan,
-      currency: Currency,
-      isOnFreeOrTrial: boolean,
-    ) => Promise<string>;
-  },
+type Verification = { tenant: MspTenant; challenge?: string; error?: string };
+
+type TenantsContextValue = {
+  tenants?: MspTenant[];
+  plans?: MspBillingPlan[];
+  currency: string;
+  verifyingId: string | null;
+  openCreateTenantModal: () => void;
+  openEditTenantModal: (tenant: MspTenant, initialTab?: TenantModalTab) => void;
+  openTokenModal: (tenant: MspTenant) => void;
+  openSettingsSyncModal: (tenant: MspTenant) => void;
+  verifyDomain: (tenant: MspTenant) => Promise<void>;
+  manageTenant: (tenant: MspTenant) => void;
+  deleteTenant: (tenant: MspTenant) => Promise<void>;
+};
+
+const TenantsContext = React.createContext<TenantsContextValue | undefined>(
+  undefined,
 );
 
 export const TenantsProvider = ({ children }: Props) => {
-  const { data: tenants } = useFetchApi<Tenant[]>("/integrations/msp/tenants");
-  const { mutate } = useSWRConfig();
-  const [accountModal, setAccountModal] = useState(false);
-  const [initialTab, setInitialTab] = useState<string>();
-  const [currentTenant, setCurrentTenant] = useState<Tenant>();
-  const [currentDNSChallenge, setCurrentDNSChallenge] = useState("");
-  const [domainVerificationModal, setDomainVerificationModal] = useState(false);
-  const [subscriptionModal, setSubscriptionModal] = useState(false);
-  const [unlinkModal, setUnlinkModal] = useState(false);
-  const [accountExistsModal, setAccountExistsModal] = useState(false);
-  const { confirm } = useDialog();
+  const { data: tenants } = useMspTenants();
+  const switcher = useMspSwitcher().data;
+  const catalog = useMspBillingPlans().data;
+  const verify = useVerifyTenantDomain();
+  const { mutateAsync: removeTenant } = useDeleteTenant();
+  const confirm = useConfirm();
 
-  const tenantRequest = useApiCall<TenantDNSResponse>(
-    `/integrations/msp/tenants`,
-    true,
+  const [editing, setEditing] = useState<{
+    tenant: MspTenant | null;
+    initialTab?: TenantModalTab;
+  } | null>(null);
+  const [verification, setVerification] = useState<Verification | null>(null);
+  const [pickerFor, setPickerFor] = useState<MspTenant | null>(null);
+  const [tokenFor, setTokenFor] = useState<MspTenant | null>(null);
+  const [syncFor, setSyncFor] = useState<MspTenant | null>(null);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+
+  const live = useCallback(
+    (tenant: MspTenant) => tenants?.find((t) => t.id === tenant.id) ?? tenant,
+    [tenants],
   );
 
-  const mspTenantRequest = useApiCall<string>(
-    `/integrations/msp/tenants`,
-    true,
+  const openPicker = useCallback((tenant: MspTenant) => {
+    setVerification(null);
+    setEditing(null);
+    setPickerFor(tenant);
+  }, []);
+
+  const { mutateAsync: verifyRequest } = verify;
+  const verifyDomain = useCallback(
+    async (tenant: MspTenant) => {
+      setVerifyingId(tenant.id);
+      try {
+        const out = await verifyRequest(tenant.id);
+        if (out.verified) openPicker(tenant);
+        else setVerification({ tenant, challenge: out.dnsChallenge });
+      } catch (e) {
+        setVerification({ tenant, error: (e as Error).message });
+      } finally {
+        setVerifyingId(null);
+      }
+    },
+    [verifyRequest, openPicker],
   );
 
-  const deleteTenant = async (tenant: Tenant) => {
-    const choice = await confirm({
-      title: `Delete '${tenant.name}'?`,
-      description:
-        "Deleting this tenant will permanently remove all of its associated data, including its peers, users, groups and everything else. Please be aware that this action is irreversible and cannot be undone.",
-      confirmText: "Delete",
-      cancelText: "Cancel",
-      type: "danger",
-      maxWidthClass: "max-w-[480px]",
-    });
-    if (!choice) return;
-
-    const promise = mspTenantRequest.del({}, `/${tenant.id}`).then(() => {
-      mutate("/integrations/msp/tenants");
-    });
-
-    notify({
-      title: `Deleting ${tenant.name}`,
-      description: `Successfully deleted ${tenant.name} (${tenant.domain})`,
-      loadingMessage: `Deleting ${tenant.name}...`,
-      promise,
-    });
-
-    return promise;
-  };
-
-  const unlinkTenant = async (tenant: Tenant, owner: User) => {
-    const promise = mspTenantRequest
-      .post(
-        {
-          owner: owner.id,
-        },
-        `/${tenant.id}/unlink`,
-      )
-      .then(() => {
-        setCurrentTenant(undefined);
-        setUnlinkModal(false);
-        mutate("/integrations/msp/tenants");
+  const deleteTenant = useCallback(
+    async (tenant: MspTenant) => {
+      const name = tenant.name || tenant.domain;
+      const choice = await confirm({
+        title: `Delete '${name}'?`,
+        message:
+          "Deleting this tenant will permanently remove all of its associated data, including its peers, users, groups and everything else. Please be aware that this action is irreversible and cannot be undone.",
+        confirmText: "Delete",
       });
+      if (!choice) return;
+      try {
+        await removeTenant(tenant.id);
+      } catch (e) {
+        await confirm({
+          title: "Delete Failed",
+          message: (e as Error).message,
+          confirmText: "OK",
+          danger: false,
+          icon: <AlertTriangle size={18} />,
+        });
+      }
+    },
+    [confirm, removeTenant],
+  );
 
-    notify({
-      title: `Unlinking ${tenant.name}`,
-      description: `Successfully unlinked ${tenant.name} (${tenant.domain})`,
-      loadingMessage: `Unlinking ${tenant.name}...`,
-      promise,
-    });
-    return promise;
-  };
-
-  const updateSubscription = async (
-    tenant: Tenant,
-    plan: Plan,
-    currency: Currency,
-    isOnFreeOrTrial: boolean,
-  ) => {
-    let price = plan.prices.find((price) => price.currency === currency);
-
-    // Initial MSP subscription for Free or Trial plans, otherwise update the subscription with regular billing endpoint
-    const promise = isOnFreeOrTrial
-      ? mspTenantRequest.post(
-          {
-            priceID: price?.price_id,
-          },
-          `/${tenant.id}/subscription`,
-        )
-      : mspTenantRequest.put(
-          {
-            priceID: price?.price_id,
-          },
-          `/${tenant.id}/subscription`,
-        );
-
-    notify({
-      title: `Subscription for ${tenant.name}`,
-      description: `Successfully subscribed to the ${plan.name} plan.`,
-      loadingMessage: `Subscribing to ${plan.name}...`,
-      promise,
-    });
-    return promise;
-  };
-
-  const verifyDomain = async (tenant?: Tenant, openModal?: boolean) => {
-    let t = tenant || currentTenant;
-    if (!t) return;
-    const domain = t.domain;
-
-    const dnsPromise = tenantRequest
-      .post({}, `/${t.id}/dns`)
-      .then(() => {
-        setCurrentTenant(t);
-        setSubscriptionModal(true);
-      })
-      .catch((res) => {
-        setCurrentTenant(t);
-        setCurrentDNSChallenge(res.dns_challenge as string);
-        openModal && setDomainVerificationModal(true);
-        throw { code: 501 };
-      });
-
-    notify({
-      title: `Verification of ${domain}`,
-      description: "The domain ownership has been verified successfully.",
-      loadingTitle: `Verifying ownership of ${domain}`,
-      loadingMessage: "Please wait while we verify the domain ownership...",
-      promise: dnsPromise,
-      errorMessages: [
-        {
-          code: 501,
-          message: "DNS record not found. Please try again...",
-        },
-      ],
-    });
-
-    // Return the promise directly
-    return dnsPromise;
-  };
-
-  const sendAccountRequest = async (tenant?: Tenant) => {
-    let t = tenant || currentTenant;
-    if (!t) return;
-
-    const request = tenantRequest
-      .post({}, `/${t.id}/invite`)
-      .then(() => {
-        mutate("/integrations/msp/tenants");
-        mutate("/integrations/msp");
-        mutate("/integrations/msp/switcher");
-      })
-      .finally(() => {
-        setAccountModal(false);
-        setAccountExistsModal(false);
-        setCurrentTenant(undefined);
-      });
-
-    notify({
-      title: `Request Account Access`,
-      description: "Request has been sent successfully.",
-      loadingMessage: "Sending request...",
-      promise: request,
-    });
-
-    return request;
-  };
-
-  const cancelAccountRequest = (tenant?: Tenant) => {
-    let t = tenant || currentTenant;
-    if (!t) return;
-    return tenantRequest
-      .del({}, `/${t.id}`)
-      .then(() => {
-        mutate("/integrations/msp/tenants");
-        mutate("/integrations/msp");
-        mutate("/integrations/msp/switcher");
-      })
-      .finally(() => {
-        setAccountModal(false);
-        setAccountExistsModal(false);
-        setCurrentTenant(undefined);
-      });
-  };
-
-  const contextData = useMemo(() => {
-    const openCreateTenantModal = () => {
-      setCurrentTenant(undefined);
-      setAccountModal(true);
-    };
-
-    const openEditTenantModal = (tenant: Tenant, initialTab?: string) => {
-      if (tenant.status === TenantStatus.Invited) return;
-      if (tenant.status === TenantStatus.Existing) return;
-      setCurrentTenant(tenant);
-      setInitialTab(initialTab);
-      setAccountModal(true);
-    };
-
-    const openAccountExistsModal = (tenant: Tenant) => {
-      setCurrentTenant(tenant);
-      setAccountExistsModal(true);
-    };
-
-    const openUnlinkTenantModal = (tenant: Tenant) => {
-      setCurrentTenant(tenant);
-      setUnlinkModal(true);
-    };
-
-    const openDomainVerificationModal = (
-      tenant: Tenant,
-      dnsChallenge: string,
-    ) => {
-      setCurrentTenant(tenant);
-      setCurrentDNSChallenge(dnsChallenge);
-      setDomainVerificationModal(true);
-    };
-
-    return {
+  const contextData = useMemo<TenantsContextValue>(
+    () => ({
       tenants,
-      openCreateTenantModal,
-      openEditTenantModal,
-      setCurrentTenant,
-      openDomainVerificationModal,
-      openUnlinkTenantModal,
-      openAccountExistsModal,
-    };
-  }, [tenants]);
+      plans: catalog?.plans,
+      currency: catalog?.currency || "usd",
+      verifyingId,
+      openCreateTenantModal: () => setEditing({ tenant: null }),
+      openEditTenantModal: (tenant, initialTab) =>
+        setEditing({ tenant, initialTab }),
+      openTokenModal: setTokenFor,
+      openSettingsSyncModal: setSyncFor,
+      verifyDomain,
+      manageTenant: (tenant) =>
+        switchAccount({ id: switchIdFor(tenant, switcher || []) }),
+      deleteTenant,
+    }),
+    [tenants, catalog, verifyingId, verifyDomain, switcher, deleteTenant],
+  );
 
   return (
-    <TenantsContext.Provider
-      value={{
-        ...contextData,
-        verifyDomain,
-        updateSubscription,
-        unlinkTenant,
-        deleteTenant,
-      }}
-    >
-      <MSPTenantModal
-        open={accountModal}
-        setOpen={(state) => {
-          if (!state) {
-            setCurrentTenant(undefined);
-            setCurrentDNSChallenge("");
-            setInitialTab(undefined);
-          }
-          setAccountModal(state);
-        }}
-        tenant={currentTenant}
-        initialTab={initialTab}
-      />
-      {domainVerificationModal && currentDNSChallenge && currentTenant && (
+    <TenantsContext.Provider value={contextData}>
+      {editing && (
+        <MSPTenantModal
+          tenant={editing.tenant ? live(editing.tenant) : null}
+          initialTab={editing.initialTab}
+          onClose={() => setEditing(null)}
+          onCreatedWithChallenge={(tenant, challenge) => {
+            setEditing(null);
+            setVerification({ tenant, challenge });
+          }}
+        />
+      )}
+
+      {verification && (
         <MSPDomainVerificationModal
-          open={domainVerificationModal}
-          setOpen={setDomainVerificationModal}
-          tenant={currentTenant}
-          token={currentDNSChallenge}
-          onSuccess={() => {
-            mutate("/integrations/msp/tenants");
-            setDomainVerificationModal(false);
-            setCurrentDNSChallenge("");
-            setInitialTab(undefined);
-            setSubscriptionModal(true);
-          }}
-          onCancel={() => {
-            mutate("/integrations/msp/tenants");
-            setDomainVerificationModal(false);
-            setCurrentDNSChallenge("");
-
-            setAccountModal(false);
-            setInitialTab(undefined);
-            setCurrentTenant(undefined);
-          }}
+          tenant={verification.tenant}
+          challenge={verification.challenge}
+          error={verification.error}
+          onVerified={() => openPicker(verification.tenant)}
+          onCancel={() => setVerification(null)}
         />
       )}
 
-      {subscriptionModal && currentTenant && (
+      {pickerFor && (
         <MSPSubscriptionModal
-          open={subscriptionModal}
-          setOpen={(o) => {
-            if (!o) {
-              setAccountModal(false);
-              setCurrentTenant(undefined);
-              setInitialTab(undefined);
-            }
-            setSubscriptionModal(o);
-          }}
-          tenant={currentTenant}
+          tenant={live(pickerFor)}
+          onClose={() => setPickerFor(null)}
+          onSetUpAccess={() => setTokenFor(pickerFor)}
         />
       )}
 
-      {unlinkModal && currentTenant && (
-        <MSPUnlinkModal
-          open={unlinkModal}
-          setOpen={setUnlinkModal}
-          tenant={currentTenant}
+      {tokenFor && (
+        <TenantApiAccessModal
+          tenant={live(tokenFor)}
+          onClose={() => setTokenFor(null)}
         />
       )}
 
-      {accountExistsModal && currentTenant && (
-        <MSPAccountExistsModal
-          tenant={currentTenant}
-          open={accountExistsModal}
-          setOpen={setAccountExistsModal}
-          onAccept={sendAccountRequest}
-          onCancel={cancelAccountRequest}
+      {syncFor && (
+        <SettingsSyncModal
+          tenant={live(syncFor)}
+          onClose={() => setSyncFor(null)}
         />
       )}
 
