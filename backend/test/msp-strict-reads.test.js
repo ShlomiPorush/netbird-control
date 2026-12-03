@@ -11,7 +11,8 @@ core.pool.query = async () => ({ rows: [] });
 
 const TENANTS_PATH = '/api/integrations/msp/tenants';
 const nb = require('../lib/netbird');
-nb.netbirdApiConfigured = () => true;
+let apiConfigured = true;
+nb.netbirdApiConfigured = () => apiConfigured;
 const reads = [];
 let tolerantList = [{ id: 'tenant-1', name: 'One', status: 'active' }];
 let strictAnswer = { status: 500, body: { message: 'internal error' } };
@@ -40,6 +41,18 @@ test('a strict tenant list throws on no answer, a failed answer or a body that i
     }
     strictAnswer = { status: 200, body: [{ id: 'tenant-2', name: 'Two', status: 'active' }] };
     assert.deepEqual((await db.listMspTenants({ strict: true })).map((t) => t.id), ['tenant-2']);
+});
+
+test('a strict tenant list throws when the NetBird API is not configured', async () => {
+    apiConfigured = false;
+    reads.length = 0;
+    try {
+        await assert.rejects(db.listMspTenants({ strict: true }), /NetBird API is not configured/);
+        await assert.rejects(db.getFleetReport({ strict: true }), /NetBird API is not configured/);
+    } finally {
+        apiConfigured = true;
+    }
+    assert.deepEqual(reads, []);
 });
 
 test('every other caller keeps the tolerant read', async () => {

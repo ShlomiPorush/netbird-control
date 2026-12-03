@@ -2189,7 +2189,8 @@ async function exposeDockerService(cfg = {}, opts = {}) {
 }
 
 async function readMspTenantList(strict) {
-    if (!strict || !netbirdApiConfigured()) return netbirdGet('/api/integrations/msp/tenants');
+    if (!strict) return netbirdGet('/api/integrations/msp/tenants');
+    if (!netbirdApiConfigured()) throw new Error('NetBird API is not configured');
     const r = await netbirdReq('GET', '/api/integrations/msp/tenants');
     if (!nbWriteOk(r) || !Array.isArray(r.body)) throw new Error(`NetBird did not return the tenant list (HTTP ${(r && r.status) || 0})`);
     return r.body;
