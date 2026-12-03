@@ -82,7 +82,7 @@ export const PlanCard = ({
         </div>
 
         <div className="flex items-center text-neutral-900 dark:text-white mt-3">
-          <p className="text-2xl font-bold text-neutral-900">
+          <p className="text-2xl font-bold">
             {plan.priceMonthly != null
               ? formatPlanPrice(plan.priceMonthly, currency)
               : "-"}
