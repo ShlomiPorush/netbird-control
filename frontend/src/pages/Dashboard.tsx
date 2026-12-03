@@ -320,9 +320,7 @@ function AdminDashboard() {
         </Section>
       </div>
 
-      {/* Reverse proxy (Cloud ingress) - status only, and only the account's OWN clusters
-          (NetBird's shared eu1… cluster is noise here). Hidden entirely when there are none. */}
-      {rproxy?.available && rproxy.clusters.some((c) => c.type !== 'shared') && (
+      {rproxy?.available && !rproxy.readError && rproxy.clusters.some((c) => c.type !== 'shared') && (
         <Section title="Reverse Proxy" className="mb-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {rproxy.clusters.filter((c) => c.type !== 'shared').map((c) => (

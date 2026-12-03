@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
+import { legacyProxyPath } from '@/lib/proxyPages';
 import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
 import { RemoteSessionsProvider } from '@/components/remote/RemoteSessions';
@@ -26,11 +27,14 @@ const NbNetworks = lazy(() => import('@nb/app/(dashboard)/networks/page'));
 const NbNetwork = lazy(() => import('@nb/app/(dashboard)/network/page'));
 const NbAccessControl = lazy(() => import('@nb/app/(dashboard)/access-control/page'));
 const NbPostureChecks = lazy(() => import('@nb/app/(dashboard)/posture-checks/page'));
+const NbProxyServices = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/services/page'));
+const NbProxyDomains = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/custom-domains/page'));
+const NbProxyClusters = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/clusters/page'));
+const NbProxyLogs = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/logs/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
 const AccessManagement = lazy(() => import('@/pages/AccessManagement'));
-const ReverseProxy = lazy(() => import('@/pages/ReverseProxy'));
 const Troubleshoot = lazy(() => import('@/pages/Troubleshoot'));
 const RemoteAccess = lazy(() => import('@/pages/RemoteAccess'));
 const Tenants = lazy(() => import('@/pages/Tenants'));
@@ -71,6 +75,11 @@ function PostureTabRedirect({ children }: { children: ReactNode }) {
   return params.get('tab') === 'posture' ? <Navigate to="/posture-checks" replace /> : <>{children}</>;
 }
 
+function ReverseProxyRedirect() {
+  const [params] = useSearchParams();
+  return <Navigate to={legacyProxyPath(params.get('tab'))} replace />;
+}
+
 function LaunchInMainAccount() {
   return (
     <div className="max-w-xl rounded-xl border border-netbird/40 bg-netbird/5 p-5">
@@ -107,6 +116,11 @@ export default function App() {
         <Route path="posture-checks" element={<AdminRoute><NbPostureChecks /></AdminRoute>} />
         <Route path="networks" element={<NbNetworks />} />
         <Route path="networks/:id" element={<NbNetwork />} />
+        <Route path="reverse-proxy" element={<PermRoute perm="proxy.manage"><ReverseProxyRedirect /></PermRoute>} />
+        <Route path="reverse-proxy/services" element={<PermRoute perm="proxy.manage"><NbProxyServices /></PermRoute>} />
+        <Route path="reverse-proxy/domains" element={<PermRoute perm="proxy.manage"><NbProxyDomains /></PermRoute>} />
+        <Route path="reverse-proxy/clusters" element={<PermRoute perm="proxy.manage"><NbProxyClusters /></PermRoute>} />
+        <Route path="reverse-proxy/logs" element={<PermRoute perm="proxy.manage"><NbProxyLogs /></PermRoute>} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
@@ -126,7 +140,6 @@ export default function App() {
         <Route path="access-requests" element={<Navigate to="/access?section=requests" replace />} />
         <Route path="access-review" element={<Navigate to="/access?section=review" replace />} />
         <Route path="cleanup" element={<Navigate to="/operations?tab=cleanup" replace />} />
-        <Route path="reverse-proxy" element={<PermRoute perm="proxy.manage"><ReverseProxy /></PermRoute>} />
         <Route path="tenants" element={<TenantSafeRoute><AdminRoute><Tenants /></AdminRoute></TenantSafeRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

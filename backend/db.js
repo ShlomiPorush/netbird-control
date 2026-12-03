@@ -1616,12 +1616,51 @@ async function syncAuditEvents() {
 const PROXY_TARGET_TYPES = ['peer', 'host', 'domain', 'subnet', 'cluster'];
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
-// Domain bases for new services: FREE domains (connected proxy clusters) + validated CUSTOM
-// domains. Each carries its target cluster - the official dashboard derives the service's
-// proxy_cluster from the chosen domain, never as a separate field.
+const PROXY_NO_ANSWER = "NetBird didn't answer, so nothing was changed. Try again.";
+const PROXY_UNCONFIRMED_CHANGE = "NetBird didn't confirm the change. Check the service before you try again.";
+const PROXY_UNCONFIRMED_CREATE = "NetBird didn't confirm the service was created. Check the services list before you try again.";
+const nbAnswerLost = (r) => !r || !r.status || r.status >= 500 || r.answerLost === true;
+const proxyError = (message, status, extra = {}) => Object.assign(new Error(message), { status }, extra);
+const proxyReadRefused = () => proxyError(PROXY_NO_ANSWER, 502);
+const PROXY_SECRET_KEY = /^pin$|pass(word|wd|phrase)?$|secret|token|api_?key|private_?key|credential|cookie/i;
+function proxySecretsOf(body) {
+    const found = [];
+    const walk = (v, key, secret) => {
+        if (typeof v === 'string') {
+            if (v && (secret || PROXY_SECRET_KEY.test(key))) found.push(v);
+            return;
+        }
+        if (!v || typeof v !== 'object') return;
+        for (const [k, x] of Object.entries(v)) {
+            if (Array.isArray(v)) walk(x, key, secret);
+            else walk(x, k, secret || k === 'custom_headers' || (key === 'header_auths' && k === 'value'));
+        }
+    };
+    walk(body, '', false);
+    return found;
+}
+function netbirdRefusalReason(resp, sentBody) {
+    const said = resp && resp.body && typeof resp.body.message === 'string' ? resp.body.message : '';
+    const longestFirst = proxySecretsOf(sentBody).sort((a, b) => b.length - a.length);
+    return longestFirst.reduce((text, secret) => text.split(secret).join('***'), said).trim().slice(0, 300);
+}
+function proxyWriteFailed(resp, failedMessage, unclearMessage, sentBody) {
+    const unclear = nbWriteOk(resp) || nbAnswerLost(resp);
+    if (unclear) bustReverseProxyCache();
+    const reason = unclear ? '' : netbirdRefusalReason(resp, sentBody);
+    const message = unclear ? unclearMessage : reason ? `${failedMessage} NetBird says: ${reason}` : failedMessage;
+    return proxyError(message, 502, { unclear, nbStatus: (resp && resp.status) || 0 });
+}
+async function readProxyServices() {
+    const r = await netbirdReq('GET', '/api/reverse-proxies/services');
+    return r && r.status === 404 ? [] : nbListBody(r);
+}
+
 async function getProxyDomains() {
-    const raw = await netbirdGet('/api/reverse-proxies/domains');
-    return (Array.isArray(raw) ? raw : [])
+    const r = await netbirdReq('GET', '/api/reverse-proxies/domains');
+    const raw = r && r.status === 404 ? [] : nbListBody(r);
+    if (!raw) throw proxyError("Couldn't read the domains from NetBird. Try again.", 502);
+    return raw
         .map(d => d && ({
             id: d.id || '',
             domain: d.domain || '',
@@ -1735,7 +1774,7 @@ async function materializeContainerTargets(plan) {
                 });
                 resourceId = (resource && resource.id) || null;
                 if (!resourceId) throw new Error('resource creation returned no id');
-                created.push({ networkId, resourceId });
+                created.push({ networkId, resourceId, address });
                 createdByAddress.set(`${networkId}|${address}`, resourceId);
             }
             targets.push({ ...t, type: 'domain', target_type: 'domain', id: resourceId, target_id: resourceId });
@@ -1809,7 +1848,8 @@ function applyProtection(body, patch, existing) {
             a.pin_auth = { enabled: !!pin.enabled, pin: value };
         }
         const sso = methodSwitch(optionalObject(pa.sso, 'auth.sso'), 'auth.sso');
-        if (sso) a.bearer_auth = { enabled: sso.enabled, distribution_groups: sso.groups === undefined ? [] : trimmedList(sso.groups, 'auth.sso.groups') };
+        const storedSsoGroups = existing.auth && existing.auth.bearer_auth && Array.isArray(existing.auth.bearer_auth.distribution_groups) ? existing.auth.bearer_auth.distribution_groups : [];
+        if (sso) a.bearer_auth = { enabled: sso.enabled, distribution_groups: sso.groups === undefined ? storedSsoGroups : trimmedList(sso.groups, 'auth.sso.groups') };
         if (pa.link !== undefined) throw badRequest('auth.link cannot be set here');
         if (pa.headers !== undefined) {
             if (!Array.isArray(pa.headers)) throw badRequest('headers must be a list');
@@ -1884,42 +1924,64 @@ async function createProxyService(cfg = {}, opts = {}) {
     const accessErr = proxyAccessActionError({ ...body, targets: rawTargets.map(t => ({ access_action: t && t.accessAction })) });
     if (accessErr) throw badRequest(accessErr);
     const { targets: matTargets, created } = await materializeContainerTargets(await planContainerTargets(rawTargets, networkEditPredicate(opts)));
+    let resp;
     try {
         body.targets = matTargets.map(buildProxyTarget);
-        const resp = await netbirdPost('/api/reverse-proxies/services', body);
-        if (!resp || resp.status >= 300 || !resp.body || !resp.body.id) {
-            throw new Error('Failed to create service: ' + (resp && (resp.raw || resp.error || resp.status)));
-        }
-        bustReverseProxyCache();
-        return { id: resp.body.id, domain, name: body.name, protection: protectionSummary(body) };
+        resp = await netbirdPost('/api/reverse-proxies/services', body);
     } catch (e) {
         await rollbackContainerResources(created);
         throw e;
     }
+    const id = nbWriteOk(resp) && resp.body && resp.body.id;
+    if (!id) {
+        const e = proxyWriteFailed(resp, "Couldn't create the service in NetBird.", PROXY_UNCONFIRMED_CREATE, body);
+        if (!e.unclear) await rollbackContainerResources(created);
+        throw e;
+    }
+    bustReverseProxyCache();
+    return { id, domain, name: body.name, protection: protectionSummary(body) };
 }
 
-// Flat peers+resources inventory for the unified target selector (official-dashboard style).
 async function getProxyTargetOptions() {
-    const usage = await getUsageData().catch(() => ({ resources: [], networks: [] }));
+    const [peers, resources, networks, groups] = await Promise.all([
+        getAllPeers().catch(() => null),
+        netbirdReq('GET', '/api/networks/resources').then(nbListBody),
+        netbirdReq('GET', '/api/networks').then(nbListBody),
+        netbirdReq('GET', '/api/groups').then(nbListBody),
+    ]);
+    const resourcesLoaded = !!(resources && networks);
     const netName = new Map();
-    for (const n of (usage.networks || [])) netName.set(n.id, n.name || n.id);
     const resOfNet = new Map();
-    for (const n of (usage.networks || [])) for (const rid of (Array.isArray(n.resources) ? n.resources : [])) resOfNet.set(rid, n.id);
-    const peers = (await getAllPeers().catch(() => [])).map(p => ({
-        id: p.id, name: p.name || p.hostname || p.id, ip: p.ip || '', dns: p.dns_label || '', os: p.os || '',
-    }));
-    const resources = (usage.resources || []).map(r => ({
-        id: r.id, name: r.name || r.address || r.id, address: r.address || '',
-        type: (r.type || '').toLowerCase(),
-        network: netName.get(resOfNet.get(r.id)) || '',
-    }));
-    return { peers, resources };
+    for (const n of (networks || [])) {
+        if (!n) continue;
+        netName.set(n.id, n.name || n.id);
+        for (const rid of (Array.isArray(n.resources) ? n.resources : [])) resOfNet.set(rid, n.id);
+    }
+    return {
+        peers: (peers || []).map(p => ({
+            id: p.id, name: p.name || p.hostname || p.id, ip: p.ip || '', dns: p.dns_label || '', os: p.os || '',
+        })),
+        resources: resourcesLoaded ? resources.filter(Boolean).map(r => ({
+            id: r.id, name: r.name || r.address || r.id, address: r.address || '',
+            type: (r.type || '').toLowerCase(),
+            network: netName.get(resOfNet.get(r.id)) || '',
+        })) : [],
+        groups: (groups || []).filter(g => g && g.id).map(g => ({ id: String(g.id), name: String(g.name || g.id) })),
+        peersLoaded: !!peers,
+        resourcesLoaded,
+        groupsLoaded: !!groups,
+    };
 }
 
-// One service, raw from NetBird (server-side only - may contain auth secrets).
+async function readProxyService(id) {
+    const r = await netbirdReq('GET', '/api/reverse-proxies/services/' + encodeURIComponent(id));
+    if (r && r.status === 404) return null;
+    if (!nbWriteOk(r) || !r.body || typeof r.body !== 'object' || !r.body.id) throw proxyReadRefused();
+    return r.body;
+}
 async function getProxyServiceRaw(id) {
-    const raw = await netbirdGet('/api/reverse-proxies/services/' + encodeURIComponent(id));
-    if (!raw || !raw.id) throw new Error('service not found');
+    const raw = await readProxyService(id);
+    if (!raw) throw proxyError('This service no longer exists in NetBird.', 404);
     return raw;
 }
 
@@ -1958,140 +2020,137 @@ function sanitizeProxyService(raw) {
     };
 }
 
+const PROXY_STORED_UPSTREAM_TYPES = ['peer', 'host', 'domain', 'subnet'];
+function keepStoredUpstream(storedTargets, sentTargets, builtTargets) {
+    const stored = (Array.isArray(storedTargets) ? storedTargets : []).filter(t => t && typeof t === 'object');
+    return builtTargets.map((t, i) => {
+        const sent = sentTargets[i] || {};
+        if (!PROXY_STORED_UPSTREAM_TYPES.includes(sent.target_type || sent.type) || (sent.target_type || sent.type) !== t.target_type) return t;
+        const host = String(sent.host || '').trim();
+        const holders = stored.filter(e => e.target_type === t.target_type && e.target_id === t.target_id && String(e.host || '').trim() === host);
+        if (sent.direct === true && holders.some(e => e.options && e.options.direct_upstream === true)) {
+            return { ...t, ...(host ? { host } : {}), options: { ...(t.options || {}), direct_upstream: true } };
+        }
+        if (t.target_type === 'subnet' && host && holders.length) return { ...t, host };
+        return t;
+    });
+}
+
 async function updateProxyService(id, patch = {}, opts = {}) {
     const canEdit = networkEditPredicate(opts);
     const raw = await getProxyServiceRaw(id);
     const body = { ...raw };
     applyProtection(body, patch, raw);
     if (patch.name !== undefined) body.name = String(patch.name).trim() || raw.name;
-    if (patch.enabled !== undefined) body.enabled = !!patch.enabled;
-    // Enable/disable follows through to the resources the service targets - work out which ones
-    // change and check the caller may edit their networks BEFORE writing anything.
-    const toggled = patch.enabled !== undefined && !!patch.enabled !== (raw.enabled !== false);
+    const setsEnabled = patch.enabled !== undefined;
+    if (setsEnabled) body.enabled = !!patch.enabled;
+    const mode = patch.enabled ? 'enable' : 'disable';
     let linked = [];
-    let createdContainerRes = [];
+    let created = [];
     if (patch.targets !== undefined) {
         if (!Array.isArray(patch.targets) || !patch.targets.length) throw new Error('at least one target is required');
         const plan = await planContainerTargets(patch.targets, canEdit);
-        if (toggled) {
-            // A resource still to be created is left out here - its network was checked above.
+        if (setsEnabled) {
             const planned = plan.filter(p => !p.networkId || p.resourceId).map(p => buildProxyTarget(p.networkId
                 ? { ...p.t, type: 'domain', target_type: 'domain', id: p.resourceId, target_id: p.resourceId } : p.t));
-            linked = await linkedProxyResourceChanges({ id, targets: planned }, patch.enabled ? 'enable' : 'disable');
+            linked = await linkedProxyResourceChanges({ id, targets: planned }, mode);
             await assertCanEditLinked(linked, canEdit);
         }
-        const { targets: matTargets, created } = await materializeContainerTargets(plan);
-        createdContainerRes = created;
-        // A resource just created for a container target follows the service's new state too;
-        // its network was checked before it was created.
-        if (toggled && created.length) {
-            linked = linked.concat(await linkedProxyResourceChanges({ id, targets: created.map(c => ({ target_type: 'domain', target_id: c.resourceId })) }, patch.enabled ? 'enable' : 'disable'));
-        }
-        // Keep fields the app doesn't model on targets that already existed. Refuses (409) an
-        // ambiguous edit - then a resource just created for a container target must not outlive it.
-        try { body.targets = mergeProxyTargets(raw.targets, matTargets.map(buildProxyTarget)); }
-        catch (e) { await rollbackContainerResources(createdContainerRes); throw e; }
+        const materialized = await materializeContainerTargets(plan);
+        created = materialized.created;
+        if (setsEnabled && mode === 'disable') linked = linked.concat(created.map(c => ({ rid: c.resourceId, networkId: c.networkId, r: { name: c.address } })));
+        try { body.targets = mergeProxyTargets(raw.targets, keepStoredUpstream(raw.targets, patch.targets, materialized.targets.map(buildProxyTarget))); }
+        catch (e) { await rollbackContainerResources(created); throw e; }
     }
     if (patch.passHostHeader !== undefined) body.pass_host_header = !!patch.passHostHeader;
     if (patch.rewriteRedirects !== undefined) body.rewrite_redirects = !!patch.rewriteRedirects;
     const accessErr = proxyAccessActionError(body);
     if (accessErr) {
-        await rollbackContainerResources(createdContainerRes);
-        const e = new Error(accessErr); e.status = 400; throw e;
+        await rollbackContainerResources(created);
+        throw badRequest(accessErr);
     }
-    // Without a target edit the check runs here - nothing has been written yet.
-    if (toggled && patch.targets === undefined) {
-        linked = await linkedProxyResourceChanges({ id, targets: body.targets }, patch.enabled ? 'enable' : 'disable');
+    if (setsEnabled && patch.targets === undefined) {
+        linked = await linkedProxyResourceChanges({ id, targets: body.targets }, mode);
         await assertCanEditLinked(linked, canEdit);
     }
     const resp = await netbirdReq('PUT', '/api/reverse-proxies/services/' + encodeURIComponent(id), body);
-    if (!resp || resp.status >= 300) {
-        // A resource created for a NEW container target must not outlive a failed update.
-        await rollbackContainerResources(createdContainerRes);
-        throw new Error('Failed to update service: ' + (resp && (resp.raw || resp.error || resp.status)));
+    if (!nbWriteOk(resp)) {
+        const e = proxyWriteFailed(resp, "Couldn't save the service in NetBird.", PROXY_UNCONFIRMED_CHANGE, body);
+        if (!e.unclear) await rollbackContainerResources(created);
+        throw e;
     }
     bustReverseProxyCache();
-    let syncedResources = [];
-    if (toggled) {
-        syncedResources = await syncLinkedProxyResources(linked, patch.enabled ? 'enable' : 'disable');
-    }
-    return { id, syncedResources };
+    const { done, failed } = setsEnabled ? await syncLinkedProxyResources(linked, mode) : { done: [], failed: [] };
+    return { id, syncedResources: done, failedResources: failed };
 }
 
-// A service's resource-targets (host/domain/subnet ids) - peers and direct/cluster targets excluded.
 function proxyResourceTargetIds(svc) {
     return [...new Set((Array.isArray(svc && svc.targets) ? svc.targets : [])
         .filter(t => t && ['host', 'domain', 'subnet'].includes(t.target_type) && t.target_id)
         .map(t => t.target_id))];
 }
 
-// Keep linked network resources in step with their service: deleting a service deletes the
-// resources it targeted, disabling/enabling a service disables/enables them. A resource still
-// referenced by ANOTHER service (any for delete, an enabled one for disable) is left alone, and
-// so is one already in the requested state. Returns the resources that WILL change,
-// [{ rid, networkId, r }], so the caller can check network edit rights before any write.
 async function linkedProxyResourceChanges(svc, mode) {
     const ids = proxyResourceTargetIds(svc);
     if (!ids.length) return [];
-    const services = await netbirdGet('/api/reverse-proxies/services').catch(() => null);
-    const usedElsewhere = (rid) => Array.isArray(services) && services.some(s => s && s.id !== svc.id &&
+    const services = mode === 'enable' ? [] : nbListBody(await netbirdReq('GET', '/api/reverse-proxies/services'));
+    if (!services) throw proxyReadRefused();
+    const networks = nbListBody(await netbirdReq('GET', '/api/networks'));
+    if (!networks) throw proxyReadRefused();
+    const usedElsewhere = (rid) => services.some(s => s && s.id !== svc.id &&
         (mode !== 'disable' || s.enabled !== false) &&
         (Array.isArray(s.targets) ? s.targets : []).some(t => t && t.target_id === rid));
-    const nets = await netbirdGet('/api/networks').catch(() => null);
     const netOf = new Map();
-    for (const n of (Array.isArray(nets) ? nets : [])) {
-        for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOf.set(rid, n.id);
+    for (const n of networks) {
+        for (const rid of (n && Array.isArray(n.resources) ? n.resources : [])) netOf.set(rid, n.id);
     }
     const changes = [];
     for (const rid of ids) {
         const networkId = netOf.get(rid);
-        if (!networkId) continue; // already gone / not a network resource
+        if (!networkId) continue;
         if (mode !== 'enable' && usedElsewhere(rid)) continue;
-        if (mode === 'delete') { changes.push({ rid, networkId }); continue; }
-        let r = null;
-        try { r = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`); }
-        catch (e) { console.error('[proxy] linked resource sync failed:', mode, rid, e.message); }
-        if (!r || !r.id) continue;
-        if ((r.enabled !== false) === (mode === 'enable')) continue; // already in the right state
-        changes.push({ rid, networkId, r });
+        const got = await netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`);
+        if (got && got.status === 404) continue;
+        if (!nbWriteOk(got) || !got.body || !got.body.id) throw proxyReadRefused();
+        if (mode !== 'delete' && (got.body.enabled !== false) === (mode === 'enable')) continue;
+        changes.push({ rid, networkId, r: got.body });
     }
     return changes;
 }
 
 async function syncLinkedProxyResources(changes, mode) {
     const done = [];
+    const failed = [];
     for (const { rid, networkId, r } of changes) {
+        const name = (r && r.name) || rid;
         try {
-            if (mode === 'delete') {
-                let name = rid;
-                try { name = ((await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`)) || {}).name || rid; } catch { /* keep id */ }
-                await deleteResource(networkId, rid);
-                done.push(name);
-            } else {
-                // Read again and write under the target lock (setResourceEnabled), never from the
-                // earlier read: the groups may have changed since.
-                await setResourceEnabled(networkId, rid, mode === 'enable');
-                done.push(r.name || rid);
-            }
-        } catch (e) { console.error('[proxy] linked resource sync failed:', mode, rid, e.message); }
+            if (mode === 'delete') await deleteResource(networkId, rid);
+            else await setResourceEnabled(networkId, rid, mode === 'enable');
+            done.push(name);
+        } catch (e) {
+            console.error('[proxy] linked resource sync failed:', mode, rid, e.message);
+            failed.push(name);
+        }
     }
     if (done.length) bustNbCaches('policies', 'gref', 'usage');
-    return done;
+    return { done, failed };
 }
 
 async function deleteProxyService(id, opts = {}) {
-    // Snapshot the service BEFORE deletion - afterwards its targets are gone.
-    let svc = null;
-    try { svc = await getProxyServiceRaw(id); } catch { /* service may already be gone */ }
-    const linked = svc ? await linkedProxyResourceChanges(svc, 'delete') : [];
+    const alreadyGone = () => {
+        bustReverseProxyCache();
+        return { ok: true, alreadyGone: true, domain: '', cleanedResources: [], failedResources: [] };
+    };
+    const svc = await readProxyService(id);
+    if (!svc) return alreadyGone();
+    const linked = await linkedProxyResourceChanges(svc, 'delete');
     await assertCanEditLinked(linked, networkEditPredicate(opts));
     const resp = await netbirdReq('DELETE', '/api/reverse-proxies/services/' + encodeURIComponent(id));
-    if (!resp || (resp.status >= 300 && resp.status !== 404)) {
-        throw new Error('Failed to delete service: ' + (resp && (resp.raw || resp.error || resp.status)));
-    }
+    if (resp && resp.status === 404) return alreadyGone();
+    if (!nbWriteOk(resp)) throw proxyWriteFailed(resp, "Couldn't delete the service in NetBird.", PROXY_UNCONFIRMED_CHANGE);
     bustReverseProxyCache();
-    const cleanedResources = await syncLinkedProxyResources(linked, 'delete');
-    return { ok: true, cleanedResources };
+    const { done, failed } = await syncLinkedProxyResources(linked, 'delete');
+    return { ok: true, domain: svc.domain || '', cleanedResources: done, failedResources: failed };
 }
 
 async function exposeDockerService(cfg = {}, opts = {}) {
@@ -2127,8 +2186,10 @@ async function exposeDockerService(cfg = {}, opts = {}) {
         });
         return { service, resourceId, routerId };
     } catch (e) {
-        if (resourceId) await deleteResource(networkId, resourceId).catch(() => { });
-        if (routerId) await deleteNetworkRouter(networkId, routerId, { linkWrite: true }).catch(() => { });
+        if (!e.unclear && e.code !== 'RESOURCE_UNCONFIRMED') {
+            if (resourceId) await deleteResource(networkId, resourceId).catch(() => { });
+            if (routerId) await deleteNetworkRouter(networkId, routerId, { linkWrite: true }).catch(() => { });
+        }
         throw e;
     }
 }
@@ -3532,9 +3593,9 @@ function buildProxyLogConds(q = {}) {
     if (userId) { conds.push(`user_id = $${i}`); params.push(userId); i++; }
     // Anonymous-only (a summary pair with no user expands to just the unauthenticated requests).
     if (q.user_empty === '1' || q.user_empty === true) conds.push(`user_id = ''`);
-    // Exact service (a summary pair's expanded request list).
     const serviceId = String(q.service_id || '').trim();
     if (serviceId) { conds.push(`service_id = $${i}`); params.push(serviceId); i++; }
+    if (q.service_empty === '1' || q.service_empty === true) conds.push(`service_id = ''`);
     const location = String(q.location || '').trim();
     if (location) { conds.push(`(source_ip ILIKE $${i} OR city_name ILIKE $${i} OR country_code ILIKE $${i})`); params.push(`%${location}%`); i++; }
     if (q.from) { conds.push(`timestamp >= $${i}`); params.push(q.from); i++; }
@@ -7368,8 +7429,7 @@ async function createClientResource(networkId, { name, address, description, gro
             sent = netbirdApiConfigured() && !NETBIRD_READONLY;
             return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite });
         });
-        // No answer, or a 5xx: NetBird can save the resource and then fail building its answer.
-        if (sent && resp && (resp.status === 0 || resp.status >= 500)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
+        if (sent && resp && (resp.status === 0 || resp.status >= 500 || resp.answerLost === true)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
         if (!nbWriteOk(resp)) {
             throw Object.assign(new Error('Failed to create resource: ' + (resp && (resp.raw || resp.error || resp.status))), { nbStatus: resp && resp.status });
         }
@@ -7773,23 +7833,22 @@ async function scanCleanup({ staleDays = 30 } = {}) {
         }
     }
 
-    // 3) Groups unused EVERYWHERE - no members, no resources, and not referenced by any
-    // policy/route/DNS/setup key (getGroups already cross-references all of those). The
-    // reverse-proxy services can also hold group references NetBird doesn't count, so any
-    // group id appearing in the proxy status JSON is excluded too (ids are unique strings -
-    // a plain substring check is exact enough and avoids coupling to the service shape).
-    let proxyJson = '';
-    try { proxyJson = JSON.stringify(await getReverseProxyStatus() || {}); } catch { /* self-hosted */ }
-    const emptyGroups = groups.filter(g => (g.name || '') !== 'All'
+    const proxyServices = await readProxyServices().catch(() => null);
+    const proxyUnread = !proxyServices;
+    const proxyGroupIds = new Set();
+    const proxyResourceIds = new Set();
+    for (const s of (proxyServices || [])) {
+        if (!s) continue;
+        const sso = s.auth && s.auth.bearer_auth;
+        for (const g of [...(Array.isArray(s.access_groups) ? s.access_groups : []), ...(sso && Array.isArray(sso.distribution_groups) ? sso.distribution_groups : [])]) proxyGroupIds.add(gid(g));
+        for (const t of (Array.isArray(s.targets) ? s.targets : [])) if (t && t.target_id) proxyResourceIds.add(t.target_id);
+    }
+    const emptyGroups = (proxyUnread ? [] : groups).filter(g => (g.name || '') !== 'All'
         && !g.peers_count && !g.users_count && !g.resources_count
         && !g.policies_count && !g.routes_count && !g.nameservers_count && !g.zones_count && !g.setup_keys_count
-        && !(proxyJson && proxyJson.includes(`"${g.id}"`)))
+        && !proxyGroupIds.has(g.id))
         .map(g => ({ id: g.id, name: g.name, issued: g.issued || 'api' }));
 
-    // 4) Resources no ENABLED policy reaches - directly or via one of the resource's groups.
-    // A resource serving as a reverse-proxy target is reachable through the proxy without
-    // any policy, so those are excluded (same substring check as above). Skipped entirely
-    // when the policies list came back empty - that's an API hiccup, not a clean account.
     const reachableRes = new Set();
     const reachableGroups = new Set();
     for (const p of policies) {
@@ -7801,10 +7860,10 @@ async function scanCleanup({ staleDays = 30 } = {}) {
             for (const g of (Array.isArray(r.destinations) ? r.destinations : [])) { const id = gid(g); if (id) reachableGroups.add(id); }
         }
     }
-    const unreachableResources = (policies.length ? resources : [])
+    const unreachableResources = (policies.length && !proxyUnread ? resources : [])
         .filter(r => !reachableRes.has(r.id)
             && !(Array.isArray(r.groups) ? r.groups : []).some(g => reachableGroups.has(gid(g)))
-            && !(proxyJson && proxyJson.includes(`"${r.id}"`)))
+            && !proxyResourceIds.has(r.id))
         .map(r => ({
             id: r.id, name: r.name || r.address || r.id, address: r.address || '',
             networkId: resOfNet.get(r.id) || '', network: netName.get(resOfNet.get(r.id)) || '',
@@ -7844,8 +7903,10 @@ async function scanCleanup({ staleDays = 30 } = {}) {
         ignored,
         staleDays: days,
         scannedAt: new Date().toISOString(),
+        ...(proxyUnread ? { proxyUnread: true } : {}),
     };
 }
+const CLEANUP_PROXY_UNREAD = "Reverse Proxy services couldn't be read, so some groups and resources aren't listed.";
 
 // Mark / unmark one Cleanup finding as deliberately ignored.
 const CLEANUP_CATEGORIES = new Set(['orphaned-policy', 'ineffective-policy', 'empty-group', 'unreachable-resource', 'stale-peer']);
@@ -13063,8 +13124,9 @@ async function sendAccessReviewDigest({ force = false } = {}) {
 
     html += `\n\n🧹 <b>Hygiene:</b>`;
     if (cleanup) {
-        html += `\n• Policies: ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective · Groups unused: ${cleanup.emptyGroups.length}`;
-        html += `\n• Unreachable resources: ${cleanup.unreachableResources.length} · Devices offline 30d+: ${cleanup.stalePeers.length}`;
+        html += `\n• Policies: ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective${cleanup.proxyUnread ? '' : ` · Groups unused: ${cleanup.emptyGroups.length}`}`;
+        html += `\n• ${cleanup.proxyUnread ? '' : `Unreachable resources: ${cleanup.unreachableResources.length} · `}Devices offline 30d+: ${cleanup.stalePeers.length}`;
+        if (cleanup.proxyUnread) html += `\n• ${CLEANUP_PROXY_UNREAD}`;
     }
     html += `\n• Open address conflicts: ${conflictCount}`;
     if (cleanup || conflictCount) html += `\n(Details: Operations → Cleanup)`;
@@ -13092,8 +13154,10 @@ async function sendAccessReviewDigest({ force = false } = {}) {
         mail += `<h3>Hygiene</h3><ul>`
             + (cleanup
                 ? `<li><b>Policies:</b> ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective</li>`
-                + `<li><b>Unused groups:</b> ${cleanup.emptyGroups.length}</li>`
-                + `<li><b>Unreachable resources:</b> ${cleanup.unreachableResources.length}</li>`
+                + (cleanup.proxyUnread
+                    ? `<li>${esc(CLEANUP_PROXY_UNREAD)}</li>`
+                    : `<li><b>Unused groups:</b> ${cleanup.emptyGroups.length}</li>`
+                    + `<li><b>Unreachable resources:</b> ${cleanup.unreachableResources.length}</li>`)
                 + `<li><b>Devices offline 30d+:</b> ${cleanup.stalePeers.length}</li>`
                 : '')
             + `<li><b>Open address conflicts:</b> ${conflictCount}</li>`

@@ -43,7 +43,7 @@ const NETBIRD_NAV_ICONS: Record<string, ComponentType<IconProps>> = {
   '/groups': GroupsIcon,
   '/policies': AccessControlIcon,
   '/networks': NetworkRoutesIcon,
-  '/reverse-proxy': ReverseProxyIcon,
+  '/reverse-proxy/services': ReverseProxyIcon,
   '/tenants': MSPIcon,
   '/settings': SettingsIcon,
 };

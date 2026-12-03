@@ -6,7 +6,14 @@ const nb = require('../lib/netbird');
 let service, puts;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 nb.netbirdGet = async (path) => (path === '/api/reverse-proxies/services/s1' ? clone(service) : null);
-nb.netbirdReq = async (method, path, body) => { puts.push({ method, path, body }); return { status: 200, body: {} }; };
+nb.netbirdReq = async (method, path, body) => {
+    if (method === 'GET') {
+        const found = await nb.netbirdGet(path);
+        return found === null ? { status: 404, body: { message: 'not found' } } : { status: 200, body: found };
+    }
+    puts.push({ method, path, body });
+    return { status: 200, body: {} };
+};
 nb.bustNbCaches = () => { };
 nb.bustReverseProxyCache = () => { };
 const core = require('../lib/core');

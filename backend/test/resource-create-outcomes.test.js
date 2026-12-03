@@ -116,6 +116,13 @@ test('a 5xx answer to the resource write is unconfirmed (it may have been saved)
     }
 });
 
+test('a 429 whose answer was lost to retries is unconfirmed', async () => {
+    reset();
+    answers = [{ status: 429, body: { message: 'too many requests' }, raw: 'too many requests', answerLost: true }];
+    await assert.rejects(create({ policies: [policy('A')] }), (e) => e.code === 'RESOURCE_UNCONFIRMED' && /didn't confirm/.test(e.message));
+    assert.equal(posts.length, 1, 'no policy is sent');
+});
+
 test('a refused resource write is a plain failure, not an unconfirmed one', async () => {
     reset();
     answers = [{ status: 422, body: { message: 'invalid address' }, raw: 'invalid address' }];

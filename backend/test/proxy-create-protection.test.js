@@ -31,7 +31,15 @@ nb.netbirdPost = async (path, body) => {
     if (net) { net.resources.push(id); resources[id] = { id, name: body.name, address: body.address, enabled: true, groups: [] }; }
     return { status: 200, body: { id, type: 'domain' } };
 };
-nb.netbirdReq = async (method, path, body) => { writes.push({ method, path, body }); return { status: 200, body: {} }; };
+const readAnswer = async (path) => {
+    const body = await nb.netbirdGet(path);
+    return body === null ? { status: 404, body: { message: 'not found' } } : { status: 200, body };
+};
+nb.netbirdReq = async (method, path, body) => {
+    if (method === 'GET') return readAnswer(path);
+    writes.push({ method, path, body });
+    return { status: 200, body: {} };
+};
 nb.bustNbCaches = () => { };
 nb.bustReverseProxyCache = () => { };
 nb.getUsageData = async () => ({ networks: clone(networks), resources: Object.values(clone(resources)) });
@@ -122,7 +130,7 @@ test('create: a create NetBird refuses rolls back the container resource it need
     refuseServiceCreate = true;
     const pin = String(crypto.randomInt(100000, 1000000));
     const targets = [{ type: 'container', networkId: 'netA', containerDomain: 'x.internal', port: 80 }];
-    await assert.rejects(createProxyService({ domain: 'svc.example.com', cluster: 'c1', targets, auth: { pin: { enabled: true, value: pin } } }, canEdit), /Failed to create service/);
+    await assert.rejects(createProxyService({ domain: 'svc.example.com', cluster: 'c1', targets, auth: { pin: { enabled: true, value: pin } } }, canEdit), (e) => e.message === "Couldn't create the service in NetBird. NetBird says: invalid" && e.nbStatus === 422);
     assert.ok(writes.some(w => w.method === 'DELETE' && /\/api\/networks\/netA\/resources\//.test(w.path)));
 });
 

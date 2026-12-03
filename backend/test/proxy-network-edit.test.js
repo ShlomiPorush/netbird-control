@@ -5,7 +5,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-// Stub the NetBird client and the DB BEFORE db.js loads (it destructures these at require time).
 const nb = require('../lib/netbird');
 let state, writes;
 const reset = (s = {}) => {
@@ -26,20 +25,27 @@ nb.netbirdGet = async (path) => {
     if ((m = path.match(/^\/api\/networks\/[^/]+\/resources\/(.+)$/))) return clone(state.resources[m[1]] || null);
     if ((m = path.match(/^\/api\/networks\/([^/]+)\/resources$/))) return clone((state.networks.find(n => n.id === m[1]) || { resources: [] }).resources.map(id => state.resources[id]));
     if (path === '/api/policies') return [];
-    if (path === '/api/groups') return []; // the routing-peer check reads the groups
+    if (path === '/api/groups') return [];
     return null;
 };
 let nextId = 0;
 nb.netbirdPost = async (path, body) => {
     writes.push({ method: 'POST', path, body });
     const id = `new${++nextId}`;
-    // A created network resource is listed in its network from then on.
     const m = path.match(/^\/api\/networks\/([^/]+)\/resources$/);
     const net = m && state.networks.find(n => n.id === m[1]);
     if (net) { net.resources.push(id); state.resources[id] = { id, name: body.name, address: body.address, enabled: true, groups: [] }; }
     return { status: 200, body: { id, type: 'domain' } };
 };
-nb.netbirdReq = async (method, path, body) => { writes.push({ method, path, body }); return { status: 200, body: {} }; };
+const readAnswer = async (path) => {
+    const body = await nb.netbirdGet(path);
+    return body === null ? { status: 404, body: { message: 'not found' } } : { status: 200, body };
+};
+nb.netbirdReq = async (method, path, body) => {
+    if (method === 'GET') return readAnswer(path);
+    writes.push({ method, path, body });
+    return { status: 200, body: {} };
+};
 nb.bustNbCaches = () => { };
 nb.bustReverseProxyCache = () => { };
 nb.getUsageData = async () => ({ networks: clone(state.networks), resources: Object.values(clone(state.resources)) });

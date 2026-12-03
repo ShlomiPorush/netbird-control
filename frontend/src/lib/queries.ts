@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CaCertInfo } from './types';
 import { api, getTenantMode } from './api';
+import { proxyLogParams, type ProxyLogFilters } from './proxyPages';
 import type {
   Viewer, LogsResponse, AdminLogsResponse, AuditResponse, IpHistoryResponse, TrafficSummaryResponse, ReverseProxyStatus, ProxyLogsResponse, ProxyLogsSummaryResponse, ProxyServiceStats, ProxyDomain, EditableProxyService, ProxyTargetOptions, NbUser, Peer, PeerDetail, NbGroup, GroupDetail, UserDetail,
   Network, NetworkDetail, Policy, PolicyOptions, GroupRef, FilterRulesResponse, AppConfig, NetbirdApiConfig, WebhookConfig, NetbirdWebhookStatus, TelegramConfig, SmtpConfig, ApproverConfig, AutoApprovalConfig, FeaturePermsConfig, RecurringAccessRule, SecurityConfig, EdrAutoBypassConfig, RetentionStatus, SearchResult, AccessProfile, AccessProfileUsage, NetworkDefaultProfiles, PostureCheck, Country, CityRef, Automation, AutomationRun, AutomationManaged, BlocklistEntry, TemporaryAccessGrant, AccessRequest, RequestTargetResult, SystemHealth, IngestionHealth, Recertification, RecertRoundSummary, RecertRoundDetail, ResourceConflict, OutboundEntry, OutboundBody, CleanupReport, DiagnosticsInfo, NbNotice, MspStatus, MspTenant, MspBillingPlans, TenantOverview, MspSwitcherItem, TenantDrift, TenantDefaultsResponse, NetbirdSettingsResponse, FleetReport, MspDigestConfig, InternalBackupStatus, InviteDefaultGroups, TrafficPullStatus, AuditPullStatus,
@@ -222,28 +223,10 @@ export function useLogSummary(params: LogParams, enabled = true) {
   });
 }
 
-// Reverse-proxy access logs (which host/path each request hit). Paging + search are
-// server-side - NetBird's search covers request id, host, path, source IP and user.
-export interface ProxyLogFilters {
-  status: string; method: string; userId: string; location: string; from?: string; to?: string;
-  /** Pair drill-down (summary row expansion): exact service, and optionally anonymous-only. */
-  serviceId?: string; userEmpty?: boolean;
-}
 export function useProxyAccessLogs(page: number, perPage: number, search: string, f: ProxyLogFilters, enabled = true) {
   return useQuery({
     queryKey: ['reverse-proxy-logs', page, perPage, search, f],
-    queryFn: () => api.get<ProxyLogsResponse>('/api/reverse-proxy-logs', {
-      page: String(page), per_page: String(perPage),
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(f.status !== 'all' ? { status: f.status } : {}),
-      ...(f.method !== 'all' ? { method: f.method } : {}),
-      ...(f.userId ? { user_id: f.userId } : {}),
-      ...(f.userEmpty ? { user_empty: '1' } : {}),
-      ...(f.serviceId ? { service_id: f.serviceId } : {}),
-      ...(f.location.trim() ? { location: f.location.trim() } : {}),
-      ...(f.from ? { from: f.from } : {}),
-      ...(f.to ? { to: f.to } : {}),
-    }),
+    queryFn: () => api.get<ProxyLogsResponse>('/api/reverse-proxy-logs', { page: String(page), per_page: String(perPage), ...proxyLogParams(search, f) }),
     enabled,
     placeholderData: (prev) => prev,
     refetchInterval: 60_000,
@@ -253,17 +236,7 @@ export function useProxyAccessLogs(page: number, perPage: number, search: string
 export function useProxyLogsSummary(search: string, f: ProxyLogFilters, enabled = true) {
   return useQuery({
     queryKey: ['reverse-proxy-logs-summary', search, f],
-    queryFn: () => api.get<ProxyLogsSummaryResponse>('/api/reverse-proxy-logs/summary', {
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(f.status !== 'all' ? { status: f.status } : {}),
-      ...(f.method !== 'all' ? { method: f.method } : {}),
-      ...(f.userId ? { user_id: f.userId } : {}),
-      ...(f.userEmpty ? { user_empty: '1' } : {}),
-      ...(f.serviceId ? { service_id: f.serviceId } : {}),
-      ...(f.location.trim() ? { location: f.location.trim() } : {}),
-      ...(f.from ? { from: f.from } : {}),
-      ...(f.to ? { to: f.to } : {}),
-    }),
+    queryFn: () => api.get<ProxyLogsSummaryResponse>('/api/reverse-proxy-logs/summary', proxyLogParams(search, f)),
     enabled,
     placeholderData: (prev) => prev,
     refetchInterval: 60_000,
@@ -276,6 +249,7 @@ export function useProxyServiceDetail(id: string | undefined) {
     queryKey: ['reverse-proxy-service', id],
     queryFn: () => api.get<EditableProxyService>(`/api/reverse-proxy-services/${encodeURIComponent(id!)}`),
     enabled: !!id,
+    refetchOnMount: 'always',
   });
 }
 
@@ -576,11 +550,12 @@ export function useNetworks() {
   return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks') });
 }
 
-export function useNetworkDetail(id: string | undefined) {
+export function useNetworkDetail(id: string | undefined, { fresh = false } = {}) {
   return useQuery({
     queryKey: ['network-detail', id],
     queryFn: () => api.get<NetworkDetail>(`/api/networks/${encodeURIComponent(id!)}/detail`),
     enabled: !!id,
+    ...(fresh ? { staleTime: 0, refetchOnMount: 'always' as const } : {}),
   });
 }
 

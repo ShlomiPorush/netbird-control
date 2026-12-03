@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-02. See NOTICE.md.
 "use client";
 
 import { DropdownInput } from "@nb/components/DropdownInput";
@@ -11,9 +11,6 @@ import { UserCircle2 } from "lucide-react";
 import { useMemo } from "react";
 import { SmallUserAvatar } from "@nb/modules/users/SmallUserAvatar";
 
-// UsersPicker — single-select search list mirroring the Activity ›
-// Audit Logs user filter. The value stored on the column filter is the
-// user's email (matches PeersTable's user_email accessor).
 export type UserOption = {
   id: string;
   name: string;
@@ -26,6 +23,7 @@ type Props = {
   onChange: (next: string | undefined) => void;
   close: () => void;
   options: UserOption[];
+  valueKey?: "email" | "id";
 };
 
 const ALL_USERS_ID = "all-users";
@@ -39,7 +37,13 @@ const searchPredicate = (item: UserOption, query: string) => {
   return item.id.toLowerCase().startsWith(q);
 };
 
-export function UsersPicker({ value, onChange, close, options }: Props) {
+export function UsersPicker({
+  value,
+  onChange,
+  close,
+  options,
+  valueKey = "email",
+}: Props) {
   const [filteredItems, search, setSearch] = useSearch(
     options.concat({
       id: ALL_USERS_ID,
@@ -52,7 +56,7 @@ export function UsersPicker({ value, onChange, close, options }: Props) {
 
   const sortedOptions = useMemo(() => {
     const sorted = sortBy(
-      uniqBy(filteredItems, (o) => o.email),
+      uniqBy(filteredItems, (o) => o[valueKey]),
       ["external", "name"],
     );
     const allUsersIndex = sorted.findIndex((o) => o.id === ALL_USERS_ID);
@@ -61,7 +65,7 @@ export function UsersPicker({ value, onChange, close, options }: Props) {
       sorted.unshift(allUsers);
     }
     return sorted;
-  }, [filteredItems]);
+  }, [filteredItems, valueKey]);
 
   return (
     <div className={"w-full"}>
@@ -98,14 +102,16 @@ export function UsersPicker({ value, onChange, close, options }: Props) {
             if (item.id === ALL_USERS_ID) {
               onChange(undefined);
             } else {
-              onChange(item.email === value ? undefined : item.email);
+              onChange(
+                item[valueKey] === value ? undefined : item[valueKey],
+              );
             }
             close();
           }}
           renderItem={(user) => {
             const isSystemUser = user.email === "NetBird";
             const isSelected =
-              value === user.email ||
+              value === user[valueKey] ||
               (user.id === ALL_USERS_ID && !value);
             return (
               <div
@@ -141,7 +147,10 @@ export function UsersPicker({ value, onChange, close, options }: Props) {
                     }
                   >
                     <TextWithTooltip
-                      text={user?.email || "NetBird"}
+                      text={
+                        user?.email ||
+                        (valueKey === "id" ? user?.id : "NetBird")
+                      }
                       maxChars={22}
                     />
                   </span>
@@ -158,8 +167,9 @@ export function UsersPicker({ value, onChange, close, options }: Props) {
 export function formatUsersChip(
   value: string | undefined,
   options: UserOption[],
+  valueKey: "email" | "id" = "email",
 ): string | null {
   if (!value) return null;
-  const user = options.find((u) => u.email === value);
+  const user = options.find((u) => u[valueKey] === value);
   return user?.name || user?.email || value;
 }

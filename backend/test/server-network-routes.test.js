@@ -11,6 +11,7 @@ const USERS = {
     'editor-peers': { groups: ['g-edit'], perms: ['peers.all'] },
     manager: { perms: ['networks.manage'] },
     support: { perms: ['tenants.support'] },
+    'proxy-editor': { groups: ['g-edit'], perms: ['proxy.manage'] },
 };
 const GRANTS = {
     n1: [
@@ -29,6 +30,7 @@ const NB_GROUPS = [{ id: 'nb-g-edit', name: 'Edit' }, { id: 'nb-g-edit-only', na
 const peerOwners = [];
 const routersCreated = [];
 const resourcesCreated = [];
+const exposed = [];
 
 before(async () => {
     await h.start({
@@ -63,6 +65,7 @@ before(async () => {
                 getBlocklist: async () => [],
                 createClientResource: async (networkId, body) => { resourcesCreated.push({ networkId, ...body }); return { resource: { id: 'r-new' } }; },
                 recordAudit: async () => { },
+                exposeDockerService: async (cfg) => { exposed.push(cfg.routerPeerId || ''); return { service: { protection: [] }, resourceId: 'r-new', routerId: cfg.routerPeerId ? 'rt-new' : null }; },
             });
         },
     });
@@ -218,4 +221,13 @@ test('the network detail answers 502 when NetBird returns no network body', asyn
     } finally {
         for (const k of ['/api/networks/n1', '/api/networks/n1/resources', '/api/networks/n1/routers', '/api/policies']) delete h.netbird.answers[k];
     }
+});
+
+test('Expose Docker Container takes any routing peer under Manage Reverse Proxy', async () => {
+    peerOwners.length = 0; exposed.length = 0;
+    const r = await h.call('proxy-editor', 'POST', '/api/reverse-proxy-services/expose-container',
+        { networkId: 'n1', containerDomain: 'app.internal', serviceDomain: 'app.example.com', cluster: 'c1', port: 80, routerPeerId: 'p-other' });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(exposed, ['p-other']);
+    assert.deepEqual(peerOwners, []);
 });

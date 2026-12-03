@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, ExposeDockerInput, UpdateProxyServiceInput, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -315,21 +315,27 @@ export function usePropagateFilterRules() {
   });
 }
 
-// ── Reverse-proxy service creation ──
+function invalidateProxyServiceLinks(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-service-stats'] });
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-target-options'] });
+  qc.invalidateQueries({ queryKey: ['networks'] });
+  qc.invalidateQueries({ queryKey: ['network-detail'] });
+}
 export function useCreateProxyService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateProxyServiceInput) => api.post<{ id: string; domain: string }>('/api/reverse-proxy-services/create', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    onSettled: () => invalidateProxyServiceLinks(qc),
   });
 }
 export function useUpdateProxyService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateProxyServiceInput }) =>
-      api.put(`/api/reverse-proxy-services/${encodeURIComponent(id)}`, patch),
-    onSuccess: (_d, v) => {
-      qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
+      api.put<UpdateProxyServiceResult>(`/api/reverse-proxy-services/${encodeURIComponent(id)}`, patch),
+    onSettled: (_d, _e, v) => {
+      invalidateProxyServiceLinks(qc);
       qc.invalidateQueries({ queryKey: ['reverse-proxy-service', v.id] });
     },
   });
@@ -337,18 +343,16 @@ export function useUpdateProxyService() {
 export function useDeleteProxyService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.del(`/api/reverse-proxy-services/${encodeURIComponent(id)}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    mutationFn: (id: string) => api.del<DeleteProxyServiceResult>(`/api/reverse-proxy-services/${encodeURIComponent(id)}`),
+    onSettled: () => invalidateProxyServiceLinks(qc),
   });
 }
 export function useExposeDocker() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: ExposeDockerInput) => api.post<{ service: { id: string; domain: string } }>('/api/reverse-proxy-services/expose-container', payload),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
-      qc.invalidateQueries({ queryKey: ['networks'] });
-      qc.invalidateQueries({ queryKey: ['network-detail'] });
+    onSettled: () => {
+      invalidateProxyServiceLinks(qc);
     },
   });
 }
