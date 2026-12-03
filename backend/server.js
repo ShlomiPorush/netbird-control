@@ -1735,7 +1735,7 @@ app.delete('/api/msp/tenants/:id', requireAdmin, async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const out = await deleteMspTenant(req.params.id);
-        audit(await getViewer(req), 'tenant.delete', String(req.params.id), {});
+        audit(await getViewer(req), 'tenant.delete', String(req.params.id), { cleaned: out.cleaned });
         res.json(out);
     } catch (err) {
         console.error('Error deleting MSP tenant:', err.message);

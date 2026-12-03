@@ -102,7 +102,7 @@ const {
     getGroupRefMap, getUsageData, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 } = require('./lib/netbird');
 // The tenant scope of the CURRENT request for DB queries: '' = the main account. Every
@@ -3354,25 +3354,30 @@ async function rotateTenantTokens() {
     return { rotated: due.length };
 }
 
-// Save (or clear, with an empty token) a per-tenant API token - a PAT created INSIDE the
-// tenant account. Registered in memory under the tenant record id AND its switcher/account
-// ids, so whichever id form the switch context carries resolves to the token. Write-only:
-// the token is never returned to the browser (only hasApiToken).
+function dropTenantCredentials(id) {
+    return withLock('tenant', [id], async () => {
+        await pool.query(`DELETE FROM app_settings WHERE key = ANY($1)`, [[`msp_tenant_token:${id}`, `msp_tenant_su:${id}`]]);
+        forgetTenantToken(id);
+    });
+}
 async function setMspTenantToken(tenantId, token, serviceUserMeta) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
     const tok = String(token || '').trim();
+    if (!tok) {
+        await dropTenantCredentials(id);
+        return { hasApiToken: false };
+    }
     const sw = await listMspSwitcher().catch(() => []);
     const match = sw.find(s => s.id === id || s.accountId === id);
     const ids = [id, match && match.id, match && match.accountId].filter(Boolean);
     return withLock('tenant', [id], async () => {
         await inOneTransaction(async (client) => {
-            if (tok) await putSetting(client, `msp_tenant_token:${id}`, tok);
-            else await client.query(`DELETE FROM app_settings WHERE key = $1`, [`msp_tenant_token:${id}`]);
+            await putSetting(client, `msp_tenant_token:${id}`, tok);
             if (serviceUserMeta) await putSetting(client, `msp_tenant_su:${id}`, JSON.stringify(serviceUserMeta));
         });
-        setTenantTokenInMemory(ids, tok || null);
-        return { hasApiToken: !!tok };
+        setTenantTokenInMemory(ids, tok);
+        return { hasApiToken: true };
     });
 }
 
@@ -3442,17 +3447,25 @@ async function updateMspTenant(id, { name, groups }) {
     return { ok: true };
 }
 
-async function deleteMspTenant(id) {
+async function deleteMspTenant(tenantId) {
+    const id = String(tenantId || '').trim();
+    if (!id) throw new Error('a tenant id is required');
     const r = await netbirdReq('DELETE', `/api/integrations/msp/tenants/${encodeURIComponent(id)}`);
-    if (!r || r.status >= 300) throw new Error('Failed to delete tenant: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
-    return { ok: true };
+    if (!nbWriteOk(r)) throw new Error('Failed to delete tenant: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
+    try {
+        await dropTenantCredentials(id);
+        return { ok: true, cleaned: true };
+    } catch (e) {
+        console.error(`[MSP] tenant ${id} was deleted in NetBird, but its local token could not be removed:`, e.message);
+        return { ok: true, cleaned: false };
+    }
 }
 
 // Domain ownership verification. Success = verified; failure carries the dns_challenge the
 // customer must publish on the tenant domain as a TXT record: `nb-verification=<challenge>`.
 async function verifyMspTenantDomain(id) {
     const r = await netbirdPost(`/api/integrations/msp/tenants/${encodeURIComponent(id)}/dns`, {});
-    if (r && r.status < 300) return { verified: true };
+    if (nbWriteOk(r)) return { verified: true };
     const challenge = (r && r.body && r.body.dns_challenge) || '';
     if (challenge) return { verified: false, dnsChallenge: challenge };
     throw new Error('Verification failed: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));

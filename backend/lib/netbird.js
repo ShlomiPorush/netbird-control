@@ -36,27 +36,35 @@ const _tenantTokens = new Map(); // tenant/account id → PAT
 const _mspProv = { token: '' };
 function getMspProvisioningToken() { return _mspProv.token; }
 function setMspProvisioningTokenInMemory(token) { _mspProv.token = String(token || ''); }
+const _tenantTokenOwners = new Map();
 async function loadTenantTokens({ strict = false } = {}) {
     try {
         const r = await pool.query(`SELECT key, value FROM app_settings WHERE key LIKE 'msp_tenant_token:%' OR key = 'msp_provisioning_token'`);
         _tenantTokens.clear();
+        _tenantTokenOwners.clear();
         _mspProv.token = '';
         for (const row of r.rows) {
             if (row.key === 'msp_provisioning_token') { _mspProv.token = row.value || ''; continue; }
             const id = row.key.slice('msp_tenant_token:'.length);
-            if (id && row.value) _tenantTokens.set(id, row.value);
+            if (id && row.value) { _tenantTokens.set(id, row.value); _tenantTokenOwners.set(id, id); }
         }
     } catch (e) {
         if (strict && !(e instanceof SyntaxError)) throw e;
         console.error('[MSP] tenant token load error:', e.message);
     }
 }
-// Register/unregister in memory under one or more ids (record id + switcher/account ids,
-// so the token resolves no matter which id form the switch context carries).
-function setTenantTokenInMemory(ids, token) {
-    for (const id of ids) {
+function setTenantTokenInMemory([recordId, ...aliases], token) {
+    for (const id of [recordId, ...aliases]) {
         if (!id) continue;
-        if (token) _tenantTokens.set(id, token); else _tenantTokens.delete(id);
+        if (token) { _tenantTokens.set(id, token); _tenantTokenOwners.set(id, recordId); }
+        else { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
+    }
+}
+function forgetTenantToken(recordId) {
+    _tenantTokens.delete(recordId);
+    _tenantTokenOwners.delete(recordId);
+    for (const [id, owner] of _tenantTokenOwners) {
+        if (owner === recordId) { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
     }
 }
 function hasTenantToken(id) { return _tenantTokens.has(String(id)); }
@@ -803,6 +811,6 @@ module.exports = {
     getGroupRefMap, getUsageData, invalidateUsage, nbDirectGet, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 };
