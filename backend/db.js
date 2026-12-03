@@ -3288,11 +3288,11 @@ const nbStatusOf = (r) => (r && r.refused ? `: ${r.error}` : `(HTTP ${(r && r.st
 async function provisionTenantServiceUser(tenantId, { onlyIfDue = false } = {}) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
-    const prov = getMspProvisioningToken();
-    if (!prov) throw new Error('No MSP provisioning token is configured (Settings - NetBird API).');
     const appName = (await getSetting('app_name').catch(() => null)) || 'NetBird Control';
     return withLock('tenant', [id], async () => {
         if (onlyIfDue && !tenantRotationDue(await getSetting(`msp_tenant_su:${id}`))) return { skipped: true };
+        const prov = getMspProvisioningToken();
+        if (!prov) throw new Error('No MSP provisioning token is configured (Settings - NetBird API).');
         return runWithTenant(id, () => issueTenantServiceUserToken(id, appName), { authToken: prov });
     });
 }

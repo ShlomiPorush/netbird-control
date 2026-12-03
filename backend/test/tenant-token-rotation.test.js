@@ -170,3 +170,24 @@ test('a failed provisioning answer is reported by its HTTP status only', async (
     }
     assert.deepEqual(['msp_tenant_token:tenant-g', 'msp_tenant_su:tenant-g'].filter((k) => store.has(k)), []);
 });
+
+test('without a provisioning token the rotation skips a tenant cleared since it read its candidates', async () => {
+    deleteStatus = 503;
+    await db.provisionTenantServiceUser('tenant-i');
+    await db.provisionTenantServiceUser('tenant-j');
+    deleteStatus = 200;
+    await db.setMspTenantToken('tenant-i', '');
+    calls.length = 0;
+    nb.setMspProvisioningTokenInMemory('');
+    try {
+        staleCandidates = [{ key: 'msp_tenant_su:tenant-i', value: JSON.stringify({ pendingRevoke: ['old1'] }) }];
+        assert.deepEqual(await db.rotateTenantTokens(), { rotated: 0 });
+        staleCandidates = due('tenant-j');
+        await assert.rejects(db.rotateTenantTokens(), (e) => e.message === 'Tenant token rotation failed for 1/1: tenant-j: No MSP provisioning token is configured (Settings - NetBird API).');
+    } finally {
+        staleCandidates = null;
+        nb.setMspProvisioningTokenInMemory(PROV);
+        await db.setMspTenantToken('tenant-j', '');
+    }
+    assert.deepEqual(calls, []);
+});
