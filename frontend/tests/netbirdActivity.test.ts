@@ -302,8 +302,10 @@ describe('App Changes icon by action prefix', () => {
     ['recert.close', 'recert'],
     ['automation.run', 'automation'],
     ['tenant.plan', 'tenant'],
-    ['recurring.create', 'unknown'],
-    ['remote_access.setup_key', 'unknown'],
+    ['recurring.create', 'recurring'],
+    ['remote_access.setup_key', 'remote_access'],
+    ['cleanup.ignore', 'cleanup'],
+    ['wizard.run', 'unknown'],
     ['toString', 'unknown'],
     ['', 'unknown'],
   ];

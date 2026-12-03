@@ -18,7 +18,7 @@ import { Badge, Card, LinkButton, PageHeader } from '@/components/ui';
 import { TargetChips } from '@/components/access/targets';
 import { CloudStatusBanner } from '@/components/admin/CloudStatus';
 import { IngestionProblemRows, useIngestionAttention } from '@/components/IngestionProblems';
-import { ACTION_LABELS } from '@/lib/auditLabels';
+import { actionLabel } from '@/lib/auditLabels';
 
 /** Home: an overview dashboard. Admins get fleet health + "needs attention" + recent activity;
  *  a restricted user gets a personal view (their devices, their requests, their traffic). */
@@ -308,7 +308,7 @@ function AdminDashboard() {
               {audit.map((ev) => (
                 <div key={ev.id} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm text-nb-gray-800 dark:text-nb-gray-100 truncate">{ACTION_LABELS[ev.action] || ev.action}</span>
+                    <span className="block text-sm text-nb-gray-800 dark:text-nb-gray-100 truncate">{actionLabel(ev.action)}</span>
                     <span className="block text-[0.74rem] text-nb-gray-500 truncate">{ev.actor_name || ev.actor_email || 'Unknown'}{ev.target ? ` · ${ev.target}` : ''}</span>
                   </span>
                   <span className="shrink-0 text-[0.72rem] text-nb-gray-400 whitespace-nowrap">{formatTimestamp(ev.timestamp)}</span>

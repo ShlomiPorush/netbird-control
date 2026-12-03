@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { Building, Cog, HelpCircle, KeyRound, Workflow } from 'lucide-react';
+import { Building, Cog, HelpCircle, KeyRound, MonitorPlay, Workflow } from 'lucide-react';
 import AccessControlIcon from '@nb/assets/icons/AccessControlIcon';
 import GroupsIcon from '@nb/assets/icons/GroupsIcon';
 import type { IconProps } from '@nb/assets/icons/IconProperties';
@@ -32,10 +32,16 @@ const BY_PREFIX: Record<string, Glyph> = {
   webhook: lucide(Cog),
   apikey: lucide(Cog),
   template: lucide(Cog),
+  cleanup: lucide(Cog),
+  notice: lucide(Cog),
+  events: lucide(Cog),
   request: lucide(KeyRound),
   grant: lucide(KeyRound),
   recert: lucide(KeyRound),
   review: lucide(KeyRound),
+  access: lucide(KeyRound),
+  recurring: lucide(KeyRound),
+  remote_access: lucide(MonitorPlay),
   automation: lucide(Workflow),
   tenant: lucide(Building),
 };

@@ -651,7 +651,6 @@ export interface AuditEvent {
   meta?: Record<string, unknown> | null;
 }
 
-// One email / Telegram message the app actually sent (Admin → Notifications).
 export interface OutboundEntry {
   id: number;
   timestamp: string;
