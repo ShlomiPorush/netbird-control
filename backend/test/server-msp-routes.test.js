@@ -8,6 +8,8 @@ const audits = [];
 const tokenSaves = [];
 let digestOutcome = async () => ({ telegram: false, emails: 0 });
 let deleteOutcome = { ok: true, cleaned: true };
+let realTokenSave = false;
+let failSettingWrites = false;
 
 before(async () => {
     await h.start({
@@ -15,12 +17,23 @@ before(async () => {
         beforeRequire(db) {
             const core = require('../lib/core');
             core.pool.query = async () => ({ rows: [], rowCount: 0 });
-            core.pool.connect = async () => ({ query: core.pool.query, release() { } });
+            core.pool.connect = async () => ({
+                query: async (sql, params) => {
+                    if (failSettingWrites && /^INSERT INTO app_settings/.test(sql)) throw new Error('connection terminated unexpectedly');
+                    return core.pool.query(sql, params);
+                },
+                release() { },
+            });
+            const saveTenantToken = db.setMspTenantToken;
             Object.assign(db, {
                 resolveViewer: async (sub) => ({ user_id: sub, email: `${sub}@example.com`, name: sub, role: 'admin', auto_groups: [] }),
                 isActiveDelegate: async () => false,
                 recordAudit: async (entry) => { audits.push(entry); },
-                setMspTenantToken: async (id, token) => { tokenSaves.push({ id, cleared: token === '' }); return { hasApiToken: token !== '' }; },
+                setMspTenantToken: async (id, token) => {
+                    if (realTokenSave) return saveTenantToken(id, token);
+                    tokenSaves.push({ id, cleared: token === '' });
+                    return { hasApiToken: token !== '' };
+                },
                 sendMspDigest: (opts) => digestOutcome(opts),
                 deleteMspTenant: async () => deleteOutcome,
             });
@@ -82,6 +95,30 @@ test('the tenant token route needs a string, and only an empty string clears', a
     assert.ok(audits.some((a) => a.action === 'tenant.token'), 'the token save is audited');
     assert.ok(!audits.some((a) => JSON.stringify(a.meta ?? null).includes(value)), 'no audit meta holds the token');
     assert.deepEqual(tokenSaves, [{ id: 'tenant-1', cleared: true }, { id: 'tenant-1', cleared: false }]);
+});
+
+test('a failed tenant token save keeps the token out of the response, the logs and the audit', async () => {
+    const value = crypto.randomBytes(24).toString('hex');
+    audits.length = 0;
+    const logged = [];
+    const consoleBefore = { log: console.log, warn: console.warn, error: console.error };
+    for (const level of Object.keys(consoleBefore)) console[level] = (...args) => { logged.push(args.map(String).join(' ')); };
+    realTokenSave = true;
+    failSettingWrites = true;
+    let failed;
+    try {
+        failed = await admin('PUT', '/api/msp/tenants/tenant-1/token', { token: value });
+    } finally {
+        realTokenSave = false;
+        failSettingWrites = false;
+        Object.assign(console, consoleBefore);
+    }
+    assert.ok(failed.status === 500, 'a failed token save answers 500');
+    assert.ok(failed.json && failed.json.error === 'connection terminated unexpectedly', 'the save fails at the settings write');
+    assert.ok(logged.length > 0, 'the failure is logged');
+    assert.ok(!failed.text.includes(value), 'the response does not hold the token');
+    assert.ok(!logged.some((line) => line.includes(value)), 'no log line holds the token');
+    assert.ok(!audits.some((a) => JSON.stringify(a).includes(value)), 'no audit entry holds the token');
 });
 
 test('a tenant delete records in the audit whether the local cleanup ran', async () => {
