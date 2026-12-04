@@ -50,7 +50,7 @@ export function DateRangePicker({ value, onChange }: { value?: DateRange; onChan
   const ranges = useMemo(quickRanges, []);
   const isActive = (r: { from: Date; to: Date }) => sameDay(value?.from, r.from) && sameDay(value?.to, r.to);
 
-  const label = useMemo(() => {
+  const label = (() => {
     if (!value?.from) return 'All Time';
     if (isLast24HoursRange(value)) return 'Last 24 Hours';
     if (isActive(ranges.today)) return 'Today';
@@ -60,7 +60,7 @@ export function DateRangePicker({ value, onChange }: { value?: DateRange; onChan
     if (isActive(ranges.lastMonth)) return 'Last Month';
     const fmt = (d?: Date) => d?.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
     return value.to ? `${fmt(value.from)} - ${fmt(value.to)}` : `Since ${fmt(value.from)}`;
-  }, [value, ranges]);
+  })();
 
   useLayoutEffect(() => {
     if (!open) return;

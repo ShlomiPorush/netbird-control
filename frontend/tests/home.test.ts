@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import { chartTicks, expiresWithinDay, isLast24HoursRange, last24HoursRange, niceCeiling, plural } from '../src/lib/home.ts';
 
 test('the last 24 hours start at the hour the traffic chart starts', () => {
-  const now = new Date(2026, 11, 4, 14, 37, 12);
+  const now = new Date(Date.UTC(2026, 11, 4, 14, 37, 12));
   const { from, to } = last24HoursRange(now);
-  assert.equal(from.getTime(), new Date(2026, 11, 3, 15, 0, 0).getTime());
+  assert.equal(from.getTime(), Date.UTC(2026, 11, 3, 15));
   assert.equal(to, undefined);
 });
 
 test('only the open range that starts at the chart hour counts as the last 24 hours', () => {
-  const now = new Date(2026, 11, 4, 14, 37);
+  const now = new Date(Date.UTC(2026, 11, 4, 14, 37));
   assert.equal(isLast24HoursRange(last24HoursRange(now), now), true);
-  assert.equal(isLast24HoursRange({ from: new Date(2026, 11, 3, 15), to: now }, now), false);
-  assert.equal(isLast24HoursRange({ from: new Date(2026, 11, 3, 14) }, now), false);
+  assert.equal(isLast24HoursRange({ from: new Date(Date.UTC(2026, 11, 3, 15)), to: now }, now), false);
+  assert.equal(isLast24HoursRange({ from: new Date(Date.UTC(2026, 11, 3, 14)) }, now), false);
   assert.equal(isLast24HoursRange(undefined, now), false);
 });
 
