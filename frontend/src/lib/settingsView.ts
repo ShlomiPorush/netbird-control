@@ -1,7 +1,8 @@
 import type {
   AppConfig, ApproverConfigInput, ApproverDelegate, EdrAutoBypassRule, EdrBypassOs, FeaturePermsConfig, FeaturePermUser,
-  NetbirdNbSettings, SmtpConfigInput, TelegramApprover, TelegramCategory, TelegramInput,
+  InternalBackupRestoreResult, NetbirdNbSettings, SmtpConfigInput, TelegramApprover, TelegramCategory, TelegramInput,
 } from './types';
+import type { ApiKey, BrowserStatus, CreatedResource, CreateResourcesConfig, RemoteAccessConfig } from './remoteAccess';
 
 export type SettingsSection =
   | 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'approver' | 'permissions'
@@ -298,4 +299,163 @@ export function freeOs<T extends { value: EdrBypassOs }>(rules: EdrAutoBypassRul
 
 export function edrDays(value: string): number {
   return Math.min(365, Math.max(1, Number(value) || 1));
+}
+
+export const CREATE_DEFAULTS: CreateResourcesConfig = { enabled: false, networkId: '', profileId: 0, groupId: '', max: 50 };
+
+const crKey = (c: CreateResourcesConfig) => JSON.stringify([!!c.enabled, Number(c.profileId) || 0, Number(c.max)]);
+
+export function crChanged(current: CreateResourcesConfig, saved: CreateResourcesConfig | null): boolean {
+  return crKey(current) !== crKey(saved || CREATE_DEFAULTS);
+}
+
+export function hostKeysPayload(keys: { address: string; key: string }[]): Record<string, string> {
+  return Object.fromEntries(keys.filter((k) => k.address.trim() && k.key.trim()).map((k) => [k.address.trim(), k.key.trim()]));
+}
+
+export function remoteSavePayload(form: RemoteAccessConfig, keys: { address: string; key: string }[], savedCr: CreateResourcesConfig | null) {
+  const cr = form.createResources || CREATE_DEFAULTS;
+  return {
+    enabled: form.enabled, allowAll: form.allowAll, guacdHost: form.guacdHost, guacdPort: Number(form.guacdPort),
+    namesGuacdHost: form.namesGuacdHost, namesGuacdPort: Number(form.namesGuacdPort),
+    networks: form.networks, maxSessionsPerUser: Number(form.maxSessionsPerUser), maxSessionsTotal: Number(form.maxSessionsTotal),
+    idleTimeoutMin: Number(form.idleTimeoutMin), maxDurationHours: Number(form.maxDurationHours), holdHours: Number(form.holdHours),
+    clipboard: form.clipboard, sshHostKeys: hostKeysPayload(keys),
+    rdp: form.rdp, ssh: { ...form.ssh, fontSize: Number(form.ssh.fontSize) },
+    ...(crChanged(cr, savedCr) ? { createResources: { enabled: cr.enabled, profileId: Number(cr.profileId) || 0, max: Number(cr.max) } } : {}),
+  };
+}
+
+export function remoteSavedText(removed: number | undefined): string {
+  return removed ? `Saved. NetBird updated: ${removed} server(s) taken off the gateways.` : 'Saved.';
+}
+
+export function remoteSaveError(status: number | null, message: string): { text: string; refused: boolean } {
+  if (status !== null && status !== 502) return { text: message, refused: true };
+  return { text: status === 502 ? `${message} The settings were saved; NetBird was not fully updated.` : 'Saving failed.', refused: false };
+}
+
+export function browserSaveError(status: number | null, message: string): { text: string; refused: boolean } {
+  if (status !== null && status !== 502) return { text: message, refused: true };
+  return { text: status === 502 ? `${message} The setting was saved; NetBird was not fully updated.` : "The setting couldn't be saved. Try again.", refused: false };
+}
+
+export function crStatus(saved: CreateResourcesConfig | null): 'Not Set Up' | 'On' | 'Off' {
+  const s = saved || CREATE_DEFAULTS;
+  return !s.networkId || !Number(s.profileId) ? 'Not Set Up' : s.enabled ? 'On' : 'Off';
+}
+
+export function crInUse(items: Pick<CreatedResource, 'state'>[]): number {
+  return items.filter((i) => ['creating', 'unknown', 'created', 'kept'].includes(i.state)).length;
+}
+
+export function digits(value: string): number {
+  return Number(value.replace(/\D/g, '')) || 0;
+}
+
+export function browserFilesPatch(files: boolean, transfer: boolean): { files: boolean; transfer: boolean } {
+  return { files, transfer: files && transfer };
+}
+
+export function inRange(value: string, r: { min: number; max: number }): boolean {
+  return /^\d+$/.test(value) && Number(value) >= r.min && Number(value) <= r.max;
+}
+
+export function validStartPage(value: string): boolean {
+  const text = value.trim();
+  if (!text) return true;
+  try {
+    const url = new URL(text);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password && url.href.length <= 2048;
+  } catch {
+    return false;
+  }
+}
+
+export function gatewayState(st: BrowserStatus | undefined, loading: boolean): { tone: 'ok' | 'warn' | 'bad' | 'unknown'; label: string; detail?: string } {
+  if (!st) return { tone: 'unknown', label: loading ? 'Checking...' : 'Status Unavailable' };
+  if (!st.enrolled) return { tone: 'bad', label: 'Not Enrolled', detail: 'Create a setup key and start the browser gateway.' };
+  if (!st.online) return { tone: 'bad', label: 'Offline', detail: st.reason || undefined };
+  if (!st.ready) return { tone: 'warn', label: 'Not Ready', detail: st.reason || undefined };
+  return { tone: 'ok', label: 'Ready' };
+}
+
+export function deviceCount(n: number): string {
+  return `${n} device${n === 1 ? '' : 's'}`;
+}
+
+export type KeyDraft = { name: string; scopes: string[]; allowedIps: string; expiresAt: string; replaces?: ApiKey; keepExpiry?: string; expiryTouched?: boolean };
+
+export function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dateOf(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime()) || d.getTime() <= now) return '';
+  return localDay(d);
+}
+
+export function expiryToSend(d: KeyDraft): string | null {
+  if (d.keepExpiry && !d.expiryTouched) return d.keepExpiry;
+  return d.expiresAt ? new Date(`${d.expiresAt}T23:59:59`).toISOString() : null;
+}
+
+export function replaceDraft(k: ApiKey, now = Date.now()): Partial<KeyDraft> {
+  const day = dateOf(k.expiresAt, now);
+  return { name: k.name, scopes: k.scopes, allowedIps: k.allowedIps.join('\n'), expiresAt: day, keepExpiry: day ? k.expiresAt || undefined : undefined, replaces: k };
+}
+
+export function keyStatus(k: Pick<ApiKey, 'revokedAt' | 'expiresAt'>, now = Date.now()): { label: 'Revoked' | 'Expired' | 'Active'; tone: 'gray' | 'red' | 'green' } {
+  if (k.revokedAt) return { label: 'Revoked', tone: 'gray' };
+  if (k.expiresAt && new Date(k.expiresAt).getTime() <= now) return { label: 'Expired', tone: 'red' };
+  return { label: 'Active', tone: 'green' };
+}
+
+export function fmtBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function passphraseError(p: { next: string; confirm: string; current: string; needCurrent: boolean }): string {
+  if (p.next.length < 12) return 'Passphrase must be at least 12 characters.';
+  if (p.next !== p.confirm) return 'Passphrases do not match.';
+  if (p.needCurrent && !p.current) return 'Enter your current passphrase.';
+  return '';
+}
+
+export function passphraseResultText(mode: string): string {
+  return mode === 'set' ? 'Encryption passphrase set.'
+    : mode === 'changed' ? 'Passphrase changed.'
+      : 'Encryption key reset - existing backups now require the old passphrase.';
+}
+
+const sumRows = (tables: Record<string, unknown> | undefined, size: (v: unknown) => number) =>
+  Object.values(tables || {}).reduce<number>((n, v) => n + size(v), 0);
+
+export function exportResultText(data: { settings?: Record<string, string>; tables?: Record<string, unknown[]> }): string {
+  const tableRows = sumRows(data.tables, (rows) => (Array.isArray(rows) ? rows.length : 0));
+  return `Exported ${Object.keys(data.settings || {}).length} settings plus ${tableRows} configuration rows.`;
+}
+
+export function importConfirmText(count: number, hasTables: boolean, fileName: string): string {
+  return `Overwrite the current configuration with ${count} settings from "${fileName}"?`
+    + (hasTables ? ' The configuration tables in the file (Event Filtering, Blocklist, Automations, Recurring Access, Access Profiles, Network Grants, Templates, Cleanup Ignores) are REPLACED - existing rows in these sections are deleted and replaced by the file\'s, across all tenants.' : '')
+    + ' Secrets (API tokens, passwords, automation source credentials) are not part of backups and stay untouched.';
+}
+
+export function importResultText(result: { imported: number; tables?: Record<string, number>; skipped?: Record<string, number>; skippedSettings?: { key: string; reason: string }[] }): string {
+  const tableRows = sumRows(result.tables, (v) => Number(v) || 0);
+  const skipped = sumRows(result.skipped, (v) => Number(v) || 0);
+  return `Restored ${result.imported} settings`
+    + (result.tables && Object.keys(result.tables).length ? ` plus ${tableRows} configuration rows` : '')
+    + (skipped ? ` (${skipped} malformed rows skipped)` : '')
+    + ' - applied immediately.'
+    + (result.skippedSettings?.length ? ` Skipped: ${result.skippedSettings.map((s) => `${s.key} (${s.reason})`).join('; ')}.` : '');
+}
+
+export function restoreResultText(result: InternalBackupRestoreResult): string {
+  return `Restored ${result.settings} settings plus ${sumRows(result.tables, (v) => Number(v) || 0)} configuration rows - applied immediately.`;
 }
