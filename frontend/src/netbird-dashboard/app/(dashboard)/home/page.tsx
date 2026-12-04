@@ -22,6 +22,7 @@ import { chartTotalLine, HourlyChart } from '@/components/home/HourlyChart';
 import { INGESTION_SETTINGS_PATH, ingestionProblemText, useIngestionAttention } from '@/components/IngestionProblems';
 import { useViewer } from '@/contexts/ViewerContext';
 import { getTenantMode } from '@/lib/api';
+import { ACCESS_PATHS } from '@/lib/accessManagement';
 import { actionLabel } from '@/lib/auditLabels';
 import { expiresWithinDay, plural, TRAFFIC_LAST_24H_PATH } from '@/lib/home';
 import { formatMaybeDate, formatTimestamp } from '@/lib/logfmt';
@@ -196,11 +197,11 @@ function AdminHome() {
         description="A live snapshot of your NetBird network: what's healthy and what needs your attention."
         actions={<>
           {pending.length > 0 && (
-            <Link to="/access-requests" className={linkButton('primary')} data-testid="home-review-requests">
+            <Link to={ACCESS_PATHS.requests} className={linkButton('primary')} data-testid="home-review-requests">
               <Inbox size={16} /> Review {plural(pending.length, 'Request')}
             </Link>
           )}
-          <Link to="/temporary-access" className={linkButton('secondary')}><Clock size={16} /> Grant Access</Link>
+          <Link to={ACCESS_PATHS.grants} className={linkButton('secondary')}><Clock size={16} /> Grant Access</Link>
           <Link to="/networks" className={linkButton('secondary')}><Layers3 size={16} /> Add Resource</Link>
         </>}
       />
@@ -225,15 +226,15 @@ function AdminHome() {
           <StatTile icon={<UsersIcon size={16} />} label="Users" value={humanUsers} sub={billed != null ? `${billed} billed` : undefined} to="/users" />
           <StatTile icon={<NetworkIcon size={16} />} label="Networks" value={(networks || []).length} sub={plural(resourceCount, 'resource')} to="/networks" />
           <StatTile icon={<Shield size={16} />} label="Policies" value={policies.length} to="/policies" />
-          {!inTenant && <StatTile icon={<Inbox size={16} />} label="Pending Requests" value={pending.length} to="/access-requests" />}
-          <StatTile icon={<Clock size={16} />} label="Active Grants" value={activeGrants.length} to="/temporary-access" />
+          {!inTenant && <StatTile icon={<Inbox size={16} />} label="Pending Requests" value={pending.length} to={ACCESS_PATHS.requests} />}
+          <StatTile icon={<Clock size={16} />} label="Active Grants" value={activeGrants.length} to={ACCESS_PATHS.grants} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
           <HomePanel
             title="Needs Attention"
             description="Requests, expiring access, devices and problems waiting on you."
-            action={pending.length > 0 ? <SeeAll to="/access-requests" /> : undefined}
+            action={pending.length > 0 ? <SeeAll to={ACCESS_PATHS.requests} /> : undefined}
             testId="home-attention"
           >
             {allClear ? (
@@ -246,7 +247,7 @@ function AdminHome() {
                 {pending.slice(0, 4).map((r) => (
                   <AttentionRow
                     key={r.id}
-                    to="/access-requests"
+                    to={ACCESS_PATHS.requests}
                     icon={<Inbox size={15} className="text-netbird" />}
                     title={r.requesterName}
                     detail={r.targets.map((t) => t.name || t.id).join(', ')}
@@ -256,7 +257,7 @@ function AdminHome() {
                 {expiring.slice(0, 3).map((g) => (
                   <AttentionRow
                     key={g.id}
-                    to="/temporary-access"
+                    to={ACCESS_PATHS.grants}
                     icon={<Clock size={15} className="text-yellow-500" />}
                     title={g.userLabel}
                     detail={`Access expires ${formatMaybeDate(g.expiresAt)}`}

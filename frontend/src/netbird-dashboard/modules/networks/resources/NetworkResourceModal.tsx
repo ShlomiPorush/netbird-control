@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 "use client";
 
 import Button from "@nb/components/Button";
@@ -50,6 +50,7 @@ import {
   policiesFromResource,
 } from "@/components/networks/stagedPolicies";
 import { useViewer } from "@/contexts/ViewerContext";
+import { ACCESS_PATHS } from "@/lib/accessManagement";
 import { addressBlockedForNetwork, addressesOverlap } from "@/lib/blocklist";
 import { useSaveResource } from "@/lib/mutations";
 import {
@@ -605,7 +606,7 @@ function ResourceForm({
               size={"xs"}
               title={"See who can reach this resource now (saved settings)"}
               onClick={() =>
-                navigate(`/access?section=check&mode=who&target=${encodeURIComponent(`resource:${resource.id}`)}`)
+                navigate(`${ACCESS_PATHS.check}?mode=who&target=${encodeURIComponent(`resource:${resource.id}`)}`)
               }
             >
               <ScanSearch size={14} />

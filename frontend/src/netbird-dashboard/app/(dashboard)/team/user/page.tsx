@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 "use client";
 
 import Breadcrumbs from "@nb/components/Breadcrumbs";
@@ -43,6 +43,7 @@ import {
 } from "@/components/users/userRules";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { useViewer } from "@/contexts/ViewerContext";
+import { ACCESS_PATHS } from "@/lib/accessManagement";
 import { useDeleteUser, useNetbirdRefresh } from "@/lib/mutations";
 import { useGroups, useUserDetail } from "@/lib/queries";
 import type { UserDetail } from "@/lib/types";
@@ -193,7 +194,7 @@ function UserOverview({ user }: Readonly<Props>) {
                   variant={"secondary"}
                   onClick={() =>
                     navigate(
-                      `/access?section=check&user=${encodeURIComponent(user.id)}`,
+                      `${ACCESS_PATHS.check}?user=${encodeURIComponent(user.id)}`,
                     )
                   }
                 >
