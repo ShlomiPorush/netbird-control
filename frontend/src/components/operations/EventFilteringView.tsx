@@ -290,7 +290,7 @@ export function EventFilteringView() {
     </Button>
   );
   const actions = (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
       {canPropagate && (
         <Button variant="secondary" onClick={() => void onPropagate()} disabled={propagate.isPending} title="Replace every tenant's event-filtering config with this one">
           <Building2 size={16} /> Apply To All Tenants
@@ -330,7 +330,7 @@ export function EventFilteringView() {
             icon={<SquareIcon icon={<Filter size={20} className="text-nb-gray-200" />} color="gray" size="large" />}
             title="No Filter Rules"
             description="All traffic events are stored (except the built-in noise filter above)."
-            button={actions}
+            button={addButton}
           />
         )}
       >

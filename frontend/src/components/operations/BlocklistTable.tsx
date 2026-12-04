@@ -230,7 +230,7 @@ export function BlocklistTable() {
     </Button>
   );
   const actions = (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
       {canPropagate && (
         <Button variant="secondary" onClick={() => void onPropagate()} disabled={propagate.isPending} title="Replace every tenant's blocklist with this one">
           <Building2 size={16} /> Apply To All Tenants
@@ -280,7 +280,7 @@ export function BlocklistTable() {
             icon={<SquareIcon icon={<Ban size={20} className="text-nb-gray-200" />} color="gray" size="large" />}
             title="Nothing Blocked"
             description="Add an address or range to prevent it from being used as a resource."
-            button={actions}
+            button={addButton}
           />
         )}
       >
