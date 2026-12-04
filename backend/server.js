@@ -1644,7 +1644,7 @@ app.post('/api/msp/tenants/:id/provision', requireAdmin, async (req, res) => {
 
 app.get('/api/msp/tenants', requirePerm('tenants.support'), async (req, res) => {
     try {
-        res.json(await listMspTenants());
+        res.json(await listMspTenants({ strict: true }));
     } catch (err) {
         console.error('Error listing MSP tenants:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -1735,7 +1735,7 @@ app.delete('/api/msp/tenants/:id', requireAdmin, async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const out = await deleteMspTenant(req.params.id);
-        audit(await getViewer(req), 'tenant.delete', String(req.params.id), {});
+        audit(await getViewer(req), 'tenant.delete', String(req.params.id), { cleaned: out.cleaned });
         res.json(out);
     } catch (err) {
         console.error('Error deleting MSP tenant:', err.message);
@@ -1743,12 +1743,13 @@ app.delete('/api/msp/tenants/:id', requireAdmin, async (req, res) => {
     }
 });
 
-// Per-tenant API token (write-only): a PAT created INSIDE the tenant account. NetBird's
-// permission groups can't contain service users, so this is the reliable way to give the
-// app tenant access. Empty token = clear.
 app.put('/api/msp/tenants/:id/token', requireAdmin, async (req, res) => {
+    const token = (req.body || {}).token;
+    if (typeof token !== 'string' || (token !== '' && !token.trim())) {
+        return res.status(400).json({ error: 'Send token as a string; an empty string clears it.' });
+    }
     try {
-        const out = await setMspTenantToken(req.params.id, (req.body || {}).token);
+        const out = await setMspTenantToken(req.params.id, token);
         audit(await getViewer(req), 'tenant.token', String(req.params.id), { set: out.hasApiToken });
         res.json(out);
     } catch (err) {
@@ -1838,13 +1839,10 @@ app.get('/api/msp/tenants/:id/drift', requireAdmin, async (req, res) => {
     }
 });
 
-// ─── Fleet Report (main account only, read-only) - a management snapshot across every tenant ───
-// Built entirely from the app's own DB + settings (no per-tenant NetBird calls). /api/msp is a
-// tenant-PLAIN prefix, so the middleware passes it through here where an X-Tenant-Account is refused.
 app.get('/api/msp/fleet-report', requireAdmin, async (req, res) => {
     if (req.headers['x-tenant-account']) return res.status(400).json({ error: 'The fleet report runs from the main account only' });
     try {
-        res.json(await getFleetReport());
+        res.json(await getFleetReport({ strict: true }));
     } catch (err) {
         console.error('Error building fleet report:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -1876,8 +1874,6 @@ app.put('/api/msp-digest', requireAdmin, async (req, res) => {
         res.status(400).json({ error: err.message || 'Failed to save' });
     }
 });
-// Send the digest RIGHT NOW (does not require enabled; still stamps the daily gate so today's
-// scheduled run won't duplicate it). Admin only, audited.
 app.post('/api/msp-digest/send', requireAdmin, async (req, res) => {
     if (req.headers['x-tenant-account']) return res.status(400).json({ error: 'The MSP digest is managed from the main account only' });
     try {
@@ -1886,6 +1882,7 @@ app.post('/api/msp-digest/send', requireAdmin, async (req, res) => {
         res.json(out || { telegram: false, emails: 0 });
     } catch (err) {
         console.error('Error sending MSP digest:', err.message);
+        if (err.code === 'digest_no_recipient') return res.status(502).json({ error: err.message, code: err.code });
         res.status(500).json({ error: 'Internal server error' });
     }
 });

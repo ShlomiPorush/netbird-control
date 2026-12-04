@@ -32,13 +32,14 @@ const NbAppChanges = lazy(() => import('@nb/app/(dashboard)/events/app-changes/p
 const NbNetbirdEvents = lazy(() => import('@nb/app/(dashboard)/events/audit/page'));
 const NbIpHistory = lazy(() => import('@nb/app/(dashboard)/events/ip-history/page'));
 const NbNotifications = lazy(() => import('@nb/app/(dashboard)/events/notifications/page'));
+const NbTenants = lazy(() => import('@nb/app/(dashboard)/(cloud)/tenants/page'));
+const NbFleetReport = lazy(() => import('@nb/app/(dashboard)/(cloud)/tenants/fleet-report/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
 const AccessManagement = lazy(() => import('@/pages/AccessManagement'));
 const Troubleshoot = lazy(() => import('@/pages/Troubleshoot'));
 const RemoteAccess = lazy(() => import('@/pages/RemoteAccess'));
-const Tenants = lazy(() => import('@/pages/Tenants'));
 
 // Admin-only pages: non-admins are bounced. `tenantAdmin` lets a Tenant Support holder
 // through WHILE managing a tenant (server treats them as admin there); outside tenant mode
@@ -136,6 +137,8 @@ export default function App() {
         <Route path="events/audit" element={<PermRoute perm="audit.view"><NbNetbirdEvents /></PermRoute>} />
         <Route path="events/ip-history" element={<PermRoute perm="audit.view"><NbIpHistory /></PermRoute>} />
         <Route path="events/notifications" element={<PermRoute perm="audit.view"><MainAccountOnly><NbNotifications /></MainAccountOnly></PermRoute>} />
+        <Route path="tenants" element={<TenantSafeRoute><AdminRoute><NbTenants /></AdminRoute></TenantSafeRoute>} />
+        <Route path="tenants/fleet-report" element={<TenantSafeRoute><AdminRoute><NbFleetReport /></AdminRoute></TenantSafeRoute>} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
@@ -155,7 +158,6 @@ export default function App() {
         <Route path="access-requests" element={<Navigate to="/access?section=requests" replace />} />
         <Route path="access-review" element={<Navigate to="/access?section=review" replace />} />
         <Route path="cleanup" element={<Navigate to="/operations?tab=cleanup" replace />} />
-        <Route path="tenants" element={<TenantSafeRoute><AdminRoute><Tenants /></AdminRoute></TenantSafeRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

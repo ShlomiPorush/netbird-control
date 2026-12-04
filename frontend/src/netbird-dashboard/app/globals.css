@@ -1,4 +1,4 @@
-/* Modified by netbird-control on 2026-12-01. See NOTICE.md. */
+/* Modified by netbird-control on 2026-12-03. See NOTICE.md. */
 @plugin 'tailwindcss-animate';
 
 @theme {
@@ -423,15 +423,9 @@
 
 
 .table-fixed-scroll {
-    display: table;
+    display: block;
     position: relative;
     width: 100%;
-}
-
-@media (max-width: 47.99rem) {
-    .table-fixed-scroll {
-        display: block;
-    }
 }
 
 .webkit-scroll{

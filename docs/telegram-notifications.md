@@ -47,7 +47,7 @@ Which account a message uses is decided by **who is acting**: the tenant's own e
 
 **Boundary:** only **app-audit** events (and the access-review scheduler alerts) mirror to main. A tenant's **NetBird/webhook event notifications** and its **security/anomaly alerts** go **solely to the tenant's own Telegram** - they are never mirrored. The approvals **callback webhook** (Approve/Deny buttons) remains a **main-account** feature.
 
-Bot tokens - main and per-tenant - are write-only secrets: never returned by the config API and excluded from settings export/backup.
+Bot tokens - main and per-tenant - are write-only secrets: never returned by the config API and left out of the settings export. The internal encrypted backup includes them, because it holds every app setting.
 
 ## Proactive alerts & digests
 
