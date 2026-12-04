@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
-import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, History, KeyRound, Loader2, MonitorSmartphone, X } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, History, KeyRound, MonitorSmartphone, X } from 'lucide-react';
 import Badge, { type BadgeVariants } from '@nb/components/Badge';
 import Button from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
@@ -21,7 +21,7 @@ import { NbScope } from '@/components/layout/NbScope';
 import { DurationChoices } from '@/components/access/DurationChoices';
 import { TARGET_META, TargetChips } from '@/components/access/targets';
 import { TargetSearch } from '@/components/access/TargetSearch';
-import { FLOW_BUTTON, FLOW_TEXTAREA, FlowCard, FlowField, FlowTile, NB_SCOPE, NbControls } from '@/components/remote/flow';
+import { FLOW_BUTTON, FLOW_TEXTAREA, FlowCard, FlowField, FlowLoading, FlowTile, NB_SCOPE, NbControls } from '@/components/remote/flow';
 import { DEFAULT_DURATION, type DurationState } from '@/lib/duration';
 import { formatMaybeDate } from '@/lib/logfmt';
 import {
@@ -63,6 +63,7 @@ function RequestAccessPage() {
   const [bypassFor, setBypassFor] = useState<Peer | null>(null);
   const [showStale, setShowStale] = useState(false);
   const [showRequests, setShowRequests] = useState(false);
+  const [revokeError, setRevokeError] = useState('');
 
   useEffect(() => {
     if (presetTarget && searchParams.has('type')) setSearchParams({}, { replace: true });
@@ -111,8 +112,9 @@ function RequestAccessPage() {
       confirmText: 'Revoke Bypass',
     });
     if (!ok) return;
+    setRevokeError('');
     try { await revokeBypass.mutateAsync(p.id); }
-    catch (err) { await confirm({ title: 'Failed to Remove the Bypass', message: (err as Error).message, confirmText: 'OK' }); }
+    catch (err) { setRevokeError((err as Error).message); }
   };
 
   const blockedRow = (p: Peer) => (
@@ -153,6 +155,14 @@ function RequestAccessPage() {
                 revoking={revokeBypass.isPending}
               />
             ))}
+            {revokeError && (
+              <div role="alert">
+                <Callout variant="error">
+                  <div className="font-medium">Failed to Remove the Bypass</div>
+                  {revokeError}
+                </Callout>
+              </div>
+            )}
           </div>
         )}
 
@@ -314,7 +324,7 @@ function RequestItem({ request: r, confirming, busy, onAsk, onBack, onConfirm }:
         <div className="shrink-0 flex items-center gap-1.5">
           <Badge variant={STATUS_VARIANT[r.status]}>{ucLabel(r.status)}</Badge>
           {r.status === 'pending' && !confirming && (
-            <Button key="cancel-ask" ref={askRef} variant="secondary" size="xs" onClick={onAsk} title="Cancel Request" aria-label="Cancel Request"
+            <Button key="cancel-ask" ref={askRef} variant="secondary" size="xs" onClick={onAsk} disabled={busy} title="Cancel Request" aria-label="Cancel Request"
               className="h-8! w-8! px-0! py-0! hover:text-red-500!">
               <Ban size={15} />
             </Button>
@@ -347,19 +357,32 @@ const STATUS_FILTER_OPTIONS = [
   ...REQUEST_STATUSES.map((s) => ({ value: s, label: ucLabel(s) })),
 ];
 
-function SidePanel({ icon, title, description, onClose, children }: {
+function useReturnFocusToOpener() {
+  const [opener] = useState(() => document.activeElement);
+  return (event: Event) => {
+    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+      event.preventDefault();
+      opener.focus();
+    }
+  };
+}
+
+function SidePanel({ icon, title, description, busy, onClose, children }: {
   icon: ReactNode;
   title: string;
   description?: string;
+  busy: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
+  const returnFocus = useReturnFocusToOpener();
   return (
-    <Modal open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Modal open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <ModalPortal>
         <ModalOverlay className="md:py-0" style={{ scrollbarGutter: 'auto' }}>
           <DialogPrimitive.Content
             aria-describedby={undefined}
+            onCloseAutoFocus={returnFocus}
             className="relative ml-auto flex h-dvh w-full flex-col border-l border-nb-gray-900 bg-white shadow-2xl focus:outline-none motion-safe:animate-slide-in-right sm:max-w-[440px] sm:rounded-l-2xl dark:bg-nb-gray"
           >
             <VisuallyHidden asChild>
@@ -368,6 +391,7 @@ function SidePanel({ icon, title, description, onClose, children }: {
             <ModalHeader icon={icon} title={title} description={description} color="netbird" className="border-b border-nb-gray-900 px-6 pt-6 pb-5 pr-12" />
             <DialogPrimitive.Close
               aria-label="Close dialog"
+              disabled={busy}
               className="absolute right-4 top-4 z-10 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-neutral-950 focus:ring-offset-2 dark:ring-offset-neutral-950 dark:focus:ring-neutral-300"
             >
               <X className="h-4 w-4" />
@@ -401,18 +425,20 @@ function MyRequestsPanel({ requests, loading, onClose }: { requests: AccessReque
   );
 
   return (
-    <SidePanel icon={<History size={18} />} title="My Requests" description={loading ? undefined : `${requests.length} request${requests.length === 1 ? '' : 's'}`} onClose={onClose}>
+    <SidePanel icon={<History size={18} />} title="My Requests" description={loading ? undefined : `${requests.length} request${requests.length === 1 ? '' : 's'}`} busy={cancelling} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <div className="w-full sm:w-48">
-          <SelectDropdown value={status} onChange={pickStatus} options={STATUS_FILTER_OPTIONS} />
+          <SelectDropdown value={status} onChange={pickStatus} options={STATUS_FILTER_OPTIONS} showSearch />
         </div>
         {cancelError && (
-          <Callout variant="error">
-            <div className="font-medium">Failed to Cancel the Request</div>
-            {cancelError}
-          </Callout>
+          <div role="alert">
+            <Callout variant="error">
+              <div className="font-medium">Failed to Cancel the Request</div>
+              {cancelError}
+            </Callout>
+          </div>
         )}
-        {loading ? <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-nb-gray-400" /></div> : !requests.length ? (
+        {loading ? <FlowLoading /> : !requests.length ? (
           <div className="py-4 text-center text-sm text-nb-gray-400">You haven&apos;t requested access yet.</div>
         ) : !shown.length ? (
           <div className="py-4 text-center text-sm text-nb-gray-400">No requests with this status.</div>
@@ -443,6 +469,8 @@ function BypassModal({ peer, onClose }: { peer: Peer; onClose: () => void }) {
   const [duration, setDuration] = useState<DurationState>(DEFAULT_DURATION);
   const [tempDevice, setTempDevice] = useState(false);
   const [error, setError] = useState('');
+  const returnFocus = useReturnFocusToOpener();
+  const busy = create.isPending;
 
   const submit = async () => {
     if (!reason.trim()) { setError(isExtension ? 'Please explain why more time is needed.' : 'Please explain why this device should be bypassed.'); return; }
@@ -460,8 +488,8 @@ function BypassModal({ peer, onClose }: { peer: Peer; onClose: () => void }) {
   };
 
   return (
-    <Modal open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <ModalContent maxWidthClass="max-w-[560px]">
+    <Modal open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <ModalContent maxWidthClass="max-w-[560px]" onCloseAutoFocus={returnFocus}>
         <ModalHeader
           icon={<MonitorSmartphone size={18} />}
           title={isExtension ? 'Request Bypass Extension' : 'Request Device Bypass'}
@@ -511,9 +539,9 @@ function BypassModal({ peer, onClose }: { peer: Peer; onClose: () => void }) {
         <ModalFooter className="items-center">
           <div className="flex w-full justify-end gap-3">
             <ModalClose asChild>
-              <Button variant="secondary" size="xs">Cancel</Button>
+              <Button variant="secondary" size="xs" disabled={busy}>Cancel</Button>
             </ModalClose>
-            <Button variant="primary" size="xs" onClick={submit} disabled={create.isPending || !reason.trim()}>{create.isPending ? 'Submitting...' : 'Submit Request'}</Button>
+            <Button variant="primary" size="xs" onClick={submit} disabled={busy || !reason.trim()}>{busy ? 'Submitting...' : 'Submit Request'}</Button>
           </div>
         </ModalFooter>
       </ModalContent>

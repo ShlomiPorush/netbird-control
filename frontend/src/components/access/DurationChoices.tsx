@@ -58,6 +58,7 @@ export function DurationChoices({ value, onChange }: { value: DurationState; onC
                   value={split.unit}
                   onChange={(v) => set({ minutes: split.value * UNIT_MIN[v as DurationUnit] })}
                   options={DURATION_UNIT_OPTIONS}
+                  showSearch
                 />
               </div>
             </div>
