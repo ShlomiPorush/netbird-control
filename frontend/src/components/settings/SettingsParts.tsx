@@ -1,12 +1,73 @@
-import { useId, useMemo, type ReactNode, type SetStateAction } from 'react';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useId, useMemo, useState, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { Check, Copy, Eye, EyeOff, Loader2 } from 'lucide-react';
+import Button from '@nb/components/Button';
 import { Checkbox } from '@nb/components/Checkbox';
 import { Input } from '@nb/components/Input';
+import useCopyToClipboard from '@nb/hooks/useCopyToClipboard';
+import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
+import ModalHeader from '@nb/components/modal/ModalHeader';
 import { PeerGroupSelector } from '@nb/components/PeerGroupSelector';
 import { ToggleSwitch } from '@nb/components/ToggleSwitch';
 import type { Group } from '@nb/interfaces/Group';
 import { cn } from '@nb/utils/helpers';
 import { mergeSelection, resolvedIds } from '@/lib/settingsView';
+
+export function SettingsModal({ title, description, icon, busy = false, onClose, footer, footerNote, children, keepOnOutsideClick, returnFocus, maxWidthClass = 'max-w-xl', testId }: {
+  title: string;
+  description?: ReactNode;
+  icon: ReactNode;
+  busy?: boolean;
+  onClose: () => void;
+  footer: ReactNode;
+  footerNote?: ReactNode;
+  children: ReactNode;
+  keepOnOutsideClick?: boolean;
+  returnFocus?: RefObject<HTMLElement | null>;
+  maxWidthClass?: string;
+  testId?: string;
+}) {
+  const [opener] = useState(() => document.activeElement);
+  return (
+    <Modal open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <ModalContent
+        maxWidthClass={maxWidthClass}
+        data-testid={testId}
+        onInteractOutside={keepOnOutsideClick ? (e) => e.preventDefault() : undefined}
+        onCloseAutoFocus={(e) => {
+          const target = returnFocus?.current ?? opener;
+          if (target instanceof HTMLElement && target !== document.body && target.isConnected) {
+            e.preventDefault();
+            target.focus();
+          }
+        }}
+      >
+        <ModalHeader icon={icon} title={title} description={description ?? ''} color="netbird" />
+        <div className="px-8 pb-6 flex flex-col gap-4 min-w-0">{children}</div>
+        <ModalFooter className="items-center">
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center">
+            {footerNote && <div className="min-w-0 sm:mr-auto">{footerNote}</div>}
+            <div className="flex flex-wrap items-center justify-end gap-3 sm:ml-auto">{footer}</div>
+          </div>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
+
+export function ShownOnceValue({ label, value, copyLabel = 'Copy' }: { label?: ReactNode; value: string; copyLabel?: string }) {
+  const [, copy, copied] = useCopyToClipboard<HTMLButtonElement>(value);
+  return (
+    <div className="rounded-md border border-nb-gray-900 bg-nb-gray-930/40 p-3">
+      {label && <div className="text-[0.8rem] text-nb-gray-400 mb-1.5">{label}</div>}
+      <div className="flex items-start gap-2">
+        <code className="min-w-0 flex-1 break-all text-sm text-nb-gray-100">{value}</code>
+        <Button variant="secondary" size="xs" className="!px-2.5 shrink-0" onClick={() => void copy()} title={copyLabel} aria-label={copyLabel}>
+          {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 export function SettingsLoading() {
   return (

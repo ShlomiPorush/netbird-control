@@ -62,8 +62,6 @@ const SECTIONS: Record<SettingsSection, ComponentType> = {
   backup: BackupRestore,
 };
 
-const LEGACY_SECTIONS = new Set<SettingsSection>(["remote-access", "api-keys", "backup"]);
-
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const inTenantMode = !!getTenantMode();
@@ -115,13 +113,7 @@ export default function SettingsPage() {
                 <Breadcrumbs.Item label={s.label} icon={<Icon size={13} />} active />
               </Breadcrumbs>
               <h1 className="mb-2">{s.label}</h1>
-              {LEGACY_SECTIONS.has(s.key) ? (
-                <div className="nb-legacy">
-                  <Section />
-                </div>
-              ) : (
-                <Section />
-              )}
+              <Section />
             </div>
           </Tabs.Content>
         );

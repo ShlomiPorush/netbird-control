@@ -12,40 +12,6 @@ import {
 import type { NetbirdNbSettings } from '@/lib/types';
 import { SettingsPanel, SubPanel, ToggleRow } from './SettingsParts';
 
-export function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn('relative h-5 w-9 rounded-full transition-colors shrink-0',
-        checked ? 'bg-netbird' : 'bg-nb-gray-300 dark:bg-nb-gray-700',
-        disabled && 'opacity-50 cursor-not-allowed')}
-    >
-      <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all', checked ? 'left-[18px]' : 'left-0.5')} />
-    </button>
-  );
-}
-
-export function SettingRow({ title, help, checked, onChange, disabled, children }: {
-  title: ReactNode; help?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; children?: ReactNode;
-}) {
-  return (
-    <div className={cn('py-3.5 first:pt-0 last:pb-0', disabled && 'opacity-50')}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-sm font-medium text-nb-gray-700 dark:text-nb-gray-200">{title}</div>
-          {help && <p className="text-[0.72rem] text-nb-gray-500 mt-0.5">{help}</p>}
-        </div>
-        <div className="pt-0.5"><Toggle checked={checked} onChange={onChange} disabled={disabled} /></div>
-      </div>
-      {children && <div className="mt-3">{children}</div>}
-    </div>
-  );
-}
-
 export function TagInput({ values, onChange, disabled, placeholder }: {
   values: string[]; onChange: (v: string[]) => void; disabled?: boolean; placeholder?: string;
 }) {

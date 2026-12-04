@@ -6,8 +6,12 @@ import {
   hostnameCollisionValue, insertToken, isTenantEndpoint, jwtClaim, mergeSelection, mfaPatch, movedSettingsTab, nonNegative,
   notifEndpoint, permissionsPayload, resolvedIds, retentionHint, retentionWarn, sessionExpiryPatch, silenceDraft, smtpPayload,
   telegramPayload, telegramTopicNames, toggleDay, trafficEventsPatch, typedSecret, visibleSections, workEndOption, workEndValue,
+  browserFilesPatch, browserSaveError, CREATE_DEFAULTS, crChanged, crInUse, crStatus, dateOf, deviceCount, digits, expiryToSend, exportResultText,
+  fmtBytes, gatewayState, hostKeysPayload, importConfirmText, importResultText, inRange, keyStatus, passphraseError, passphraseResultText,
+  remoteSaveError, remoteSavedText, remoteSavePayload, replaceDraft, restoreResultText, validStartPage,
 } from '../src/lib/settingsView.ts';
 import type { AppConfig, FeaturePermUser } from '../src/lib/types.ts';
+import type { ApiKey, BrowserStatus, RemoteAccessConfig } from '../src/lib/remoteAccess.ts';
 
 test('a tenant only reaches its four sections and opens on Webhook', () => {
   assert.deepEqual(visibleSections(true, true), ['netbird-settings', 'webhook', 'telegram', 'retention']);
@@ -207,4 +211,120 @@ test('security helpers match the old inline rules', () => {
   assert.equal(edrDays('900'), 365);
   const free = freeOs([{ os: 'ios', durationDays: null }], [{ value: 'ios' as const }, { value: 'linux' as const }]);
   assert.deepEqual(free, [{ value: 'linux' }]);
+});
+
+const remoteForm = (createResources = CREATE_DEFAULTS) => ({
+  enabled: true, allowAll: false, guacdHost: 'guacd', guacdPort: 4822, namesGuacdHost: 'guacd-names', namesGuacdPort: 4823,
+  networks: ['n1'], maxSessionsPerUser: 2, maxSessionsTotal: 20, idleTimeoutMin: 30, maxDurationHours: 8, holdHours: 10,
+  clipboard: true, rdp: { colorDepth: 32 }, ssh: { fontSize: 14, colorScheme: 'gray-black' }, createResources,
+}) as unknown as RemoteAccessConfig;
+
+test('Remote Access sends launch link settings only when they changed', () => {
+  const saved = { ...CREATE_DEFAULTS, networkId: 'n1', profileId: 3, max: 50 };
+  assert.equal(crChanged({ ...saved, networkId: 'other', groupId: 'g' }, saved), false);
+  assert.equal(crChanged({ ...saved, max: 40 }, saved), true);
+  assert.equal(crChanged(CREATE_DEFAULTS, null), false);
+  assert.equal('createResources' in remoteSavePayload(remoteForm(saved), [], saved), false);
+  const body = remoteSavePayload(remoteForm({ ...saved, enabled: true }), [], saved);
+  assert.deepEqual(body.createResources, { enabled: true, profileId: 3, max: 50 });
+  assert.equal(body.guacdPort, 4822);
+  assert.deepEqual(body.networks, ['n1']);
+});
+
+test('SSH host keys drop blank rows and trim the rest', () => {
+  assert.deepEqual(hostKeysPayload([{ address: ' 10.0.0.5 ', key: ' k1 ' }, { address: '', key: 'k2' }, { address: 'h', key: ' ' }]), { '10.0.0.5': 'k1' });
+});
+
+test('a 502 means saved with NetBird behind; any other status is a refusal', () => {
+  assert.deepEqual(remoteSaveError(400, 'Bad value.'), { text: 'Bad value.', refused: true });
+  assert.deepEqual(remoteSaveError(502, 'Sync failed.'), { text: 'Sync failed. The settings were saved; NetBird was not fully updated.', refused: false });
+  assert.deepEqual(remoteSaveError(null, ''), { text: 'Saving failed.', refused: false });
+  assert.deepEqual(browserSaveError(502, 'Sync failed.'), { text: 'Sync failed. The setting was saved; NetBird was not fully updated.', refused: false });
+  assert.deepEqual(browserSaveError(null, ''), { text: "The setting couldn't be saved. Try again.", refused: false });
+  assert.equal(remoteSavedText(2), 'Saved. NetBird updated: 2 server(s) taken off the gateways.');
+  assert.equal(remoteSavedText(0), 'Saved.');
+});
+
+test('launch link status and servers in use', () => {
+  assert.equal(crStatus(null), 'Not Set Up');
+  assert.equal(crStatus({ ...CREATE_DEFAULTS, networkId: 'n1' }), 'Not Set Up');
+  assert.equal(crStatus({ ...CREATE_DEFAULTS, networkId: 'n1', profileId: 2 }), 'Off');
+  assert.equal(crStatus({ ...CREATE_DEFAULTS, networkId: 'n1', profileId: 2, enabled: true }), 'On');
+  assert.equal(crInUse([{ state: 'created' }, { state: 'kept' }, { state: 'removed' }, { state: 'creating' }, { state: 'unknown' }] as never), 4);
+  assert.equal(digits('1a2'), 12);
+  assert.equal(digits(''), 0);
+});
+
+test('Remote Browser fields and gateway state', () => {
+  assert.deepEqual(browserFilesPatch(false, true), { files: false, transfer: false });
+  assert.deepEqual(browserFilesPatch(true, true), { files: true, transfer: true });
+  assert.equal(inRange('5', { min: 1, max: 50 }), true);
+  assert.equal(inRange('0', { min: 1, max: 50 }), false);
+  assert.equal(inRange('', { min: 1, max: 50 }), false);
+  assert.equal(validStartPage(''), true);
+  assert.equal(validStartPage('https://portal.example.com'), true);
+  assert.equal(validStartPage('ftp://example.com'), false);
+  assert.equal(validStartPage('https://user@example.com'), false);
+  assert.equal(gatewayState(undefined, true).label, 'Checking...');
+  assert.equal(gatewayState(undefined, false).label, 'Status Unavailable');
+  const st = { enrolled: true, online: true, ready: false, reason: 'Starting' } as BrowserStatus;
+  assert.deepEqual(gatewayState(st, false), { tone: 'warn', label: 'Not Ready', detail: 'Starting' });
+  assert.equal(gatewayState({ ...st, ready: true }, false).tone, 'ok');
+  assert.equal(deviceCount(1), '1 device');
+  assert.equal(deviceCount(3), '3 devices');
+});
+
+const apiKey = (patch: Partial<ApiKey>): ApiKey => ({
+  id: 1, name: 'Customer File', prefix: 'p', scopes: ['remote-access:launch'], allowedIps: ['203.0.113.10'], createdBy: '', createdAt: '2026-01-01T00:00:00Z',
+  expiresAt: null, lastUsedAt: null, lastUsedIp: '', revokedAt: null, revokedBy: '', ...patch,
+});
+
+test('replacing a key keeps its exact expiry until the date is touched', () => {
+  const now = Date.parse('2026-06-01T12:00:00Z');
+  const expiresAt = '2026-09-30T20:59:59.000Z';
+  const d = { name: 'n', scopes: [], allowedIps: '', expiresAt: '', ...replaceDraft(apiKey({ expiresAt }), now) };
+  assert.equal(d.allowedIps, '203.0.113.10');
+  assert.equal(d.expiresAt, dateOf(expiresAt, now));
+  assert.equal(expiryToSend(d), expiresAt);
+  const touched = { ...d, expiresAt: '2026-10-15', expiryTouched: true };
+  assert.equal(expiryToSend(touched), new Date('2026-10-15T23:59:59').toISOString());
+  assert.equal(expiryToSend({ ...d, expiresAt: '', expiryTouched: true }), null);
+});
+
+test('replacing an expired key starts with no expiry', () => {
+  const now = Date.parse('2026-06-01T12:00:00Z');
+  const d = { name: 'n', scopes: [], allowedIps: '', expiresAt: '', ...replaceDraft(apiKey({ expiresAt: '2026-05-01T00:00:00Z' }), now) };
+  assert.equal(d.expiresAt, '');
+  assert.equal(d.keepExpiry, undefined);
+  assert.equal(expiryToSend(d), null);
+});
+
+test('key status', () => {
+  const now = Date.parse('2026-06-01T12:00:00Z');
+  assert.equal(keyStatus(apiKey({ revokedAt: '2026-05-01T00:00:00Z' }), now).label, 'Revoked');
+  assert.equal(keyStatus(apiKey({ expiresAt: '2026-05-01T00:00:00Z' }), now).label, 'Expired');
+  assert.equal(keyStatus(apiKey({ expiresAt: '2026-07-01T00:00:00Z' }), now).label, 'Active');
+});
+
+test('passphrase rules', () => {
+  const long = 'x'.repeat(12);
+  assert.equal(passphraseError({ next: 'x'.repeat(11), confirm: 'x'.repeat(11), current: '', needCurrent: false }), 'Passphrase must be at least 12 characters.');
+  assert.equal(passphraseError({ next: long, confirm: 'y'.repeat(12), current: '', needCurrent: false }), 'Passphrases do not match.');
+  assert.equal(passphraseError({ next: long, confirm: long, current: '', needCurrent: true }), 'Enter your current passphrase.');
+  assert.equal(passphraseError({ next: long, confirm: long, current: 'z'.repeat(12), needCurrent: true }), '');
+  assert.equal(passphraseResultText('set'), 'Encryption passphrase set.');
+  assert.equal(passphraseResultText('changed'), 'Passphrase changed.');
+});
+
+test('backup texts', () => {
+  assert.equal(fmtBytes(500), '500 B');
+  assert.equal(fmtBytes(2048), '2.0 KB');
+  assert.equal(fmtBytes(3 * 1024 * 1024), '3.0 MB');
+  assert.equal(exportResultText({ settings: { a: '1', b: '2' }, tables: { t: [1, 2, 3] } }), 'Exported 2 settings plus 3 configuration rows.');
+  assert.ok(importConfirmText(4, true, 'b.json').includes('are REPLACED'));
+  assert.ok(!importConfirmText(4, false, 'b.json').includes('REPLACED'));
+  assert.ok(importConfirmText(4, false, 'b.json').startsWith('Overwrite the current configuration with 4 settings from "b.json"?'));
+  assert.equal(importResultText({ imported: 3, tables: { t: 5 }, skipped: { t: 1 }, skippedSettings: [{ key: 'k', reason: 'unknown' }] }),
+    'Restored 3 settings plus 5 configuration rows (1 malformed rows skipped) - applied immediately. Skipped: k (unknown).');
+  assert.equal(restoreResultText({ settings: 2, tables: { a: 1, b: 2 } }), 'Restored 2 settings plus 3 configuration rows - applied immediately.');
 });

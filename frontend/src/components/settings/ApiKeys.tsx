@@ -1,59 +1,35 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, ExternalLink, KeyRound, Plus, TriangleAlert } from 'lucide-react';
-import { ApiError } from '@/lib/api';
-import { apiKeysApi, type ApiKey } from '@/lib/remoteAccess';
-import { formatTimestamp } from '@/lib/logfmt';
+import Button from '@nb/components/Button';
+import { Callout } from '@nb/components/Callout';
+import { Input } from '@nb/components/Input';
+import { Textarea } from '@nb/components/Textarea';
+import { FormField } from '@/components/access/AccessFormParts';
+import { SmallBadge } from '@/components/access/AccessCells';
 import { useConfirm } from '@/contexts/ConfirmContext';
-import { Badge, Button, Checkbox, CopyButton, EmptyState, Field, Input, LoadingState, Modal, Textarea } from '@/components/ui';
-
-// Settings -> API Keys: keys other systems use to call the public API (/api/v1). A key is shown
-// once when it is created; only its first characters are kept for telling keys apart.
+import { ApiError } from '@/lib/api';
+import { formatTimestamp } from '@/lib/logfmt';
+import { apiKeysApi, type ApiKey } from '@/lib/remoteAccess';
+import { expiryToSend, keyStatus, localDay, replaceDraft, type KeyDraft } from '@/lib/settingsView';
+import { CheckRow, Intro, SettingsLoading, SettingsModal, ShownOnceValue } from './SettingsParts';
 
 const SCOPE_NAMES: Record<string, string> = { 'remote-access:launch': 'Open Remote Sessions', 'remote-access:create-resource': 'Create Missing Resources' };
-// Ticked on a new key; the others are chosen on purpose.
 const DEFAULT_SCOPES = ['remote-access:launch'];
-
-// Replace = a new key with the old key's settings. keepExpiry: the old key's exact expiry, sent as
-// it is unless the admin changes the date (the server refuses it if it has passed meanwhile).
-type Draft = { name: string; scopes: string[]; allowedIps: string; expiresAt: string; replaces?: ApiKey; keepExpiry?: string; expiryTouched?: boolean };
-
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-// The expiry's day as the date field shows it (local). A past expiry is dropped: the form accepts
-// only today or later.
-function dateOf(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime()) || d.getTime() <= Date.now()) return '';
-  return localDay(d);
-}
-
-function expiryToSend(d: Draft): string | null {
-  if (d.keepExpiry && !d.expiryTouched) return d.keepExpiry;
-  return d.expiresAt ? new Date(`${d.expiresAt}T23:59:59`).toISOString() : null;
-}
-
-function status(k: ApiKey): { label: string; tone: 'green' | 'gray' | 'red' } {
-  if (k.revokedAt) return { label: 'Revoked', tone: 'gray' };
-  if (k.expiresAt && new Date(k.expiresAt).getTime() <= Date.now()) return { label: 'Expired', tone: 'red' };
-  return { label: 'Active', tone: 'green' };
-}
+const FORM_ID = 'api-key-form';
 
 export function ApiKeys() {
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<KeyDraft | null>(null);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<{ key: string; name: string; replaces?: ApiKey } | null>(null);
-  // A sign-in that ends while the new key is on screen takes the page to the sign-in like
-  // anywhere else: the key is then lost (create another, and revoke the lost one in the list).
+  const opener = useRef<HTMLElement | null>(null);
   const list = useQuery({ queryKey: ['api-keys'], queryFn: apiKeysApi.list });
 
   const create = useMutation({
-    mutationFn: (d: Draft) => apiKeysApi.create({ name: d.name.trim(), scopes: d.scopes, allowedIps: d.allowedIps, expiresAt: expiryToSend(d) }),
-    onSuccess: (out, d) => { setDraft(null); setCreated({ key: out.key, name: out.apiKey.name, replaces: d.replaces }); },
-    onError: (e) => setError(e instanceof ApiError ? e.message : "The key couldn't be created. Try again."),
+    mutationFn: (d: KeyDraft) => apiKeysApi.create({ name: d.name.trim(), scopes: d.scopes, allowedIps: d.allowedIps, expiresAt: expiryToSend(d) }),
+    gcTime: 0,
     onSettled: () => qc.invalidateQueries({ queryKey: ['api-keys'] }),
   });
   const revoke = useMutation({
@@ -61,18 +37,29 @@ export function ApiKeys() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['api-keys'] }),
   });
 
-  if (list.isLoading) return <LoadingState />;
-  if (!list.data) return <p className="text-sm text-red-500">The API keys could not be loaded.</p>;
+  if (list.isLoading) return <SettingsLoading />;
+  if (!list.data) return <Callout variant="error">The API keys could not be loaded.</Callout>;
   const { keys, scopes, trustProxy } = list.data;
 
-  const open = (d?: Partial<Draft>) => { setError(''); setDraft({ name: '', scopes: scopes.map((s) => s.id).filter((id) => DEFAULT_SCOPES.includes(id)), allowedIps: '', expiresAt: '', ...d }); };
-  // The expiry's day is worked out once, so the field and the exact value always agree.
-  const replace = (k: ApiKey) => {
-    const day = dateOf(k.expiresAt);
-    open({ name: k.name, scopes: k.scopes, allowedIps: k.allowedIps.join('\n'), expiresAt: day, keepExpiry: day ? k.expiresAt || undefined : undefined, replaces: k });
+  const open = (d?: Partial<KeyDraft>) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setError('');
+    setDraft({ name: '', scopes: scopes.map((s) => s.id).filter((id) => DEFAULT_SCOPES.includes(id)), allowedIps: '', expiresAt: '', ...d });
   };
-  const closeCreated = () => setCreated(null);
-  const submit = (e: FormEvent) => { e.preventDefault(); if (draft) create.mutate(draft); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!draft || create.isPending) return;
+    const d = draft;
+    setError('');
+    create.mutateAsync(d).then(
+      (out) => {
+        setDraft(null);
+        setCreated({ key: out.key, name: out.apiKey.name, replaces: d.replaces });
+        create.reset();
+      },
+      (err) => setError(err instanceof ApiError ? err.message : "The key couldn't be created. Try again."),
+    );
+  };
   const askRevoke = async (k: ApiKey) => {
     const ok = await confirm({
       title: 'Revoke This Key?',
@@ -88,39 +75,43 @@ export function ApiKeys() {
         className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-netbird hover:underline">
         <BookOpen size={15} /> API Documentation <ExternalLink size={13} />
       </a>
-      <p className="text-nb-gray-500 text-sm mb-5">
+      <Intro>
         Keys let another system, such as the customer file, call the NetBird Control API. Each key can do only what its permissions allow.
         Creating and revoking a key, and every connection link a key makes or that is opened, are recorded in the audit log.
         The key is shown once when you create it, so store it in that system's secret store.
-      </p>
+      </Intro>
 
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="font-semibold text-nb-gray-900 dark:text-nb-gray-50">Keys</h3>
-        <Button variant="primary" size="sm" onClick={() => open()}><Plus size={15} /> Create Key</Button>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h2 className="text-base font-semibold text-nb-gray-100">Keys</h2>
+        <Button variant="primary" size="xs" onClick={() => open()} disabled={revoke.isPending}><Plus size={15} /> Create Key</Button>
       </div>
 
       {keys.length === 0 ? (
-        <EmptyState icon={<KeyRound size={22} />} title="No API Keys Yet" hint="Create a key for each system that calls the API." />
+        <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-nb-gray-800 px-4 py-10 text-center">
+          <KeyRound size={22} className="text-nb-gray-500" />
+          <div className="text-sm font-medium text-nb-gray-200">No API Keys Yet</div>
+          <div className="text-sm text-nb-gray-400">Create a key for each system that calls the API.</div>
+        </div>
       ) : (
         <div className="flex flex-col gap-2">
           {keys.map((k) => {
-            const st = status(k);
+            const st = keyStatus(k);
             return (
-              <div key={k.id} className="rounded-lg border border-nb-gray-200 dark:border-nb-gray-800 p-4">
+              <div key={k.id} className="rounded-lg border border-nb-gray-900 bg-nb-gray-940/40 p-4 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-nb-gray-900 dark:text-nb-gray-50">{k.name}</span>
-                  <code className="text-[0.75rem] text-nb-gray-500">{k.prefix}…</code>
-                  <Badge tone={st.tone}>{st.label}</Badge>
+                  <span className="font-semibold text-nb-gray-100 break-all">{k.name}</span>
+                  <code className="text-[0.75rem] text-nb-gray-400">{k.prefix}...</code>
+                  <SmallBadge variant={st.tone}>{st.label}</SmallBadge>
                   {!k.revokedAt && (
                     <div className="ml-auto flex gap-2">
-                      <Button size="sm" onClick={() => replace(k)}>Replace</Button>
-                      <Button size="sm" variant="danger" onClick={() => void askRevoke(k)} disabled={revoke.isPending}>Revoke</Button>
+                      <Button variant="secondary" size="xs" onClick={() => open(replaceDraft(k))} disabled={revoke.isPending}>Replace</Button>
+                      <Button variant="danger-outline" size="xs" onClick={() => void askRevoke(k)} disabled={revoke.isPending}>Revoke</Button>
                     </div>
                   )}
                 </div>
-                <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[0.8rem] text-nb-gray-600 dark:text-nb-gray-400">
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[0.8rem] text-nb-gray-400 min-w-0">
                   <span>Permissions: {k.scopes.map((s) => SCOPE_NAMES[s] || s).join(', ')}</span>
-                  <span>Allowed From: {k.allowedIps.length ? k.allowedIps.join(', ') : 'Any address'}</span>
+                  <span className="break-words">Allowed From: {k.allowedIps.length ? k.allowedIps.join(', ') : 'Any address'}</span>
                   <span>Created: {formatTimestamp(k.createdAt)}{k.createdBy ? ` by ${k.createdBy}` : ''}</span>
                   <span>Last Used: {k.lastUsedAt ? `${formatTimestamp(k.lastUsedAt)}${k.lastUsedIp ? ` from ${k.lastUsedIp}` : ''}` : 'Never'}</span>
                   <span>Expires: {k.expiresAt ? formatTimestamp(k.expiresAt) : 'Never'}</span>
@@ -132,64 +123,71 @@ export function ApiKeys() {
         </div>
       )}
 
-      <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.replaces ? 'Replace API Key' : 'Create API Key'}
-        subtitle={draft?.replaces ? `A new key with the same settings. "${draft.replaces.name}" keeps working until you revoke it, so you can move the other system to the new key first.` : undefined}
-        icon={<KeyRound size={18} />}
-        footer={<>
-          <Button onClick={() => setDraft(null)}>Cancel</Button>
-          <Button variant="primary" type="submit" form="api-key-form" disabled={create.isPending || !draft?.name.trim() || !draft?.scopes.length}>
-            {create.isPending ? 'Creating…' : draft?.replaces ? 'Create New Key' : 'Create Key'}
-          </Button>
-        </>}>
-        {draft && (
-          <form id="api-key-form" onSubmit={submit} className="flex flex-col gap-4">
-            <Field label="Name" hint="Which system uses this key, for example Customer File.">
+      {draft && (
+        <SettingsModal
+          title={draft.replaces ? 'Replace API Key' : 'Create API Key'}
+          description={draft.replaces ? `A new key with the same settings. "${draft.replaces.name}" keeps working until you revoke it, so you can move the other system to the new key first.` : undefined}
+          icon={<KeyRound size={18} />}
+          busy={create.isPending}
+          onClose={() => setDraft(null)}
+          returnFocus={opener}
+          testId="api-key-modal"
+          footer={(
+            <>
+              <Button variant="secondary" type="button" onClick={() => setDraft(null)} disabled={create.isPending}>Cancel</Button>
+              <Button variant="primary" type="submit" form={FORM_ID} disabled={create.isPending || !draft.name.trim() || !draft.scopes.length}>
+                {create.isPending ? 'Creating...' : draft.replaces ? 'Create New Key' : 'Create Key'}
+              </Button>
+            </>
+          )}
+        >
+          <form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4">
+            <FormField label="Name" help="Which system uses this key, for example Customer File.">
               <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={80} autoFocus required />
-            </Field>
-            <Field label="Permissions">
-              <div className="flex flex-col gap-2">
+            </FormField>
+            <FormField label="Permissions">
+              <div className="flex flex-col gap-3">
                 {scopes.map((s) => (
-                  <label key={s.id} className="flex items-start gap-2 text-sm text-nb-gray-700 dark:text-nb-gray-200">
-                    <Checkbox className="mt-0.5" checked={draft.scopes.includes(s.id)}
-                      onChange={(e) => setDraft({ ...draft, scopes: e.target.checked ? [...draft.scopes, s.id] : draft.scopes.filter((x) => x !== s.id) })} />
-                    <span><b>{SCOPE_NAMES[s.id] || s.id}</b><br /><span className="text-nb-gray-500">{s.label}</span></span>
-                  </label>
+                  <CheckRow key={s.id} checked={draft.scopes.includes(s.id)}
+                    onChange={(v) => setDraft({ ...draft, scopes: v ? [...draft.scopes, s.id] : draft.scopes.filter((x) => x !== s.id) })}
+                    title={SCOPE_NAMES[s.id] || s.id} help={s.label} />
                 ))}
               </div>
-            </Field>
-            <Field label="Allowed Addresses (Optional)"
-              hint={<>IP addresses or ranges (CIDR) the key may be used from, one per line. Empty: any address.
+            </FormField>
+            <FormField label="Allowed Addresses (Optional)"
+              help={<>IP addresses or ranges (CIDR) the key may be used from, one per line. Empty: any address.
                 {!trustProxy && <> Behind a reverse proxy, set TRUST_PROXY first, or every call seems to come from the proxy.</>}</>}>
               <Textarea value={draft.allowedIps} onChange={(e) => setDraft({ ...draft, allowedIps: e.target.value })} rows={2} placeholder="203.0.113.10" spellCheck={false} />
-            </Field>
-            <Field label="Expires (Optional)" hint="The key stops working at the end of this day. Empty: it never expires.">
+            </FormField>
+            <FormField label="Expires (Optional)" help="The key stops working at the end of this day. Empty: it never expires.">
               <Input type="date" value={draft.expiresAt} onChange={(e) => setDraft({ ...draft, expiresAt: e.target.value, expiryTouched: true })} min={localDay(new Date())} />
-            </Field>
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            </FormField>
+            {error && <Callout variant="error">{error}</Callout>}
           </form>
-        )}
-      </Modal>
+        </SettingsModal>
+      )}
 
-      <Modal open={!!created} onClose={closeCreated} title="Copy The New Key" icon={<KeyRound size={18} />}
-        footer={<Button variant="primary" onClick={closeCreated}>Done</Button>}>
-        {created && (
-          <div className="flex flex-col gap-3">
-            <p className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
-              <TriangleAlert size={16} className="shrink-0 mt-0.5" />
-              This is the only time the key for "{created.name}" is shown. Store it in the other system's secret store, not in its code or settings files.
+      {created && (
+        <SettingsModal
+          title="Copy The New Key"
+          icon={<KeyRound size={18} />}
+          onClose={() => setCreated(null)}
+          keepOnOutsideClick
+          returnFocus={opener}
+          testId="api-key-created"
+          footer={<Button variant="primary" onClick={() => setCreated(null)}>Done</Button>}
+        >
+          <Callout variant="warning" icon={<TriangleAlert size={16} className="shrink-0 relative top-[2px]" />}>
+            This is the only time the key for "{created.name}" is shown. Store it in the other system's secret store, not in its code or settings files.
+          </Callout>
+          {created.replaces && (
+            <p className="text-sm text-nb-gray-300">
+              Put the new key in the other system, then revoke the old key "{created.replaces.name}" in the list.
             </p>
-            {created.replaces && (
-              <p className="text-sm text-nb-gray-600 dark:text-nb-gray-300">
-                Put the new key in the other system, then revoke the old key "{created.replaces.name}" in the list.
-              </p>
-            )}
-            <div className="flex items-center gap-2 rounded-md border border-nb-gray-200 dark:border-nb-gray-700 bg-nb-gray-50 dark:bg-nb-gray-900 px-3 py-2">
-              <code className="flex-1 break-all text-[0.8rem] text-nb-gray-900 dark:text-nb-gray-100">{created.key}</code>
-              <CopyButton value={created.key} title="Copy Key" />
-            </div>
-          </div>
-        )}
-      </Modal>
+          )}
+          <ShownOnceValue value={created.key} copyLabel="Copy Key" />
+        </SettingsModal>
+      )}
     </div>
   );
 }
