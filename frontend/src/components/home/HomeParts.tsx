@@ -54,11 +54,11 @@ export function StatTile({ icon, label, value, sub, to, testId }: {
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <SquareIcon icon={icon} color="gray" size="small" />
-        <span className="text-sm text-nb-gray-400 group-hover:text-nb-gray-300 transition-colors truncate">{label}</span>
+        <span className="min-w-0 text-sm leading-tight text-nb-gray-400 group-hover:text-nb-gray-300 transition-colors">{label}</span>
       </div>
       <div className="min-w-0">
         <div className="text-2xl font-medium text-nb-gray-100 tabular-nums">{value}</div>
-        {sub && <div className="mt-0.5 text-xs text-nb-gray-400 truncate">{sub}</div>}
+        {sub && <div className="mt-0.5 text-xs text-nb-gray-400">{sub}</div>}
       </div>
     </Link>
   );
