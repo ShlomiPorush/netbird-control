@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import type { ColumnDef, FilterFn, SortingState, Table } from '@tanstack/react-table';
+import type { ColumnDef, FilterFn, SortingFn, SortingState, Table } from '@tanstack/react-table';
 import { Ban, KeyRound } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import Badge from '@nb/components/Badge';
@@ -35,6 +35,9 @@ const STATUS_FILTER_OPTIONS = [
   { value: ALL_STATUSES, label: 'All Statuses' },
   ...REQUEST_STATUSES.map((s) => ({ value: s, label: ucLabel(s) })),
 ];
+
+const naturalTextSort: SortingFn<AccessRequest> = (a, b, columnId) =>
+  String(a.getValue(columnId)).localeCompare(String(b.getValue(columnId)), undefined, { numeric: true, sensitivity: 'base' });
 
 const searchFilter: FilterFn<AccessRequest> = (row, _columnId, value) => requestMatches(row.original, String(value ?? ''));
 
@@ -85,7 +88,7 @@ function makeColumns(onCancel: (r: AccessRequest) => void): ColumnDef<AccessRequ
     {
       id: 'requested',
       accessorFn: requestedSortValue,
-      sortingFn: 'alphanumeric',
+      sortingFn: naturalTextSort,
       header: ({ column }) => <DataTableHeader column={column}>{LABELS.requested}</DataTableHeader>,
       cell: ({ row }) => <RequestedTargets request={row.original} />,
     },
@@ -104,7 +107,7 @@ function makeColumns(onCancel: (r: AccessRequest) => void): ColumnDef<AccessRequ
     {
       id: 'reason',
       accessorFn: (r) => r.reason || undefined,
-      sortingFn: 'alphanumeric',
+      sortingFn: naturalTextSort,
       sortUndefined: 'last',
       header: ({ column }) => <DataTableHeader column={column}>{LABELS.reason}</DataTableHeader>,
       cell: ({ row }) => (
