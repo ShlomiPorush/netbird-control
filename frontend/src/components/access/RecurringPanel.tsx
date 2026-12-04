@@ -149,7 +149,7 @@ export function RecurringPanel() {
 
   return (
     <>
-      <div className="p-default pt-2">
+      <div className="p-default pt-2 pb-4">
         <Paragraph className="text-sm max-w-2xl">
           Standing schedules - at every window start the user gets a normal temporary grant that expires at the
           window end (times follow the app&apos;s configured time zone).
