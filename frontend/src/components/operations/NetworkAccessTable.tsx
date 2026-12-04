@@ -29,7 +29,7 @@ const searchNetworks: FilterFn<Row> = (row, _id, value) => {
 function AccessCell({ grants }: { grants: NetworkGrant[] | undefined }) {
   if (!grants?.length) return <SmallBadge variant="yellow">Admins Only</SmallBadge>;
   return (
-    <div className="flex flex-wrap gap-1.5 max-w-[360px]">
+    <div className="flex flex-wrap gap-1.5 max-w-[320px]">
       {grants.map((g) => (
         <SmallBadge key={`${g.access}:${g.id}`} variant={GRANT_VARIANT[g.access]}>
           {g.access === 'view' && <Eye size={11} />}{g.name}
