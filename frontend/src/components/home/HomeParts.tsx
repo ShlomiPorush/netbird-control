@@ -5,17 +5,16 @@ import InlineLink from '@nb/components/InlineLink';
 import SquareIcon from '@nb/components/SquareIcon';
 import { cn } from '@/lib/cn';
 
-export function HomePanel({ title, description, action, children, className, testId }: {
+export function HomePanel({ title, description, action, children, testId }: {
   title: string;
   description?: string;
   action?: ReactNode;
   children: ReactNode;
-  className?: string;
   testId?: string;
 }) {
   return (
     <section
-      className={cn('rounded-lg border border-nb-gray-900 bg-nb-gray-940/40 p-5 flex flex-col gap-4 min-w-0', className)}
+      className="rounded-lg border border-nb-gray-900 bg-nb-gray-940/40 p-5 flex flex-col gap-4 min-w-0"
       data-testid={testId}
     >
       <div className="flex items-start justify-between gap-3">
@@ -38,18 +37,16 @@ export function SeeAll({ to }: { to: string }) {
   );
 }
 
-export function StatTile({ icon, label, value, sub, to, testId }: {
+export function StatTile({ icon, label, value, sub, to }: {
   icon: ReactNode;
   label: string;
   value: ReactNode;
   sub?: string;
   to: string;
-  testId?: string;
 }) {
   return (
     <Link
       to={to}
-      data-testid={testId}
       className="group rounded-lg border border-nb-gray-900 bg-nb-gray-940/40 hover:bg-nb-gray-930/60 transition-colors p-4 flex flex-col gap-3 min-w-0"
     >
       <div className="flex items-center gap-2.5 min-w-0">
@@ -68,7 +65,7 @@ export function EmptyLine({ children }: { children: ReactNode }) {
   return <p className="py-6 text-center text-sm text-nb-gray-400">{children}</p>;
 }
 
-export function AttentionRow({ to, icon, title, detail, badge, danger, trailing, testId }: {
+export function AttentionRow({ to, icon, title, detail, badge, danger, trailing }: {
   to: string;
   icon: ReactNode;
   title: string;
@@ -76,11 +73,9 @@ export function AttentionRow({ to, icon, title, detail, badge, danger, trailing,
   badge?: ReactNode;
   danger?: boolean;
   trailing?: ReactNode;
-  testId?: string;
 }) {
   return (
     <div
-      data-testid={testId}
       className={cn(
         'relative flex items-center gap-3 rounded-md border px-3 py-2.5 transition-colors',
         danger
@@ -88,12 +83,12 @@ export function AttentionRow({ to, icon, title, detail, badge, danger, trailing,
           : 'border-nb-gray-900 bg-nb-gray-930/40 hover:bg-nb-gray-930',
       )}
     >
-      <Link to={to} className="flex min-w-0 flex-1 items-center gap-3 after:absolute after:inset-0 after:rounded-md">
+      <Link to={to} title={detail} className="flex min-w-0 flex-1 items-center gap-3 after:absolute after:inset-0 after:rounded-md">
         <span className="shrink-0">{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm text-nb-gray-100 truncate">{title}</span>
           {detail && (
-            <span className={cn('block text-xs truncate', danger ? 'text-red-500' : 'text-nb-gray-400')} title={detail}>
+            <span className={cn('block text-xs truncate', danger ? 'text-red-500' : 'text-nb-gray-400')}>
               {detail}
             </span>
           )}

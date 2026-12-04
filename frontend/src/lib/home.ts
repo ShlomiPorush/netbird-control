@@ -3,9 +3,8 @@ export const TRAFFIC_LAST_24H_PATH = '/events/traffic?range=24h';
 const HOUR_MS = 3600_000;
 
 export function last24HoursRange(now: Date = new Date()): { from: Date; to: undefined } {
-  const from = new Date(now);
-  from.setMinutes(0, 0, 0);
-  return { from: new Date(from.getTime() - 23 * HOUR_MS), to: undefined };
+  const hourStart = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+  return { from: new Date(hourStart - 23 * HOUR_MS), to: undefined };
 }
 
 export function isLast24HoursRange(range: { from?: Date; to?: Date } | undefined, now: Date = new Date()): boolean {

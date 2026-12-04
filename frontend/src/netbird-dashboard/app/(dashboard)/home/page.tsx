@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle, Clock, ExternalLinkIcon, Inbox, KeyRound, Layers3, MonitorSmartphone, Network as NetworkIcon,
@@ -15,6 +15,7 @@ import { Value } from '@nb/modules/activity/ActivityDescription';
 import { getColorFromCode } from '@nb/modules/activity/utils';
 import { cn } from '@nb/utils/helpers';
 import { incidentStatusLabel, useCloudStatusAlert } from '@/components/admin/CloudStatus';
+import { TargetChips } from '@/components/access/targets';
 import { AppChangeIcon } from '@/components/audit/AppChangeIcon';
 import { AttentionRow, EmptyLine, HomePanel, SeeAll, StatTile } from '@/components/home/HomeParts';
 import { chartTotalLine, HourlyChart } from '@/components/home/HourlyChart';
@@ -113,11 +114,9 @@ function IngestionRows({ attention }: { attention: ReturnType<typeof useIngestio
   );
 }
 
-type NetName = (action: string, target?: string) => string;
-
-function RecentChange({ ev, netName }: { ev: AuditEvent; netName: NetName }) {
+function RecentChange({ ev }: { ev: AuditEvent }) {
   const actor = ev.actor_name || ev.actor_email || 'Unknown';
-  const target = netName(ev.action, ev.target);
+  const target = ev.target;
   return (
     <ActivityEntryRow
       testId="home-change"
@@ -168,11 +167,6 @@ function AdminHome() {
   const nbNotices = useDiagNotices().data?.notices || [];
   const ingestion = useIngestionAttention(tenantAdmin);
 
-  const netName = useMemo<NetName>(() => {
-    const names = new Map((networks || []).map((n) => [n.id, n.name || n.id]));
-    return (action, target) => (target && action.startsWith('network.') && names.has(target) ? names.get(target)! : (target || ''));
-  }, [networks]);
-
   const online = peers.filter((p) => p.connected).length;
   const servers = peers.filter((p) => p.kind === 'server');
   const endUsers = peers.filter((p) => p.kind !== 'server');
@@ -207,26 +201,26 @@ function AdminHome() {
       <div className="p-default pb-10 flex flex-col gap-6">
         <CloudStatusCallout />
 
-        {noPeers ? (
+        {noPeers && (
           <div className="rounded-lg border border-nb-gray-900 overflow-hidden" data-testid="home-get-started">
             <NoPeersGettingStarted showBackground={true} />
           </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-4" data-testid="home-stats">
-            <StatTile
-              icon={<MonitorSmartphone size={16} />}
-              label="Peers Online"
-              value={<>{online}<span className="text-base text-nb-gray-400"> / {peers.length}</span></>}
-              sub={`Servers ${servers.filter((p) => p.connected).length}/${servers.length}, End Users ${endUsers.filter((p) => p.connected).length}/${endUsers.length}`}
-              to="/peers?status=online"
-            />
-            <StatTile icon={<UsersIcon size={16} />} label="Users" value={humanUsers} sub={billed != null ? `${billed} billed` : undefined} to="/users" />
-            <StatTile icon={<NetworkIcon size={16} />} label="Networks" value={(networks || []).length} sub={plural(resourceCount, 'resource')} to="/networks" />
-            <StatTile icon={<Shield size={16} />} label="Policies" value={policies.length} to="/policies" />
-            {!inTenant && <StatTile icon={<Inbox size={16} />} label="Pending Requests" value={pending.length} to="/access-requests" />}
-            <StatTile icon={<Clock size={16} />} label="Active Grants" value={activeGrants.length} to="/temporary-access" />
-          </div>
         )}
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-4" data-testid="home-stats">
+          <StatTile
+            icon={<MonitorSmartphone size={16} />}
+            label="Peers Online"
+            value={<>{online}<span className="text-base text-nb-gray-400"> / {peers.length}</span></>}
+            sub={`Servers ${servers.filter((p) => p.connected).length}/${servers.length}, End Users ${endUsers.filter((p) => p.connected).length}/${endUsers.length}`}
+            to="/peers?status=online"
+          />
+          <StatTile icon={<UsersIcon size={16} />} label="Users" value={humanUsers} sub={billed != null ? `${billed} billed` : undefined} to="/users" />
+          <StatTile icon={<NetworkIcon size={16} />} label="Networks" value={(networks || []).length} sub={plural(resourceCount, 'resource')} to="/networks" />
+          <StatTile icon={<Shield size={16} />} label="Policies" value={policies.length} to="/policies" />
+          {!inTenant && <StatTile icon={<Inbox size={16} />} label="Pending Requests" value={pending.length} to="/access-requests" />}
+          <StatTile icon={<Clock size={16} />} label="Active Grants" value={activeGrants.length} to="/temporary-access" />
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
           <HomePanel
@@ -343,7 +337,7 @@ function AdminHome() {
               <EmptyLine>No changes recorded yet.</EmptyLine>
             ) : (
               <div className="pt-2 [&>*:last-child]:pb-0">
-                {audit.map((ev) => <RecentChange key={ev.id} ev={ev} netName={netName} />)}
+                {audit.map((ev) => <RecentChange key={ev.id} ev={ev} />)}
               </div>
             )}
           </HomePanel>
@@ -381,22 +375,20 @@ const REQUEST_BADGE: Record<string, 'green' | 'gray' | 'red' | 'netbird'> = {
 function PersonalHome() {
   const inTenant = !!getTenantMode();
   const { tenantAdmin } = useViewer();
-  const peersQuery = usePeers();
-  const peers = peersQuery.data || [];
+  const peers = usePeers().data || [];
   const myRequests = useMyAccessRequests(!inTenant).data || [];
   const hourly = useHourlyStats(24).data || [];
   const ingestion = useIngestionAttention(tenantAdmin);
 
   const online = peers.filter((p) => p.connected).length;
   const myPending = myRequests.filter((r) => r.status === 'pending').length;
-  const noPeers = peersQuery.isSuccess && peers.length === 0;
 
   return (
     <>
       <HomeHeader
         title="My Overview"
         description="Your devices, your access requests and your recent traffic."
-        actions={<Link to="/request-access" className={linkButton('primary')}><KeyRound size={16} /> Request Access</Link>}
+        actions={!inTenant && <Link to="/request-access" className={linkButton('primary')}><KeyRound size={16} /> Request Access</Link>}
       />
 
       <div className="p-default pb-10 flex flex-col gap-6">
@@ -406,32 +398,28 @@ function PersonalHome() {
           </div>
         )}
 
-        {noPeers ? (
-          <div className="rounded-lg border border-nb-gray-900 overflow-hidden" data-testid="home-get-started">
-            <NoPeersGettingStarted showBackground={true} />
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4" data-testid="home-stats">
-            <StatTile
-              icon={<MonitorSmartphone size={16} />}
-              label="My Devices"
-              value={<>{online}<span className="text-base text-nb-gray-400"> / {peers.length}</span></>}
-              sub="Online now"
-              to="/peers"
-            />
-            {!inTenant && <StatTile icon={<Inbox size={16} />} label="Pending Requests" value={myPending} to="/request-access" />}
-            <StatTile
-              icon={<ActivityLucide size={16} />}
-              label="Events in 24 Hours"
-              value={hourly.reduce((sum, d) => sum + d.count, 0).toLocaleString()}
-              to={TRAFFIC_LAST_24H_PATH}
-            />
-          </div>
-        )}
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4" data-testid="home-stats">
+          <StatTile
+            icon={<MonitorSmartphone size={16} />}
+            label="My Devices"
+            value={<>{online}<span className="text-base text-nb-gray-400"> / {peers.length}</span></>}
+            sub="Online now"
+            to="/peers"
+          />
+          {!inTenant && <StatTile icon={<Inbox size={16} />} label="Pending Requests" value={myPending} to="/request-access" />}
+          <StatTile
+            icon={<ActivityLucide size={16} />}
+            label="Events in 24 Hours"
+            value={hourly.reduce((sum, d) => sum + d.count, 0).toLocaleString()}
+            to={TRAFFIC_LAST_24H_PATH}
+          />
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
-          {!noPeers && (
-            <HomePanel title="My Devices" action={<SeeAll to="/peers" />} testId="home-devices">
+          <HomePanel title="My Devices" action={<SeeAll to="/peers" />} testId="home-devices">
+            {!peers.length ? (
+              <EmptyLine>No devices enrolled yet.</EmptyLine>
+            ) : (
               <div className="flex flex-col divide-y divide-nb-gray-900">
                 {peers.slice(0, 5).map((p) => (
                   <Link key={p.id} to={`/peers/${encodeURIComponent(p.id)}`} className="group flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
@@ -444,8 +432,8 @@ function PersonalHome() {
                   </Link>
                 ))}
               </div>
-            </HomePanel>
-          )}
+            )}
+          </HomePanel>
 
           {!inTenant && (
             <HomePanel title="My Requests" action={<SeeAll to="/request-access" />} testId="home-requests">
@@ -455,9 +443,7 @@ function PersonalHome() {
                 <div className="flex flex-col divide-y divide-nb-gray-900">
                   {myRequests.slice(0, 5).map((r) => (
                     <div key={r.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0 min-w-0">
-                      <span className="min-w-0 flex-1 text-sm text-nb-gray-100 truncate">
-                        {r.targets.map((t) => t.name || t.id).join(', ')}
-                      </span>
+                      <div className="nb-legacy min-w-0 flex-1"><TargetChips targets={r.targets} /></div>
                       <span className="shrink-0 text-xs text-nb-gray-400 whitespace-nowrap">{formatMaybeDate(r.createdAt)}</span>
                       <Badge variant={REQUEST_BADGE[r.status] || 'gray'}>{ucLabel(r.status)}</Badge>
                     </div>
