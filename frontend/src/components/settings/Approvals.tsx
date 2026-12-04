@@ -144,7 +144,7 @@ export function Approvals() {
         </SettingsPanel>
 
         <div className="flex items-center gap-3">
-          <Button variant="primary" onClick={onSave} disabled={save.isPending}>{save.isPending ? 'Saving...' : 'Save'}</Button>
+          <Button variant="primary" onClick={onSave} disabled={save.isPending || !data}>{save.isPending ? 'Saving...' : 'Save'}</Button>
           <Feedback saved={saved} error={error} />
         </div>
 
