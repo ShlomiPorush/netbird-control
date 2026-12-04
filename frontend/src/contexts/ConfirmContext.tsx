@@ -30,14 +30,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     setOpts(null);
   };
 
-  // Enter confirms the dialog (Escape cancels via the Modal). Ignored while typing in
-  // an input/textarea so it never fires unexpectedly.
   useEffect(() => {
     if (!opts) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
-      if (e.key === 'Enter' && !typing) { e.preventDefault(); close(true); }
+      if (e.key === 'Enter' && !typing && !e.defaultPrevented) { e.preventDefault(); close(true); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
