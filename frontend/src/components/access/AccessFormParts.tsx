@@ -123,11 +123,7 @@ export function TargetSearchField({ chosen, onPick, placeholder, types, onEnterF
   types?: string[];
   onEnterFree?: (text: string) => void;
 }) {
-  return (
-    <div className="nb-legacy">
-      <TargetSearch chosen={chosen} onPick={onPick} placeholder={placeholder} types={types} onEnterFree={onEnterFree} />
-    </div>
-  );
+  return <TargetSearch chosen={chosen} onPick={onPick} placeholder={placeholder} types={types} onEnterFree={onEnterFree} />;
 }
 
 export type ChipTone = 'default' | 'added' | 'blocked';

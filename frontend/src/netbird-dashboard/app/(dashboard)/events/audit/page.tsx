@@ -283,15 +283,13 @@ export default function Activity() {
               }}
               options={NB_CATEGORIES}
             />
-            <div className="nb-legacy">
-              <DateRangePicker
-                value={range}
-                onChange={(r) => {
-                  setRange(r);
-                  firstPage();
-                }}
-              />
-            </div>
+            <DateRangePicker
+              value={range}
+              onChange={(r) => {
+                setRange(r);
+                firstPage();
+              }}
+            />
             <ToolbarSelect
               testId="audit-sort"
               width={190}

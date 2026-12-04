@@ -451,7 +451,7 @@ function PersonalHome() {
                 <div className="flex flex-col divide-y divide-nb-gray-900">
                   {myRequests.slice(0, 5).map((r) => (
                     <div key={r.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0 min-w-0">
-                      <div className="nb-legacy min-w-0 flex-1"><TargetChips targets={r.targets} /></div>
+                      <div className="min-w-0 flex-1"><TargetChips targets={r.targets} /></div>
                       <span className="shrink-0 text-xs text-nb-gray-400 whitespace-nowrap">{formatMaybeDate(r.createdAt)}</span>
                       <Badge variant={REQUEST_BADGE[r.status] || 'gray'}>{ucLabel(r.status)}</Badge>
                     </div>

@@ -168,17 +168,17 @@ function RequestAccessPage() {
 
         <div className="flex flex-col gap-4">
           <FlowField label="What Do You Need Access To?" hint="Start typing - pick one or more resources, networks or access profiles.">
-            <div className="nb-legacy flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5">
               <TargetSearch chosen={targets} onPick={(t) => setTargets((prev) => [...prev, t])} />
               {targets.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {targets.map((t, i) => (
-                    <span key={`${t.type}-${t.id}-${i}`} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-nb-gray-200 dark:border-nb-gray-800 bg-nb-gray-50 dark:bg-nb-gray-900 pl-2 pr-1 py-1 text-[0.78rem]">
-                      <span className="shrink-0 text-nb-gray-400">{TARGET_META[t.type].icon}</span>
-                      <span className="min-w-0 truncate text-nb-gray-700 dark:text-nb-gray-200">{t.name}</span>
+                    <span key={`${t.type}-${t.id}-${i}`} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-nb-gray-700 dark:border-nb-gray-800 bg-nb-gray-930 dark:bg-nb-gray-900 pl-2 pr-1 py-1 text-[0.78rem]">
+                      <span className="shrink-0 text-nb-gray-500 dark:text-nb-gray-200">{TARGET_META[t.type].icon}</span>
+                      <span className="min-w-0 truncate text-nb-gray-300 dark:text-nb-gray-100">{t.name}</span>
                       <button type="button" aria-label={`Remove ${t.name}`} title="Remove"
                         onClick={() => setTargets((prev) => prev.filter((_, idx) => idx !== i))}
-                        className="shrink-0 text-nb-gray-400 hover:text-red-500">
+                        className="shrink-0 text-nb-gray-500 hover:text-red-500 dark:text-nb-gray-200">
                         <X size={12} />
                       </button>
                     </span>
@@ -316,7 +316,7 @@ function RequestItem({ request: r, confirming, busy, onAsk, onBack, onConfirm }:
     <div className="py-3 first:pt-1 last:pb-0">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="nb-legacy"><TargetChips targets={shownTargets(r)} /></div>
+          <TargetChips targets={shownTargets(r)} />
           {r.kind === 'bypass' && r.extendBypass && <span className="block mt-1 text-[0.72rem] text-nb-gray-400">Bypass extension</span>}
           {r.kind === 'bypass' && r.tempDevice && <span className="block mt-1 text-[0.72rem] text-amber-600 dark:text-amber-400">Temporary device - deleted when the bypass expires</span>}
           {dropped > 0 && <span className="block mt-1 text-[0.72rem] text-nb-gray-400">{dropped} requested target{dropped === 1 ? ' was' : 's were'} not granted</span>}

@@ -32,7 +32,7 @@ export function TargetChips({ targets }: { targets: GrantTarget[] }) {
   const networks = useNetworks().data || [];
   const { restricted } = useViewer();
   const netName = (id?: string) => (id ? networks.find((n) => n.id === id)?.name || '' : '');
-  if (!targets?.length) return <span className="text-nb-gray-400 text-sm">-</span>;
+  if (!targets?.length) return <span className="text-nb-gray-500 dark:text-nb-gray-200 text-sm">-</span>;
   return (
     <div className="flex flex-wrap gap-1.5 max-w-[360px]">
       {targets.map((t, i) => <TargetChip key={`${t.type}-${t.id}-${i}`} t={t} netName={netName} canAdmin={!restricted} />)}

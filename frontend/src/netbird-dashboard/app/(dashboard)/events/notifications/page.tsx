@@ -162,9 +162,7 @@ export default function NotificationsPage() {
         isRefreshing={query.isFetching}
         toolbarStart={
           <>
-            <div className="nb-legacy">
-              <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
-            </div>
+            <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
             <ToolbarSelect testId="outbound-channel" width={170} value={channel} onChange={(v) => { setChannel(v); firstPage(); }} options={OUTBOUND_CHANNELS} />
             <ToolbarSelect testId="outbound-status" width={170} value={status} onChange={(v) => { setStatus(v); firstPage(); }} options={OUTBOUND_STATUSES} />
           </>

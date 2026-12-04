@@ -54,7 +54,7 @@ function Constellation() {
 
       {/* Wiring: the packet route plus a few decorative edges, muted in both themes. */}
       <g fill="none" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round"
-        className="stroke-nb-gray-300 dark:stroke-nb-gray-700">
+        className="stroke-nb-gray-600 dark:stroke-nb-gray-700">
         <path d={TRAIL} />
         {EDGES.map((d) => <path key={d} d={d} />)}
       </g>
@@ -69,13 +69,13 @@ function Constellation() {
         return (
           <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
             <circle r={5} cx={0} cy={0} fill="none" strokeWidth={1.5}
-              className={cn('nbll-halo', accent ? 'stroke-netbird' : 'stroke-nb-gray-400 dark:stroke-nb-gray-600')}
+              className={cn('nbll-halo', accent ? 'stroke-netbird' : 'stroke-nb-gray-500 dark:stroke-nb-gray-600')}
               style={{ animationDelay: `${delay}s` }} />
             <circle r={4.5} cx={0} cy={0} strokeWidth={1.5}
               className={cn('nbll-node',
                 accent
                   ? 'fill-netbird-100 stroke-netbird dark:fill-netbird-950'
-                  : 'fill-white stroke-nb-gray-300 dark:fill-nb-gray-930 dark:stroke-nb-gray-700')}
+                  : 'fill-white stroke-nb-gray-600 dark:fill-nb-gray-930 dark:stroke-nb-gray-700')}
               style={{ animationDelay: `${delay}s` }} />
           </g>
         );
@@ -137,10 +137,10 @@ export function LogLoader({ label = 'Loading Events…', done = false, className
     <div className={cn('nbll-in flex min-h-[260px] flex-col items-center justify-center gap-1 py-8', className)}
       role="status" aria-live="polite" aria-busy={!done}>
       <Constellation />
-      <div className="mt-3 font-mono text-2xl font-medium tabular-nums text-nb-gray-800 dark:text-nb-gray-100">
+      <div className="mt-3 font-mono text-2xl font-medium tabular-nums text-nb-gray-250 dark:text-nb-gray-100">
         {Math.floor(pct)}%
       </div>
-      <p className="text-sm text-nb-gray-500 dark:text-nb-gray-400">{label}</p>
+      <p className="text-sm text-nb-gray-400 dark:text-nb-gray-200">{label}</p>
     </div>
   );
 }

@@ -118,9 +118,7 @@ export default function AppChangesPage() {
         toolbarStart={
           <>
             <ToolbarSelect testId="audit-category" value={category} onChange={(v) => { setCategory(v); firstPage(); }} options={APP_CATEGORIES} />
-            <div className="nb-legacy">
-              <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
-            </div>
+            <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
             <ToolbarSelect testId="audit-sort" width={170} value={sort} onChange={(v) => { setSort(v); firstPage(); }} options={APP_CHANGES_SORTS} />
           </>
         }

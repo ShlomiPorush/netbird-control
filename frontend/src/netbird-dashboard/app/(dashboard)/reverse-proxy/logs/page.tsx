@@ -181,15 +181,13 @@ export default function ReverseProxyLogsPage() {
   const toolbarStart = (
     <>
       <LogsViewToggle view={view} onChange={changeView} />
-      <div className={"nb-legacy"}>
-        <DateRangePicker
-          value={range}
-          onChange={(r) => {
-            setRange(r);
-            setPage(1);
-          }}
-        />
-      </div>
+      <DateRangePicker
+        value={range}
+        onChange={(r) => {
+          setRange(r);
+          setPage(1);
+        }}
+      />
     </>
   );
 
@@ -214,9 +212,7 @@ export default function ReverseProxyLogsPage() {
       </div>
 
       {loader.visible ? (
-        <div className={"nb-legacy"}>
-          <LogLoader done={loader.done} label={"Loading Access Logs…"} />
-        </div>
+        <LogLoader done={loader.done} label={"Loading Access Logs…"} />
       ) : notAvailable ? (
         <GetStartedTest
           icon={

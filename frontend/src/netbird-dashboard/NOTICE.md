@@ -86,7 +86,6 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Added a text colour and colour scheme on `.nb-shell`, and a scoped `shadow-sm` rule, because Tailwind writes the `--shadow-sm` value into the utility.
   - Renamed the `pulse` keyframes to `nb-slow-pulse`. Removed the `ping` keyframes, which equal Tailwind's.
   - Made `.table-fixed-scroll` a block at every width. The page does not scroll sideways, so a wide table scrolls inside its own wrapper and the toolbar stays within the page width.
-  - Excluded elements inside an element with the `nb-legacy` class from the scoped element rules, so the app's own components keep their look there.
   - The dark `.nb-shell` tokens skip a `.nb-shell` inside an `nb-follow-theme` element while the page is light, as the app's dark variant does, so controls on the light cards of the always-dark remote session view keep the light ramp.
   - Removed the rules for modules that are not included: sonner toasts, VNC, xterm, React Flow and the control center, assistant markdown, timescape, the stepper, the animated gradient, and the overlay inset with its `:root` variables.
 - `assets/countries/RoundedFlag.tsx` (2026-12-01): Uses `img` with the app's `/flags/4x3` files instead of `next/image`. Removed the unused React import.
@@ -374,7 +373,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `modules/reverse-proxy/events/ReverseProxyEventsStatusCell.tsx` (2026-12-02): Takes the app's access log and adds the app's CrowdSec badge (`components/proxy/ProxyLogCells.tsx`). A TCP, UDP or TLS request shows the CrowdSec badge or "-".
 - `modules/reverse-proxy/events/ReverseProxyEventsTable.tsx` (2026-12-02):
   - Takes one server page of the app's access logs. The table pages on the client over that page, with its own pager hidden, because the dashboard's server pagination mode drops the first page change; rows per page sets the server page size.
-  - Search and filters are the page's state. The filters are Status, Method, User and Location / IP, plus the Service chip that a summary pair sets; an anonymous pair shows Anonymous on the User chip. The toolbar starts with the Summary and Detailed toggle and the app's date range picker, inside an element with the `nb-legacy` class.
+  - Search and filters are the page's state. The filters are Status, Method, User and Location / IP, plus the Service chip that a summary pair sets; an anonymous pair shows Anonymous on the User chip. The toolbar starts with the Summary and Detailed toggle and the app's date range picker.
   - On phones the rows are the app's cards; a tap opens the request details with View Raw. Removed the server pagination provider, the users and services requests and the dashboard's date picker.
 - `modules/reverse-proxy/events/ReverseProxyEventsTimeCell.tsx` (2026-12-02): Shows the date and time in the app's format (`formatTimestamp`) instead of dayjs.
 - `modules/reverse-proxy/events/ReverseProxyEventsUserCell.tsx` (2026-12-02): Shows the user name the app stores with the log. Removed the users and peers lookups and the second line.

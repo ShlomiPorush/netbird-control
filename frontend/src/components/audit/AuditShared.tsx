@@ -53,7 +53,7 @@ export function useAuditBody({ query, rowCount, hasFilters, loaderLabel, noun, e
       tableHasFilters: false,
       aboveRows: null,
       getStartedCard: (
-        <div className="nb-legacy p-default">
+        <div className="p-default">
           <LogLoader done={loader.done} label={loaderLabel} />
         </div>
       ),
