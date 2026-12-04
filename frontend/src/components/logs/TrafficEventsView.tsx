@@ -43,6 +43,7 @@ export const TRAFFIC_SEARCH_PLACEHOLDER = 'Search by ip, port, peer or resource.
 type Props = {
   fixed?: Pick<LogParams, 'source' | 'destination'>;
   defaultRange: () => DateRange;
+  initialRange?: () => DateRange;
   rangeIsFilter: boolean;
   showTypeAndFilters: boolean;
   showRouter: boolean;
@@ -57,9 +58,9 @@ function rangeParams(range: DateRange | undefined) {
   };
 }
 
-export function TrafficEventsView({ fixed, defaultRange, rangeIsFilter, showTypeAndFilters, showRouter, seesAll, toolbarExtra }: Props) {
+export function TrafficEventsView({ fixed, defaultRange, initialRange, rangeIsFilter, showTypeAndFilters, showRouter, seesAll, toolbarExtra }: Props) {
   const [filters, setFilters] = useState<TrafficFilters>(NO_TRAFFIC_FILTERS);
-  const [range, setRange] = useState<DateRange | undefined>(defaultRange);
+  const [range, setRange] = useState<DateRange | undefined>(initialRange ?? defaultRange);
   const [perPage, setPerPage] = useState(25);
   const [detailedPage, setDetailedPage] = useState(1);
   const [summaryPage, setSummaryPage] = useState(1);

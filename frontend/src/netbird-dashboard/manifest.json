@@ -5,7 +5,7 @@
     "src/app/(dashboard)/(cloud)/tenants/page.tsx": "2026-12-03",
     "src/app/(dashboard)/access-control/page.tsx": "2026-12-02",
     "src/app/(dashboard)/events/audit/page.tsx": "2026-12-03",
-    "src/app/(dashboard)/events/traffic/page.tsx": "2026-12-03",
+    "src/app/(dashboard)/events/traffic/page.tsx": "2026-12-04",
     "src/app/(dashboard)/group/page.tsx": "2026-12-02",
     "src/app/(dashboard)/groups/page.tsx": "2026-12-02",
     "src/app/(dashboard)/network/page.tsx": "2026-12-02",

@@ -1,11 +1,13 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import InlineLink from "@nb/components/InlineLink";
 import Paragraph from "@nb/components/Paragraph";
 import { ExternalLinkIcon } from "lucide-react";
 import PageContainer from "@nb/layouts/PageContainer";
+import { useSearchParams } from "react-router-dom";
 import { defaultLogRange } from "@/components/logs/DateRangePicker";
 import { TrafficEventsView } from "@/components/logs/TrafficEventsView";
 import { useViewer } from "@/contexts/ViewerContext";
+import { last24HoursRange } from "@/lib/home";
 
 const TRAFFIC_EVENTS_DOC_LINK =
   "https://docs.netbird.io/how-to/traffic-events-logging";
@@ -13,6 +15,8 @@ const TRAFFIC_EVENTS_DOC_LINK =
 export default function NetworkTrafficPage() {
   const { restricted, can, tenantAdmin } = useViewer();
   const seesAll = !restricted || can("activity.all") || tenantAdmin;
+  const [searchParams] = useSearchParams();
+  const last24Hours = searchParams.get("range") === "24h";
 
   return (
     <PageContainer>
@@ -28,6 +32,7 @@ export default function NetworkTrafficPage() {
 
       <TrafficEventsView
         defaultRange={defaultLogRange}
+        initialRange={last24Hours ? last24HoursRange : undefined}
         rangeIsFilter={true}
         showTypeAndFilters={true}
         showRouter={true}

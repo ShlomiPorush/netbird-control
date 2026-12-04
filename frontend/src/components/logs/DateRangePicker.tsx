@@ -5,6 +5,7 @@ import type { DateRange } from 'react-day-picker';
 import { cn } from '@/lib/cn';
 import { registerPopup } from '@/lib/popupBus';
 import { Calendar } from '@/components/ui/Calendar';
+import { isLast24HoursRange } from '@/lib/home';
 
 const sod = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const eod = (d: Date) => { const x = new Date(d); x.setHours(23, 59, 59, 999); return x; };
@@ -49,16 +50,17 @@ export function DateRangePicker({ value, onChange }: { value?: DateRange; onChan
   const ranges = useMemo(quickRanges, []);
   const isActive = (r: { from: Date; to: Date }) => sameDay(value?.from, r.from) && sameDay(value?.to, r.to);
 
-  const label = useMemo(() => {
+  const label = (() => {
     if (!value?.from) return 'All Time';
+    if (isLast24HoursRange(value)) return 'Last 24 Hours';
     if (isActive(ranges.today)) return 'Today';
     if (isActive(ranges.yesterday)) return 'Yesterday';
     if (isActive(ranges.last7Days)) return 'Last 7 Days';
     if (isActive(ranges.last14Days)) return 'Last 14 Days';
     if (isActive(ranges.lastMonth)) return 'Last Month';
     const fmt = (d?: Date) => d?.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
-    return value.to ? `${fmt(value.from)} - ${fmt(value.to)}` : fmt(value.from);
-  }, [value, ranges]);
+    return value.to ? `${fmt(value.from)} - ${fmt(value.to)}` : `Since ${fmt(value.from)}`;
+  })();
 
   useLayoutEffect(() => {
     if (!open) return;
