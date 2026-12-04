@@ -269,6 +269,7 @@ export function useRepairAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<{ removed: number }>(`/api/automations/${id}/repair`),
+    networkMode: 'always',
     onSuccess: (_d, id) => qc.invalidateQueries({ queryKey: ['automation-managed', id] }),
   });
 }
@@ -277,6 +278,7 @@ export function useForgetAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<{ forgotten: number }>(`/api/automations/${id}/forget`),
+    networkMode: 'always',
     onSuccess: (_d, id) => qc.invalidateQueries({ queryKey: ['automation-managed', id] }),
   });
 }

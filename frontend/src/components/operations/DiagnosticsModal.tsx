@@ -175,9 +175,9 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
         />
         <Tabs value={tab} onValueChange={switchTab}>
           <TabsList justify="start" className="px-8">
-            <TabsTrigger value="connection"><PlugZap size={14} /> Connection</TabsTrigger>
+            <TabsTrigger value="connection" disabled={busy}><PlugZap size={14} /> Connection</TabsTrigger>
             <TabsTrigger value="resources" ref={resourcesTabRef}><Boxes size={14} /> Resources{managedCount ? ` (${managedCount})` : ''}</TabsTrigger>
-            <TabsTrigger value="runs"><ScrollText size={14} /> Runs</TabsTrigger>
+            <TabsTrigger value="runs" disabled={busy}><ScrollText size={14} /> Runs</TabsTrigger>
           </TabsList>
           <TabsContent value="connection" className={TAB_PANEL}>
             {test.pending
