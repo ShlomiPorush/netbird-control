@@ -212,7 +212,7 @@ function AdminHome() {
             <NoPeersGettingStarted showBackground={true} />
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4" data-testid="home-stats">
+          <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-4" data-testid="home-stats">
             <StatTile
               icon={<MonitorSmartphone size={16} />}
               label="Peers Online"
@@ -228,7 +228,7 @@ function AdminHome() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
           <HomePanel
             title="Needs Attention"
             description="Requests, expiring access, devices and problems waiting on you."
@@ -429,7 +429,7 @@ function PersonalHome() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
           {!noPeers && (
             <HomePanel title="My Devices" action={<SeeAll to="/peers" />} testId="home-devices">
               <div className="flex flex-col divide-y divide-nb-gray-900">
