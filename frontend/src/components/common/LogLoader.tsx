@@ -140,7 +140,7 @@ export function LogLoader({ label = 'Loading Events…', done = false, className
       <div className="mt-3 font-mono text-2xl font-medium tabular-nums text-nb-gray-250 dark:text-nb-gray-100">
         {Math.floor(pct)}%
       </div>
-      <p className="text-sm text-nb-gray-400 dark:text-nb-gray-200">{label}</p>
+      <span className="text-sm text-nb-gray-400 dark:text-nb-gray-200">{label}</span>
     </div>
   );
 }

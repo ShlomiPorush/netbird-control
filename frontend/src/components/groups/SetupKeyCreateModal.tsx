@@ -8,6 +8,7 @@ import HelpText from '@nb/components/HelpText';
 import { Input } from '@nb/components/Input';
 import { Label } from '@nb/components/Label';
 import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
+import { useReturnFocusToOpener } from '@/lib/useReturnFocusToOpener';
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { cn } from '@nb/utils/helpers';
 import { FormField } from '@/components/access/AccessFormParts';
@@ -59,9 +60,10 @@ export function SetupKeyCreateModal({ group, onClose }: { group: { id: string; n
     } catch (e) { setError((e as Error).message || 'Failed to create the setup key.'); }
   };
 
+  const returnFocus = useReturnFocusToOpener();
   return (
     <Modal open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <ModalContent onPointerDownOutside={(e) => e.preventDefault()} data-testid="setup-key-modal">
+      <ModalContent onPointerDownOutside={(e) => e.preventDefault()} onCloseAutoFocus={returnFocus} data-testid="setup-key-modal">
         <ModalHeader
           icon={<KeyRound size={18} />}
           color="netbird"

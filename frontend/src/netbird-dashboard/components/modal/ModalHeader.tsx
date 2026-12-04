@@ -1,6 +1,5 @@
 // Modified by netbird-control on 2026-12-04. See NOTICE.md.
-import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useModalHeading } from "@nb/components/modal/Modal";
+import { ModalHeading } from "@nb/components/modal/Modal";
 import Paragraph from "@nb/components/Paragraph";
 import SquareIcon, { IconVariant } from "@nb/components/SquareIcon";
 import { cn } from "@nb/utils/helpers";
@@ -27,7 +26,6 @@ export default function ModalHeader({
   children,
   center,
 }: Props) {
-  const inModal = useModalHeading();
   const heading = (
     <h2
       className={cn(
@@ -43,11 +41,7 @@ export default function ModalHeader({
       <div className={"flex items-start gap-5 min-w-0"}>
         {icon && <SquareIcon color={color} icon={icon} />}
         <div className={cn("min-w-0", center && "text-center")}>
-          {inModal ? (
-            <DialogPrimitive.Title asChild>{heading}</DialogPrimitive.Title>
-          ) : (
-            heading
-          )}
+          <ModalHeading>{heading}</ModalHeading>
           {children ? (
             <>{children}</>
           ) : (

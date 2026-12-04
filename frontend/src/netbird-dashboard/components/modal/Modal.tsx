@@ -59,10 +59,10 @@ function useModalHeadingSlot() {
   return { hasHeading: headings > 0, register };
 }
 
-function useModalHeading(): boolean {
+function ModalHeading({ children }: { children: React.ReactElement }) {
   const register = React.useContext(ModalHeadingContext);
   React.useLayoutEffect(() => register?.(), [register]);
-  return register !== null;
+  return register ? <DialogPrimitive.Title asChild>{children}</DialogPrimitive.Title> : children;
 }
 
 const ModalPortal = (props: DialogPrimitive.DialogPortalProps) => (
@@ -298,5 +298,5 @@ export {
   ModalTitle,
   ModalTrigger,
   SidebarModalContent,
-  useModalHeading,
+  ModalHeading,
 };

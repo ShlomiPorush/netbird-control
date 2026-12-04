@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useReturnFocusToOpener } from '@/lib/useReturnFocusToOpener';
 import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -356,16 +357,6 @@ const STATUS_FILTER_OPTIONS = [
   { value: ALL_STATUSES, label: 'All Statuses' },
   ...REQUEST_STATUSES.map((s) => ({ value: s, label: ucLabel(s) })),
 ];
-
-function useReturnFocusToOpener() {
-  const [opener] = useState(() => document.activeElement);
-  return (event: Event) => {
-    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
-      event.preventDefault();
-      opener.focus();
-    }
-  };
-}
 
 function SidePanel({ icon, title, description, busy, onClose, children }: {
   icon: ReactNode;

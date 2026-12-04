@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Trash2 } from 'lucide-react';
 import Button from '@nb/components/Button';
 import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
@@ -36,6 +37,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     setQueue((current) => withQueued(current, { id, options, resolve }));
   }), []);
 
+  const confirmButton = useRef<HTMLButtonElement>(null);
+
   const settle = useCallback((request: QueuedConfirm<ConfirmOptions>, ok: boolean) => {
     request.resolve(ok);
     setQueue((current) => withoutSettled(current, request.id));
@@ -48,17 +51,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     if (el instanceof HTMLElement && el !== document.body && el.isConnected) el.focus();
   }, []);
 
-  useEffect(() => {
-    if (!shown) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
-      if (e.key === 'Enter' && !typing && !e.defaultPrevented) { e.preventDefault(); settle(shown, true); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [shown, settle]);
-
   return (
     <Ctx.Provider value={confirm}>
       {children}
@@ -70,6 +62,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 key={shown.id}
                 maxWidthClass="max-w-md"
                 onPointerDownOutside={(e) => e.preventDefault()}
+                onOpenAutoFocus={(e) => { e.preventDefault(); confirmButton.current?.focus(); }}
                 onCloseAutoFocus={returnFocus}
                 data-testid="confirm-dialog"
               >
@@ -77,12 +70,16 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                   icon={shown.options.icon ?? <Trash2 size={18} />}
                   color="netbird"
                   title={shown.options.title || 'Are You Sure?'}
-                  description={shown.options.message}
-                />
+                  description=""
+                >
+                  <DialogPrimitive.Description className="text-sm text-nb-gray-400 dark:text-gray-400">
+                    {shown.options.message}
+                  </DialogPrimitive.Description>
+                </ModalHeader>
                 <ModalFooter className="items-center">
                   <div className="flex w-full justify-end gap-3">
                     <Button variant="secondary" onClick={() => settle(shown, false)}>Cancel</Button>
-                    <Button variant={shown.options.danger === false ? 'primary' : 'danger'} onClick={() => settle(shown, true)}>
+                    <Button ref={confirmButton} variant={shown.options.danger === false ? 'primary' : 'danger'} onClick={() => settle(shown, true)}>
                       {shown.options.confirmText || 'Delete'}
                     </Button>
                   </div>

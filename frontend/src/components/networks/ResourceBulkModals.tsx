@@ -5,6 +5,7 @@ import { Callout } from '@nb/components/Callout';
 import HelpText from '@nb/components/HelpText';
 import { Label } from '@nb/components/Label';
 import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
+import { useReturnFocusToOpener } from '@/lib/useReturnFocusToOpener';
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -21,9 +22,10 @@ function BulkModal({ icon, title, description, onClose, footer, children, testId
   children: ReactNode;
   testId: string;
 }) {
+  const returnFocus = useReturnFocusToOpener();
   return (
     <Modal open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <ModalContent maxWidthClass="max-w-xl" onPointerDownOutside={(e) => e.preventDefault()} data-testid={testId}>
+      <ModalContent maxWidthClass="max-w-xl" onPointerDownOutside={(e) => e.preventDefault()} onCloseAutoFocus={returnFocus} data-testid={testId}>
         <ModalHeader icon={icon} color="netbird" title={title} description={description} />
         <div className="px-8 pb-6 flex flex-col gap-4 min-w-0">{children}</div>
         <ModalFooter className="items-center">

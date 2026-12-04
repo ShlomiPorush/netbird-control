@@ -6,6 +6,7 @@ import { Label } from "@nb/components/Label";
 import {
   Modal,
   ModalContent,
+  ModalHeading,
   ModalFooter,
   ModalTrigger,
 } from "@nb/components/modal/Modal";
@@ -160,9 +161,11 @@ export function UserInviteModalContent({ onInvited }: Readonly<ModalProps>) {
           "mx-auto text-center flex flex-col items-center justify-center mt-6"
         }
       >
-        <h2 className={"text-lg my-0 leading-[1.5 text-center]"}>
-          Invite User
-        </h2>
+        <ModalHeading>
+          <h2 className={"text-lg my-0 leading-[1.5 text-center]"}>
+            Invite User
+          </h2>
+        </ModalHeading>
         <Paragraph className={cn("text-sm text-center max-w-xs")}>
           Invite a user to your network and set their permissions.
         </Paragraph>
