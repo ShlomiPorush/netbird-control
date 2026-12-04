@@ -10,23 +10,19 @@ export interface Finding {
   weight: number;
 }
 
-export const CATEGORY_META: Record<CleanupCategory, { label: string; variant: 'red' | 'yellow' | 'blue' | 'gray'; explain: string }> = {
-  'orphaned-policy': { label: 'Orphaned Policy', variant: 'red', explain: 'References a group or resource that no longer exists' },
-  'ineffective-policy': { label: 'Ineffective Policy', variant: 'yellow', explain: 'Enabled but grants nothing' },
-  'empty-group': { label: 'Unused Group', variant: 'gray', explain: 'No members and not referenced anywhere' },
-  'unreachable-resource': { label: 'Unreachable Resource', variant: 'blue', explain: 'No enabled policy points at it' },
-  'stale-peer': { label: 'Stale Device', variant: 'yellow', explain: 'Offline for a long time' },
+export const CATEGORY_META: Record<CleanupCategory, { label: string; plural: string; variant: 'red' | 'yellow' | 'blue' | 'gray'; explain: string }> = {
+  'orphaned-policy': { label: 'Orphaned Policy', plural: 'Orphaned Policies', variant: 'red', explain: 'References a group or resource that no longer exists' },
+  'ineffective-policy': { label: 'Ineffective Policy', plural: 'Ineffective Policies', variant: 'yellow', explain: 'Enabled but grants nothing' },
+  'empty-group': { label: 'Unused Group', plural: 'Unused Groups', variant: 'gray', explain: 'No members and not referenced anywhere' },
+  'unreachable-resource': { label: 'Unreachable Resource', plural: 'Unreachable Resources', variant: 'blue', explain: 'No enabled policy points at it' },
+  'stale-peer': { label: 'Stale Device', plural: 'Stale Devices', variant: 'yellow', explain: 'Offline for a long time' },
 };
 
 export const CATEGORIES: CleanupCategory[] = ['orphaned-policy', 'ineffective-policy', 'empty-group', 'unreachable-resource', 'stale-peer'];
 
 export const CATEGORY_OPTIONS = [
   { value: '', label: 'All Categories' },
-  { value: 'orphaned-policy', label: 'Orphaned Policies' },
-  { value: 'ineffective-policy', label: 'Ineffective Policies' },
-  { value: 'empty-group', label: 'Unused Groups' },
-  { value: 'unreachable-resource', label: 'Unreachable Resources' },
-  { value: 'stale-peer', label: 'Stale Devices' },
+  ...CATEGORIES.map((c) => ({ value: c, label: CATEGORY_META[c].plural })),
 ];
 
 export const STALE_OPTIONS = [30, 60, 90, 180].map((d) => ({ value: String(d), label: `Not Seen ${d}+ Days` }));

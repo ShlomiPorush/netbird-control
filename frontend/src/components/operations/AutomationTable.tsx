@@ -73,7 +73,7 @@ function NameCell({ a, ctx }: { a: Automation; ctx: RowContext }) {
       {message && <span className={cn('text-xs break-words', TONE_CLASS[message.tone])} data-testid="automation-run-message">{message.text}</span>}
       {!message && hasLastError(a) && (
         <FullTooltip content={<p className="max-w-[380px] text-sm break-words">{a.lastError}</p>} interactive={false}>
-          <span className={cn('text-xs truncate max-w-[340px] cursor-help', errorClass)}>{a.lastError}</span>
+          <span className={cn('text-xs truncate max-w-[300px] cursor-help', errorClass)}>{a.lastError}</span>
         </FullTooltip>
       )}
     </div>

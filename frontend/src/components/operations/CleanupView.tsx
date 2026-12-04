@@ -60,7 +60,7 @@ function FindingActions({ f, busy, onIgnore }: { f: Finding; busy: boolean; onIg
         disabled={busy}
         title={IGNORE_TITLE}
         aria-label={`Ignore ${f.name}`}
-        className="text-nb-gray-400 hover:text-nb-gray-200 transition-colors disabled:opacity-50"
+        className="-m-2 p-2 text-nb-gray-400 hover:text-nb-gray-200 transition-colors disabled:opacity-50"
         data-testid="cleanup-ignore"
       >
         <EyeOff size={15} />
@@ -148,7 +148,7 @@ function CategoryTiles({ table, counts, proxyUnread }: { table: Table<Finding>; 
               on ? 'border-netbird/60 bg-netbird/5' : 'border-nb-gray-900 bg-nb-gray-940/40 hover:border-nb-gray-800',
             )}
           >
-            <div className="flex items-center gap-2 text-xs text-nb-gray-400"><Icon size={14} className="shrink-0" /><span className="truncate">{meta.label}s</span></div>
+            <div className="flex items-center gap-2 text-xs text-nb-gray-400"><Icon size={14} className="shrink-0" /><span className="truncate">{meta.plural}</span></div>
             <div className={cn('mt-1 text-xl font-medium tabular-nums', n ? 'text-nb-gray-100' : 'text-nb-gray-500')}>{isUnlisted(cat, proxyUnread) ? '-' : n}</div>
           </button>
         );
