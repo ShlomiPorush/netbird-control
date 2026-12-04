@@ -4,6 +4,7 @@ import { legacyProxyPath } from '@/lib/proxyPages';
 import { AUDIT_PATHS, legacyAdminPath } from '@/lib/auditPages';
 import { legacyAccessPath, type AccessPage } from '@/lib/accessManagement';
 import { legacyOperationsPath, OPS_PATHS, opsPageAvailable, type OpsPage } from '@/lib/operationsPages';
+import { movedSettingsTab } from '@/lib/settingsView';
 import { useAccessPages } from '@/components/access/useAccessPages';
 import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
@@ -49,7 +50,7 @@ const NbNetworkAccess = lazy(() => import('@nb/app/(dashboard)/operations/networ
 const NbBlocklist = lazy(() => import('@nb/app/(dashboard)/operations/blocklist/page'));
 const NbEventFiltering = lazy(() => import('@nb/app/(dashboard)/operations/event-filtering/page'));
 const NbCleanup = lazy(() => import('@nb/app/(dashboard)/operations/cleanup/page'));
-const Settings = lazy(() => import('@/pages/Settings'));
+const NbSettings = lazy(() => import('@nb/app/(dashboard)/settings/page'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
 const NbTroubleshoot = lazy(() => import('@nb/app/(dashboard)/troubleshoot/page'));
 const RemoteAccess = lazy(() => import('@/pages/RemoteAccess'));
@@ -106,6 +107,12 @@ function AdminTabRedirect() {
 function OperationsRedirect({ tab }: { tab?: OpsPage }) {
   const { search } = useLocation();
   return <Navigate to={legacyOperationsPath(tab ? `?tab=${tab}` : search, !!getTenantMode())} replace />;
+}
+
+function SettingsTabRedirect({ children }: { children: ReactNode }) {
+  const [params] = useSearchParams();
+  const moved = movedSettingsTab(params.get('tab'));
+  return moved ? <Navigate to={legacyOperationsPath(`?tab=${moved}`, !!getTenantMode())} replace /> : <>{children}</>;
 }
 
 function OpsRoute({ page, children }: { page: OpsPage; children: ReactNode }) {
@@ -188,13 +195,13 @@ export default function App() {
         <Route path="operations/cleanup" element={<OpsRoute page="cleanup"><NbCleanup /></OpsRoute>} />
         <Route path="automation" element={<AdminRoute><OperationsRedirect tab="automation" /></AdminRoute>} />
         <Route path="cleanup" element={<AdminRoute><OperationsRedirect tab="cleanup" /></AdminRoute>} />
+        <Route path="settings" element={<AdminRoute><PostureTabRedirect><SettingsTabRedirect><NbSettings /></SettingsTabRedirect></PostureTabRedirect></AdminRoute>} />
         <Route path="credits" element={<Credits />} />
         <Route path="troubleshoot" element={<NbTroubleshoot />} />
       </Route>
       <Route element={<Layout />}>
         <Route path="activity" element={<Navigate to="/events/traffic" replace />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><AdminTabRedirect /></PermRoute>} />
-        <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
