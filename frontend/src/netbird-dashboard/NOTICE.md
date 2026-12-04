@@ -145,12 +145,14 @@ To move to a newer upstream commit, run the script for the old commit and for th
 - `components/FancyToggleSwitch.tsx` (2026-12-01): Passes `disabled` to the switch, which then keeps its full opacity.
 - `components/HoverCard.tsx` (2026-12-01): Renders its portal into the shell's overlay container (`useNbPortalContainer`).
 - `components/InlineLink.tsx` (2026-12-02): An internal address uses React Router's `Link`, and an external one a plain `a` with `rel="noopener noreferrer"` for a new tab, instead of `next/link`.
-- `components/modal/Modal.tsx` (2026-12-01):
+- `components/modal/Modal.tsx` (2026-12-04):
   - Removed the Matomo `ModalInsights` and the `flow` prop.
   - Removed the assistant panel handling: the non-modal mode beside the panel, the focus return and Tab handling, the outside-click and Escape guards, and the overlay marker. Radix Dialog's own focus, outside-click and Escape behaviour applies.
   - Renders its portal into the shell's overlay container, and locks the page scroll with the app's `useScrollLock` while open.
   - The overlay uses `fixed inset-0` instead of `nb-overlay-inset`, whose rule is not included, and the comment about that class is removed.
   - Uses index access instead of `Array.at`, which the app's TypeScript target does not include.
+  - `ModalContent` and `SidebarModalContent` render the hidden "Dialog" title only when no `ModalHeader` is inside them. New `useModalHeading` hook, through which a `ModalHeader` inside them registers its heading.
+- `components/modal/ModalHeader.tsx` (2026-12-04): Inside a `ModalContent` or `SidebarModalContent`, the heading is the dialog's Radix title, so a screen reader announces the modal by its heading.
 - `components/CopyToClipboardText.tsx` (2026-12-01): Renders a button instead of a `div`, so the keyboard reaches it, and shows its icon on keyboard focus as on hover.
 - `components/PeerGroupSelector.tsx` (2026-12-04): Reduced to the groups list. Takes the dashboard's `customTrigger` as an optional trigger. It takes the groups as a prop and selects existing groups only. Removed the peers, resources and clusters tabs, the type-and-Enter group creation, the groups provider, the peers and resources requests, the policy, user and route counters, the peer-count badges and the disabled-group tooltip. The search placeholder reads "Search groups...". The search filters the list as you type, without a delay, and ignores spaces around the typed text, so Enter picks from the current matches. The search clears when the list opens, and every group renders at once. Each row shows a check mark instead of a checkbox, so the keyboard and the mouse act on the row.
 - `components/PeerSelector.tsx` (2026-12-02): A multi-select that takes the app's peers, the selected ids and `onChange`. Selected peers show as badges that remove the peer on click, and the list marks selected peers with a check and stays open. Search covers the name, hostname and IP. Removed the peers request, the routing version check, the disabled and excluded peers, the placeholder peers and the unused React import.

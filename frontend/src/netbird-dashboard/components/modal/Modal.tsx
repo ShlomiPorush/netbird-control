@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -48,6 +48,23 @@ const ModalTrigger = (props: DialogTriggerProps) => {
   );
 };
 
+const ModalHeadingContext = React.createContext<(() => () => void) | null>(null);
+
+function useModalHeadingSlot() {
+  const [headings, setHeadings] = React.useState(0);
+  const register = React.useCallback(() => {
+    setHeadings((count) => count + 1);
+    return () => setHeadings((count) => count - 1);
+  }, []);
+  return { hasHeading: headings > 0, register };
+}
+
+function useModalHeading(): boolean {
+  const register = React.useContext(ModalHeadingContext);
+  React.useLayoutEffect(() => register?.(), [register]);
+  return register !== null;
+}
+
 const ModalPortal = (props: DialogPrimitive.DialogPortalProps) => (
   <DialogPrimitive.Portal container={useNbPortalContainer()} {...props} />
 );
@@ -95,6 +112,7 @@ const ModalContent = React.forwardRef<
     },
     ref,
   ) => {
+    const heading = useModalHeadingSlot();
     return (
       <ModalPortal>
         <ModalOverlay>
@@ -121,10 +139,14 @@ const ModalContent = React.forwardRef<
             {...props}
             onClick={(e) => e.stopPropagation()}
           >
-            <VisuallyHidden asChild>
-              <DialogPrimitive.Title>Dialog</DialogPrimitive.Title>
-            </VisuallyHidden>
-            {children}
+            {!heading.hasHeading && (
+              <VisuallyHidden asChild>
+                <DialogPrimitive.Title>Dialog</DialogPrimitive.Title>
+              </VisuallyHidden>
+            )}
+            <ModalHeadingContext.Provider value={heading.register}>
+              {children}
+            </ModalHeadingContext.Provider>
             {showClose && (
               <DialogPrimitive.Close
                 data-testid={"modal-close"}
@@ -157,6 +179,7 @@ const SidebarModalContent = React.forwardRef<
     },
     ref,
   ) => {
+    const heading = useModalHeadingSlot();
     return (
       <ModalPortal>
         <div
@@ -180,10 +203,14 @@ const SidebarModalContent = React.forwardRef<
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <VisuallyHidden asChild>
-              <DialogPrimitive.Title>Dialog</DialogPrimitive.Title>
-            </VisuallyHidden>
-            {children}
+            {!heading.hasHeading && (
+              <VisuallyHidden asChild>
+                <DialogPrimitive.Title>Dialog</DialogPrimitive.Title>
+              </VisuallyHidden>
+            )}
+            <ModalHeadingContext.Provider value={heading.register}>
+              {children}
+            </ModalHeadingContext.Provider>
             {showClose && (
               <DialogPrimitive.Close
                 data-testid={"modal-close"}
@@ -271,4 +298,5 @@ export {
   ModalTitle,
   ModalTrigger,
   SidebarModalContent,
+  useModalHeading,
 };
