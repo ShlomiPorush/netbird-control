@@ -137,7 +137,7 @@ export function RemoteAccessSettings() {
   };
 
   const createKey = async (kind: 'ip' | 'names') => {
-    setKeyBusy(kind); setKeyError(''); setSetupKey(null);
+    setKeyBusy(kind); setKeyError('');
     try { setSetupKey({ kind, ...(await remoteApi.setupKey(kind)) }); }
     catch (e) { setKeyError(e instanceof ApiError ? e.message : 'The setup key could not be created.'); }
     finally { setKeyBusy(''); }
