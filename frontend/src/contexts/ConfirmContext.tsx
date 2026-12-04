@@ -16,12 +16,14 @@ interface ConfirmOptions {
   icon?: ReactNode;
 }
 
+type ShownConfirm = ConfirmOptions & { queuedBehindAnother: boolean };
+
 type ConfirmFn = (opts: ConfirmOptions) => Promise<boolean>;
 
 const Ctx = createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
-  const [queue, setQueue] = useState<QueuedConfirm<ConfirmOptions>[]>([]);
+  const [queue, setQueue] = useState<QueuedConfirm<ShownConfirm>[]>([]);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const nextId = useRef(0);
   const queueRef = useRef(queue);
@@ -34,12 +36,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     if (!queueRef.current.length) opener.current = document.activeElement;
     nextId.current += 1;
     const id = nextId.current;
-    setQueue((current) => withQueued(current, { id, options, resolve }));
+    setQueue((current) => withQueued(current, { id, options: { ...options, queuedBehindAnother: current.length > 0 }, resolve }));
   }), []);
 
   const confirmButton = useRef<HTMLButtonElement>(null);
 
-  const settle = useCallback((request: QueuedConfirm<ConfirmOptions>, ok: boolean) => {
+  const settle = useCallback((request: QueuedConfirm<ShownConfirm>, ok: boolean) => {
     request.resolve(ok);
     setQueue((current) => withoutSettled(current, request.id));
   }, []);
@@ -62,7 +64,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 key={shown.id}
                 maxWidthClass="max-w-md"
                 onPointerDownOutside={(e) => e.preventDefault()}
-                onOpenAutoFocus={(e) => { e.preventDefault(); confirmButton.current?.focus(); }}
+                onOpenAutoFocus={(e) => { if (shown.options.queuedBehindAnother) return; e.preventDefault(); confirmButton.current?.focus(); }}
                 onCloseAutoFocus={returnFocus}
                 data-testid="confirm-dialog"
               >

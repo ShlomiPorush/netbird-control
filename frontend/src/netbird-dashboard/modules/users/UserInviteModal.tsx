@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import Button from "@nb/components/Button";
 import HelpText from "@nb/components/HelpText";
 import { Input } from "@nb/components/Input";
