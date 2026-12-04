@@ -51,7 +51,7 @@ const NbEventFiltering = lazy(() => import('@nb/app/(dashboard)/operations/event
 const NbCleanup = lazy(() => import('@nb/app/(dashboard)/operations/cleanup/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
-const Troubleshoot = lazy(() => import('@/pages/Troubleshoot'));
+const NbTroubleshoot = lazy(() => import('@nb/app/(dashboard)/troubleshoot/page'));
 const RemoteAccess = lazy(() => import('@/pages/RemoteAccess'));
 
 // Admin-only pages: non-admins are bounced. `tenantAdmin` lets a Tenant Support holder
@@ -189,13 +189,12 @@ export default function App() {
         <Route path="automation" element={<AdminRoute><OperationsRedirect tab="automation" /></AdminRoute>} />
         <Route path="cleanup" element={<AdminRoute><OperationsRedirect tab="cleanup" /></AdminRoute>} />
         <Route path="credits" element={<Credits />} />
+        <Route path="troubleshoot" element={<NbTroubleshoot />} />
       </Route>
       <Route element={<Layout />}>
         <Route path="activity" element={<Navigate to="/events/traffic" replace />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><AdminTabRedirect /></PermRoute>} />
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
-        {/* Troubleshoot works in tenant mode too - a support user diagnoses the tenant's devices. */}
-        <Route path="troubleshoot" element={<Troubleshoot />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -549,8 +549,8 @@ export function useUserDetail(id: string | undefined) {
   });
 }
 
-export function useNetworks() {
-  return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks') });
+export function useNetworks(enabled = true) {
+  return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks'), enabled });
 }
 
 export function useNetworkDetail(id: string | undefined, { fresh = false } = {}) {
