@@ -58,7 +58,13 @@ const COLUMNS: ColumnDef<RecertRoundSummary>[] = [
     header: '',
     enableSorting: false,
     meta: { fit: true },
-    cell: () => <div className="pr-4"><ChevronRight size={16} className="text-nb-gray-400" /></div>,
+    cell: ({ row }) => (
+      <div className="pr-4">
+        <button type="button" aria-label={`Open the report of Round #${row.original.id}`} className="rounded p-1 text-nb-gray-400 hover:text-nb-gray-100">
+          <ChevronRight size={16} />
+        </button>
+      </div>
+    ),
   },
 ];
 

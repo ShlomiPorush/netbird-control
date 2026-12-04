@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useIsMutating } from '@tanstack/react-query';
 import type { ColumnDef, FilterFn, SortingState, Table } from '@tanstack/react-table';
 import { CheckCircle2, RotateCcw, ShieldOff } from 'lucide-react';
 import Button from '@nb/components/Button';
@@ -7,7 +8,6 @@ import SquareIcon from '@nb/components/SquareIcon';
 import { DataTable } from '@nb/components/table/DataTable';
 import DataTableHeader from '@nb/components/table/DataTableHeader';
 import DataTableRefreshButton from '@nb/components/table/DataTableRefreshButton';
-import DataTableResetFilterButton from '@nb/components/table/DataTableResetFilterButton';
 import { DataTableRowsPerPage } from '@nb/components/table/DataTableRowsPerPage';
 import { formatRadioChip, RadioPicker, type RadioOption } from '@nb/components/table/filters/RadioPicker';
 import { TableFilterChips, type TableFilterDef, TableFiltersButton } from '@nb/components/table/TableFilters';
@@ -18,7 +18,7 @@ import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { reviewItemMatches, reviewKindOptions, reviewKindRank, revokeMessage, roundProgress, sortReviewItems } from '@/lib/accessReview';
 import { formatMaybeDate } from '@/lib/logfmt';
-import { useCancelRecert, useDecideRecertItem, useStartRecert } from '@/lib/mutations';
+import { RECERT_CANCEL_KEY, RECERT_DECIDE_KEY, useCancelRecert, useDecideRecertItem, useStartRecert } from '@/lib/mutations';
 import { useRecertification } from '@/lib/queries';
 import type { RecertItem, Recertification } from '@/lib/types';
 
@@ -28,7 +28,7 @@ const searchFilter: FilterFn<RecertItem> = (row, _columnId, value) => reviewItem
 
 function DecisionButtons({ item, onDecide, busy }: { item: RecertItem; onDecide: Decide; busy: boolean }) {
   return (
-    <div className="flex items-center gap-2 justify-end" onClick={(e) => e.stopPropagation()}>
+    <div className="flex items-center gap-2 justify-end">
       <Button variant="secondary" size="xs" onClick={() => onDecide(item, 'keep')} disabled={busy} data-testid="review-keep">
         <CheckCircle2 size={14} /> Keep
       </Button>
@@ -120,6 +120,9 @@ export function ReviewRoundPanel() {
   const confirm = useConfirm();
   const [actionError, setActionError] = useState('');
   const [sorting, setSorting] = useState<SortingState>([]);
+  const deciding = useIsMutating({ mutationKey: RECERT_DECIDE_KEY }) > 0;
+  const cancelling = useIsMutating({ mutationKey: RECERT_CANCEL_KEY }) > 0;
+  const busy = deciding || cancelling;
 
   const open = data?.open ?? null;
   const items = useMemo(() => sortReviewItems(open?.items || []), [open]);
@@ -145,7 +148,7 @@ export function ReviewRoundPanel() {
     }
     try { await decideItem({ id: item.id, decision }); } catch (e) { setActionError((e as Error).message); }
   }, [confirm, decideItem]);
-  const columns = useMemo(() => itemColumns(onDecide, decide.isPending), [onDecide, decide.isPending]);
+  const columns = useMemo(() => itemColumns(onDecide, busy), [onDecide, busy]);
 
   const onStart = async () => {
     setActionError('');
@@ -191,7 +194,7 @@ export function ReviewRoundPanel() {
 
   return (
     <>
-      {open && <RoundSummary round={open} onCancel={() => void onCancel()} cancelling={cancel.isPending} />}
+      {open && <RoundSummary round={open} onCancel={() => void onCancel()} cancelling={busy} />}
       {errorLine}
       <DataTable
         uniqueKey="access-review-items"
@@ -204,28 +207,19 @@ export function ReviewRoundPanel() {
         setSorting={setSorting}
         initialPageSize={50}
         keepFiltersInLocalStorage={false}
-        showResetFilterButton={false}
         globalFilterFn={searchFilter}
         searchPlaceholder="Search access, details or reviewer..."
         paginationPaddingClassName="px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"
         noResultsTitle="No Matching Items"
         noResultsDescription="Try a different search or type filter."
         aboveTable={(table) => <TableFilterChips table={table} filters={filters} />}
-        mobileRows={(table) => <ReviewItemCards table={table} onDecide={onDecide} busy={decide.isPending} />}
+        mobileRows={(table) => <ReviewItemCards table={table} onDecide={onDecide} busy={busy} />}
       >
         {(table) => (
           <>
             <TableFiltersButton table={table} filters={filters} disabled={!items.length} />
             <DataTableRowsPerPage table={table} disabled={!items.length} />
             <DataTableRefreshButton onClick={() => void refetch()} isRefreshing={isFetching} />
-            <DataTableResetFilterButton
-              table={table}
-              onClick={() => {
-                table.setPageIndex(0);
-                table.resetColumnFilters(true);
-                table.setGlobalFilter('');
-              }}
-            />
           </>
         )}
       </DataTable>

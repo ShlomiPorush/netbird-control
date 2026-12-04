@@ -553,6 +553,9 @@ export function useBulkTagPeers() {
   });
 }
 
+export const RECERT_DECIDE_KEY = ['recert-decide'];
+export const RECERT_CANCEL_KEY = ['recert-cancel'];
+
 export function useStartRecert() {
   const qc = useQueryClient();
   return useMutation({
@@ -563,18 +566,23 @@ export function useStartRecert() {
 export function useCancelRecert() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_CANCEL_KEY,
     mutationFn: () => api.post('/api/recertification/cancel', {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['recertification'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['recertification'] });
+      qc.invalidateQueries({ queryKey: ['recert-rounds'] });
+    },
   });
 }
 export function useDecideRecertItem() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_DECIDE_KEY,
     mutationFn: ({ id, decision }: { id: number; decision: 'keep' | 'revoke' }) =>
       api.post(`/api/recertification/items/${id}/${decision}`, {}),
     onSuccess: (_r, vars) => {
       qc.invalidateQueries({ queryKey: ['recertification'] });
-      // A revoke performs the actual removal, so the affected caches are invalidated too.
+      qc.invalidateQueries({ queryKey: ['recert-rounds'] });
       if (vars.decision === 'revoke') {
         qc.invalidateQueries({ queryKey: ['peers'] });
         qc.invalidateQueries({ queryKey: ['feature-permissions'] });

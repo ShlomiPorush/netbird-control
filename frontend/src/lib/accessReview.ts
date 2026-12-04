@@ -4,8 +4,8 @@ export const REVIEW_KIND_ORDER = ['bypass', 'perm_user', 'perm_group', 'auto_tru
 
 const REVOKE_EFFECT: Record<string, string> = {
   bypass: 'The compliance bypass is removed - the device is blocked until it passes the checks.',
-  perm_user: 'The user loses this feature permission immediately.',
-  perm_group: 'The group loses this feature permission immediately.',
+  perm_user: "The user's direct grant of this feature permission is removed immediately (a group may still grant it).",
+  perm_group: "The group's grant of this feature permission is removed immediately (members may still have it directly or through another group).",
   auto_trusted: 'Requests from these groups go back to human review.',
   auto_rule: 'This target stops being self-service - requests for it go to human review.',
   recurring: 'The recurring rule is disabled (an active window is torn down immediately).',
