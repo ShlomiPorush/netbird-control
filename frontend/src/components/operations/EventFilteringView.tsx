@@ -106,7 +106,6 @@ function ruleColumns(handlers: Handlers): ColumnDef<FilterRule>[] {
     },
     {
       id: 'actions',
-      accessorKey: 'id',
       header: '',
       enableSorting: false,
       meta: { fit: true },

@@ -126,7 +126,6 @@ function entryColumns(handlers: Handlers): ColumnDef<BlocklistEntry>[] {
     },
     {
       id: 'actions',
-      accessorKey: 'id',
       header: '',
       enableSorting: false,
       meta: { fit: true },

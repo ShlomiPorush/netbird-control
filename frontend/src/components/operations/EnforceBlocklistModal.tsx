@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { CheckCircle2, Loader2, ShieldAlert } from 'lucide-react';
 import Button from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
@@ -53,6 +54,7 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
   const [result, setResult] = useState<EnforceBlocklistResult | null>(null);
   const [scanError, setScanError] = useState('');
   const [applyError, setApplyError] = useState('');
+  const applyRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     startScan(undefined, {
@@ -79,6 +81,11 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
     return n;
   });
 
+  const backToList = () => {
+    flushSync(() => setConfirming(false));
+    applyRef.current?.focus();
+  };
+
   const apply = async () => {
     if (!pick.ids.length) return;
     setApplyError('');
@@ -86,9 +93,10 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
       setResult(await enforce.mutateAsync(pick.ids));
     } catch (e) {
       setApplyError((e as Error).message);
-    } finally {
-      setConfirming(false);
+      backToList();
+      return;
     }
+    setConfirming(false);
   };
 
   let body: ReactNode;
@@ -162,7 +170,7 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
           <div className="flex gap-3 w-full justify-end">
             {confirming ? (
               <>
-                <Button key="back" variant="secondary" onClick={() => setConfirming(false)} disabled={enforce.isPending} autoFocus>Back</Button>
+                <Button key="back" variant="secondary" onClick={backToList} disabled={enforce.isPending} autoFocus>Back</Button>
                 <Button key="confirm-submit" variant="danger" onClick={() => void apply()} disabled={enforce.isPending} data-testid="enforce-confirm-submit">
                   {enforce.isPending ? 'Applying...' : pick.deleteCount ? 'Disable & Delete' : 'Disable'}
                 </Button>
@@ -171,7 +179,7 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
               <>
                 <Button key="cancel" variant="secondary" onClick={onClose}>{result ? 'Close' : 'Cancel'}</Button>
                 {canApply && (
-                  <Button key="apply" variant="danger" onClick={() => setConfirming(true)} disabled={!pick.ids.length} data-testid="enforce-apply">
+                  <Button key="apply" ref={applyRef} variant="danger" onClick={() => setConfirming(true)} disabled={!pick.ids.length} data-testid="enforce-apply">
                     Apply To {pick.ids.length}
                   </Button>
                 )}
