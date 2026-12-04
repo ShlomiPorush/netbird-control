@@ -1,7 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
-import { Modal } from '@/components/ui/Modal';
-import { Button } from '@/components/ui/Button';
+import Button from '@nb/components/Button';
+import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
+import ModalHeader from '@nb/components/modal/ModalHeader';
+import { NbPortalContainerContext } from '@/components/layout/nbPortal';
+import { withoutSettled, withQueued, type QueuedConfirm } from '@/lib/confirmQueue';
 
 interface ConfirmOptions {
   title?: string;
@@ -16,52 +20,66 @@ type ConfirmFn = (opts: ConfirmOptions) => Promise<boolean>;
 const Ctx = createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
-  const [opts, setOpts] = useState<ConfirmOptions | null>(null);
-  const [resolver, setResolver] = useState<((v: boolean) => void) | null>(null);
+  const [queue, setQueue] = useState<QueuedConfirm<ConfirmOptions>[]>([]);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const nextId = useRef(0);
+  const shown = queue[0];
 
-  const confirm = useCallback<ConfirmFn>((o) => {
-    setOpts(o);
-    return new Promise<boolean>((resolve) => setResolver(() => resolve));
+  const confirm = useCallback<ConfirmFn>((options) => new Promise<boolean>((resolve) => {
+    nextId.current += 1;
+    const id = nextId.current;
+    setQueue((current) => withQueued(current, { id, options, resolve }));
+  }), []);
+
+  const settle = useCallback((request: QueuedConfirm<ConfirmOptions>, ok: boolean) => {
+    request.resolve(ok);
+    setQueue((current) => withoutSettled(current, request.id));
   }, []);
 
-  const close = (result: boolean) => {
-    if (resolver) resolver(result);
-    setResolver(null);
-    setOpts(null);
-  };
-
   useEffect(() => {
-    if (!opts) return;
+    if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
-      if (e.key === 'Enter' && !typing && !e.defaultPrevented) { e.preventDefault(); close(true); }
+      if (e.key === 'Enter' && !typing && !e.defaultPrevented) { e.preventDefault(); settle(shown, true); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts, resolver]);
+  }, [shown, settle]);
 
   return (
     <Ctx.Provider value={confirm}>
       {children}
-      <Modal
-        open={!!opts}
-        onClose={() => close(false)}
-        title={opts?.title || 'Are You Sure?'}
-        icon={opts?.icon ?? <Trash2 size={18} />}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" size="sm" onClick={() => close(false)}>Cancel</Button>
-            <Button variant={opts?.danger === false ? 'primary' : 'danger'} size="sm" onClick={() => close(true)}>
-              {opts?.confirmText || 'Delete'}
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[0.9rem] leading-relaxed text-nb-gray-600 dark:text-nb-gray-400">{opts?.message}</p>
-      </Modal>
+      <NbPortalContainerContext.Provider value={host}>
+        {host && (
+          <Modal open={!!shown} onOpenChange={(open) => { if (!open && shown) settle(shown, false); }}>
+            {shown && (
+              <ModalContent
+                key={shown.id}
+                maxWidthClass="max-w-md"
+                onPointerDownOutside={(e) => e.preventDefault()}
+                data-testid="confirm-dialog"
+              >
+                <ModalHeader
+                  icon={shown.options.icon ?? <Trash2 size={18} />}
+                  color="netbird"
+                  title={shown.options.title || 'Are You Sure?'}
+                  description={shown.options.message}
+                />
+                <ModalFooter className="items-center">
+                  <div className="flex w-full justify-end gap-3">
+                    <Button variant="secondary" onClick={() => settle(shown, false)}>Cancel</Button>
+                    <Button variant={shown.options.danger === false ? 'primary' : 'danger'} onClick={() => settle(shown, true)}>
+                      {shown.options.confirmText || 'Delete'}
+                    </Button>
+                  </div>
+                </ModalFooter>
+              </ModalContent>
+            )}
+          </Modal>
+        )}
+      </NbPortalContainerContext.Provider>
+      {createPortal(<div className="nb-shell relative z-1000" ref={setHost} />, document.body)}
     </Ctx.Provider>
   );
 }
