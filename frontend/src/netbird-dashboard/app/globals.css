@@ -1,4 +1,4 @@
-/* Modified by netbird-control on 2026-12-03. See NOTICE.md. */
+/* Modified by netbird-control on 2026-12-04. See NOTICE.md. */
 @plugin 'tailwindcss-animate';
 
 @theme {
@@ -277,7 +277,7 @@
   --color-nb-gray-960: rgb(var(--nb-gray-960));
 }
 
-.dark .nb-shell {
+.dark .nb-shell:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) {
   color-scheme: dark;
 
   /* nb-gray ORIGINAL ramp (dark mode) */

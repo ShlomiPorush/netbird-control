@@ -77,7 +77,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Reads the app's users list and groups instead of the users fetches, the groups provider and the permissions provider, and splits the list by `is_service_user`. A failed first load is passed to the table.
   - Refresh asks the app to refresh from NetBird (`POST /api/refresh`) and reloads the users.
   - Removed the page container, the restricted-access view, the identity provider and account MFA cards and the lazy loading.
-- `app/globals.css` (2026-12-03):
+- `app/globals.css` (2026-12-04):
   - Removed `@import 'tailwindcss'` and `@custom-variant dark`. The app's stylesheet imports Tailwind once, defines its own dark variant, and imports this file.
   - Removed the tokens whose values equal the app's: the text line heights and the `netbird` and `nb-blue` palettes. Removed the Tailwind v3 base rules that the app already has.
   - Moved the tokens whose values differ from the app's onto `.nb-shell` and `.dark .nb-shell`: `--radius-sm`, `--blur-sm`, the `gray`, `red`, `yellow`, `green`, `blue`, `indigo`, `purple`, `pink`, `neutral`, `zinc`, `sky`, `amber` and `orange` palettes, the `nb-gray` ramp with its light and dark channels, and the skeleton colours.
@@ -86,6 +86,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
   - Renamed the `pulse` keyframes to `nb-slow-pulse`. Removed the `ping` keyframes, which equal Tailwind's.
   - Made `.table-fixed-scroll` a block at every width. The page does not scroll sideways, so a wide table scrolls inside its own wrapper and the toolbar stays within the page width.
   - Excluded elements inside an element with the `nb-legacy` class from the scoped element rules, so the app's own components keep their look there.
+  - The dark `.nb-shell` tokens skip a `.nb-shell` inside an `nb-follow-theme` element while the page is light, as the app's dark variant does, so controls on the light cards of the always-dark remote session view keep the light ramp.
   - Removed the rules for modules that are not included: sonner toasts, VNC, xterm, React Flow and the control center, assistant markdown, timescape, the stepper, the animated gradient, and the overlay inset with its `:root` variables.
 - `assets/countries/RoundedFlag.tsx` (2026-12-01): Uses `img` with the app's `/flags/4x3` files instead of `next/image`. Removed the unused React import.
 - `assets/icons/CircleIcon.tsx`, `components/NoPeersGettingStarted.tsx`, `components/skeletons/SkeletonTable.tsx`, `components/table/DataTableHeadingPortal.tsx`, `components/table/DataTableResetFilterButton.tsx`, `components/table/filters/CheckboxListPicker.tsx`, `components/table/filters/GroupsPicker.tsx`, `components/table/filters/RadioPicker.tsx`, `components/table/filters/StatusPicker.tsx`, `components/ui/MemoizedNetBirdIcon.tsx`, `components/ui/NotificationCountBadge.tsx`, `modules/peers/PeerOperatingSystemIcon.tsx`, `modules/users/SmallUserAvatar.tsx` (2026-12-01): Removed the unused React import.

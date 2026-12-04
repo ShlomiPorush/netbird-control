@@ -1,4 +1,8 @@
 import type { ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { buttonVariants } from '@nb/components/Button';
+import HelpText from '@nb/components/HelpText';
+import { Label } from '@nb/components/Label';
 import { cn } from '@/lib/cn';
 
 // The look of the remote connection flow, shared by the Remote Access page and the session view:
@@ -11,6 +15,45 @@ export const FLOW_INPUT = 'h-12! w-full min-w-0 rounded-lg! text-[0.95rem]';
 export const FLOW_BUTTON = 'h-11! w-full rounded-lg! text-[0.95rem] font-semibold';
 /** The quiet way out under the main button (Cancel). */
 export const FLOW_QUIET = 'h-9! w-full rounded-lg! text-sm';
+export const FLOW_INPUT_BOX = 'h-12';
+export const FLOW_TEXTAREA = 'min-h-[84px] overflow-auto rounded-lg leading-relaxed resize-y!';
+export const NB_SCOPE = 'nb-shell bg-transparent';
+
+const LINK_PRIMARY = 'bg-netbird text-white hover:bg-netbird-500 focus:ring-netbird-400/50 dark:bg-netbird dark:text-gray-100 dark:hover:bg-netbird-500/80 dark:hover:text-white';
+
+export const flowLinkClass = (variant: 'primary' | 'secondary') => cn(
+  buttonVariants({ variant, size: 'sm', rounded: true, border: 1 }),
+  variant === 'primary' ? LINK_PRIMARY : 'hover:bg-neutral-50',
+  FLOW_BUTTON,
+);
+
+export function FlowField({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className={cn(NB_SCOPE, 'flex min-w-0 flex-col gap-1.5')}>
+      <Label as="div" className="mb-0 text-[0.8rem] font-semibold leading-normal tracking-normal">{label}</Label>
+      {children}
+      {hint && <FlowHint>{hint}</FlowHint>}
+    </div>
+  );
+}
+
+export function NbControls({ className = 'contents', children }: { className?: string; children: ReactNode }) {
+  return <div className={cn(NB_SCOPE, className)}>{children}</div>;
+}
+
+export function FlowHint({ children }: { children: ReactNode }) {
+  return <HelpText margin={false} className="text-[0.72rem] font-normal tracking-normal">{children}</HelpText>;
+}
+
+export function FlowLoading() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-16 text-nb-gray-500">
+      <Loader2 size={20} className="animate-spin text-netbird" />
+      <p className="text-sm">Loading…</p>
+    </div>
+  );
+}
+
 export const FLOW_NOTICE = cn(
   'mb-4 w-full overflow-hidden rounded-2xl border border-nb-gray-100 bg-white',
   'shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-18px_rgba(0,0,0,0.2)]',

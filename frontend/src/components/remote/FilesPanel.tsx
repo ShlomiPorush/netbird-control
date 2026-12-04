@@ -5,7 +5,8 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatBytes } from '@/lib/logfmt';
 import { apiText, browserFileUrl, remoteApi, sendUploadChunk, type BrowserFile } from '@/lib/remoteAccess';
-import { Button } from '@/components/ui';
+import Button from '@nb/components/Button';
+import { NB_SCOPE } from './flow';
 import { useBarPanelPosition } from './SessionTools';
 
 const PANEL_WIDTH = 448;
@@ -203,12 +204,12 @@ export function FilesPanel({ sessionId, transfer, anchor, open, onClose }: {
       )}
 
       {transfer && (
-        <div className="mt-3">
+        <div className={cn(NB_SCOPE, 'mt-3')}>
           <input ref={picker} type="file" className="hidden" tabIndex={-1}
             onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void sendFile(file); }} />
           {upload
-            ? <Button className="w-full rounded-lg!" onClick={cancelUpload}><X size={15} /> Cancel Upload</Button>
-            : <Button variant="primary" className="w-full rounded-lg!" disabled={!data} onClick={() => picker.current?.click()}><Upload size={15} /> Upload From This Computer</Button>}
+            ? <Button variant="secondary" size="sm" className="w-full rounded-lg!" onClick={cancelUpload}><X size={15} /> Cancel Upload</Button>
+            : <Button variant="primary" size="sm" className="w-full rounded-lg!" disabled={!data} onClick={() => picker.current?.click()}><Upload size={15} /> Upload From This Computer</Button>}
         </div>
       )}
     </div>
