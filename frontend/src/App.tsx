@@ -10,8 +10,8 @@ import { currentLaunchLink, getTenantMode, switchAccount } from '@/lib/api';
 import { Button } from '@/components/ui';
 import type { ReactNode } from 'react';
 
-const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
+const NbHome = lazy(() => import('@nb/app/(dashboard)/home/page'));
 const NbPeers = lazy(() => import('@nb/app/(dashboard)/peers/page'));
 const NbPeer = lazy(() => import('@nb/app/(dashboard)/peer/page'));
 const NbUsers = lazy(() => import('@nb/app/(dashboard)/team/users/page'));
@@ -117,6 +117,7 @@ export default function App() {
         <Route index element={<TenantSafeRoute><RemoteAccess /></TenantSafeRoute>} />
       </Route>
       <Route element={<Suspense fallback={<div className="min-h-screen" />}><NbLayout /></Suspense>}>
+        <Route index element={<NbHome />} />
         <Route path="peers" element={<NbPeers />} />
         <Route path="peers/:id" element={<NbPeer />} />
         <Route path="users" element={<AdminRoute><NbUsers /></AdminRoute>} />
@@ -142,7 +143,6 @@ export default function App() {
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
-        <Route index element={<Dashboard />} />
         <Route path="activity" element={<Navigate to="/events/traffic" replace />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><AdminTabRedirect /></PermRoute>} />
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />

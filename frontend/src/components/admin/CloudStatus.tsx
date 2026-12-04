@@ -73,35 +73,57 @@ function QuietStatusLine({ known, className }: { known: boolean; className?: str
   );
 }
 
-export function CloudStatusBanner({ className, showQuiet = false }: { className?: string; showQuiet?: boolean }) {
+export type CloudStatusAlert = {
+  title: string;
+  affected: string;
+  incidents: CloudStatusIncident[];
+  pageUrl: string;
+  bad: boolean;
+};
+
+export function useCloudStatusAlert(): { enabled: boolean; known: boolean; alert: CloudStatusAlert | null } {
   const { data } = useNetbirdCloudStatus();
-  if (!data?.enabled) return null;
-  const s = data.summary;
-  const affected = s ? s.components.filter((c) => isImpaired(componentStatus(c.status).severity)) : [];
-  const overallImpaired = !!s && isImpaired(SEVERITY[s.indicator]);
-  if (!s || (!s.incidents.length && !affected.length && !overallImpaired)) {
-    return showQuiet ? <QuietStatusLine known={!!s} className={className} /> : null;
-  }
-  const bad = SEVERITY[s.indicator] === 'bad' || affected.some((c) => componentStatus(c.status).severity === 'bad');
+  const s = data?.enabled ? data.summary : undefined;
+  if (!s) return { enabled: !!data?.enabled, known: false, alert: null };
+  const affected = s.components.filter((c) => isImpaired(componentStatus(c.status).severity));
+  const overallImpaired = isImpaired(SEVERITY[s.indicator]);
+  if (!s.incidents.length && !affected.length && !overallImpaired) return { enabled: true, known: true, alert: null };
+  return {
+    enabled: true,
+    known: true,
+    alert: {
+      title: `NetBird Cloud: ${(overallImpaired && s.description) || 'Service Issue'}`,
+      affected: affected.map((c) => `${c.name} (${componentStatus(c.status).label})`).join(', '),
+      incidents: s.incidents,
+      pageUrl: s.pageUrl,
+      bad: SEVERITY[s.indicator] === 'bad' || affected.some((c) => componentStatus(c.status).severity === 'bad'),
+    },
+  };
+}
+
+export function incidentStatusLabel(status: string): string {
+  return titleCase(status);
+}
+
+export function CloudStatusBanner({ className, showQuiet = false }: { className?: string; showQuiet?: boolean }) {
+  const { enabled, known, alert } = useCloudStatusAlert();
+  if (!enabled) return null;
+  if (!alert) return showQuiet ? <QuietStatusLine known={known} className={className} /> : null;
   return (
-    <Card className={cn('p-4 md:p-5 border-l-4', bad ? 'border-l-red-500' : 'border-l-amber-500', className)}>
+    <Card className={cn('p-4 md:p-5 border-l-4', alert.bad ? 'border-l-red-500' : 'border-l-amber-500', className)}>
       <div className="flex items-start gap-3">
-        <AlertTriangle size={18} className={cn('shrink-0 mt-0.5', bad ? 'text-red-500' : 'text-amber-500')} />
+        <AlertTriangle size={18} className={cn('shrink-0 mt-0.5', alert.bad ? 'text-red-500' : 'text-amber-500')} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <h2 className="text-base font-bold tracking-tight text-nb-gray-900 dark:text-nb-gray-50">
-              NetBird Cloud: {(overallImpaired && s.description) || 'Service Issue'}
-            </h2>
-            <ExternalA href={s.pageUrl} className="text-sm">status.netbird.io</ExternalA>
+            <h2 className="text-base font-bold tracking-tight text-nb-gray-900 dark:text-nb-gray-50">{alert.title}</h2>
+            <ExternalA href={alert.pageUrl} className="text-sm">status.netbird.io</ExternalA>
           </div>
-          {affected.length > 0 && (
-            <p className="mt-0.5 text-[0.82rem] text-nb-gray-600 dark:text-nb-gray-300">
-              Affected: {affected.map((c) => `${c.name} (${componentStatus(c.status).label})`).join(', ')}
-            </p>
+          {alert.affected && (
+            <p className="mt-0.5 text-[0.82rem] text-nb-gray-600 dark:text-nb-gray-300">Affected: {alert.affected}</p>
           )}
-          {s.incidents.length > 0 && (
+          {alert.incidents.length > 0 && (
             <div className="mt-3 flex flex-col gap-3">
-              {s.incidents.map((i) => <IncidentRow key={i.id} incident={i} />)}
+              {alert.incidents.map((i) => <IncidentRow key={i.id} incident={i} />)}
             </div>
           )}
         </div>
