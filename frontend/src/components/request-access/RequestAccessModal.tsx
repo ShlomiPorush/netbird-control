@@ -27,7 +27,7 @@ type Props = {
 export function RequestAccessModal({ open, onOpenChange, initialTargets, onSubmitted }: Props) {
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
-      {open && <RequestAccessForm initialTargets={initialTargets} onSubmitted={onSubmitted} />}
+      <RequestAccessForm initialTargets={initialTargets} onSubmitted={onSubmitted} />
     </Modal>
   );
 }

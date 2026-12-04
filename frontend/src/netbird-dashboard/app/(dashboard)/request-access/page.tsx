@@ -13,7 +13,7 @@ import { useViewer } from '@/contexts/ViewerContext';
 import { useCancelAccessRequest, useNetbirdRefresh, useRevokeBypass } from '@/lib/mutations';
 import { useMyAccessRequests, usePeers } from '@/lib/queries';
 import { hasPendingBypass, ownDevices, peerLabel, presetTargetFromParams, splitBlockedDevices } from '@/lib/requestAccess';
-import type { AccessRequest, GrantTarget, Peer } from '@/lib/types';
+import type { AccessRequest, Peer } from '@/lib/types';
 
 const OUTCOME_VISIBLE_MS = 5000;
 
@@ -29,7 +29,7 @@ export default function RequestAccessPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [presetTarget] = useState(() => presetTargetFromParams(searchParams));
   const [modalOpen, setModalOpen] = useState(presetTarget !== null);
-  const [initialTargets, setInitialTargets] = useState<GrantTarget[]>(presetTarget ? [presetTarget] : []);
+  const [submittedCount, setSubmittedCount] = useState(0);
   const [outcome, setOutcome] = useState('');
   const [bypassFor, setBypassFor] = useState<Peer | null>(null);
 
@@ -47,10 +47,7 @@ export default function RequestAccessPage() {
     return () => clearTimeout(timer);
   }, [outcome]);
 
-  const openRequestModal = () => {
-    setInitialTargets([]);
-    setModalOpen(true);
-  };
+  const openRequestModal = () => setModalOpen(true);
 
   const myDevices = useMemo(
     () => ownDevices(peers || [], viewer.email, !restricted || can('peers.all') || can('networks.manage')),
@@ -138,11 +135,13 @@ export default function RequestAccessPage() {
       />
 
       <RequestAccessModal
+        key={submittedCount}
         open={modalOpen}
         onOpenChange={setModalOpen}
-        initialTargets={initialTargets}
+        initialTargets={submittedCount === 0 && presetTarget ? [presetTarget] : []}
         onSubmitted={(message) => {
           setModalOpen(false);
+          setSubmittedCount((n) => n + 1);
           setOutcome(message);
         }}
       />
