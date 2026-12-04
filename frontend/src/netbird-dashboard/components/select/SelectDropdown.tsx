@@ -355,7 +355,7 @@ const SelectDropdownItem = ({
   return (
     <div className={"transition-all w-full"}>
         <CommandItem
-          value={option?.searchValue ?? value}
+          value={value}
           className={"py-1 px-2 w-full"}
           onSelect={() => !option?.disabled && toggle(option.value)}
           onClick={(e) => e.preventDefault()}
