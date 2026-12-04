@@ -73,6 +73,16 @@
   --text-4xl--line-height: 2.5rem;
 
   --animate-fade-in: fade-in 150ms ease-out;
+  --animate-slide-in-right: slide-in-right 200ms ease-out;
+
+  @keyframes slide-in-right {
+    0% {
+      transform: translateX(100%);
+    }
+    100% {
+      transform: translateX(0);
+    }
+  }
 
   @keyframes fade-in {
     0% {

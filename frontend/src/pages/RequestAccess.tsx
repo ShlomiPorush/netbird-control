@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ChevronUp, KeyRound, MonitorSmartphone, X } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, History, KeyRound, MonitorSmartphone, X } from 'lucide-react';
 import { useMyAccessRequests, usePeers } from '@/lib/queries';
 import { useCancelAccessRequest, useCreateAccessRequest, useNetbirdRefresh, useRevokeBypass } from '@/lib/mutations';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -24,7 +24,6 @@ const STATUS_TONE: Record<AccessRequestStatus, 'green' | 'gray' | 'red' | 'orang
   pending: 'orange', approved: 'green', denied: 'red', cancelled: 'gray', expired: 'gray',
 };
 
-const RECENT_REQUESTS = 3;
 const OUTCOME_VISIBLE_MS = 5000;
 
 export default function RequestAccess() {
@@ -47,7 +46,7 @@ export default function RequestAccess() {
   const [outcome, setOutcome] = useState('');
   const [bypassFor, setBypassFor] = useState<Peer | null>(null);
   const [showStale, setShowStale] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+  const [showRequests, setShowRequests] = useState(false);
 
   useEffect(() => {
     if (presetTarget && searchParams.has('type')) setSearchParams({}, { replace: true });
@@ -71,6 +70,7 @@ export default function RequestAccess() {
   const blocked = useMemo(() => splitBlockedDevices(myDevices), [myDevices]);
   const bypassed = useMemo(() => myDevices.filter((p) => p.force_approved), [myDevices]);
   const isRequested = (peerId: string) => hasPendingBypass(requests, peerId);
+  const pendingCount = requests.filter((r) => r.status === 'pending').length;
 
   const submit = async () => {
     if (!targets.length) { setError('Add at least one thing to request.'); return; }
@@ -181,24 +181,19 @@ export default function RequestAccess() {
           </Button>
         </div>
 
-        <div className="mt-6 border-t border-nb-gray-100 dark:border-nb-gray-900 pt-5">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <h2 className="text-[1.05rem] font-bold tracking-tight text-nb-gray-900 dark:text-white">My Requests</h2>
-            {requests.length > RECENT_REQUESTS && (
-              <Button size="sm" variant="ghost" onClick={() => setShowAll(true)}>Show All ({requests.length})</Button>
-            )}
-          </div>
-          {isLoading ? <LoadingState /> : !requests.length ? (
-            <p className="py-2 text-sm text-nb-gray-500 dark:text-nb-gray-400">You haven&apos;t requested access yet.</p>
-          ) : (
-            <div className="divide-y divide-nb-gray-100 dark:divide-nb-gray-900">
-              {requests.slice(0, RECENT_REQUESTS).map((r) => <RequestItem key={r.id} request={r} onCancel={onCancel} />)}
-            </div>
-          )}
+        <div className="mt-6 border-t border-nb-gray-100 dark:border-nb-gray-900 pt-4">
+          <button type="button" onClick={() => setShowRequests(true)}
+            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-nb-gray-100 dark:hover:bg-nb-gray-900 transition-colors">
+            <History size={18} className="shrink-0 text-nb-gray-500" />
+            <span className="flex-1 text-[0.95rem] font-semibold text-nb-gray-900 dark:text-nb-gray-50">My Requests</span>
+            {pendingCount > 0 && <Badge tone="orange">{pendingCount} Pending</Badge>}
+            {requests.length > 0 && <span className="text-sm text-nb-gray-500">{requests.length}</span>}
+            <ChevronRight size={17} className="shrink-0 text-nb-gray-400" />
+          </button>
         </div>
       </FlowCard>
 
-      {showAll && <AllRequestsModal requests={requests} onCancel={onCancel} onClose={() => setShowAll(false)} />}
+      {showRequests && <MyRequestsPanel requests={requests} loading={isLoading} onCancel={onCancel} onClose={() => setShowRequests(false)} />}
       {bypassFor && <BypassModal peer={bypassFor} onClose={() => setBypassFor(null)} />}
     </div>
   );
@@ -311,16 +306,18 @@ const STATUS_FILTER_OPTIONS = [
   ...REQUEST_STATUSES.map((s) => ({ value: s, label: ucLabel(s) })),
 ];
 
-function AllRequestsModal({ requests, onCancel, onClose }: { requests: AccessRequest[]; onCancel: (r: AccessRequest) => void; onClose: () => void }) {
+function MyRequestsPanel({ requests, loading, onCancel, onClose }: { requests: AccessRequest[]; loading: boolean; onCancel: (r: AccessRequest) => void; onClose: () => void }) {
   const [status, setStatus] = useState(ALL_STATUSES);
   const shown = status === ALL_STATUSES ? requests : requests.filter((r) => r.status === status);
   return (
-    <Modal open onClose={onClose} size="md" icon={<KeyRound size={18} />} title="My Requests" subtitle={`${requests.length} request${requests.length === 1 ? '' : 's'}`}>
+    <Modal open onClose={onClose} placement="side" widthClass="max-w-[440px]" icon={<History size={18} />} title="My Requests" subtitle={`${requests.length} request${requests.length === 1 ? '' : 's'}`}>
       <div className="flex flex-col gap-3">
         <div className="w-full sm:w-48">
           <SelectMenu searchable={false} value={status} onChange={setStatus} options={STATUS_FILTER_OPTIONS} />
         </div>
-        {!shown.length ? (
+        {loading ? <LoadingState /> : !requests.length ? (
+          <p className="py-4 text-center text-sm text-nb-gray-500">You haven&apos;t requested access yet.</p>
+        ) : !shown.length ? (
           <p className="py-4 text-center text-sm text-nb-gray-500">No requests with this status.</p>
         ) : (
           <div className="divide-y divide-nb-gray-100 dark:divide-nb-gray-900">
