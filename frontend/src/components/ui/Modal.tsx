@@ -29,6 +29,7 @@ interface ModalProps {
   tabs?: ReactNode;
   /** While true the dialog can't be closed (X off, Escape ignored), e.g. while a save is in flight. */
   closeDisabled?: boolean;
+  placement?: 'center' | 'side';
 }
 
 const sizes = { sm: 'max-w-[440px]', md: 'max-w-[560px]', lg: 'max-w-[820px]' };
@@ -37,7 +38,8 @@ const sizes = { sm: 'max-w-[440px]', md: 'max-w-[560px]', lg: 'max-w-[820px]' };
 // drawer, and any other full-screen overlay) - it must lock the html element, not just
 // body, or the global `html { overflow-x: hidden }` rule defeats it.
 
-export function Modal({ open, onClose, title, subtitle, icon, children, footer, size = 'md', widthClass, iconWrapClass, tabs, closeDisabled = false }: ModalProps) {
+export function Modal({ open, onClose, title, subtitle, icon, children, footer, size = 'md', widthClass, iconWrapClass, tabs, closeDisabled = false, placement = 'center' }: ModalProps) {
+  const side = placement === 'side';
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const stackToken = useRef<symbol | undefined>(undefined);
@@ -94,14 +96,15 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
 
   return createPortal(
     // Backdrop: clicking it does NOT close the modal (only the X / Cancel / Escape do).
-    <div className="fixed inset-0 z-1000 flex items-start justify-center px-4 pb-4 pt-[7vh] bg-black/50 animate-fade-in">
+    <div className={cn('fixed inset-0 z-1000 flex bg-black/50 animate-fade-in', side ? 'justify-end' : 'items-start justify-center px-4 pb-4 pt-[7vh]')}>
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         className={cn(
-          'w-full flex flex-col max-h-[86vh] rounded-2xl border',
+          'w-full flex flex-col border',
+          side ? 'h-full border-y-0 border-r-0 motion-safe:animate-slide-in-right sm:rounded-l-2xl' : 'max-h-[86vh] rounded-2xl',
           'shadow-[0_1px_2px_rgba(0,0,0,0.06),0_24px_64px_-20px_rgba(0,0,0,0.4)] dark:shadow-[0_24px_64px_-20px_rgba(0,0,0,0.85)]',
           'bg-white border-nb-gray-100 dark:bg-nb-gray-940 dark:border-nb-gray-900',
           widthClass || sizes[size],
@@ -131,7 +134,7 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
           </div>
         )}
         {tabs && <div className="px-6 border-b border-nb-gray-100 dark:border-nb-gray-900/80">{tabs}</div>}
-        <div className="px-6 py-5 overflow-y-auto">{children}</div>
+        <div className={cn('px-6 py-5 overflow-y-auto', side && 'nb-scroll flex-1')}>{children}</div>
         {footer && (
           <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-nb-gray-100 dark:border-nb-gray-900/80">
             {footer}

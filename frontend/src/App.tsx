@@ -116,6 +116,9 @@ export default function App() {
       <Route path="remote-access" element={<RemoteLayout />}>
         <Route index element={<TenantSafeRoute><RemoteAccess /></TenantSafeRoute>} />
       </Route>
+      <Route path="request-access" element={<RemoteLayout />}>
+        <Route index element={<TenantSafeRoute><RequestAccess /></TenantSafeRoute>} />
+      </Route>
       <Route element={<Suspense fallback={<div className="min-h-screen" />}><NbLayout /></Suspense>}>
         <Route index element={<NbHome />} />
         <Route path="peers" element={<NbPeers />} />
@@ -149,7 +152,6 @@ export default function App() {
         <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
         {/* Old standalone pages now live under Operations - keep deep links alive. */}
         <Route path="automation" element={<Navigate to="/operations?tab=automation" replace />} />
-        <Route path="request-access" element={<TenantSafeRoute><RequestAccess /></TenantSafeRoute>} />
         {/* Troubleshoot works in tenant mode too - a support user diagnoses the tenant's devices. */}
         <Route path="troubleshoot" element={<Troubleshoot />} />
         <Route path="access" element={<AccessMgmtRoute><AccessManagement /></AccessMgmtRoute>} />

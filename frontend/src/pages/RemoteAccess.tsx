@@ -104,6 +104,14 @@ export default function RemoteAccess() {
   const [sshKey, setSshKey] = useState('');
   const [sshPassphrase, setSshPassphrase] = useState('');
 
+  useEffect(() => {
+    const blockBrowserMenu = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('input, textarea, [contenteditable="true"]')) e.preventDefault();
+    };
+    document.addEventListener('contextmenu', blockBrowserMenu);
+    return () => document.removeEventListener('contextmenu', blockBrowserMenu);
+  }, []);
+
   useEffect(() => { if (!portTouched && protocol !== 'web') setPort(String(DEFAULT_PORT[protocol])); }, [protocol, portTouched]);
   const browserOn = !!info.data?.browser;
   useEffect(() => { if (info.data && !info.data.browser) setProtocol((p) => (p === 'web' ? 'rdp' : p)); }, [info.data]);
