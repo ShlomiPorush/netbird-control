@@ -62,8 +62,9 @@ function columns(onManage: (r: Row) => void): ColumnDef<Row>[] {
     },
     {
       id: 'defaultProfile',
-      accessorFn: (r) => r.defaults.join(', ').toLowerCase(),
+      accessorFn: (r) => (r.defaults.length ? r.defaults.join(', ').toLowerCase() : undefined),
       sortingFn: 'alphanumeric',
+      sortUndefined: 1,
       header: ({ column }) => <DataTableHeader column={column}>Default Profile</DataTableHeader>,
       cell: ({ row }) => <DefaultsCell names={row.original.defaults} />,
     },

@@ -1,10 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Eye, Pencil, ShieldCheck, Users } from 'lucide-react';
-import InlineLink from '@nb/components/InlineLink';
 import { PeerGroupSelector } from '@nb/components/PeerGroupSelector';
 import { FormField } from '@/components/access/AccessFormParts';
 import { EditorModal, type NamedRef, useIdSelection, useSubmit } from '@/components/forms/EditorModal';
-import { OPS_PATHS } from '@/lib/operationsPages';
 import { grantsPayload, selectionFrom, withEditGroups, type GrantSelection } from '@/lib/networkAccess';
 import { useSaveGrants, useSaveNetworkDefaultProfiles } from '@/lib/mutations';
 import { useAccessProfiles, useAdGroups } from '@/lib/queries';
@@ -115,7 +113,7 @@ export function NetworkGrantsModal({ networkId, networkName, currentGrants, curr
           <GroupPicker options={profileRefs} ids={defaults} onChange={setDefaults} placeholder="Select default profiles..." />
         ) : (
           <p className="text-sm text-nb-gray-400">
-            No shared Access Profiles yet - create one in <InlineLink href={OPS_PATHS.profiles}>Access Profiles</InlineLink>.
+            No shared Access Profiles yet - create one on the Access Profiles page.
           </p>
         )}
       </FormField>

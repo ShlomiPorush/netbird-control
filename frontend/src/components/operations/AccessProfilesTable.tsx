@@ -99,8 +99,9 @@ function profileColumns(handlers: Handlers): ColumnDef<AccessProfile>[] {
     },
     {
       id: 'sources',
-      accessorFn: (p) => (p.shared ? p.sources.map((s) => s.name).join(', ').toLowerCase() : ''),
+      accessorFn: (p) => (p.shared && p.sources.length ? p.sources.map((s) => s.name).join(', ').toLowerCase() : undefined),
       sortingFn: 'alphanumeric',
+      sortUndefined: 1,
       header: ({ column }) => <DataTableHeader column={column}>Source Groups</DataTableHeader>,
       cell: ({ row }) => <SourcesCell p={row.original} />,
     },
