@@ -537,7 +537,6 @@ export default function RemoteAccess() {
             <FlowField label="Server Address">
               <Input
                 value={address}
-                // An edit drops the offer: it comes back only from a new check.
                 onChange={(e) => { setAddress(e.target.value); setAddOffer(null); }}
                 onPaste={(e) => {
                   const text = e.clipboardData.getData('text');

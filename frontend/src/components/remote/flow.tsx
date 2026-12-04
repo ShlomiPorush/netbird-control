@@ -5,15 +5,8 @@ import HelpText from '@nb/components/HelpText';
 import { Label } from '@nb/components/Label';
 import { cn } from '@/lib/cn';
 
-// The look of the remote connection flow, shared by the Remote Access page and the session view:
-// one centered card, a header with an icon tile, large fields and full-width buttons.
-
-// The ! marks: Input and Button set their own height and corners, and cn() does not merge classes.
-/** Large inputs for the flow's forms. */
 export const FLOW_INPUT = 'h-12! w-full min-w-0 rounded-lg! text-[0.95rem]';
-/** A full-width flow button (with variant="primary" or the default secondary). */
 export const FLOW_BUTTON = 'h-11! w-full rounded-lg! text-[0.95rem] font-semibold';
-/** The quiet way out under the main button (Cancel). */
 export const FLOW_QUIET = 'h-9! w-full rounded-lg! text-sm';
 export const FLOW_INPUT_BOX = 'h-12';
 export const FLOW_TEXTAREA = 'min-h-[84px] overflow-auto rounded-lg leading-relaxed resize-y!';
