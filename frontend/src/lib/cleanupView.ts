@@ -89,12 +89,12 @@ export function findingMatches(f: Finding, q: string): boolean {
   return !query || f.name.toLowerCase().includes(query) || f.detail.toLowerCase().includes(query);
 }
 
+const DETAIL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 export function compareDetail(a: Finding, b: Finding): number {
   if (a.weight && b.weight) return b.weight - a.weight;
   if (a.weight || b.weight) return a.weight ? -1 : 1;
-  const x = a.detail.toLowerCase();
-  const y = b.detail.toLowerCase();
-  return x < y ? -1 : x > y ? 1 : 0;
+  return DETAIL_COLLATOR.compare(a.detail, b.detail);
 }
 
 export function isUnlisted(category: CleanupCategory, proxyUnread: boolean): boolean {

@@ -142,6 +142,8 @@ test('cleanup findings, counts, search and detail sort', () => {
   assert.equal(findingMatches(findings[2], 'laptop'), false);
   const sorted = [...findings].sort(compareDetail).map((f) => f.id);
   assert.deepEqual(sorted.slice(0, 2), ['pe2', 'pe1']);
+  const ip = (detail: string) => ({ ...findings[2], detail });
+  assert.deepEqual([ip('10.0.0.10'), ip('10.0.0.2')].sort(compareDetail).map((f) => f.detail), ['10.0.0.2', '10.0.0.10']);
   assert.deepEqual(ignoredFindings(report, fmt).map((f) => f.key), ['g:g9']);
   assert.equal(buildFinding('ineffective-policy', { id: 'x', name: 'y', reason: 'no peers' }, fmt).detail, 'Grants nothing: no peers');
   assert.equal(isUnlisted('empty-group', true), true);

@@ -6,7 +6,7 @@ import { Callout } from '@nb/components/Callout';
 import CopyToClipboardText from '@nb/components/CopyToClipboardText';
 import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
 import ModalHeader from '@nb/components/modal/ModalHeader';
-import { Tabs, TabsList, TabsTrigger } from '@nb/components/Tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nb/components/Tabs';
 import { cn } from '@nb/utils/helpers';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { Pending, RunHistory, TestReport, Tip } from '@/components/operations/AutomationReports';
@@ -16,6 +16,8 @@ import { useAutomationManaged } from '@/lib/queries';
 import type { Automation, AutomationManagedRow, AutomationTestResult } from '@/lib/types';
 
 type DiagTab = 'connection' | 'resources' | 'runs';
+
+const TAB_PANEL = 'mt-0 px-8 py-6 min-w-0';
 
 function ManagedTable({ rows }: { rows: AutomationManagedRow[] }) {
   return (
@@ -55,20 +57,21 @@ function ManagedTable({ rows }: { rows: AutomationManagedRow[] }) {
   );
 }
 
-function ResourcesTab({ automation, confirming, setConfirming, repair, forget, forgetRef }: {
-  automation: Automation;
+function ResourcesTab({ managed, locked, confirming, setConfirming, onRepair, repair, forget, forgetRef }: {
+  managed: ReturnType<typeof useAutomationManaged>;
+  locked: boolean;
+  onRepair: () => void;
   forgetRef: RefObject<HTMLButtonElement | null>;
   confirming: boolean;
   setConfirming: (v: boolean) => void;
   repair: ReturnType<typeof useRepairAutomation>;
   forget: ReturnType<typeof useForgetAutomation>;
 }) {
-  const managed = useAutomationManaged(automation.id);
   const rows = managed.data?.resources || [];
   const orphans = rows.filter((r) => r.orphan).length;
   const active = rows.filter((r) => !r.orphan && r.status !== 'disabled').length;
   const disabled = rows.filter((r) => !r.orphan && r.status === 'disabled').length;
-  const busy = repair.isPending || forget.isPending;
+  const busy = locked || repair.isPending || forget.isPending;
 
   return (
     <div className="flex flex-col gap-3 min-w-0">
@@ -108,7 +111,7 @@ function ResourcesTab({ automation, confirming, setConfirming, repair, forget, f
         <div className="flex flex-wrap items-center gap-2">
           {!!rows.length && (
             <>
-              <Button variant="secondary" size="xs" onClick={() => repair.mutate(automation.id)} disabled={busy || !orphans} data-testid="automation-repair">
+              <Button variant="secondary" size="xs" onClick={onRepair} disabled={busy || !orphans} data-testid="automation-repair">
                 <Wrench size={14} /> Repair{orphans ? ` (${orphans})` : ''}
               </Button>
               <Button ref={forgetRef} variant="secondary" size="xs" onClick={() => setConfirming(true)} disabled={busy} data-testid="automation-forget">
@@ -125,8 +128,9 @@ function ResourcesTab({ automation, confirming, setConfirming, repair, forget, f
   );
 }
 
-export function DiagnosticsModal({ automation, test, onRetest, onClose }: {
+export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose }: {
   automation: Automation;
+  syncing: boolean;
   test: { pending: boolean; result: AutomationTestResult | undefined; error: string };
   onRetest: () => void;
   onClose: () => void;
@@ -136,7 +140,10 @@ export function DiagnosticsModal({ automation, test, onRetest, onClose }: {
   const [tab, setTab] = useState<DiagTab>('connection');
   const [confirming, setConfirming] = useState(false);
   const forgetRef = useRef<HTMLButtonElement>(null);
-  const managedCount = useAutomationManaged(automation.id).data?.resources.length || 0;
+  const doneRef = useRef<HTMLButtonElement>(null);
+  const managed = useAutomationManaged(automation.id);
+  const managedCount = managed.data?.resources.length || 0;
+  const locked = syncing || managed.isFetching || !!managed.error;
   const busy = repair.isPending || forget.isPending;
   const report = test.error ? { error: test.error, stage: 'request' } : test.result;
 
@@ -144,12 +151,20 @@ export function DiagnosticsModal({ automation, test, onRetest, onClose }: {
     setConfirming(false);
     setTab(next as DiagTab);
   };
-  const backToResources = () => {
+  const leaveConfirm = (target: RefObject<HTMLButtonElement | null>) => {
     flushSync(() => setConfirming(false));
-    forgetRef.current?.focus();
+    target.current?.focus();
+  };
+  const doRepair = () => {
+    forget.reset();
+    repair.mutate(automation.id);
   };
   const doForget = () => {
-    forget.mutate(automation.id, { onSettled: backToResources });
+    repair.reset();
+    forget.mutate(automation.id, {
+      onSuccess: () => leaveConfirm(doneRef),
+      onError: () => leaveConfirm(forgetRef),
+    });
   };
 
   return (
@@ -167,22 +182,33 @@ export function DiagnosticsModal({ automation, test, onRetest, onClose }: {
             <TabsTrigger value="resources"><Boxes size={14} /> Resources{managedCount ? ` (${managedCount})` : ''}</TabsTrigger>
             <TabsTrigger value="runs"><ScrollText size={14} /> Runs</TabsTrigger>
           </TabsList>
+          <TabsContent value="connection" className={TAB_PANEL}>
+            {test.pending
+              ? <Pending>Checking the source...</Pending>
+              : report ? <TestReport result={report} /> : <div className="py-10 text-center text-sm text-nb-gray-400">Click Re-Test to check the connection.</div>}
+          </TabsContent>
+          <TabsContent value="resources" className={TAB_PANEL}>
+            <ResourcesTab
+              managed={managed}
+              locked={locked}
+              confirming={confirming}
+              setConfirming={setConfirming}
+              onRepair={doRepair}
+              repair={repair}
+              forget={forget}
+              forgetRef={forgetRef}
+            />
+          </TabsContent>
+          <TabsContent value="runs" className={TAB_PANEL}>
+            <RunHistory id={automation.id} />
+          </TabsContent>
         </Tabs>
-        <div className="px-8 py-6 min-w-0">
-          {tab === 'connection' && (test.pending
-            ? <Pending>Checking the source...</Pending>
-            : report ? <TestReport result={report} /> : <div className="py-10 text-center text-sm text-nb-gray-400">Click Re-Test to check the connection.</div>)}
-          {tab === 'resources' && (
-            <ResourcesTab automation={automation} confirming={confirming} setConfirming={setConfirming} repair={repair} forget={forget} forgetRef={forgetRef} />
-          )}
-          {tab === 'runs' && <RunHistory id={automation.id} />}
-        </div>
         <ModalFooter className="items-center">
           <div className="flex gap-3 w-full justify-end">
             {confirming ? (
               <>
-                <Button key="forget-back" variant="secondary" onClick={backToResources} disabled={busy} autoFocus>Back</Button>
-                <Button key="forget-submit" variant="danger" onClick={doForget} disabled={busy} data-testid="forget-confirm-submit">
+                <Button key="forget-back" variant="secondary" onClick={() => leaveConfirm(forgetRef)} disabled={busy} autoFocus>Back</Button>
+                <Button key="forget-submit" variant="danger" onClick={doForget} disabled={busy || locked} data-testid="forget-confirm-submit">
                   {forget.isPending ? 'Forgetting...' : 'Forget'}
                 </Button>
               </>
@@ -193,7 +219,7 @@ export function DiagnosticsModal({ automation, test, onRetest, onClose }: {
                     <RefreshCw size={14} className={test.pending ? 'animate-spin' : undefined} /> Re-Test
                   </Button>
                 )}
-                <Button key="done" variant="primary" onClick={onClose} disabled={busy}>Done</Button>
+                <Button key="done" ref={doneRef} variant="primary" onClick={onClose} disabled={busy}>Done</Button>
               </>
             )}
           </div>

@@ -26,6 +26,7 @@ import { useDeleteAutomation, useDryRunAutomation, useRunAutomation, useTestAuto
 import { useAutomations, useNetworks } from '@/lib/queries';
 import type { Automation } from '@/lib/types';
 
+type AutomationRow = Automation & { networkName: string };
 type RunMessage = { id: number; text: string; tone: Tone };
 type Dialog =
   | { kind: 'edit'; automation: Automation | null }
@@ -33,7 +34,6 @@ type Dialog =
   | { kind: 'dry'; automation: Automation };
 
 type RowContext = {
-  netName: (id: string) => string;
   runMsg: RunMessage | null;
   syncing: number | null;
   syncBusy: boolean;
@@ -124,7 +124,7 @@ function RowActions({ a, ctx, compact = false }: { a: Automation; ctx: RowContex
   );
 }
 
-function automationColumns(ctx: RowContext): ColumnDef<Automation>[] {
+function automationColumns(ctx: RowContext): ColumnDef<AutomationRow>[] {
   return [
     {
       id: 'name',
@@ -136,10 +136,10 @@ function automationColumns(ctx: RowContext): ColumnDef<Automation>[] {
     },
     {
       id: 'network',
-      accessorFn: (a) => ctx.netName(a.networkId),
+      accessorFn: (a) => a.networkName,
       sortingFn: 'alphanumeric',
       header: ({ column }) => <DataTableHeader column={column}>Target Network</DataTableHeader>,
-      cell: ({ row }) => <span className="text-sm text-nb-gray-300">{ctx.netName(row.original.networkId)}</span>,
+      cell: ({ row }) => <span className="text-sm text-nb-gray-300">{row.original.networkName}</span>,
     },
     {
       id: 'schedule',
@@ -173,17 +173,17 @@ function automationColumns(ctx: RowContext): ColumnDef<Automation>[] {
   ];
 }
 
-function AutomationCards({ table, ctx }: { table: Table<Automation>; ctx: RowContext }) {
+function AutomationCards({ table, ctx }: { table: Table<AutomationRow>; ctx: RowContext }) {
   return (
     <div className="p-default flex flex-col gap-2.5">
       {table.getRowModel().rows.map(({ original: a }) => {
         const message = ctx.runMsg?.id === a.id ? ctx.runMsg : null;
         return (
-          <div key={a.id} className="min-w-0 rounded-lg border border-nb-gray-900 bg-nb-gray-940 p-3" data-testid="automation-card">
+          <div key={a.id} onClick={() => ctx.onEdit(a)} className="min-w-0 cursor-pointer rounded-lg border border-nb-gray-900 bg-nb-gray-940 p-3" data-testid="automation-card">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-nb-gray-100 truncate">{a.name}</div>
-                <div className="text-xs text-nb-gray-400 truncate">{ctx.netName(a.networkId)}</div>
+                <div className="text-xs text-nb-gray-400 truncate">{a.networkName}</div>
               </div>
               <StatusBadges a={a} />
             </div>
@@ -204,11 +204,11 @@ function AutomationCards({ table, ctx }: { table: Table<Automation>; ctx: RowCon
   );
 }
 
-const searchAutomations = (netName: (id: string) => string): FilterFn<Automation> => (row, _id, value) => {
+const searchAutomations: FilterFn<AutomationRow> = (row, _id, value) => {
   const q = String(value ?? '').toLowerCase().trim();
   if (!q) return true;
   const a = row.original;
-  return (a.name || '').toLowerCase().includes(q) || netName(a.networkId).toLowerCase().includes(q);
+  return (a.name || '').toLowerCase().includes(q) || a.networkName.toLowerCase().includes(q);
 };
 
 export function AutomationTable() {
@@ -233,7 +233,6 @@ export function AutomationTable() {
   const runTest = test.mutate;
   const deleteAutomation = del.mutateAsync;
   const ctx = useMemo<RowContext>(() => ({
-    netName,
     runMsg,
     syncing: run.isPending ? run.variables ?? null : null,
     syncBusy: run.isPending,
@@ -267,9 +266,9 @@ export function AutomationTable() {
         await confirm({ title: 'Delete Failed', message: (e as Error).message, confirmText: 'OK', danger: false });
       }
     },
-  }), [netName, runMsg, run.isPending, run.variables, dry.isPending, runSync, runDry, runTest, deleteAutomation, confirm]);
+  }), [runMsg, run.isPending, run.variables, dry.isPending, runSync, runDry, runTest, deleteAutomation, confirm]);
   const columns = useMemo(() => automationColumns(ctx), [ctx]);
-  const searchFn = useMemo(() => searchAutomations(netName), [netName]);
+  const rows = useMemo(() => data?.map((a) => ({ ...a, networkName: netName(a.networkId) })), [data, netName]);
 
   const errorCallout = error
     ? <LoadErrorCallout error={error} noun="the integrations" onRetry={() => void refetch()} retrying={isFetching} testId="automations" />
@@ -285,7 +284,7 @@ export function AutomationTable() {
       <DataTable
         uniqueKey="operations-automation"
         text="Integrations"
-        data={data}
+        data={rows}
         columns={columns}
         isLoading={isPending && !error}
         inset={false}
@@ -293,7 +292,7 @@ export function AutomationTable() {
         setSorting={setSorting}
         initialPageSize={25}
         keepFiltersInLocalStorage={false}
-        globalFilterFn={searchFn}
+        globalFilterFn={searchAutomations}
         searchPlaceholder="Search name or network..."
         paginationPaddingClassName="px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"
         noResultsTitle="No Matching Integrations"
@@ -322,6 +321,7 @@ export function AutomationTable() {
       {dialog?.kind === 'diag' && (
         <DiagnosticsModal
           automation={dialog.automation}
+          syncing={ctx.syncing === dialog.automation.id}
           test={{ pending: test.isPending, result: test.data, error: test.error?.message || '' }}
           onRetest={() => runTest({ id: dialog.automation.id, payload: toInput(dialog.automation) })}
           onClose={() => setDialog(null)}
