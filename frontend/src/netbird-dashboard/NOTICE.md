@@ -443,7 +443,7 @@ To move to a newer upstream commit, run the script for the old commit and for th
 
 ## netbird-control's own files in this folder
 
-These files are written for netbird-control and do not come from the dashboard: `app/(dashboard)/(cloud)/tenants/fleet-report/page.tsx`, `app/(dashboard)/events/app-changes/page.tsx`, `app/(dashboard)/events/ip-history/page.tsx`, `app/(dashboard)/events/notifications/page.tsx` and `app/(dashboard)/home/page.tsx`. They sit here beside the dashboard's pages and are offered under the same license as this folder.
+These files are written for netbird-control and do not come from the dashboard: `app/(dashboard)/(cloud)/tenants/fleet-report/page.tsx`, `app/(dashboard)/events/app-changes/page.tsx`, `app/(dashboard)/events/ip-history/page.tsx`, `app/(dashboard)/events/notifications/page.tsx`, `app/(dashboard)/home/page.tsx` and `app/(dashboard)/request-access/page.tsx`. They sit here beside the dashboard's pages and are offered under the same license as this folder.
 
 ## Assets
 

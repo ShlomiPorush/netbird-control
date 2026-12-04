@@ -34,9 +34,9 @@ const NbIpHistory = lazy(() => import('@nb/app/(dashboard)/events/ip-history/pag
 const NbNotifications = lazy(() => import('@nb/app/(dashboard)/events/notifications/page'));
 const NbTenants = lazy(() => import('@nb/app/(dashboard)/(cloud)/tenants/page'));
 const NbFleetReport = lazy(() => import('@nb/app/(dashboard)/(cloud)/tenants/fleet-report/page'));
+const NbRequestAccess = lazy(() => import('@nb/app/(dashboard)/request-access/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
-const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
 const AccessManagement = lazy(() => import('@/pages/AccessManagement'));
 const Troubleshoot = lazy(() => import('@/pages/Troubleshoot'));
 const RemoteAccess = lazy(() => import('@/pages/RemoteAccess'));
@@ -140,6 +140,7 @@ export default function App() {
         <Route path="events/notifications" element={<PermRoute perm="audit.view"><MainAccountOnly><NbNotifications /></MainAccountOnly></PermRoute>} />
         <Route path="tenants" element={<TenantSafeRoute><AdminRoute><NbTenants /></AdminRoute></TenantSafeRoute>} />
         <Route path="tenants/fleet-report" element={<TenantSafeRoute><AdminRoute><NbFleetReport /></AdminRoute></TenantSafeRoute>} />
+        <Route path="request-access" element={<TenantSafeRoute><NbRequestAccess /></TenantSafeRoute>} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
@@ -149,7 +150,6 @@ export default function App() {
         <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
         {/* Old standalone pages now live under Operations - keep deep links alive. */}
         <Route path="automation" element={<Navigate to="/operations?tab=automation" replace />} />
-        <Route path="request-access" element={<TenantSafeRoute><RequestAccess /></TenantSafeRoute>} />
         {/* Troubleshoot works in tenant mode too - a support user diagnoses the tenant's devices. */}
         <Route path="troubleshoot" element={<Troubleshoot />} />
         <Route path="access" element={<AccessMgmtRoute><AccessManagement /></AccessMgmtRoute>} />

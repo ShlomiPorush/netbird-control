@@ -5,6 +5,7 @@ import { useDebounced } from '@/lib/useDebounced';
 import type { GrantTarget } from '@/lib/types';
 import { Input } from '@/components/ui';
 import { TARGET_META } from '@/components/access/targets';
+import { resultToTarget, targetSignature, unpickedResults } from '@/lib/requestAccess';
 
 /**
  * Typeahead over everything grantable (resources, networks, access profiles) - one search box
@@ -27,13 +28,7 @@ export function TargetSearch({
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
   const { data, isFetching } = useRequestTargetSearch(dq, true);
-  // A resource and its port-policy sub-entries share the same id - dedupe against the chosen
-  // list by (type, id, access scope) so picking "Host · Veeam (TCP 9392)" still leaves the
-  // other port entries (and the whole-resource entry) pickable.
-  const sig = (t: { type: string; id: string; access?: unknown }) => `${t.type}:${t.id}:${JSON.stringify(t.access ?? null)}`;
-  const results = (data?.results || [])
-    .filter((r) => !types || types.includes(r.type))
-    .filter((r) => !chosen.some((c) => sig(c) === sig(r)));
+  const results = unpickedResults(data?.results || [], chosen, types);
   const open = dq.trim().length >= 2;
   return (
     <div>
@@ -53,7 +48,7 @@ export function TargetSearch({
             // targets, and closing the list after each pick forced re-searching. The picked
             // item drops out of the list (chosen filter), so picking several in a row is
             // one search + N clicks.
-            <button key={sig(r)} type="button" onClick={() => onPick({ type: r.type, id: r.id, name: r.name, networkId: r.networkId, resourceType: r.resourceType, groupId: r.groupId, access: r.access })}
+            <button key={targetSignature(r)} type="button" onClick={() => onPick(resultToTarget(r))}
               className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-nb-gray-50 dark:hover:bg-nb-gray-900/50">
               <span className="text-nb-gray-400">{TARGET_META[r.type].icon}</span>
               <span className="min-w-0 flex-1">
