@@ -149,12 +149,12 @@ export const PostureCheckCard = ({
               {icon}
             </div>
             <div className={"pr-10 min-w-0"}>
-              <ModalHeading>
-                <div className={"text-sm font-medium flex gap-2 items-center"}>
-                  {title}
-                  {license && licenseToolTip}
-                </div>
-              </ModalHeading>
+              <div className={"text-sm font-medium flex gap-2 items-center"}>
+                <ModalHeading>
+                  <span>{title}</span>
+                </ModalHeading>
+                {license && licenseToolTip}
+              </div>
               <div className={"text-xs mt-0.5 text-nb-gray-300"}>
                 {description}
               </div>

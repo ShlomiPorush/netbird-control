@@ -179,7 +179,6 @@ const SidebarModalContent = React.forwardRef<
     },
     ref,
   ) => {
-    const heading = useModalHeadingSlot();
     return (
       <ModalPortal>
         <div
@@ -203,14 +202,10 @@ const SidebarModalContent = React.forwardRef<
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            {!heading.hasHeading && (
-              <VisuallyHidden asChild>
-                <DialogPrimitive.Title>Dialog</DialogPrimitive.Title>
-              </VisuallyHidden>
-            )}
-            <ModalHeadingContext.Provider value={heading.register}>
-              {children}
-            </ModalHeadingContext.Provider>
+            <VisuallyHidden asChild>
+              <DialogPrimitive.Title>Dialog</DialogPrimitive.Title>
+            </VisuallyHidden>
+            {children}
             {showClose && (
               <DialogPrimitive.Close
                 data-testid={"modal-close"}

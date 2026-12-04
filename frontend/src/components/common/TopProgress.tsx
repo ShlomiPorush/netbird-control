@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 
-/** First segment of the query keys that get a progress bar (see lib/queries.ts). */
 const LOG_KEYS = new Set([
   'logs',
   'logs-summary',
@@ -23,14 +22,11 @@ export function TopProgress() {
     if (active) {
       setVisible(true);
       setFading(false);
-      // Restart from a visible sliver unless a run is already in flight.
       setProgress((p) => (p > 0 && p < 90 ? p : 8));
-      // Decreasing step: quick to ~50%, then a slow crawl that stops dead at 90%.
       const id = setInterval(() => setProgress((p) => (p >= 90 ? p : p + Math.max((90 - p) * 0.09, 0.35))), 180);
       return () => clearInterval(id);
     }
     if (!visible) return;
-    // Arrived: fill the bar and fade it out, then unmount and reset.
     setProgress(100);
     setFading(true);
     const t = setTimeout(() => { setVisible(false); setFading(false); setProgress(0); }, 340);
@@ -50,7 +46,6 @@ export function TopProgress() {
           transition: 'width 220ms cubic-bezier(0.22, 0.61, 0.36, 1)',
           boxShadow: '0 0 8px 1px rgba(246, 131, 48, 0.55), 0 1px 4px rgba(246, 131, 48, 0.4)',
         }}>
-        {/* The "peg": a short bright, blurred tail trailing the leading edge. */}
         <div className="absolute right-0 top-0 h-full w-24 bg-linear-to-r/srgb from-transparent to-netbird-300 opacity-80 blur-[2px]" />
       </div>
     </div>

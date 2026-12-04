@@ -7,7 +7,6 @@ interface Props {
   totalPages: number;
   onPage: (p: number) => void;
   total?: number;
-  /** The server stopped counting at its cap - render the total as "50,000+" instead of an exact number. */
   totalCapped?: boolean;
   label?: string;
 }

@@ -160,7 +160,7 @@ export function VerdictCallout({ verdict, showButton, canAdd, rechecking, onAdd,
       <p className="mt-1">{verdict.todo}</p>
       {verdict.button && showButton && (
         <div className="mt-3">
-          <Link to={verdict.button.to} className={cn(linkButtonClass('primary'), 'inline-flex')}>
+          <Link to={verdict.button.to} className={linkButtonClass('primary')}>
             {verdict.button.label}
           </Link>
         </div>
