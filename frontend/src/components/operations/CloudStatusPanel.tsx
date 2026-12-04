@@ -63,7 +63,7 @@ export function CloudStatusPanel() {
                   <span className={cn('h-2 w-2 rounded-full shrink-0', DOT[st.severity])} />
                   <span className="min-w-0 truncate text-nb-gray-200" title={c.name}>{c.name}</span>
                   {st.severity !== 'ok' && (
-                    <span className={cn('shrink-0 text-xs', st.severity === 'bad' ? 'text-red-600 dark:text-red-400' : 'text-yellow-600 dark:text-yellow-400')}>{st.label}</span>
+                    <span className={cn('shrink-0 text-xs', st.severity === 'bad' ? 'text-red-700 dark:text-red-400' : 'text-yellow-600 dark:text-yellow-400')}>{st.label}</span>
                   )}
                 </div>
               );
