@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import InlineLink from "@nb/components/InlineLink";
 import { SmallBadge } from "@nb/components/ui/SmallBadge";
 import { ExternalLinkIcon } from "lucide-react";
@@ -25,7 +25,7 @@ import {
 } from "@/components/audit/AuditShared";
 import { DateRangePicker } from "@/components/logs/DateRangePicker";
 import { RawModal } from "@/components/logs/RawModal";
-import { Pagination } from "@/components/ui/Pagination";
+import { Pagination } from "@/components/common/Pagination";
 import {
   NB_CATEGORIES,
   NETBIRD_EVENT_SORTS,
@@ -283,15 +283,13 @@ export default function Activity() {
               }}
               options={NB_CATEGORIES}
             />
-            <div className="nb-legacy">
-              <DateRangePicker
-                value={range}
-                onChange={(r) => {
-                  setRange(r);
-                  firstPage();
-                }}
-              />
-            </div>
+            <DateRangePicker
+              value={range}
+              onChange={(r) => {
+                setRange(r);
+                firstPage();
+              }}
+            />
             <ToolbarSelect
               testId="audit-sort"
               width={190}

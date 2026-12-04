@@ -23,7 +23,7 @@ import { SmallBadge, TargetsCell, TwoLines } from '@/components/access/AccessCel
 import {
   FormField, TargetChipList, TargetSearchField, UserPicker, useUserChoices,
 } from '@/components/access/AccessFormParts';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import {
   addUniqueTarget, DAY_LABELS, daysLabel, recurringDeleteMessage, recurringStatusSortKey, scheduleSortKey, targetNames,

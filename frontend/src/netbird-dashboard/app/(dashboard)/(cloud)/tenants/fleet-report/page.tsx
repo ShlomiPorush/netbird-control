@@ -26,8 +26,8 @@ import {
   FleetUsers,
 } from '@/components/tenants/FleetCells';
 import { MspGate } from '@/components/tenants/MspGate';
-import { MobileSortSelect } from '@/components/ui/MobileSortSelect';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { MobileSortSelect } from '@/components/common/MobileSortSelect';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { formatTimestamp } from '@/lib/logfmt';
 import { planTier, tenantStatus } from '@/lib/mspTenants';
 import { useFleetReport } from '@/lib/queries';

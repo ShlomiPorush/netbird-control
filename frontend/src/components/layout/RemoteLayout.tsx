@@ -3,7 +3,7 @@ import { Link, Outlet } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { FlowLoading } from '@/components/remote/flow';
-import { AccountMenu } from './TopBar';
+import { AccountMenu } from './AccountMenu';
 import { useTenantFallback } from './tenant';
 import { useAppShell } from './useAppShell';
 

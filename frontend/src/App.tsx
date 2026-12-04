@@ -6,12 +6,12 @@ import { legacyAccessPath, type AccessPage } from '@/lib/accessManagement';
 import { legacyOperationsPath, OPS_PATHS, opsPageAvailable, type OpsPage } from '@/lib/operationsPages';
 import { movedSettingsTab } from '@/lib/settingsView';
 import { useAccessPages } from '@/components/access/useAccessPages';
-import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
 import { RemoteSessionsProvider } from '@/components/remote/RemoteSessions';
 import { useViewer } from '@/contexts/ViewerContext';
 import { currentLaunchLink, getTenantMode, switchAccount } from '@/lib/api';
-import { Button } from '@/components/ui';
+import Button from '@nb/components/Button';
+import { NbControls } from '@/components/remote/flow';
 import type { ReactNode } from 'react';
 
 const NbLayout = lazy(() => import('@/components/layout/NbLayout'));
@@ -131,9 +131,11 @@ function LaunchInMainAccount() {
       <p className="mt-2 text-sm text-nb-gray-600 dark:text-nb-gray-300">
         You were sent here to open a remote connection. Remote connections open in the main account, and this tab is managing a tenant.
       </p>
-      <Button variant="primary" className="mt-4" onClick={() => switchAccount(null, currentLaunchLink() || '/')}>
-        Switch To The Main Account And Connect
-      </Button>
+      <NbControls>
+        <Button variant="primary" size="sm" className="mt-4" onClick={() => switchAccount(null, currentLaunchLink() || '/')}>
+          Switch To The Main Account And Connect
+        </Button>
+      </NbControls>
     </div>
   );
 }
@@ -198,8 +200,6 @@ export default function App() {
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><SettingsTabRedirect><NbSettings /></SettingsTabRedirect></PostureTabRedirect></AdminRoute>} />
         <Route path="credits" element={<Credits />} />
         <Route path="troubleshoot" element={<NbTroubleshoot />} />
-      </Route>
-      <Route element={<Layout />}>
         <Route path="activity" element={<Navigate to="/events/traffic" replace />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><AdminTabRedirect /></PermRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,12 +1,12 @@
+import type { ButtonHTMLAttributes } from 'react';
 import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight } from 'lucide-react';
-import { IconButton } from './Button';
+import { cn } from '@/lib/cn';
 
 interface Props {
   page: number;
   totalPages: number;
   onPage: (p: number) => void;
   total?: number;
-  /** The server stopped counting at its cap - render the total as "50,000+" instead of an exact number. */
   totalCapped?: boolean;
   label?: string;
 }
@@ -24,5 +24,20 @@ export function Pagination({ page, totalPages, onPage, total, totalCapped, label
         <IconButton disabled={page >= tp} onClick={() => onPage(tp)} title="Last"><ChevronsRight size={16} /></IconButton>
       </div>
     </div>
+  );
+}
+
+function IconButton({ className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'inline-flex items-center justify-center h-8 w-8 rounded-md border border-nb-gray-200 dark:border-nb-gray-800 ',
+        'text-nb-gray-500 dark:text-nb-gray-400 hover:text-nb-gray-900 dark:hover:text-nb-gray-100 ',
+        'hover:bg-nb-gray-100 dark:hover:bg-nb-gray-900 transition-colors focus:outline-hidden',
+        className,
+      )}
+      {...rest}
+    />
   );
 }

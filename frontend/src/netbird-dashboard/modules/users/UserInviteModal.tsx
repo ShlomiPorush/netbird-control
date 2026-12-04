@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import Button from "@nb/components/Button";
 import HelpText from "@nb/components/HelpText";
 import { Input } from "@nb/components/Input";
@@ -6,6 +6,7 @@ import { Label } from "@nb/components/Label";
 import {
   Modal,
   ModalContent,
+  ModalHeading,
   ModalFooter,
   ModalTrigger,
 } from "@nb/components/modal/Modal";
@@ -160,9 +161,11 @@ export function UserInviteModalContent({ onInvited }: Readonly<ModalProps>) {
           "mx-auto text-center flex flex-col items-center justify-center mt-6"
         }
       >
-        <h2 className={"text-lg my-0 leading-[1.5 text-center]"}>
-          Invite User
-        </h2>
+        <ModalHeading>
+          <h2 className={"text-lg my-0 leading-[1.5 text-center]"}>
+            Invite User
+          </h2>
+        </ModalHeading>
         <Paragraph className={cn("text-sm text-center max-w-xs")}>
           Invite a user to your network and set their permissions.
         </Paragraph>

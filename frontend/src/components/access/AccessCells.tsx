@@ -45,7 +45,7 @@ export function TwoLines({ top, bottom, className }: { top: ReactNode; bottom?: 
 
 export function TargetsCell({ targets }: { targets: GrantTarget[] }) {
   return (
-    <div className="nb-legacy min-w-0">
+    <div className="min-w-0">
       <TargetChips targets={targets} />
     </div>
   );

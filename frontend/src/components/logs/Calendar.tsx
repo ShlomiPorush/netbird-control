@@ -4,7 +4,6 @@ import { cn } from '@/lib/cn';
 
 const navBtn = 'inline-flex items-center justify-center h-7 w-7 rounded-md border border-nb-gray-200 dark:border-nb-gray-700 bg-transparent text-nb-gray-600 dark:text-nb-gray-300 opacity-60 hover:opacity-100';
 
-// Port of NetBird's Calendar (styled react-day-picker v9).
 export function Calendar({ className, classNames, showOutsideDays = true, ...props }: DayPickerProps) {
   return (
     <DayPicker

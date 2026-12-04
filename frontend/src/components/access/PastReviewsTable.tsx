@@ -9,7 +9,7 @@ import { DataTableRowsPerPage } from '@nb/components/table/DataTableRowsPerPage'
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { DateCell, SmallBadge } from '@/components/access/AccessCells';
 import { RoundReportModal } from '@/components/access/RoundReportModal';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { formatMaybeDate } from '@/lib/logfmt';
 import { useRecertRounds } from '@/lib/queries';
 import type { RecertRoundSummary } from '@/lib/types';

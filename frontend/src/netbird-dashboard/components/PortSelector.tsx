@@ -20,7 +20,7 @@ import {
 import * as React from "react";
 import { useMemo, useState } from "react";
 import { useElementSize } from "@nb/hooks/useElementSize";
-import { copyText } from "@/components/ui/CopyButton";
+import { copyText } from "@/lib/copyText";
 import {
   isValidPortToken,
   mergePorts,

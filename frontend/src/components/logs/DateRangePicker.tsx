@@ -4,7 +4,7 @@ import { Calendar as CalendarIcon } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
 import { cn } from '@/lib/cn';
 import { registerPopup } from '@/lib/popupBus';
-import { Calendar } from '@/components/ui/Calendar';
+import { Calendar } from '@/components/logs/Calendar';
 import { isLast24HoursRange } from '@/lib/home';
 
 const sod = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -111,7 +111,7 @@ export function DateRangePicker({ value, onChange }: { value?: DateRange; onChan
       <button
         ref={triggerRef}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-2 h-[42px] px-4 rounded-md border text-sm font-medium whitespace-nowrap transition-colors shadow-xs bg-white border-gray-200 text-gray-900 hover:bg-gray-100 dark:bg-nb-gray-920 dark:text-nb-gray-300 dark:border-nb-gray-700/40 dark:hover:text-white dark:hover:bg-nb-gray-910"
+        className="inline-flex items-center gap-2 h-[42px] px-4 rounded-md border text-sm font-medium whitespace-nowrap transition-colors shadow-xs bg-white border-gray-200 text-gray-900 hover:bg-gray-100 dark:bg-nb-gray-920 dark:text-nb-gray-100 dark:border-nb-gray-700/40 dark:hover:text-white dark:hover:bg-nb-gray-910"
       >
         <CalendarIcon size={16} className="shrink-0" />
         {label}

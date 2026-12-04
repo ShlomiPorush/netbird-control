@@ -9,7 +9,7 @@ import { AuditEmptyCard, AuditPageHeader, ToolbarSelect, useAuditBody } from '@/
 import { MessagePreviewModal } from '@/components/audit/MessagePreviewModal';
 import { ChannelBadge, FeatureBadge, OutcomeBadge } from '@/components/audit/OutboundBadges';
 import { DateRangePicker } from '@/components/logs/DateRangePicker';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination } from '@/components/common/Pagination';
 import { columnSortParams, OUTBOUND_CHANNELS, OUTBOUND_SORT_KEYS, OUTBOUND_STATUSES, rangeParams } from '@/lib/auditPages';
 import { formatTimestamp } from '@/lib/logfmt';
 import { useOutboundLog } from '@/lib/queries';
@@ -162,9 +162,7 @@ export default function NotificationsPage() {
         isRefreshing={query.isFetching}
         toolbarStart={
           <>
-            <div className="nb-legacy">
-              <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
-            </div>
+            <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
             <ToolbarSelect testId="outbound-channel" width={170} value={channel} onChange={(v) => { setChannel(v); firstPage(); }} options={OUTBOUND_CHANNELS} />
             <ToolbarSelect testId="outbound-status" width={170} value={status} onChange={(v) => { setStatus(v); firstPage(); }} options={OUTBOUND_STATUSES} />
           </>

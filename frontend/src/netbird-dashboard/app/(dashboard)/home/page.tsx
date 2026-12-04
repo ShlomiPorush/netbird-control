@@ -5,7 +5,6 @@ import {
   Shield, Users as UsersIcon, Workflow, X, Activity as ActivityLucide, CheckCircle2,
 } from 'lucide-react';
 import Badge from '@nb/components/Badge';
-import { buttonVariants } from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
 import InlineLink from '@nb/components/InlineLink';
 import { NoPeersGettingStarted } from '@nb/components/NoPeersGettingStarted';
@@ -14,6 +13,7 @@ import { ActivityEntryRow } from '@nb/modules/activity/ActivityEntryRow';
 import { Value } from '@nb/modules/activity/ActivityDescription';
 import { getColorFromCode } from '@nb/modules/activity/utils';
 import { cn } from '@nb/utils/helpers';
+import { linkButtonClass } from '@/components/common/linkButton';
 import { incidentStatusLabel, useCloudStatusAlert } from '@/components/admin/CloudStatus';
 import { TargetChips } from '@/components/access/targets';
 import { AppChangeIcon } from '@/components/audit/AppChangeIcon';
@@ -38,9 +38,6 @@ export default function HomePage() {
   const { restricted } = useViewer();
   return restricted ? <PersonalHome /> : <AdminHome />;
 }
-
-const linkButton = (variant: 'primary' | 'secondary') =>
-  cn(buttonVariants({ variant, size: 'sm', border: 1, rounded: true }));
 
 function HomeHeader({ title, description, actions }: { title: string; description: string; actions: ReactNode }) {
   return (
@@ -197,12 +194,12 @@ function AdminHome() {
         description="A live snapshot of your NetBird network: what's healthy and what needs your attention."
         actions={<>
           {pending.length > 0 && (
-            <Link to={ACCESS_PATHS.requests} className={linkButton('primary')} data-testid="home-review-requests">
+            <Link to={ACCESS_PATHS.requests} className={linkButtonClass('primary')} data-testid="home-review-requests">
               <Inbox size={16} /> Review {plural(pending.length, 'Request')}
             </Link>
           )}
-          <Link to={ACCESS_PATHS.grants} className={linkButton('secondary')}><Clock size={16} /> Grant Access</Link>
-          <Link to="/networks" className={linkButton('secondary')}><Layers3 size={16} /> Add Resource</Link>
+          <Link to={ACCESS_PATHS.grants} className={linkButtonClass('secondary')}><Clock size={16} /> Grant Access</Link>
+          <Link to="/networks" className={linkButtonClass('secondary')}><Layers3 size={16} /> Add Resource</Link>
         </>}
       />
 
@@ -396,7 +393,7 @@ function PersonalHome() {
       <HomeHeader
         title="My Overview"
         description="Your devices, your access requests and your recent traffic."
-        actions={!inTenant && <Link to="/request-access" className={linkButton('primary')}><KeyRound size={16} /> Request Access</Link>}
+        actions={!inTenant && <Link to="/request-access" className={linkButtonClass('primary')}><KeyRound size={16} /> Request Access</Link>}
       />
 
       <div className="p-default pb-10 flex flex-col gap-6">
@@ -451,7 +448,7 @@ function PersonalHome() {
                 <div className="flex flex-col divide-y divide-nb-gray-900">
                   {myRequests.slice(0, 5).map((r) => (
                     <div key={r.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0 min-w-0">
-                      <div className="nb-legacy min-w-0 flex-1"><TargetChips targets={r.targets} /></div>
+                      <div className="min-w-0 flex-1"><TargetChips targets={r.targets} /></div>
                       <span className="shrink-0 text-xs text-nb-gray-400 whitespace-nowrap">{formatMaybeDate(r.createdAt)}</span>
                       <Badge variant={REQUEST_BADGE[r.status] || 'gray'}>{ucLabel(r.status)}</Badge>
                     </div>

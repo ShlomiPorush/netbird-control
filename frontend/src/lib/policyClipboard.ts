@@ -1,4 +1,4 @@
-import { copyText } from '@/components/ui/CopyButton';
+import { copyText } from '@/lib/copyText';
 
 export interface PolicyClipboardData {
   name?: string;

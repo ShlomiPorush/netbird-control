@@ -14,7 +14,7 @@ import { TableFilterChips, type TableFilterDef, TableFiltersButton } from '@nb/c
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { cn } from '@nb/utils/helpers';
 import { ReviewDecision, ReviewItemText, ReviewKindBadge } from '@/components/access/ReviewCells';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { reviewItemMatches, reviewKindOptions, reviewKindRank, revokeMessage, roundProgress, sortReviewItems } from '@/lib/accessReview';
 import { formatMaybeDate } from '@/lib/logfmt';

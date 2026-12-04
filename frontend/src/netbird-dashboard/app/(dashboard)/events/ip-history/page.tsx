@@ -15,7 +15,7 @@ import { AuditDataTable, AuditPager } from '@/components/audit/AuditDataTable';
 import { AuditEmptyCard, AuditPageHeader, useAuditBody } from '@/components/audit/AuditShared';
 import { IpDeviceCell } from '@/components/audit/IpDeviceCell';
 import { hiddenFilterColumns } from '@/components/proxy/ProxyLogsFilters';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination } from '@/components/common/Pagination';
 import { columnSortParams, IP_HISTORY_SORT_KEYS } from '@/lib/auditPages';
 import { formatTimestamp, formatUserId } from '@/lib/logfmt';
 import { useIpHistory, useIpHistoryUsers } from '@/lib/queries';

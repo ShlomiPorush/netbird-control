@@ -1,9 +1,9 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 "use client";
 
 import Badge from "@nb/components/Badge";
 import Breadcrumbs from "@nb/components/Breadcrumbs";
-import Button, { buttonVariants } from "@nb/components/Button";
+import Button from "@nb/components/Button";
 import { Callout } from "@nb/components/Callout";
 import Card from "@nb/components/Card";
 import CopyToClipboardText from "@nb/components/CopyToClipboardText";
@@ -17,6 +17,7 @@ import LoginExpiredBadge from "@nb/components/ui/LoginExpiredBadge";
 import { PageNotFound } from "@nb/components/ui/PageNotFound";
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { cn } from "@nb/utils/helpers";
+import { linkButtonClass } from "@/components/common/linkButton";
 import {
   AlertTriangleIcon,
   ArrowLeftRightIcon,
@@ -184,15 +185,7 @@ function PeerHeader({
           to={`/troubleshoot?peer=${encodeURIComponent(peer.id)}`}
           title={"Run connectivity diagnostics for this device"}
           aria-label={"Diagnose"}
-          className={cn(
-            buttonVariants({
-              variant: "secondary",
-              size: "sm",
-              border: 1,
-              rounded: true,
-            }),
-            "max-sm:!px-3",
-          )}
+          className={cn(linkButtonClass("secondary"), "max-sm:!px-3")}
         >
           <StethoscopeIcon size={16} className={"shrink-0"} />
           <span className={"hidden sm:inline"}>Diagnose</span>

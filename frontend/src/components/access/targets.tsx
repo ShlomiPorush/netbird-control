@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Network as NetworkIcon, Share2, FolderGit2, Layers, Tag, Boxes, Hash, Copy, Check, MonitorSmartphone } from 'lucide-react';
-import { Badge } from '@/components/ui';
+import { cn } from '@/lib/cn';
 import { OPS_PATHS } from '@/lib/operationsPages';
 import { useNetworks } from '@/lib/queries';
 import { useViewer } from '@/contexts/ViewerContext';
@@ -32,7 +32,7 @@ export function TargetChips({ targets }: { targets: GrantTarget[] }) {
   const networks = useNetworks().data || [];
   const { restricted } = useViewer();
   const netName = (id?: string) => (id ? networks.find((n) => n.id === id)?.name || '' : '');
-  if (!targets?.length) return <span className="text-nb-gray-400 text-sm">-</span>;
+  if (!targets?.length) return <span className="text-nb-gray-500 dark:text-nb-gray-200 text-sm">-</span>;
   return (
     <div className="flex flex-wrap gap-1.5 max-w-[360px]">
       {targets.map((t, i) => <TargetChip key={`${t.type}-${t.id}-${i}`} t={t} netName={netName} canAdmin={!restricted} />)}
@@ -80,9 +80,14 @@ function TargetChip({ t, netName, canAdmin }: { t: GrantTarget; netName: (id?: s
   const close = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setPos(null), 120); };
 
   const chip = (
-    <Badge tone="cyan" icon={meta?.icon} className={href ? 'cursor-pointer' : 'cursor-default'}>
+    <span className={cn(
+      'inline-flex items-center gap-1.5 rounded-md border text-[0.75rem] py-1.5 px-3 whitespace-nowrap',
+      'bg-nb-blue-400/10 text-nb-blue-600 border-nb-blue-400/30 dark:text-nb-blue-400',
+      href ? 'cursor-pointer' : 'cursor-default',
+    )}>
+      {meta?.icon}
       {t.name || t.id}
-    </Badge>
+    </span>
   );
 
   return (

@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import Button from "@nb/components/Button";
 import FullTooltip from "@nb/components/FullTooltip";
 import SquareIcon from "@nb/components/SquareIcon";
@@ -27,7 +27,7 @@ import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
 import { ReadinessChip } from "@/components/tenants/ReadinessChip";
 import { TenantCards } from "@/components/tenants/TenantCards";
 import { TenantStatusBadge } from "@/components/tenants/TenantStatusBadge";
-import { LoadErrorCallout } from "@/components/ui/LoadErrorCallout";
+import { LoadErrorCallout } from "@/components/common/LoadErrorCallout";
 import { formatTimestamp } from "@/lib/logfmt";
 import {
   estimatedMonthlyCost,

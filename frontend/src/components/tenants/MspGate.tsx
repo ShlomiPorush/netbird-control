@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import SquareIcon from '@nb/components/SquareIcon';
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import MSPIcon from '@nb/assets/icons/MSPIcon';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useMspStatus } from '@/lib/queries';
 
 export function MspGate({ children }: { children: ReactNode }) {

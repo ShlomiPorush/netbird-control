@@ -14,7 +14,7 @@ import { cn } from '@nb/utils/helpers';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { RuleModal, TrustedModal } from '@/components/access/AutoApprovalModals';
 import { TARGET_META } from '@/components/access/targets';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import {
   accessSummary, capLabel, removeAt, setEnabledAt, targetNames, upsertAt, type ConfigEdit,

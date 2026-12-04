@@ -15,7 +15,7 @@ import {
   DateCell, RequestForCell, RequestReasonCell, RequestStatusCell, RequestTypeBadges, TargetsCell, TwoLines,
 } from '@/components/access/AccessCells';
 import { RequestReviewModal } from '@/components/access/RequestReviewModal';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import {
   REQUEST_STATUS_LABELS, requestForSortValue, requestForText, requestMatches, requestedText, requestForDiffers, requestTypeSortKey,
   targetNames,

@@ -14,7 +14,7 @@ import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { useLocalStorage } from '@nb/hooks/useLocalStorage';
 import { DateCell, GrantStatusCell, TargetsCell, TimeLeftText, TwoLines } from '@/components/access/AccessCells';
 import { ExtendModal, GrantModal } from '@/components/access/GrantModals';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { grantTimeLeftSortValue, targetNames } from '@/lib/accessManagement';
 import { formatMaybeDate } from '@/lib/logfmt';

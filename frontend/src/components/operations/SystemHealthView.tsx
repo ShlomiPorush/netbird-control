@@ -7,7 +7,7 @@ import { cn } from '@nb/utils/helpers';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { CloudStatusPanel } from '@/components/operations/CloudStatusPanel';
 import { HealthTile, OpsSection, TileGrid } from '@/components/operations/OpsParts';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { formatTimestamp } from '@/lib/logfmt';
 import { useIngestionHealth, useSystemHealth } from '@/lib/queries';
 import {

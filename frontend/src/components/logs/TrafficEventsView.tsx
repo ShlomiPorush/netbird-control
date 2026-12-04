@@ -13,9 +13,9 @@ import {
   useTrafficFilterDefs,
   useTrafficView,
 } from '@/components/logs/TrafficToolbar';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
-import { LogLoader, useSettledDelay } from '@/components/ui/LogLoader';
-import { Pagination } from '@/components/ui/Pagination';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
+import { LogLoader, useSettledDelay } from '@/components/common/LogLoader';
+import { Pagination } from '@/components/common/Pagination';
 import { formatUserId } from '@/lib/logfmt';
 import { useNetbirdRefresh } from '@/lib/mutations';
 import { type LogParams, useLogs, useLogSummary, useLogUsers } from '@/lib/queries';
@@ -167,7 +167,7 @@ export function TrafficEventsView({ fixed, defaultRange, initialRange, rangeIsFi
   if (loader.visible) {
     body = {
       getStartedCard: (
-        <div className="nb-legacy p-default">
+        <div className="p-default">
           <LogLoader done={loader.done} label={view === 'detailed' ? 'Loading Events…' : 'Summarizing Traffic…'} />
         </div>
       ),
@@ -188,9 +188,7 @@ export function TrafficEventsView({ fixed, defaultRange, initialRange, rangeIsFi
         <TrafficTypeToggle type={filters.type} onChange={(type) => updateFilters((f) => ({ ...f, type }))} />
       )}
       {toolbarExtra}
-      <div className="nb-legacy">
-        <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
-      </div>
+      <DateRangePicker value={range} onChange={(r) => { setRange(r); firstPage(); }} />
     </>
   );
 

@@ -9,7 +9,7 @@ import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { useEditorConfirm } from '@/components/proxy/EditorConfirm';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { addDigestEmail, canSendDigest, digestSendText, hasUnsavedDigestChanges } from '@/lib/mspTenants';
 import { useSaveMspDigest, useSendMspDigest } from '@/lib/mutations';
 import { useMspDigest } from '@/lib/queries';
