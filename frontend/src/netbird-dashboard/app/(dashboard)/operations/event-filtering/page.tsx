@@ -1,6 +1,13 @@
-import { LegacyOpsPage } from '@/components/operations/OpsParts';
-import { EventFiltering } from '@/components/settings/EventFiltering';
+import { EventFilteringView } from '@/components/operations/EventFilteringView';
+import { OpsPageHeader } from '@/components/operations/OpsParts';
 
 export default function EventFilteringPage() {
-  return <LegacyOpsPage title="Event Filtering"><EventFiltering /></LegacyOpsPage>;
+  return (
+    <>
+      <OpsPageHeader title="Event Filtering">
+        Discard noisy webhook traffic events before they're stored. Matching events are dropped; everything else is kept.
+      </OpsPageHeader>
+      <EventFilteringView />
+    </>
+  );
 }
