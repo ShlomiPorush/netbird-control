@@ -34,8 +34,7 @@ function DryRunReport({ result }: { result: DryRunResult }) {
   const [page, setPage] = useState(1);
   const rows = useMemo(() => dryRunRows(result, filter, q), [result, filter, q]);
   const totalPages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
-  const safePage = Math.min(page, totalPages);
-  const pageRows = rows.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
+  const pageRows = rows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   if (result.belowFloor) {
     return <Callout variant="warning" icon={<AlertTriangle size={15} className="shrink-0 relative top-[2px]" />}>{result.warn}</Callout>;
@@ -123,9 +122,9 @@ function DryRunReport({ result }: { result: DryRunResult }) {
         </p>
         {totalPages > 1 && (
           <span className="inline-flex items-center gap-2">
-            <button type="button" onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage <= 1} className="disabled:opacity-40 hover:underline">Prev</button>
-            Page {safePage}/{totalPages}
-            <button type="button" onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage >= totalPages} className="disabled:opacity-40 hover:underline">Next</button>
+            <button type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1} className="disabled:opacity-40 hover:underline">Prev</button>
+            Page {page}/{totalPages}
+            <button type="button" onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages} className="disabled:opacity-40 hover:underline">Next</button>
           </span>
         )}
       </div>

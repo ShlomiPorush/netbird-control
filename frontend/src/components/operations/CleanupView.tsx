@@ -46,7 +46,7 @@ function currentCategory(table: Table<Finding>): string {
 
 function NameCell({ f }: { f: Finding }) {
   return f.link
-    ? <Link to={f.link} className="text-sm font-medium text-nb-gray-100 hover:text-netbird break-all" onClick={(e) => e.stopPropagation()}>{f.name}</Link>
+    ? <Link to={f.link} className="text-sm font-medium text-nb-gray-100 hover:text-netbird break-all">{f.name}</Link>
     : <span className="text-sm font-medium text-nb-gray-100 break-all">{f.name}</span>;
 }
 

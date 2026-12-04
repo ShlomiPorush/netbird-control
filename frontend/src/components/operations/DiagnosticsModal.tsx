@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AlertTriangle, Boxes, PlugZap, RefreshCw, ScrollText, Stethoscope, Wrench } from 'lucide-react';
 import Button from '@nb/components/Button';
@@ -57,11 +57,10 @@ function ManagedTable({ rows }: { rows: AutomationManagedRow[] }) {
   );
 }
 
-function ResourcesTab({ managed, locked, confirming, setConfirming, onRepair, repair, forget, forgetRef }: {
+function ResourcesTab({ managed, locked, confirming, setConfirming, onRepair, repair, forget }: {
   managed: ReturnType<typeof useAutomationManaged>;
   locked: boolean;
   onRepair: () => void;
-  forgetRef: RefObject<HTMLButtonElement | null>;
   confirming: boolean;
   setConfirming: (v: boolean) => void;
   repair: ReturnType<typeof useRepairAutomation>;
@@ -114,7 +113,7 @@ function ResourcesTab({ managed, locked, confirming, setConfirming, onRepair, re
               <Button variant="secondary" size="xs" onClick={onRepair} disabled={busy || !orphans} data-testid="automation-repair">
                 <Wrench size={14} /> Repair{orphans ? ` (${orphans})` : ''}
               </Button>
-              <Button ref={forgetRef} variant="secondary" size="xs" onClick={() => setConfirming(true)} disabled={busy} data-testid="automation-forget">
+              <Button variant="secondary" size="xs" onClick={() => setConfirming(true)} disabled={busy} data-testid="automation-forget">
                 Forget All
               </Button>
             </>
@@ -139,11 +138,10 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
   const forget = useForgetAutomation();
   const [tab, setTab] = useState<DiagTab>('connection');
   const [confirming, setConfirming] = useState(false);
-  const forgetRef = useRef<HTMLButtonElement>(null);
-  const doneRef = useRef<HTMLButtonElement>(null);
+  const resourcesTabRef = useRef<HTMLButtonElement>(null);
   const managed = useAutomationManaged(automation.id);
   const managedCount = managed.data?.resources.length || 0;
-  const locked = syncing || managed.isFetching || !!managed.error;
+  const locked = syncing || managed.fetchStatus !== 'idle' || !!managed.error;
   const busy = repair.isPending || forget.isPending;
   const report = test.error ? { error: test.error, stage: 'request' } : test.result;
 
@@ -151,9 +149,9 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
     setConfirming(false);
     setTab(next as DiagTab);
   };
-  const leaveConfirm = (target: RefObject<HTMLButtonElement | null>) => {
+  const leaveConfirm = () => {
     flushSync(() => setConfirming(false));
-    target.current?.focus();
+    resourcesTabRef.current?.focus();
   };
   const doRepair = () => {
     forget.reset();
@@ -162,8 +160,7 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
   const doForget = () => {
     repair.reset();
     forget.mutate(automation.id, {
-      onSuccess: () => leaveConfirm(doneRef),
-      onError: () => leaveConfirm(forgetRef),
+      onSettled: leaveConfirm,
     });
   };
 
@@ -179,7 +176,7 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
         <Tabs value={tab} onValueChange={switchTab}>
           <TabsList justify="start" className="px-8">
             <TabsTrigger value="connection"><PlugZap size={14} /> Connection</TabsTrigger>
-            <TabsTrigger value="resources"><Boxes size={14} /> Resources{managedCount ? ` (${managedCount})` : ''}</TabsTrigger>
+            <TabsTrigger value="resources" ref={resourcesTabRef}><Boxes size={14} /> Resources{managedCount ? ` (${managedCount})` : ''}</TabsTrigger>
             <TabsTrigger value="runs"><ScrollText size={14} /> Runs</TabsTrigger>
           </TabsList>
           <TabsContent value="connection" className={TAB_PANEL}>
@@ -196,7 +193,6 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
               onRepair={doRepair}
               repair={repair}
               forget={forget}
-              forgetRef={forgetRef}
             />
           </TabsContent>
           <TabsContent value="runs" className={TAB_PANEL}>
@@ -207,7 +203,7 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
           <div className="flex gap-3 w-full justify-end">
             {confirming ? (
               <>
-                <Button key="forget-back" variant="secondary" onClick={() => leaveConfirm(forgetRef)} disabled={busy} autoFocus>Back</Button>
+                <Button key="forget-back" variant="secondary" onClick={leaveConfirm} disabled={busy} autoFocus>Back</Button>
                 <Button key="forget-submit" variant="danger" onClick={doForget} disabled={busy || locked} data-testid="forget-confirm-submit">
                   {forget.isPending ? 'Forgetting...' : 'Forget'}
                 </Button>
@@ -219,7 +215,7 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
                     <RefreshCw size={14} className={test.pending ? 'animate-spin' : undefined} /> Re-Test
                   </Button>
                 )}
-                <Button key="done" ref={doneRef} variant="primary" onClick={onClose} disabled={busy}>Done</Button>
+                <Button key="done" variant="primary" onClick={onClose} disabled={busy}>Done</Button>
               </>
             )}
           </div>

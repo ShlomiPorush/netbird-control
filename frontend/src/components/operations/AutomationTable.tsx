@@ -260,11 +260,8 @@ export function AutomationTable() {
         confirmText: 'Delete',
       });
       if (!ok) return;
-      try {
-        await deleteAutomation(a.id);
-      } catch (e) {
-        await confirm({ title: 'Delete Failed', message: (e as Error).message, confirmText: 'OK', danger: false });
-      }
+      setRunMsg(null);
+      deleteAutomation(a.id).catch((e: Error) => setRunMsg({ id: a.id, text: `Delete failed: ${e.message}`, tone: 'err' }));
     },
   }), [runMsg, run.isPending, run.variables, dry.isPending, runSync, runDry, runTest, deleteAutomation, confirm]);
   const columns = useMemo(() => automationColumns(ctx), [ctx]);
