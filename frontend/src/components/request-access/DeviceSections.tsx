@@ -7,13 +7,12 @@ import { formatMaybeDate } from '@/lib/logfmt';
 import { peerLabel } from '@/lib/requestAccess';
 import type { Peer } from '@/lib/types';
 
-function DeviceSection({ tone, icon, title, description, children, testId }: {
+function DeviceSection({ tone, icon, title, description, children }: {
   tone: 'warning' | 'success';
   icon: ReactNode;
   title: string;
   description: string;
   children: ReactNode;
-  testId: string;
 }) {
   return (
     <section
@@ -21,7 +20,6 @@ function DeviceSection({ tone, icon, title, description, children, testId }: {
         'rounded-lg border p-5 flex flex-col gap-4 min-w-0',
         tone === 'warning' ? 'border-yellow-500/30 bg-yellow-500/5' : 'border-green-500/30 bg-green-500/5',
       )}
-      data-testid={testId}
     >
       <div className="min-w-0">
         <h2 className="flex items-center gap-2 text-sm font-medium text-nb-gray-100 my-0">{icon}{title}</h2>
@@ -32,9 +30,9 @@ function DeviceSection({ tone, icon, title, description, children, testId }: {
   );
 }
 
-function DeviceRow({ children, testId }: { children: ReactNode; testId: string }) {
+function DeviceRow({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-md border border-nb-gray-900 bg-nb-gray-930/40 px-3.5 py-3 min-w-0" data-testid={testId}>
+    <div className="rounded-md border border-nb-gray-900 bg-nb-gray-930/40 px-3.5 py-3 min-w-0">
       {children}
     </div>
   );
@@ -60,7 +58,7 @@ function BlockedDeviceRow({ peer, requested, onRequestBypass }: { peer: Peer; re
     />
   );
   return (
-    <DeviceRow testId="blocked-device">
+    <DeviceRow>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <DeviceName peer={peer} leading={leading} />
         {requested
@@ -106,7 +104,6 @@ export function BlockedDevicesSection({ recent, stale, isRequested, onRequestByp
       icon={<AlertTriangle size={15} className="shrink-0 text-yellow-500" />}
       title="Devices Needing Approval"
       description="These devices failed compliance checks and can't connect. You can ask an approver to bypass them."
-      testId="blocked-devices"
     >
       {recent.length > 0 && <div className="flex flex-col gap-2">{recent.map(row)}</div>}
       {stale.length > 0 && (
@@ -143,11 +140,10 @@ export function BypassedDevicesSection({ devices, isRequested, onRequestExtensio
       icon={<CheckCircle2 size={15} className="shrink-0 text-green-500" />}
       title="Bypassed Devices"
       description="These devices have an active compliance bypass. Remove it when it's no longer needed - the device will be blocked again until it passes the checks."
-      testId="bypassed-devices"
     >
       <div className="flex flex-col gap-2">
         {devices.map((p) => (
-          <DeviceRow key={p.id} testId="bypassed-device">
+          <DeviceRow key={p.id}>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <DeviceName peer={p} leading={<MonitorSmartphone size={15} className="mt-0.5 shrink-0 text-nb-gray-400" />} />
               <div className="flex flex-wrap items-center gap-2">

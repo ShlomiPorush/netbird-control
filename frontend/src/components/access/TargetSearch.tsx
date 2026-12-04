@@ -44,10 +44,6 @@ export function TargetSearch({
               {isFetching ? 'Searching…' : onEnterFree ? 'No matches - press Enter to check it as an address (IP or host, optional :port).' : 'No matches - try another name.'}
             </div>
           ) : results.map((r) => (
-            // Deliberately does NOT clear the query on pick - every caller collects multiple
-            // targets, and closing the list after each pick forced re-searching. The picked
-            // item drops out of the list (chosen filter), so picking several in a row is
-            // one search + N clicks.
             <button key={targetSignature(r)} type="button" onClick={() => onPick(resultToTarget(r))}
               className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-nb-gray-50 dark:hover:bg-nb-gray-900/50">
               <span className="text-nb-gray-400">{TARGET_META[r.type].icon}</span>

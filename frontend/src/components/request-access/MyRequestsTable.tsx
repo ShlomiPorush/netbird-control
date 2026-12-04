@@ -84,8 +84,8 @@ function makeColumns(onCancel: (r: AccessRequest) => void): ColumnDef<AccessRequ
   return [
     {
       id: 'requested',
-      accessorFn: (r) => requestedSortValue(r).toLowerCase(),
-      sortingFn: 'text',
+      accessorFn: requestedSortValue,
+      sortingFn: 'alphanumeric',
       header: ({ column }) => <DataTableHeader column={column}>{LABELS.requested}</DataTableHeader>,
       cell: ({ row }) => <RequestedTargets request={row.original} />,
     },
@@ -103,8 +103,9 @@ function makeColumns(onCancel: (r: AccessRequest) => void): ColumnDef<AccessRequ
     },
     {
       id: 'reason',
-      accessorFn: (r) => (r.reason || '').toLowerCase(),
-      sortingFn: 'text',
+      accessorFn: (r) => r.reason || undefined,
+      sortingFn: 'alphanumeric',
+      sortUndefined: 'last',
       header: ({ column }) => <DataTableHeader column={column}>{LABELS.reason}</DataTableHeader>,
       cell: ({ row }) => (
         <span className="block max-w-[260px] text-sm text-nb-gray-400 line-clamp-2 break-words" title={row.original.reason || undefined}>
