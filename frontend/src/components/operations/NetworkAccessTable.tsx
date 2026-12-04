@@ -49,21 +49,21 @@ function columns(onManage: (r: Row) => void): ColumnDef<Row>[] {
     {
       id: 'name',
       accessorFn: (r) => r.name.toLowerCase(),
-      sortingFn: 'text',
+      sortingFn: 'alphanumeric',
       header: ({ column }) => <DataTableHeader column={column}>Network</DataTableHeader>,
       cell: ({ row }) => <span className="text-sm font-medium text-nb-gray-100">{row.original.name}</span>,
     },
     {
       id: 'access',
       accessorFn: (r) => networkAccessSortKey(r.network.grants),
-      sortingFn: 'text',
+      sortingFn: 'alphanumeric',
       header: ({ column }) => <DataTableHeader column={column}>Access</DataTableHeader>,
       cell: ({ row }) => <AccessCell grants={row.original.network.grants} />,
     },
     {
       id: 'defaultProfile',
       accessorFn: (r) => r.defaults.join(', ').toLowerCase(),
-      sortingFn: 'text',
+      sortingFn: 'alphanumeric',
       header: ({ column }) => <DataTableHeader column={column}>Default Profile</DataTableHeader>,
       cell: ({ row }) => <DefaultsCell names={row.original.defaults} />,
     },
@@ -105,25 +105,31 @@ function NetworkCards({ table, onManage }: { table: Table<Row>; onManage: (r: Ro
 }
 
 export function NetworkAccessTable() {
-  const { data, isPending, isFetching, error, refetch } = useNetworks();
-  const defaultsMap = useNetworkDefaultProfiles().data;
+  const networks = useNetworks();
+  const defaultsQuery = useNetworkDefaultProfiles();
+  const data = networks.data;
+  const defaultsMap = defaultsQuery.data;
   const profiles = useAccessProfiles().data;
   const [managing, setManaging] = useState<Row | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
+  const error = networks.error ?? defaultsQuery.error;
+  const isPending = networks.isPending || defaultsQuery.isPending;
+  const isFetching = networks.isFetching || defaultsQuery.isFetching;
+  const refetch = () => Promise.all([networks.refetch(), defaultsQuery.refetch()]);
 
   const rows = useMemo<Row[] | undefined>(() => {
-    if (!data) return undefined;
+    if (!data || !defaultsMap) return undefined;
     const names = new Map((profiles || []).filter((p) => p.shared).map((p) => [p.id, p.name]));
     return data.map((n) => ({
       network: n,
       name: n.name || n.id,
-      defaults: (defaultsMap?.[n.id] || []).map((id) => names.get(id)).filter((x): x is string => !!x),
+      defaults: (defaultsMap[n.id] || []).map((id) => names.get(id)).filter((x): x is string => !!x),
     }));
   }, [data, defaultsMap, profiles]);
   const cols = useMemo(() => columns(setManaging), []);
 
   const errorCallout = error
-    ? <LoadErrorCallout error={error} noun="the networks" onRetry={() => void refetch()} retrying={isFetching} testId="network-access" />
+    ? <LoadErrorCallout error={error} noun="network access" onRetry={() => void refetch()} retrying={isFetching} testId="network-access" />
     : null;
 
   return (

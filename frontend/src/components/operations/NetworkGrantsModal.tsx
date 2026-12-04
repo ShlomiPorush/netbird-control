@@ -72,7 +72,7 @@ export function NetworkGrantsModal({ networkId, networkName, currentGrants, curr
       busy={saveGrants.isPending || saveDefaults.isPending}
       error={error}
       submitLabel="Save"
-      submitDisabled={!adGroups}
+      submitDisabled={false}
       onSubmit={run}
       onClose={onClose}
       testId="network-grants-modal"
