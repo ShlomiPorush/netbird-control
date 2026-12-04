@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { buttonVariants } from '@nb/components/Button';
 import HelpText from '@nb/components/HelpText';
 import { Label } from '@nb/components/Label';
 import { cn } from '@/lib/cn';
+import { linkButtonClass } from '@/components/common/linkButton';
 
 export const FLOW_INPUT = 'h-12! w-full min-w-0 rounded-lg! text-[0.95rem]';
 export const FLOW_BUTTON = 'h-11! w-full rounded-lg! text-[0.95rem] font-semibold';
@@ -12,13 +12,7 @@ export const FLOW_INPUT_BOX = 'h-12';
 export const FLOW_TEXTAREA = 'min-h-[84px] overflow-auto rounded-lg leading-relaxed resize-y!';
 export const NB_SCOPE = 'nb-shell bg-transparent';
 
-const LINK_PRIMARY = 'bg-netbird text-white hover:bg-netbird-500 focus:ring-netbird-400/50 dark:bg-netbird dark:text-gray-100 dark:hover:bg-netbird-500/80 dark:hover:text-white';
-
-export const flowLinkClass = (variant: 'primary' | 'secondary') => cn(
-  buttonVariants({ variant, size: 'sm', rounded: true, border: 1 }),
-  variant === 'primary' ? LINK_PRIMARY : 'hover:bg-neutral-50',
-  FLOW_BUTTON,
-);
+export const flowLinkClass = (variant: 'primary' | 'secondary') => cn(linkButtonClass(variant), FLOW_BUTTON);
 
 export function FlowField({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (

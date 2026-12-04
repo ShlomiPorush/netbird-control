@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Check, CheckCircle2, ExternalLinkIcon, Loader2, Plus, X, XCircle } from 'lucide-react';
-import Button, { buttonVariants } from '@nb/components/Button';
+import Button from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
 import InlineLink from '@nb/components/InlineLink';
 import { cn } from '@nb/utils/helpers';
+import { linkButtonClass } from '@/components/common/linkButton';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { DOT, incidentStatusLabel, useCloudStatusAlert } from '@/components/admin/CloudStatus';
 import { INGESTION_SETTINGS_PATH, ingestionProblemText } from '@/components/IngestionProblems';
@@ -159,7 +160,7 @@ export function VerdictCallout({ verdict, showButton, canAdd, rechecking, onAdd,
       <p className="mt-1">{verdict.todo}</p>
       {verdict.button && showButton && (
         <div className="mt-3">
-          <Link to={verdict.button.to} className={cn(buttonVariants({ variant: 'primary', size: 'sm', border: 1, rounded: true }), 'inline-flex')}>
+          <Link to={verdict.button.to} className={cn(linkButtonClass('primary'), 'inline-flex')}>
             {verdict.button.label}
           </Link>
         </div>
