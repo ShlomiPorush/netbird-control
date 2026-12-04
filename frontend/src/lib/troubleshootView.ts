@@ -92,7 +92,6 @@ export function markStepDone(steps: Step[], key: string): Step[] {
 }
 
 export function progressPercent(steps: Step[]): number {
-  if (!steps.length) return 6;
   return Math.max(6, (steps.filter((s) => s.done).length / steps.length) * 100);
 }
 

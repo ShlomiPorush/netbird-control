@@ -190,7 +190,7 @@ export function TroubleshootView() {
               options={deviceChoices}
               showSearch
               placeholder="Select a device…"
-              searchPlaceholder="Search..."
+              truncate
               data-testid="troubleshoot-device"
             />
             {match && (
