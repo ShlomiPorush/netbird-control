@@ -23,9 +23,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<QueuedConfirm<ConfirmOptions>[]>([]);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const nextId = useRef(0);
+  const queueRef = useRef(queue);
+  const opener = useRef<Element | null>(null);
   const shown = queue[0];
 
+  useEffect(() => { queueRef.current = queue; }, [queue]);
+
   const confirm = useCallback<ConfirmFn>((options) => new Promise<boolean>((resolve) => {
+    if (!queueRef.current.length) opener.current = document.activeElement;
     nextId.current += 1;
     const id = nextId.current;
     setQueue((current) => withQueued(current, { id, options, resolve }));
@@ -34,6 +39,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const settle = useCallback((request: QueuedConfirm<ConfirmOptions>, ok: boolean) => {
     request.resolve(ok);
     setQueue((current) => withoutSettled(current, request.id));
+  }, []);
+
+  const returnFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    if (queueRef.current.length) return;
+    const el = opener.current;
+    if (el instanceof HTMLElement && el !== document.body && el.isConnected) el.focus();
   }, []);
 
   useEffect(() => {
@@ -58,6 +70,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 key={shown.id}
                 maxWidthClass="max-w-md"
                 onPointerDownOutside={(e) => e.preventDefault()}
+                onCloseAutoFocus={returnFocus}
                 data-testid="confirm-dialog"
               >
                 <ModalHeader
@@ -79,7 +92,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           </Modal>
         )}
       </NbPortalContainerContext.Provider>
-      {createPortal(<div className="nb-shell relative z-1000" ref={setHost} />, document.body)}
+      {shown && createPortal(<div className="nb-shell relative z-1000" ref={setHost} />, document.body)}
     </Ctx.Provider>
   );
 }
