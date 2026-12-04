@@ -5,7 +5,7 @@ import {
   droppedTargets, durationText, grantIsUrgent, grantTimeLeftSortValue, hoursToMinutes, initialBypassMinutes,
   legacyAccessPath, minutesToHours, recurringDeleteMessage, recurringStatusSortKey, removeAt, removedTargets,
   requestForDiffers, requestForSortValue, requestForText, requestMatches, requestsTabs, requestTypeLabel,
-  scheduleLabel, scheduleSortKey, setEnabledAt, timeLeftText, upsertAt, type AccessViewer,
+  scheduleSortKey, setEnabledAt, timeLeftText, upsertAt, type AccessViewer,
 } from '../src/lib/accessManagement.ts';
 import type { AccessRequest, GrantTarget } from '../src/lib/types.ts';
 
@@ -165,7 +165,6 @@ test('schedules read as day ranges and times', () => {
   assert.equal(daysLabel([0, 1, 2, 3, 4, 5, 6]), 'Every Day');
   assert.equal(daysLabel([1, 3]), 'Mon, Wed');
   assert.equal(daysLabel([2, 1]), 'Mon, Tue');
-  assert.equal(scheduleLabel({ days: [4, 0, 1, 2, 3], startTime: '09:00', endTime: '17:00' }), 'Sun-Thu · 09:00-17:00');
   assert.equal(scheduleSortKey({ days: [3, 1], startTime: '08:00' }), '1-08:00');
   assert.ok(recurringStatusSortKey({ enabled: true, activeGrantId: 4 }) < recurringStatusSortKey({ enabled: true, activeGrantId: null }));
   assert.ok(recurringStatusSortKey({ enabled: true, activeGrantId: null }) < recurringStatusSortKey({ enabled: false, activeGrantId: null }));

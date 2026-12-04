@@ -179,10 +179,6 @@ export function daysLabel(days: number[]): string {
   return sorted.map((d) => DAY_LABELS[d]).join(', ');
 }
 
-export function scheduleLabel(r: Pick<RecurringAccessRule, 'days' | 'startTime' | 'endTime'>): string {
-  return `${daysLabel(r.days)} · ${r.startTime}-${r.endTime}`;
-}
-
 export function scheduleSortKey(r: Pick<RecurringAccessRule, 'days' | 'startTime'>): string {
   return `${[...r.days].sort((a, b) => a - b)[0] ?? 9}-${r.startTime || ''}`;
 }

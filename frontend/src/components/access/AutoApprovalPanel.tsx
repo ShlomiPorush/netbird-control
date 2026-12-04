@@ -305,7 +305,7 @@ export function AutoApprovalPanel() {
           icon={<ShieldCheck size={17} className="text-netbird" />}
           title="Trusted Requesters"
           action={(
-            <Button variant="primary" onClick={() => setTrustedEdit('new')} data-testid="add-trusted">
+            <Button variant="primary" disabled={!config.data} onClick={() => setTrustedEdit('new')} data-testid="add-trusted">
               <PlusCircle size={16} /> Add Groups
             </Button>
           )}
@@ -348,7 +348,7 @@ export function AutoApprovalPanel() {
           icon={<Zap size={17} className="text-netbird" />}
           title="Self-Service Resources"
           action={(
-            <Button variant="primary" onClick={() => setRuleEdit('new')} data-testid="add-self-service">
+            <Button variant="primary" disabled={!config.data} onClick={() => setRuleEdit('new')} data-testid="add-self-service">
               <PlusCircle size={16} /> Add Rule
             </Button>
           )}

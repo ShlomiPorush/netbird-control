@@ -13,14 +13,13 @@ import { DURATION_PRESETS, DURATION_UNIT_OPTIONS, splitMinutes, UNIT_MIN, type D
 import { formatMaybeDate } from '@/lib/logfmt';
 import type { GrantTarget, NbUser } from '@/lib/types';
 
-export function FormField({ label, help, children, className }: {
+export function FormField({ label, help, children }: {
   label: ReactNode;
   help?: ReactNode;
   children: ReactNode;
-  className?: string;
 }) {
   return (
-    <div className={cn('flex flex-col min-w-0', className)}>
+    <div className="flex flex-col min-w-0">
       <Label as="div">{label}</Label>
       {help && <HelpText>{help}</HelpText>}
       {children}
