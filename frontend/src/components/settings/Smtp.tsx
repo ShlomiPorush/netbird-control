@@ -47,13 +47,13 @@ export function Smtp() {
   const payload = () => smtpPayload({ enabled, host, port, secure, user, from, pass, complianceBlockedEmail: complianceEmail, signInEmail });
   const onSave = async () => {
     setError(''); setTestMsg('');
-    try { await save.mutateAsync(payload()); setPass(''); setSaved(true); setTimeout(() => setSaved(false), 2000); }
+    try { await save.mutateAsync(payload()); setPass(''); setShowPass(false); setSaved(true); setTimeout(() => setSaved(false), 2000); }
     catch (e) { setError((e as Error).message || 'Failed to save'); }
   };
   const onTest = async () => {
     setError(''); setTestMsg('');
     try {
-      if (!envManaged) { await save.mutateAsync(payload()); setPass(''); }
+      if (!envManaged) { await save.mutateAsync(payload()); setPass(''); setShowPass(false); }
       const r = await test.mutateAsync(testTo.trim() || undefined);
       setTestMsg(r.ok ? '✅ Test email sent.' : `❌ ${r.error || 'Failed to send'}`);
     } catch (e) { setError((e as Error).message || 'Test failed'); }
@@ -117,14 +117,14 @@ export function Smtp() {
             <Input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@example.com" />
           </FormField>
           <div>
-            <Button variant="secondary" onClick={onTest} disabled={test.isPending || save.isPending || !host.trim()}>
+            <Button variant="secondary" onClick={onTest} disabled={test.isPending || save.isPending || !data || !host.trim()}>
               <Send size={14} /> {test.isPending ? 'Sending...' : 'Send Test'}
             </Button>
           </div>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          <Button variant="primary" onClick={onSave} disabled={save.isPending}>{save.isPending ? 'Saving...' : 'Save'}</Button>
+          <Button variant="primary" onClick={onSave} disabled={save.isPending || !data}>{save.isPending ? 'Saving...' : 'Save'}</Button>
           <Feedback saved={saved} info={testMsg} error={error} />
           <StatusDot on={!!data?.enabled && !!data?.host}>{data?.enabled && data?.host ? 'Configured' : 'Not configured'}</StatusDot>
         </div>

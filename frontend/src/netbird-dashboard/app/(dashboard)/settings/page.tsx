@@ -79,9 +79,6 @@ export default function SettingsPage() {
 
   const visible = new Set(visibleSections(inTenantMode, isMsp));
   const active = activeSection(requested, inTenantMode, isMsp);
-  const label = SETTINGS_SECTIONS.find((s) => s.key === active)?.label ?? active;
-  const ActiveIcon = ICONS[active];
-  const Section = SECTIONS[active];
 
   const select = (value: string) => {
     const next = acceptedSection(value, inTenantMode);
@@ -92,10 +89,12 @@ export default function SettingsPage() {
     setParams(search, { replace: true });
   };
 
+  const shown = SETTINGS_SECTIONS.filter((s) => visible.has(s.key));
+
   return (
     <VerticalTabs value={active} onChange={select}>
       <VerticalTabs.List>
-        {SETTINGS_SECTIONS.filter((s) => visible.has(s.key)).map((s) => {
+        {shown.map((s) => {
           const Icon = ICONS[s.key];
           return (
             <VerticalTabs.Trigger key={s.key} value={s.key} data-testid={`settings-tab-${s.key}`}>
@@ -105,22 +104,28 @@ export default function SettingsPage() {
           );
         })}
       </VerticalTabs.List>
-      <Tabs.Content value={active} className="w-full min-w-0 outline-none">
-        <div className="p-default py-6">
-          <Breadcrumbs>
-            <Breadcrumbs.Item label="Settings" icon={<SettingsGear size={13} />} />
-            <Breadcrumbs.Item label={label} icon={<ActiveIcon size={13} />} active />
-          </Breadcrumbs>
-          <h1 className="mb-2">{label}</h1>
-          {LEGACY_SECTIONS.has(active) ? (
-            <div className="nb-legacy">
-              <Section />
+      {shown.map((s) => {
+        const Icon = ICONS[s.key];
+        const Section = SECTIONS[s.key];
+        return (
+          <Tabs.Content key={s.key} value={s.key} className="w-full min-w-0 outline-none">
+            <div className="p-default py-6">
+              <Breadcrumbs>
+                <Breadcrumbs.Item label="Settings" icon={<SettingsGear size={13} />} />
+                <Breadcrumbs.Item label={s.label} icon={<Icon size={13} />} active />
+              </Breadcrumbs>
+              <h1 className="mb-2">{s.label}</h1>
+              {LEGACY_SECTIONS.has(s.key) ? (
+                <div className="nb-legacy">
+                  <Section />
+                </div>
+              ) : (
+                <Section />
+              )}
             </div>
-          ) : (
-            <Section />
-          )}
-        </div>
-      </Tabs.Content>
+          </Tabs.Content>
+        );
+      })}
     </VerticalTabs>
   );
 }

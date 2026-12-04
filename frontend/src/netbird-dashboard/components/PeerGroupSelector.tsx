@@ -1,5 +1,4 @@
 // Modified by netbird-control on 2026-12-04. See NOTICE.md.
-import { Checkbox } from "@nb/components/Checkbox";
 import { CommandItem } from "@nb/components/Command";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
@@ -10,13 +9,14 @@ import { cn } from "@nb/utils/helpers";
 import { Command, CommandGroup, CommandInput, CommandList } from "cmdk";
 import { sortBy } from "lodash";
 import {
+  Check,
   ChevronsUpDown,
   Layers3,
   MonitorSmartphoneIcon,
   SearchIcon,
 } from "lucide-react";
 import * as React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useElementSize } from "@nb/hooks/useElementSize";
 import type { Group } from "@nb/interfaces/Group";
 
@@ -78,13 +78,12 @@ export function PeerGroupSelector({
   );
 
   const [search, setSearch] = useState("");
-  const filteredGroups = useMemo(
-    () =>
-      search
-        ? sortedDropdownOptions.filter((g) => groupsSearchPredicate(g, search))
-        : sortedDropdownOptions,
-    [sortedDropdownOptions, search],
-  );
+  const filteredGroups = useMemo(() => {
+    const query = search.trim();
+    return query
+      ? sortedDropdownOptions.filter((g) => groupsSearchPredicate(g, query))
+      : sortedDropdownOptions;
+  }, [sortedDropdownOptions, search]);
 
   const toggleGroup = (option: Group) => {
     const isSelected =
@@ -96,28 +95,12 @@ export function PeerGroupSelector({
     }
   };
 
-  const [slice, setSlice] = useState(10);
-
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => {
-        setSlice(visibleDropdownOptions.length);
-      }, 100);
-    } else {
-      setSlice(10);
-    }
-  }, [open, visibleDropdownOptions]);
-
   return (
     <Popover
       open={open}
       onOpenChange={(isOpen) => {
+        if (isOpen) setSearch("");
         setOpen(isOpen);
-        if (!isOpen && search.length > 0) {
-          setTimeout(() => {
-            setSearch("");
-          }, 200);
-        }
       }}
     >
       <PopoverTrigger asChild>
@@ -226,7 +209,7 @@ export function PeerGroupSelector({
                   </DropdownInfoText>
                 )}
 
-                {filteredGroups.slice(0, slice).map((option) => {
+                {filteredGroups.map((option) => {
                   const isSelected =
                     values.find((group) => group.id == option.id) !=
                     undefined;
@@ -257,7 +240,17 @@ export function PeerGroupSelector({
                               showResourceCounter={showResourceCounter}
                             />
                           )}
-                          <Checkbox checked={isSelected} tabIndex={-1} aria-hidden className={"pointer-events-none"} />
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border",
+                              isSelected
+                                ? "border-netbird bg-netbird text-neutral-50"
+                                : "border-nb-gray-700 dark:border-nb-gray-900 dark:bg-nb-gray-950",
+                            )}
+                          >
+                            {isSelected && <Check size={14} />}
+                          </span>
                         </div>
                       </div>
                     </CommandItem>

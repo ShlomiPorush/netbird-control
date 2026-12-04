@@ -85,13 +85,13 @@ export function Telegram() {
 
   const onSave = async () => {
     setError(''); setTestMsg('');
-    try { await save.mutateAsync(payload()); setToken(''); setSaved(true); setTimeout(() => setSaved(false), 2000); }
+    try { await save.mutateAsync(payload()); setToken(''); setShowToken(false); setSaved(true); setTimeout(() => setSaved(false), 2000); }
     catch (e) { setError((e as Error).message || 'Failed to save'); }
   };
   const onTest = async () => {
     setError(''); setTestMsg('');
     try {
-      await save.mutateAsync(payload()); setToken('');
+      await save.mutateAsync(payload()); setToken(''); setShowToken(false);
       const r = await test.mutateAsync();
       setTestMsg(r.ok ? '✅ Test message sent.' : `❌ ${r.error || 'Failed to send'}`);
     } catch (e) { setError((e as Error).message || 'Test failed'); }
@@ -99,12 +99,12 @@ export function Telegram() {
   const onAutoTopics = async () => {
     setError(''); setTestMsg('');
     try {
-      await save.mutateAsync(payload()); setToken('');
+      await save.mutateAsync(payload()); setToken(''); setShowToken(false);
       const r = await createTopics.mutateAsync(telegramTopicNames(TG_CATEGORIES, TG_NB_CATEGORIES));
       setTestMsg(r.ok ? `✅ Created ${r.created} topic(s).` : `⚠️ ${(r.errors && r.errors.join(' | ')) || 'Some topics failed - is the bot a group admin with “Manage Topics”?'}`);
     } catch (e) { setError((e as Error).message || 'Failed to create topics'); }
   };
-  const noConn = (!data?.hasToken && !token.trim()) || !chatId.trim();
+  const noConn = !data || (!data.hasToken && !token.trim()) || !chatId.trim();
 
   const eventsByCat = useMemo(() => {
     const g: Record<string, AdminEventType[]> = {};
@@ -215,7 +215,7 @@ export function Telegram() {
           </p>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <Button variant="primary" onClick={onSave} disabled={save.isPending}>{save.isPending ? 'Saving...' : 'Save'}</Button>
+            <Button variant="primary" onClick={onSave} disabled={save.isPending || !data}>{save.isPending ? 'Saving...' : 'Save'}</Button>
             <Button variant="secondary" onClick={onTest} disabled={save.isPending || test.isPending || noConn}>
               <Send size={14} /> {test.isPending ? 'Sending...' : 'Send Test'}
             </Button>

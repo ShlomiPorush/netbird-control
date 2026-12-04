@@ -54,10 +54,6 @@ export function activeSection(requested: SettingsSection, inTenant: boolean, isM
   return visible.includes(requested) ? requested : visible[0];
 }
 
-export function sectionLabel(key: SettingsSection): string {
-  return SETTINGS_SECTIONS.find((s) => s.key === key)?.label ?? key;
-}
-
 export function typedSecret(value: string): string | undefined {
   return value.trim() || undefined;
 }

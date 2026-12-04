@@ -77,10 +77,10 @@ export function CheckRow({ checked, onChange, disabled, title, help, boxed, clas
   );
 }
 
-export function Feedback({ saved, error, savedText = 'Saved', info }: { saved?: boolean; error?: string; savedText?: string; info?: string }) {
+export function Feedback({ saved, error, info }: { saved?: boolean; error?: string; info?: string }) {
   return (
     <>
-      {saved && <span className="text-sm text-green-600 dark:text-green-500">{savedText}</span>}
+      {saved && <span className="text-sm text-green-600 dark:text-green-500">Saved</span>}
       {info && <span className="text-sm text-nb-gray-300">{info}</span>}
       {error && <span className="text-sm text-red-500">{error}</span>}
     </>
