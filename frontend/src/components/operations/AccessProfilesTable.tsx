@@ -27,7 +27,7 @@ const searchProfiles: FilterFn<AccessProfile> = (row, _id, value) => profileMatc
 function TypeBadges({ p }: { p: AccessProfile }) {
   return (
     <div className="flex items-center gap-1.5">
-      <SmallBadge variant={p.shared ? 'blue' : 'gray'}>{p.shared ? 'Shared' : 'Direct'}</SmallBadge>
+      <SmallBadge variant={p.shared ? 'blue-darker' : 'gray'}>{p.shared ? 'Shared' : 'Direct'}</SmallBadge>
       {p.postureChecks?.length > 0 && (
         <SmallBadge variant="yellow"><ShieldCheck size={11} />{p.postureChecks.length}</SmallBadge>
       )}
@@ -39,7 +39,7 @@ function SourcesCell({ p }: { p: AccessProfile }) {
   if (!p.shared) return <span className="text-xs italic text-nb-gray-400">From network</span>;
   if (!p.sources.length) return <span className="text-xs italic text-nb-gray-400">Any</span>;
   return (
-    <div className="flex flex-wrap gap-1.5 max-w-[360px]">
+    <div className="flex flex-wrap gap-1.5 max-w-[280px]">
       {p.sources.map((s) => <SmallBadge key={s.id} variant="gray"><Share2 size={11} />{s.name}</SmallBadge>)}
     </div>
   );

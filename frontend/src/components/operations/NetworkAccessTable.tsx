@@ -17,7 +17,7 @@ import type { Network, NetworkGrant } from '@/lib/types';
 
 interface Row { network: Network; name: string; defaults: string[] }
 
-const GRANT_VARIANT: Record<NetworkGrant['access'], 'blue' | 'yellow' | 'gray'> = { view: 'blue', source: 'yellow', edit: 'gray' };
+const GRANT_VARIANT: Record<NetworkGrant['access'], 'blue-darker' | 'yellow' | 'gray'> = { view: 'blue-darker', source: 'yellow', edit: 'gray' };
 
 const searchNetworks: FilterFn<Row> = (row, _id, value) => {
   const q = String(value ?? '').trim().toLowerCase();
@@ -29,7 +29,7 @@ const searchNetworks: FilterFn<Row> = (row, _id, value) => {
 function AccessCell({ grants }: { grants: NetworkGrant[] | undefined }) {
   if (!grants?.length) return <SmallBadge variant="yellow">Admins Only</SmallBadge>;
   return (
-    <div className="flex flex-wrap gap-1.5 max-w-[420px]">
+    <div className="flex flex-wrap gap-1.5 max-w-[360px]">
       {grants.map((g) => (
         <SmallBadge key={`${g.access}:${g.id}`} variant={GRANT_VARIANT[g.access]}>
           {g.access === 'view' && <Eye size={11} />}{g.name}
@@ -41,7 +41,7 @@ function AccessCell({ grants }: { grants: NetworkGrant[] | undefined }) {
 
 function DefaultsCell({ names }: { names: string[] }) {
   if (!names.length) return <span className="text-xs text-nb-gray-400">-</span>;
-  return <div className="flex flex-wrap gap-1.5">{names.map((n) => <SmallBadge key={n} variant="blue">{n}</SmallBadge>)}</div>;
+  return <div className="flex flex-wrap gap-1.5">{names.map((n) => <SmallBadge key={n} variant="blue-darker">{n}</SmallBadge>)}</div>;
 }
 
 function columns(onManage: (r: Row) => void): ColumnDef<Row>[] {
