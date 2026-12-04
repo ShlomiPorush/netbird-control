@@ -71,3 +71,8 @@ test('event ingestion summary', () => {
   assert.deepEqual(ingestionValue(ingestion({ status: { configured: false, enabled: false } } as never)), { value: 'Not Configured', warn: false });
   assert.equal(ingestionValue(ingestion({}, { problems: [{ kind: 'traffic_pull' } as never] })).value, 'Pull Failing');
 });
+
+test('inherited object keys are not treated as Operations tabs', () => {
+  assert.equal(legacyOperationsPath('?tab=constructor', false), OPS_PATHS.health);
+  assert.equal(legacyOperationsPath('?tab=toString', false), OPS_PATHS.health);
+});

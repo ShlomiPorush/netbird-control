@@ -28,18 +28,14 @@ export function LegacyOpsPage({ title, children }: { title: string; children: Re
   );
 }
 
-export function HealthTile({ label, value, sub, warn, testId }: {
+export function HealthTile({ label, value, sub, warn }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   warn?: boolean;
-  testId?: string;
 }) {
   return (
-    <div
-      className={cn('rounded-lg border bg-nb-gray-940/40 p-4 flex flex-col gap-1 min-w-0', warn ? 'border-yellow-500/40' : 'border-nb-gray-900')}
-      data-testid={testId}
-    >
+    <div className={cn('rounded-lg border bg-nb-gray-940/40 p-4 flex flex-col gap-1 min-w-0', warn ? 'border-yellow-500/40' : 'border-nb-gray-900')}>
       <div className="text-xs text-nb-gray-400">{label}</div>
       <div className={cn('text-xl font-medium tabular-nums break-words', warn ? 'text-yellow-600 dark:text-yellow-400' : 'text-nb-gray-100')}>{value}</div>
       {sub && <div className="text-xs leading-snug text-nb-gray-400 break-words">{sub}</div>}

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ColumnDef, FilterFn, SortingState, Table } from '@tanstack/react-table';
 import { Loader2 } from 'lucide-react';
 import InlineLink from '@nb/components/InlineLink';
@@ -11,7 +11,7 @@ import { HealthTile, OpsSection, Panel, StatusLine, TileGrid } from '@/component
 import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
 import { formatTimestamp } from '@/lib/logfmt';
 import {
-  gatewaysSummary, remoteApi, type BrowserStatus, type CreatedResource, type CreatedResourceState, type RemoteAccessConfig, type RemoteAccessStatus,
+  gatewaysSummary, remoteApi, type BrowserStatus, type CreatedResource, type CreatedResources, type CreatedResourceState, type RemoteAccessConfig, type RemoteAccessStatus,
 } from '@/lib/remoteAccess';
 
 type Variant = 'gray' | 'yellow' | 'green';
@@ -248,8 +248,7 @@ function CreatedCards({ table }: { table: Table<CreatedResource> }) {
   );
 }
 
-function LaunchServers() {
-  const q = useQuery({ queryKey: ['remote-access-created'], queryFn: remoteApi.createdResources, refetchInterval: 30000 });
+function LaunchServers({ q }: { q: UseQueryResult<CreatedResources> }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const errorCallout = q.error
     ? <LoadErrorCallout error={q.error} noun="the servers added by launch links" onRetry={() => void q.refetch()} retrying={q.isFetching} testId="launch-servers" />
@@ -257,9 +256,12 @@ function LaunchServers() {
   return (
     <section className="flex flex-col min-w-0" data-testid="remote-health-launch">
       <div className="p-default">
-        <h2 className="text-base font-medium text-nb-gray-100">Servers Added By Launch Links</h2>
+        <h2 className="text-base font-medium text-nb-gray-100 flex items-center gap-2">
+          Servers Added By Launch Links {q.data && <SmallBadge variant="gray">{q.data.items.length}</SmallBadge>}
+        </h2>
         {q.data?.finishedMore && <p className="text-sm text-nb-gray-400 mt-0.5">Only the latest 50 finished entries are shown.</p>}
       </div>
+      {errorCallout}
       <DataTable
         uniqueKey="operations-launch-servers"
         text="Servers Added By Launch Links"
@@ -276,9 +278,8 @@ function LaunchServers() {
         paginationPaddingClassName="px-4 sm:px-6 md:px-8 py-8 flex-wrap gap-4"
         noResultsTitle="No Matching Servers"
         noResultsDescription="Try a different search."
-        aboveTable={() => (q.data ? errorCallout : null)}
         mobileRows={(table) => <CreatedCards table={table} />}
-        getStartedCard={errorCallout ?? <p className="p-default py-6 text-sm text-nb-gray-400">None yet.</p>}
+        getStartedCard={q.error ? null : <p className="p-default py-6 text-sm text-nb-gray-400">None yet.</p>}
       >
         {() => <DataTableRefreshButton onClick={() => void q.refetch()} isRefreshing={q.isFetching} />}
       </DataTable>
@@ -328,7 +329,7 @@ export function RemoteAccessHealthView() {
         <Gateways st={st} cfg={cfg} />
         <OpenedServers st={st} />
       </div>
-      <LaunchServers />
+      <LaunchServers q={createdQ} />
     </div>
   );
 }

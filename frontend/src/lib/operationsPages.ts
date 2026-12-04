@@ -11,7 +11,7 @@ export const OPS_PATHS: Record<OpsPage, string> = {
   cleanup: '/operations/cleanup',
 };
 
-const isOpsPage = (v: string | null): v is OpsPage => !!v && v in OPS_PATHS;
+const isOpsPage = (v: string | null): v is OpsPage => !!v && Object.keys(OPS_PATHS).includes(v);
 
 export function opsPageAvailable(page: OpsPage, inTenant: boolean): boolean {
   return !(inTenant && page === 'remote');

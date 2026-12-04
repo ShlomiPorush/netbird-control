@@ -50,7 +50,7 @@ const JOB_COLUMNS: ColumnDef<JobRow>[] = [
       <div className="flex flex-col items-start gap-1">
         <JobStateBadge state={row.original.state} />
         {row.original.lastError && (
-          <span className="max-w-[260px] truncate text-xs text-red-500" title={row.original.lastError}>{row.original.lastError}</span>
+          <span className="max-w-[260px] truncate text-xs text-red-600 dark:text-red-400" title={row.original.lastError}>{row.original.lastError}</span>
         )}
       </div>
     ),
@@ -89,7 +89,7 @@ const JOB_COLUMNS: ColumnDef<JobRow>[] = [
     sortingFn: 'basic',
     header: ({ column }) => <DataTableHeader column={column}>Failures</DataTableHeader>,
     cell: ({ row }) => (
-      <span className={cn('text-sm tabular-nums pr-4', row.original.failures ? 'text-red-500' : 'text-nb-gray-400')}>{row.original.failures}</span>
+      <span className={cn('text-sm tabular-nums pr-4', row.original.failures ? 'text-red-600 dark:text-red-400' : 'text-nb-gray-400')}>{row.original.failures}</span>
     ),
   },
 ];
@@ -104,7 +104,7 @@ function JobCards({ table }: { table: Table<JobRow> }) {
             <JobStateBadge state={j.state} />
           </div>
           {j.description && <div className="mt-1 text-xs leading-snug text-nb-gray-400">{j.description}</div>}
-          {j.lastError && <div className="mt-1 text-xs text-red-500 break-words">{j.lastError}</div>}
+          {j.lastError && <div className="mt-1 text-xs text-red-600 dark:text-red-400 break-words">{j.lastError}</div>}
           <div className="mt-2 text-xs text-nb-gray-400">
             {j.lastRunAt ? `Last run ${formatTimestamp(j.lastRunAt)}` : 'Not run yet'} · {fmtCount(j.runs)} runs · {j.failures} failures
           </div>
@@ -173,7 +173,7 @@ function TelegramTile({ tg }: { tg: SystemHealth['integrations']['telegram'] }) 
           {bits} <span className="text-nb-gray-500">(since restart)</span>
           {q.paused && q.pausedUntil && <span className="block">paused until {formatTimestamp(q.pausedUntil)} - retrying</span>}
           {q.lastError && q.lastErrorAt && (
-            <span className="block truncate text-red-500" title={q.lastError}>last error {formatTimestamp(q.lastErrorAt)}: {q.lastError}</span>
+            <span className="block truncate text-red-600 dark:text-red-400" title={q.lastError}>last error {formatTimestamp(q.lastErrorAt)}: {q.lastError}</span>
           )}
         </>
       )}
@@ -230,7 +230,7 @@ function Database({ data }: { data: SystemHealth }) {
         Retention: {retention.days ? `events older than ${retention.days} days are purged daily` : 'disabled - events are kept forever'}
         {retention.last && !retention.last.error
           && ` · last purge ${formatTimestamp(retention.last.at)} (${(retention.last.events || 0) + (retention.last.adminEvents || 0)} rows)`}
-        {retention.last?.error && <span className="text-red-500"> · last purge FAILED: {retention.last.error}</span>}
+        {retention.last?.error && <span className="text-red-600 dark:text-red-400"> · last purge FAILED: {retention.last.error}</span>}
         {' '}· Configure in Settings › Data Retention.
       </p>
     </OpsSection>
@@ -266,11 +266,13 @@ function Integrations({ data }: { data: SystemHealth }) {
 export function SystemHealthView() {
   const { data, isFetching, error, refetch } = useSystemHealth();
   const retry = () => void refetch();
-  if (error && !data) {
-    return <LoadErrorCallout error={error} noun="the system health" onRetry={retry} retrying={isFetching} testId="system-health" className="p-default pb-8" />;
-  }
+  const errorCallout = error
+    ? <LoadErrorCallout error={error} noun="the system health" onRetry={retry} retrying={isFetching} testId="system-health" className="p-default" />
+    : null;
+  if (error && !data) return <div className="pb-8">{errorCallout}</div>;
   return (
     <div className="flex flex-col gap-8 pb-8">
+      {errorCallout}
       {data && <div className="p-default"><Overview data={data} /></div>}
       <div className="p-default empty:hidden"><CloudStatusPanel /></div>
       <section className="flex flex-col min-w-0" data-testid="health-jobs">

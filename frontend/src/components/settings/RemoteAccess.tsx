@@ -200,7 +200,7 @@ export function RemoteAccessSettings() {
         {statusQ.isLoading ? <StatusLine ok={null} label="Checking The Gateways…" />
           : st ? (() => {
             const g = gatewaysSummary(st);
-            return <StatusLine ok={g.ok} warn={g.warn} label={g.label} detail={g.ok ? undefined : 'Details in Operations → Remote Access.'} />;
+            return <StatusLine ok={g.ok} warn={g.warn} label={g.label} detail={g.ok ? undefined : 'Details in Operations → Remote Access Health.'} />;
           })()
             : <StatusLine ok={false} label="The Status Could Not Be Loaded" />}
       </Card>
