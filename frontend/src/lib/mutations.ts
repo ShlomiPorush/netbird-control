@@ -555,10 +555,12 @@ export function useBulkTagPeers() {
 
 export const RECERT_DECIDE_KEY = ['recert-decide'];
 export const RECERT_CANCEL_KEY = ['recert-cancel'];
+export const RECERT_START_KEY = ['recert-start'];
 
 export function useStartRecert() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_START_KEY,
     mutationFn: () => api.post('/api/recertification/start', {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['recertification'] }),
   });
@@ -569,8 +571,8 @@ export function useCancelRecert() {
     mutationKey: RECERT_CANCEL_KEY,
     mutationFn: () => api.post('/api/recertification/cancel', {}),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['recertification'] });
       qc.invalidateQueries({ queryKey: ['recert-rounds'] });
+      return qc.invalidateQueries({ queryKey: ['recertification'] });
     },
   });
 }

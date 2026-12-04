@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { FileClock, Loader2 } from 'lucide-react';
 import Button from '@nb/components/Button';
 import { Modal, ModalClose, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
@@ -10,6 +10,7 @@ import { useRecertRound } from '@/lib/queries';
 
 export function RoundReportModal({ id, onClose }: { id: number; onClose: () => void }) {
   const { data, isLoading, error } = useRecertRound(id);
+  const [opener] = useState(() => document.activeElement);
   const items = useMemo(() => sortReviewItems(data?.items || []), [data]);
   const description = data
     ? `Opened ${formatMaybeDate(data.startedAt)}${data.completedAt ? ` · completed ${formatMaybeDate(data.completedAt)}` : ''}`
@@ -17,7 +18,16 @@ export function RoundReportModal({ id, onClose }: { id: number; onClose: () => v
 
   return (
     <Modal open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <ModalContent maxWidthClass="max-w-4xl" data-testid="review-round-report">
+      <ModalContent
+        maxWidthClass="max-w-4xl"
+        data-testid="review-round-report"
+        onCloseAutoFocus={(e) => {
+          if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+            e.preventDefault();
+            opener.focus();
+          }
+        }}
+      >
         <ModalHeader icon={<FileClock size={18} />} title={`Review Round #${id}`} description={description} color="netbird" />
         <div className="px-8 pb-6 min-w-0">
           {isLoading ? (

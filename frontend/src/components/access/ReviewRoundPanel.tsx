@@ -18,7 +18,7 @@ import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { reviewItemMatches, reviewKindOptions, reviewKindRank, revokeMessage, roundProgress, sortReviewItems } from '@/lib/accessReview';
 import { formatMaybeDate } from '@/lib/logfmt';
-import { RECERT_CANCEL_KEY, RECERT_DECIDE_KEY, useCancelRecert, useDecideRecertItem, useStartRecert } from '@/lib/mutations';
+import { RECERT_CANCEL_KEY, RECERT_DECIDE_KEY, RECERT_START_KEY, useCancelRecert, useDecideRecertItem, useStartRecert } from '@/lib/mutations';
 import { useRecertification } from '@/lib/queries';
 import type { RecertItem, Recertification } from '@/lib/types';
 
@@ -122,6 +122,7 @@ export function ReviewRoundPanel() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const deciding = useIsMutating({ mutationKey: RECERT_DECIDE_KEY }) > 0;
   const cancelling = useIsMutating({ mutationKey: RECERT_CANCEL_KEY }) > 0;
+  const starting = useIsMutating({ mutationKey: RECERT_START_KEY }) > 0;
   const busy = deciding || cancelling;
 
   const open = data?.open ?? null;
@@ -183,8 +184,8 @@ export function ReviewRoundPanel() {
             ? `The next round opens automatically every ${data.intervalDays} days. You can also start one now.`
             : 'Scheduled reviews are disabled (Settings › Security & Alerts) - you can still run one manually.'}
           button={(
-            <Button variant="primary" onClick={() => void onStart()} disabled={start.isPending} data-testid="review-start">
-              <RotateCcw size={15} /> {start.isPending ? 'Opening...' : 'Start Review Now'}
+            <Button variant="primary" onClick={() => void onStart()} disabled={starting} data-testid="review-start">
+              <RotateCcw size={15} /> {starting ? 'Opening...' : 'Start Review Now'}
             </Button>
           )}
         />
