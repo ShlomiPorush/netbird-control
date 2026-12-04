@@ -3,17 +3,6 @@ export function initials(name?: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 }
 
-// Deterministic vivid color for an avatar initial (port of NetBird's generateColorFromString).
-export function avatarColor(str?: string): string {
-  if (!str) return '#f68330';
-  if (str.includes('System')) return '#808080';
-  if (str.toLowerCase().startsWith('netbird')) return '#f68330';
-  let hash = 0;
-  for (const ch of str) hash = ch.charCodeAt(0) + ((hash << 5) - hash);
-  const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 65%, 62%)`;
-}
-
 // Title-Case a STATUS/LABEL string for badge display: "temp device" -> "Temp Device",
 // "ok" -> "OK", "p2p" -> "P2P". For fixed vocabulary only (statuses, kinds, roles) -
 // NEVER run entity names (groups, networks, resources, tags) through this.

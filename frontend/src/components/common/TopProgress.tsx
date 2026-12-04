@@ -1,17 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 
-/**
- * Slim NProgress-style bar pinned to the very top of the window, above the sticky TopBar.
- *
- * It tracks ONLY the heavy log queries (the ones that can take a couple of seconds) - every
- * other query in the app is fast enough that a global bar would just flicker. Like NProgress
- * the motion is faked: it eases toward 90% while fetching and snaps to 100% on arrival, since
- * the browser has no way to know how far along a request actually is.
- *
- * Renders nothing while idle. Mounted once, in Layout.
- */
-
 /** First segment of the query keys that get a progress bar (see lib/queries.ts). */
 const LOG_KEYS = new Set([
   'logs',

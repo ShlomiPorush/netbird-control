@@ -62,7 +62,7 @@ function onScroll() {
     _restoring = false;
 }
 
-export function lockBodyScroll() {
+function lockBodyScroll() {
     if (_count === 0) {
         _savedY = document.documentElement.scrollTop;
         window.addEventListener('wheel', onWheel, { capture: true, passive: false });
@@ -73,7 +73,7 @@ export function lockBodyScroll() {
     _count++;
 }
 
-export function unlockBodyScroll() {
+function unlockBodyScroll() {
     _count = Math.max(0, _count - 1);
     if (_count === 0) {
         window.removeEventListener('wheel', onWheel, { capture: true } as EventListenerOptions);
