@@ -1,4 +1,4 @@
-import type { AccessRequest, AccessRequestStatus, CreateAccessRequestResult, GrantTarget, Peer, RequestTargetResult } from '@/lib/types';
+import type { AccessRequest, AccessRequestStatus, CreateAccessRequestResult, GrantTarget, Peer } from '@/lib/types';
 import { durationPayload, type DurationState } from './duration.ts';
 
 /** A link to Request Access with the target already chosen, so the user doesn't search for it
@@ -30,21 +30,6 @@ export function presetTargetFromParams(params: URLSearchParams): GrantTarget | n
   };
 }
 
-export function targetSignature(t: { type: string; id: string; access?: unknown }): string {
-  return `${t.type}:${t.id}:${JSON.stringify(t.access ?? null)}`;
-}
-
-export function unpickedResults(results: RequestTargetResult[], chosen: GrantTarget[], types?: string[]): RequestTargetResult[] {
-  const picked = new Set(chosen.map(targetSignature));
-  return results
-    .filter((r) => !types || types.includes(r.type))
-    .filter((r) => !picked.has(targetSignature(r)));
-}
-
-export function resultToTarget(r: RequestTargetResult): GrantTarget {
-  return { type: r.type, id: r.id, name: r.name, networkId: r.networkId, resourceType: r.resourceType, groupId: r.groupId, access: r.access };
-}
-
 export function proposedMinutes(d: DurationState, now: number = Date.now()): number {
   const p = durationPayload(d, now);
   if (!p) return 0;
@@ -69,7 +54,7 @@ export function droppedCount(r: AccessRequest): number {
   return r.targets.filter((t) => !granted.some((a) => a.type === t.type && a.id === t.id)).length;
 }
 
-export function grantedMinutes(r: AccessRequest): number | null {
+function grantedMinutes(r: AccessRequest): number | null {
   return r.status === 'approved' && r.approvedMinutes != null ? r.approvedMinutes : null;
 }
 
@@ -84,28 +69,10 @@ export function durationDiffers(r: AccessRequest): boolean {
   return gm != null && gm !== (r.requestedMinutes || 0);
 }
 
-export function durationSortValue(r: AccessRequest): number {
-  const gm = grantedMinutes(r);
-  if (gm == null) return r.requestedMinutes || 0;
-  return gm === 0 ? Number.MAX_SAFE_INTEGER : gm;
-}
-
-export function requestedSortValue(r: AccessRequest): string {
-  return shownTargets(r).map((t) => t.name || t.id).join(', ');
-}
-
 export const REQUEST_STATUSES: AccessRequestStatus[] = ['pending', 'approved', 'denied', 'cancelled', 'expired'];
 
-export function requestMatches(r: AccessRequest, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const haystack = [
-    ...shownTargets(r).map((t) => t.name || t.id),
-    r.reason,
-    r.status,
-    r.decisionNote,
-  ].join(' ').toLowerCase();
-  return haystack.includes(q);
+export function newestFirst(requests: AccessRequest[]): AccessRequest[] {
+  return [...requests].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
 export function peerLabel(p: Pick<Peer, 'name' | 'dns_label' | 'id'>): string {
@@ -118,9 +85,9 @@ export function ownDevices(peers: Peer[], viewerEmail: string | undefined, seesA
   return peers.filter((p) => (p.owner_email || '').toLowerCase() === email);
 }
 
-export const BLOCKED_RECENT_MS = 3600_000;
+const BLOCKED_RECENT_MS = 3600_000;
 
-export function lastAttempt(p: Pick<Peer, 'last_seen' | 'last_login'>): number {
+function lastAttempt(p: Pick<Peer, 'last_seen' | 'last_login'>): number {
   return Math.max(new Date(p.last_seen || 0).getTime() || 0, new Date(p.last_login || 0).getTime() || 0);
 }
 

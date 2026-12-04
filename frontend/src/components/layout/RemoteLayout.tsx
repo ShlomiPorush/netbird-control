@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { Suspense } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -13,15 +13,6 @@ export function RemoteLayout() {
   const appName = useAppShell()?.appName || 'NetBird Control';
   const { effective, toggle } = useTheme();
   useTenantFallback();
-  // No browser menu on a right click anywhere on this page (menus and panels it opens included);
-  // text fields keep theirs, for paste.
-  useEffect(() => {
-    const block = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest('input, textarea, [contenteditable="true"]')) e.preventDefault();
-    };
-    document.addEventListener('contextmenu', block);
-    return () => document.removeEventListener('contextmenu', block);
-  }, []);
 
   return (
     <div className="relative isolate flex min-h-screen flex-col bg-nb-gray-50 dark:bg-nb-gray-960">

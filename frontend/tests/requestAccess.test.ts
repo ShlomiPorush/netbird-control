@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { durationPayload, splitMinutes } from '../src/lib/duration.ts';
 import {
-  droppedCount, durationDiffers, durationLabel, durationSortValue, hasPendingBypass, ownDevices, presetTargetFromParams,
-  proposedMinutes, requestAccessLink, requestMatches, shownTargets, splitBlockedDevices, submitOutcomeMessage, unpickedResults,
+  droppedCount, durationDiffers, durationLabel, hasPendingBypass, newestFirst, ownDevices, presetTargetFromParams,
+  proposedMinutes, requestAccessLink, shownTargets, splitBlockedDevices, submitOutcomeMessage,
 } from '../src/lib/requestAccess.ts';
-import type { AccessRequest, GrantTarget, Peer, RequestTargetResult } from '../src/lib/types.ts';
+import type { AccessRequest, GrantTarget, Peer } from '../src/lib/types.ts';
 
 const NOW = Date.UTC(2026, 11, 4, 12, 0, 0);
 
@@ -39,16 +39,6 @@ test('the preset parser ignores links without a complete, requestable target', (
   assert.equal(broken?.access, undefined);
 });
 
-test('picked targets leave the other port entries of the same resource pickable', () => {
-  const results: RequestTargetResult[] = [
-    { type: 'resource', id: 'r1', name: 'Host' },
-    { type: 'resource', id: 'r1', name: 'Host · Veeam', access: { tcp: [9392] } },
-    { type: 'resource', id: 'r1', name: 'Host · RDP', access: { tcp: [3389] } },
-  ];
-  const chosen: GrantTarget[] = [{ type: 'resource', id: 'r1', name: 'Host · Veeam', access: { tcp: [9392] } }];
-  assert.deepEqual(unpickedResults(results, chosen).map((r) => r.name), ['Host', 'Host · RDP']);
-});
-
 test('the proposed minutes follow the duration or the time until the chosen end', () => {
   assert.equal(proposedMinutes({ mode: 'in', minutes: 480, until: '' }, NOW), 480);
   assert.equal(proposedMinutes({ mode: 'in', minutes: 0, until: '' }, NOW), 0);
@@ -79,7 +69,7 @@ test('an approved request shows what was granted and counts the targets left out
   assert.equal(droppedCount(pending), 0);
 });
 
-test('the duration shows the granted time once approved, with unlimited sorted last', () => {
+test('the duration shows the granted time once approved', () => {
   const asked = request({ requestedMinutes: 60 });
   assert.equal(durationLabel(asked), '60 min');
   assert.equal(durationDiffers(asked), false);
@@ -88,18 +78,13 @@ test('the duration shows the granted time once approved, with unlimited sorted l
   assert.equal(durationDiffers(shortened), true);
   const unlimited = request({ status: 'approved', requestedMinutes: 60, approvedMinutes: 0 });
   assert.equal(durationLabel(unlimited), 'Unlimited');
-  assert.equal(durationSortValue(unlimited), Number.MAX_SAFE_INTEGER);
   assert.equal(durationLabel(request({ requestedMinutes: 0 })), '-');
 });
 
-test('the request search matches targets, reason, status and the denial note', () => {
-  const denied = request({ status: 'denied', targets: [host], reason: 'Ticket 42', decisionNote: 'Not on call' });
-  assert.equal(requestMatches(denied, 'host'), true);
-  assert.equal(requestMatches(denied, 'ticket 42'), true);
-  assert.equal(requestMatches(denied, 'DENIED'), true);
-  assert.equal(requestMatches(denied, 'on call'), true);
-  assert.equal(requestMatches(denied, 'office'), false);
-  assert.equal(requestMatches(denied, '  '), true);
+test('requests list newest first', () => {
+  const older = request({ id: 1, createdAt: '2026-12-01T10:00:00Z' });
+  const newer = request({ id: 2, createdAt: '2026-12-03T10:00:00Z' });
+  assert.deepEqual(newestFirst([older, newer]).map((r) => r.id), [2, 1]);
 });
 
 test('viewers who see every peer only get the devices they own', () => {
