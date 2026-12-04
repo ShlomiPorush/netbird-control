@@ -56,9 +56,9 @@ function RuleToggle({ r, notify }: { r: FilterRule; notify: Notify }) {
       disabled={save.isPending}
       size="small"
       aria-label={r.enabled ? 'Disable rule' : 'Enable rule'}
-      onCheckedChange={(enabled) => save.mutate({ id: r.id, payload: rulePatch(r, enabled) }, {
-        onError: (e) => void notify('Failed to Save', e.message),
-      })}
+      onCheckedChange={(enabled) => {
+        save.mutateAsync({ id: r.id, payload: rulePatch(r, enabled) }).catch((e: Error) => notify('Failed to Save', e.message));
+      }}
     />
   );
 }
@@ -102,7 +102,7 @@ function ruleColumns(handlers: Handlers): ColumnDef<FilterRule>[] {
       accessorFn: (r) => (r.enabled ? 1 : 0),
       sortingFn: 'basic',
       header: ({ column }) => <DataTableHeader column={column}>Enabled</DataTableHeader>,
-      cell: ({ row }) => <RuleToggle r={row.original} notify={handlers.notify} />,
+      cell: ({ row }) => <RuleToggle key={row.original.id} r={row.original} notify={handlers.notify} />,
     },
     {
       id: 'actions',
@@ -110,7 +110,7 @@ function ruleColumns(handlers: Handlers): ColumnDef<FilterRule>[] {
       header: '',
       enableSorting: false,
       meta: { fit: true },
-      cell: ({ row }) => <RuleActions r={row.original} {...handlers} />,
+      cell: ({ row }) => <RuleActions key={row.original.id} r={row.original} {...handlers} />,
     },
   ];
 }

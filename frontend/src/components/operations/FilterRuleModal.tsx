@@ -46,6 +46,7 @@ export function FilterRuleModal({ rule, fields, operators, onClose }: {
         <SelectDropdown
           value={draft.field}
           onChange={(f) => setDraft((d) => withField(d, f))}
+          showSearch
           options={fields.map((f) => ({ value: f, label: fieldLabel(f) }))}
         />
       </FormField>

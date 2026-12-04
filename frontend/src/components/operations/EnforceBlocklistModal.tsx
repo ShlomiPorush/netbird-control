@@ -51,7 +51,8 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<EnforceBlocklistResult | null>(null);
-  const [error, setError] = useState('');
+  const [scanError, setScanError] = useState('');
+  const [applyError, setApplyError] = useState('');
 
   useEffect(() => {
     startScan(undefined, {
@@ -59,7 +60,7 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
         setData(r);
         setSelected(new Set(r.matches.map((m) => m.resourceId)));
       },
-      onError: (e) => setError(e.message),
+      onError: (e) => setScanError(e.message),
     });
   }, [startScan]);
 
@@ -80,18 +81,18 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
 
   const apply = async () => {
     if (!pick.ids.length) return;
-    setError('');
+    setApplyError('');
     try {
       setResult(await enforce.mutateAsync(pick.ids));
     } catch (e) {
-      setError((e as Error).message);
+      setApplyError((e as Error).message);
     } finally {
       setConfirming(false);
     }
   };
 
   let body: ReactNode;
-  if (error) body = <Callout variant="error">{error}</Callout>;
+  if (scanError) body = <Callout variant="error">{scanError}</Callout>;
   else if (!data) {
     body = (
       <div className="flex items-center justify-center gap-2.5 py-12 text-sm text-nb-gray-400">
@@ -116,6 +117,7 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
   } else {
     body = (
       <div className="flex flex-col gap-3 min-w-0">
+        {applyError && <Callout variant="error" data-testid="enforce-apply-error">{applyError}</Callout>}
         <Callout variant="warning">
           <span>
             <b>{matches.length}</b> existing resource(s) match a blocked address across <b>{grouped.length}</b> network(s). Review and uncheck any you want to keep.
@@ -144,7 +146,7 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
     );
   }
 
-  const canApply = !error && !result && matches.length > 0;
+  const canApply = !scanError && !result && matches.length > 0;
 
   return (
     <Modal open onOpenChange={(open) => { if (!open && !enforce.isPending) onClose(); }}>
@@ -160,16 +162,16 @@ export function EnforceBlocklistModal({ onClose }: { onClose: () => void }) {
           <div className="flex gap-3 w-full justify-end">
             {confirming ? (
               <>
-                <Button variant="secondary" onClick={() => setConfirming(false)} disabled={enforce.isPending}>Back</Button>
-                <Button variant="danger" onClick={() => void apply()} disabled={enforce.isPending} data-testid="enforce-confirm-submit">
+                <Button key="back" variant="secondary" onClick={() => setConfirming(false)} disabled={enforce.isPending} autoFocus>Back</Button>
+                <Button key="confirm-submit" variant="danger" onClick={() => void apply()} disabled={enforce.isPending} data-testid="enforce-confirm-submit">
                   {enforce.isPending ? 'Applying...' : pick.deleteCount ? 'Disable & Delete' : 'Disable'}
                 </Button>
               </>
             ) : (
               <>
-                <Button variant="secondary" onClick={onClose}>{result ? 'Close' : 'Cancel'}</Button>
+                <Button key="cancel" variant="secondary" onClick={onClose}>{result ? 'Close' : 'Cancel'}</Button>
                 {canApply && (
-                  <Button variant="danger" onClick={() => setConfirming(true)} disabled={!pick.ids.length} data-testid="enforce-apply">
+                  <Button key="apply" variant="danger" onClick={() => setConfirming(true)} disabled={!pick.ids.length} data-testid="enforce-apply">
                     Apply To {pick.ids.length}
                   </Button>
                 )}

@@ -130,7 +130,7 @@ function entryColumns(handlers: Handlers): ColumnDef<BlocklistEntry>[] {
       header: '',
       enableSorting: false,
       meta: { fit: true },
-      cell: ({ row }) => <EntryActions e={row.original} {...handlers} />,
+      cell: ({ row }) => <EntryActions key={row.original.id} e={row.original} {...handlers} />,
     },
   ];
 }
@@ -174,16 +174,17 @@ export function BlocklistTable() {
   const entries = useMemo(() => data || [], [data]);
   const canEnforce = hasActiveEnforcer(entries);
 
-  const toggleEntry = save.mutate;
+  const toggleEntry = save.mutateAsync;
   const deleteEntry = del.mutateAsync;
   const handlers = useMemo<Handlers>(() => {
     const names = new Map((networks || []).map((n) => [n.id, n.name || n.id]));
     return {
       netName: (id) => names.get(id) || id,
       onEdit: (e) => setEditing({ entry: e }),
-      onToggle: (e) => toggleEntry({ id: e.id, payload: togglePayload(e) }, {
-        onError: (err) => void confirm({ title: 'Failed to Save', message: err.message, confirmText: 'OK', danger: false }),
-      }),
+      onToggle: (e) => {
+        toggleEntry({ id: e.id, payload: togglePayload(e) })
+          .catch((err: Error) => confirm({ title: 'Failed to Save', message: err.message, confirmText: 'OK', danger: false }));
+      },
       onDelete: async (e) => {
         const ok = await confirm({
           title: 'Remove From Blocklist',
