@@ -1,15 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, KeyRound, Plus, Server, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, KeyRound, Plus, Server, Trash2, XCircle } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { useAccessProfiles, useNetworks } from '@/lib/queries';
-import { remoteApi, type CreateResourcesConfig, type LaunchNetworkResult, type RdpDisplay, type RemoteAccessConfig, type SshTerminal } from '@/lib/remoteAccess';
+import { OPS_PATHS } from '@/lib/operationsPages';
+import { gatewaysSummary, remoteApi, type CreateResourcesConfig, type LaunchNetworkResult, type RdpDisplay, type RemoteAccessConfig, type SshTerminal } from '@/lib/remoteAccess';
 import { Badge, Button, Card, CopyButton, Field, Input, LoadingState, Select, SelectMenu, Textarea, type SelectOption } from '@/components/ui';
 import { LaunchNetworkRow, StepRow } from './LaunchNetworkPanel';
 import { RemoteBrowserCard } from './RemoteBrowserCard';
 import { Toggle } from './NetbirdFields';
-import { StatusLine, gatewaysSummary } from '@/components/admin/RemoteAccessOps';
+
+function StatusLine({ ok, warn, label, detail }: { ok: boolean | null; warn?: boolean; label: string; detail?: ReactNode }) {
+  const icon = ok === null ? <AlertTriangle size={16} className="text-nb-gray-400" />
+    : ok ? <CheckCircle2 size={16} className="text-green-500" />
+      : warn ? <AlertTriangle size={16} className="text-amber-500" /> : <XCircle size={16} className="text-red-500" />;
+  return (
+    <div className="flex items-start gap-2.5 py-1.5">
+      <span className="mt-0.5">{icon}</span>
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-nb-gray-800 dark:text-nb-gray-100">{label}</div>
+        {detail && <div className="text-[0.8rem] text-nb-gray-500 dark:text-nb-gray-400 break-words">{detail}</div>}
+      </div>
+    </div>
+  );
+}
 
 // guacd's keymaps, by name. An id missing here shows as is.
 const LAYOUT_NAMES: Record<string, string> = {
@@ -340,7 +355,7 @@ export function RemoteAccessSettings() {
           inUse={crInUse} done={!!launchNetworkId && !crNetMissing} />
 
         <StepRow n={2} done={!!chosenProfile} label="Who Can Reach Them" actions={(
-          <Link className="text-[0.82rem] font-medium text-netbird hover:underline underline-offset-4" to="/operations?tab=profiles">Manage Access Profiles</Link>
+          <Link className="text-[0.82rem] font-medium text-netbird hover:underline underline-offset-4" to={OPS_PATHS.profiles}>Manage Access Profiles</Link>
         )}>
           <div className="max-w-xs">
             <SelectMenu options={profileOptions} value={String(Number(cr.profileId) || 0)} disabled={crReadonly}
