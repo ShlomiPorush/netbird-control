@@ -241,7 +241,7 @@ function BlockedDeviceRow({ peer, requested, onRequestBypass }: { peer: Peer; re
     >
       {peer.disapproval_reason && <div className="mt-0.5 text-[0.8rem] text-amber-700 dark:text-amber-400 break-words">{peer.disapproval_reason}</div>}
       <div className="mt-0.5 text-[0.75rem] text-nb-gray-500 dark:text-nb-gray-400 break-words">
-        {[peer.ip, [peer.os, peer.version].filter(Boolean).join(' '), peer.connected ? 'Connected now' : `Seen ${formatMaybeDate(peer.last_seen)}`].filter(Boolean).join(' · ')}
+        {[peer.ip, peer.hostname !== peer.name && peer.hostname, [peer.os, peer.version].filter(Boolean).join(' '), peer.connected ? 'Connected now' : `Seen ${formatMaybeDate(peer.last_seen)}`].filter(Boolean).join(' · ')}
       </div>
     </DeviceRow>
   );
