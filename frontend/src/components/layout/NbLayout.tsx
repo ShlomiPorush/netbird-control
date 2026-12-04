@@ -108,7 +108,7 @@ function groupedItems(items: VisibleNavItem[]): NavigationEntry[] {
 }
 
 function NavigationItems() {
-  const sections = useNavSections('nb');
+  const sections = useNavSections();
   return sections.map((section) => (
     <SidebarItemGroup key={section.title ?? 'main'} label={section.title}>
       {groupedItems(section.items).map((entry) =>
