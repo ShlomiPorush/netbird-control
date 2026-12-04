@@ -3,6 +3,7 @@ import { useViewer } from '@/contexts/ViewerContext';
 import { usePendingRequestCount, useMspStatus } from '@/lib/queries';
 import { getTenantMode } from '@/lib/api';
 import type { AccessPage } from '@/lib/accessManagement';
+import { OPS_PATHS } from '@/lib/operationsPages';
 import { useAccessPages } from '@/components/access/useAccessPages';
 import { useRemoteSessions } from '@/components/remote/RemoteSessions';
 
@@ -98,7 +99,15 @@ const NAV: NavSection[] = [
       { to: '/tenants', label: 'Tenants', icon: Building2, adminOnly: true, mspOnly: true, shell: 'legacy' },
       { to: '/tenants', label: 'Tenants', icon: Building2, adminOnly: true, mspOnly: true, shell: 'nb', nbGroup: 'Tenants', end: true },
       { to: '/tenants/fleet-report', label: 'Fleet Report', icon: ClipboardList, adminOnly: true, mspOnly: true, shell: 'nb', nbGroup: 'Tenants' },
-      { to: '/operations', label: 'Operations', icon: Wrench, adminOnly: true, visibleInTenantMode: true },
+      { to: '/operations', label: 'Operations', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'legacy' },
+      { to: OPS_PATHS.health, label: 'System Health', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'nb', nbGroup: 'Operations' },
+      { to: OPS_PATHS.remote, label: 'Remote Access Health', icon: Wrench, adminOnly: true, shell: 'nb', nbGroup: 'Operations' },
+      { to: OPS_PATHS.automation, label: 'Automation', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'nb', nbGroup: 'Operations' },
+      { to: OPS_PATHS.profiles, label: 'Access Profiles', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'nb', nbGroup: 'Operations' },
+      { to: OPS_PATHS.access, label: 'Network Access', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'nb', nbGroup: 'Operations' },
+      { to: OPS_PATHS.blocklist, label: 'Blocklist', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'nb', nbGroup: 'Operations' },
+      { to: OPS_PATHS.filtering, label: 'Event Filtering', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'nb', nbGroup: 'Operations' },
+      { to: OPS_PATHS.cleanup, label: 'Cleanup', icon: Wrench, adminOnly: true, visibleInTenantMode: true, shell: 'nb', nbGroup: 'Operations' },
       { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true, visibleInTenantMode: true },
     ],
   },

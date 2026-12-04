@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Network as NetworkIcon, Share2, FolderGit2, Layers, Tag, Boxes, Hash, Copy, Check, MonitorSmartphone } from 'lucide-react';
 import { Badge } from '@/components/ui';
+import { OPS_PATHS } from '@/lib/operationsPages';
 import { useNetworks } from '@/lib/queries';
 import { useViewer } from '@/contexts/ViewerContext';
 import type { GrantTarget, GrantTargetType } from '@/lib/types';
@@ -23,7 +24,7 @@ function targetHref(t: GrantTarget, canAdmin: boolean): string | null {
   if (t.type === 'network') return `/networks/${encodeURIComponent(t.id)}`;
   if (t.type === 'peer') return `/peers/${encodeURIComponent(t.id)}`;
   if (t.type === 'group' && canAdmin) return `/groups/${encodeURIComponent(t.id)}`;
-  if (t.type === 'profile' && canAdmin) return '/operations?tab=profiles';
+  if (t.type === 'profile' && canAdmin) return OPS_PATHS.profiles;
   return null;
 }
 

@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-rou
 import { legacyProxyPath } from '@/lib/proxyPages';
 import { AUDIT_PATHS, legacyAdminPath } from '@/lib/auditPages';
 import { legacyAccessPath, type AccessPage } from '@/lib/accessManagement';
+import { legacyOperationsPath, OPS_PATHS, opsPageAvailable, type OpsPage } from '@/lib/operationsPages';
 import { useAccessPages } from '@/components/access/useAccessPages';
 import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
@@ -40,8 +41,15 @@ const NbAccessRequests = lazy(() => import('@nb/app/(dashboard)/access/requests/
 const NbTemporaryAccess = lazy(() => import('@nb/app/(dashboard)/access/temporary/page'));
 const NbAccessReview = lazy(() => import('@nb/app/(dashboard)/access/review/page'));
 const NbAccessCheck = lazy(() => import('@nb/app/(dashboard)/access/check/page'));
+const NbSystemHealth = lazy(() => import('@nb/app/(dashboard)/operations/health/page'));
+const NbRemoteAccessHealth = lazy(() => import('@nb/app/(dashboard)/operations/remote-access/page'));
+const NbAutomation = lazy(() => import('@nb/app/(dashboard)/operations/automation/page'));
+const NbAccessProfiles = lazy(() => import('@nb/app/(dashboard)/operations/access-profiles/page'));
+const NbNetworkAccess = lazy(() => import('@nb/app/(dashboard)/operations/network-access/page'));
+const NbBlocklist = lazy(() => import('@nb/app/(dashboard)/operations/blocklist/page'));
+const NbEventFiltering = lazy(() => import('@nb/app/(dashboard)/operations/event-filtering/page'));
+const NbCleanup = lazy(() => import('@nb/app/(dashboard)/operations/cleanup/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
-const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
 const Troubleshoot = lazy(() => import('@/pages/Troubleshoot'));
 const RemoteAccess = lazy(() => import('@/pages/RemoteAccess'));
@@ -93,6 +101,16 @@ function ReverseProxyRedirect() {
 function AdminTabRedirect() {
   const [params] = useSearchParams();
   return <Navigate to={legacyAdminPath(params.get('tab'), !!getTenantMode())} replace />;
+}
+
+function OperationsRedirect({ tab }: { tab?: OpsPage }) {
+  const { search } = useLocation();
+  return <Navigate to={legacyOperationsPath(tab ? `?tab=${tab}` : search, !!getTenantMode())} replace />;
+}
+
+function OpsRoute({ page, children }: { page: OpsPage; children: ReactNode }) {
+  if (!opsPageAvailable(page, !!getTenantMode())) return <Navigate to={OPS_PATHS.health} replace />;
+  return <AdminRoute>{children}</AdminRoute>;
 }
 
 function MainAccountOnly({ children }: { children: ReactNode }) {
@@ -159,18 +177,25 @@ export default function App() {
         <Route path="temporary-access" element={<LegacyAccessRedirect section="grants" />} />
         <Route path="access-requests" element={<LegacyAccessRedirect section="requests" />} />
         <Route path="access-review" element={<LegacyAccessRedirect section="review" />} />
+        <Route path="operations" element={<AdminRoute><OperationsRedirect /></AdminRoute>} />
+        <Route path="operations/health" element={<OpsRoute page="health"><NbSystemHealth /></OpsRoute>} />
+        <Route path="operations/remote-access" element={<OpsRoute page="remote"><NbRemoteAccessHealth /></OpsRoute>} />
+        <Route path="operations/automation" element={<OpsRoute page="automation"><NbAutomation /></OpsRoute>} />
+        <Route path="operations/access-profiles" element={<OpsRoute page="profiles"><NbAccessProfiles /></OpsRoute>} />
+        <Route path="operations/network-access" element={<OpsRoute page="access"><NbNetworkAccess /></OpsRoute>} />
+        <Route path="operations/blocklist" element={<OpsRoute page="blocklist"><NbBlocklist /></OpsRoute>} />
+        <Route path="operations/event-filtering" element={<OpsRoute page="filtering"><NbEventFiltering /></OpsRoute>} />
+        <Route path="operations/cleanup" element={<OpsRoute page="cleanup"><NbCleanup /></OpsRoute>} />
+        <Route path="automation" element={<AdminRoute><OperationsRedirect tab="automation" /></AdminRoute>} />
+        <Route path="cleanup" element={<AdminRoute><OperationsRedirect tab="cleanup" /></AdminRoute>} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
         <Route path="activity" element={<Navigate to="/events/traffic" replace />} />
         <Route path="admin" element={<PermRoute perm="audit.view"><AdminTabRedirect /></PermRoute>} />
         <Route path="settings" element={<AdminRoute><PostureTabRedirect><Settings /></PostureTabRedirect></AdminRoute>} />
-        <Route path="operations" element={<AdminRoute><PostureTabRedirect><Operations /></PostureTabRedirect></AdminRoute>} />
-        {/* Old standalone pages now live under Operations - keep deep links alive. */}
-        <Route path="automation" element={<Navigate to="/operations?tab=automation" replace />} />
         {/* Troubleshoot works in tenant mode too - a support user diagnoses the tenant's devices. */}
         <Route path="troubleshoot" element={<Troubleshoot />} />
-        <Route path="cleanup" element={<Navigate to="/operations?tab=cleanup" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
