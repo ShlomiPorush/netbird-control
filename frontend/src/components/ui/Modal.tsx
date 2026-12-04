@@ -104,7 +104,7 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
         aria-labelledby={title ? titleId : undefined}
         className={cn(
           'w-full flex flex-col border',
-          side ? 'h-full border-y-0 border-r-0 animate-slide-in-right sm:rounded-l-2xl' : 'max-h-[86vh] rounded-2xl',
+          side ? 'h-full border-y-0 border-r-0 motion-safe:animate-slide-in-right sm:rounded-l-2xl' : 'max-h-[86vh] rounded-2xl',
           'shadow-[0_1px_2px_rgba(0,0,0,0.06),0_24px_64px_-20px_rgba(0,0,0,0.4)] dark:shadow-[0_24px_64px_-20px_rgba(0,0,0,0.85)]',
           'bg-white border-nb-gray-100 dark:bg-nb-gray-940 dark:border-nb-gray-900',
           widthClass || sizes[size],

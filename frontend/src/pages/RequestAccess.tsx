@@ -90,7 +90,9 @@ export default function RequestAccess() {
 
   const onCancel = async (r: AccessRequest) => {
     const ok = await confirm({ title: 'Cancel Request', message: 'Withdraw this pending access request?', confirmText: 'Cancel Request' });
-    if (ok) await cancelRequest(r.id);
+    if (!ok) return;
+    try { await cancelRequest(r.id); }
+    catch (err) { await confirm({ title: 'Failed to Cancel the Request', message: (err as Error).message, confirmText: 'OK' }); }
   };
 
   const onRevokeBypass = async (p: Peer) => {
@@ -310,7 +312,7 @@ function MyRequestsPanel({ requests, loading, onCancel, onClose }: { requests: A
   const [status, setStatus] = useState(ALL_STATUSES);
   const shown = status === ALL_STATUSES ? requests : requests.filter((r) => r.status === status);
   return (
-    <Modal open onClose={onClose} placement="side" widthClass="max-w-[440px]" icon={<History size={18} />} title="My Requests" subtitle={`${requests.length} request${requests.length === 1 ? '' : 's'}`}>
+    <Modal open onClose={onClose} placement="side" widthClass="sm:max-w-[440px]" icon={<History size={18} />} title="My Requests" subtitle={loading ? undefined : `${requests.length} request${requests.length === 1 ? '' : 's'}`}>
       <div className="flex flex-col gap-3">
         <div className="w-full sm:w-48">
           <SelectMenu searchable={false} value={status} onChange={setStatus} options={STATUS_FILTER_OPTIONS} />
