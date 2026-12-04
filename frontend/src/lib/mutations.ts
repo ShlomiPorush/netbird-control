@@ -252,6 +252,7 @@ export function useRunAutomation() {
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: ['automations'] });
       qc.invalidateQueries({ queryKey: ['automation-runs', id] });
+      qc.invalidateQueries({ queryKey: ['automation-managed', id] });
       qc.invalidateQueries({ queryKey: ['network-detail'] });
     },
   });

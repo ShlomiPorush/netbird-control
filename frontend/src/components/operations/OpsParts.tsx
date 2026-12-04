@@ -17,17 +17,6 @@ export function OpsPageHeader({ title, children }: { title: string; children?: R
   );
 }
 
-export function LegacyOpsPage({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <>
-      <OpsPageHeader title={title} />
-      <div className="p-default pb-8">
-        <div className="nb-legacy">{children}</div>
-      </div>
-    </>
-  );
-}
-
 export function HealthTile({ label, value, sub, warn }: {
   label: string;
   value: ReactNode;
