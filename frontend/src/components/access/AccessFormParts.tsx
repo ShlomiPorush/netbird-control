@@ -116,14 +116,16 @@ export function UserPicker({ users, value, onChange }: { users: UserChoice[]; va
   );
 }
 
-export function TargetSearchField({ chosen, onPick, placeholder }: {
+export function TargetSearchField({ chosen, onPick, placeholder, types, onEnterFree }: {
   chosen: GrantTarget[];
   onPick: (t: GrantTarget) => void;
   placeholder?: string;
+  types?: string[];
+  onEnterFree?: (text: string) => void;
 }) {
   return (
     <div className="nb-legacy">
-      <TargetSearch chosen={chosen} onPick={onPick} placeholder={placeholder} />
+      <TargetSearch chosen={chosen} onPick={onPick} placeholder={placeholder} types={types} onEnterFree={onEnterFree} />
     </div>
   );
 }
