@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import type { DateRange } from 'react-day-picker';
-import { EmptyState } from '@/components/ui';
 import { TrafficEventsView } from '@/components/logs/TrafficEventsView';
-import { type Direction, DirectionToggle } from '@/components/logs/TrafficToolbar';
+import { type Direction, DirectionToggle, TrafficEmptyCard } from '@/components/logs/TrafficToolbar';
 
 function last7Days(): DateRange {
   const now = new Date();
@@ -15,11 +14,7 @@ export function PeerTrafficEvents({ query }: { query: string }) {
   const [direction, setDirection] = useState<Direction>('outbound');
 
   if (!query) {
-    return (
-      <div className="p-default nb-legacy">
-        <EmptyState title="No Traffic Events" hint="This peer has no address to match events against." />
-      </div>
-    );
+    return <TrafficEmptyCard title="No Traffic Events" description="This peer has no address to match events against." />;
   }
 
   return (

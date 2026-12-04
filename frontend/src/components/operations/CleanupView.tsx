@@ -12,7 +12,7 @@ import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { cn } from '@nb/utils/helpers';
 import { SmallBadge } from '@/components/access/AccessCells';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import {
   CATEGORIES, CATEGORY_META, CATEGORY_OPTIONS, STALE_OPTIONS, categoryCounts, compareDetail, findingMatches, ignoredFindings, isUnlisted,
   reportFindings, type Finding,

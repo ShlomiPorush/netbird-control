@@ -25,7 +25,7 @@ import {
 } from "@/components/audit/AuditShared";
 import { DateRangePicker } from "@/components/logs/DateRangePicker";
 import { RawModal } from "@/components/logs/RawModal";
-import { Pagination } from "@/components/ui/Pagination";
+import { Pagination } from "@/components/common/Pagination";
 import {
   NB_CATEGORIES,
   NETBIRD_EVENT_SORTS,

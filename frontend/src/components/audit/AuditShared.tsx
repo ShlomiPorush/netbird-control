@@ -4,8 +4,8 @@ import Paragraph from '@nb/components/Paragraph';
 import SquareIcon from '@nb/components/SquareIcon';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
-import { LogLoader, useSettledDelay } from '@/components/ui/LogLoader';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
+import { LogLoader, useSettledDelay } from '@/components/common/LogLoader';
 import type { Choice } from '@/lib/auditPages';
 import { errorStatus } from '@/lib/trafficEvents';
 

@@ -14,7 +14,7 @@ import { TrafficEventsBytesCell } from '@nb/cloud/traffic-events/table/TrafficEv
 import { TrafficEventsMachineCell } from '@nb/cloud/traffic-events/table/TrafficEventsMachineCell';
 import { TrafficEventsPairTable } from '@nb/cloud/traffic-events/TrafficEventsTable';
 import { hiddenFilterColumns } from '@/components/proxy/ProxyLogsFilters';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { formatTimestamp, getPortServiceName } from '@/lib/logfmt';
 import { type LogParams, useLogs } from '@/lib/queries';
 import {

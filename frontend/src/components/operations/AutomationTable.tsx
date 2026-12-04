@@ -17,7 +17,7 @@ import { SmallBadge } from '@/components/access/AccessCells';
 import { DiagnosticsModal } from '@/components/operations/DiagnosticsModal';
 import { DryRunModal } from '@/components/operations/DryRunModal';
 import { IntegrationModal } from '@/components/operations/IntegrationModal';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import {
   relTime, runSummary, scheduleLabel, statusLabel, statusSortKey, statusVariant, toInput, type Tone,

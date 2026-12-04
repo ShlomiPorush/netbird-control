@@ -10,7 +10,7 @@ import { DataTableRowsPerPage } from '@nb/components/table/DataTableRowsPerPage'
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { NetworkGrantsModal } from '@/components/operations/NetworkGrantsModal';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { networkAccessSortKey } from '@/lib/networkAccess';
 import { useAccessProfiles, useNetworkDefaultProfiles, useNetworks } from '@/lib/queries';
 import type { Network, NetworkGrant } from '@/lib/types';

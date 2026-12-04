@@ -13,7 +13,7 @@ import { DataTableRowsPerPage } from '@nb/components/table/DataTableRowsPerPage'
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { ProfileModal } from '@/components/operations/ProfileModal';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { leftoverText, profileDeleteMessage, profileMatches, protoPortsLabel } from '@/lib/accessProfiles';
 import { useDeleteAccessProfile } from '@/lib/mutations';

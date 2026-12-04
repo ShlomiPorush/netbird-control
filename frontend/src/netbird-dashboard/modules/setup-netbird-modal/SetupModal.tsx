@@ -28,7 +28,7 @@ import ShellIcon from "@nb/assets/icons/ShellIcon";
 import WindowsIcon from "@nb/assets/icons/WindowsIcon";
 import useOperatingSystem from "@nb/hooks/useOperatingSystem";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
-import { copyText } from "@/components/ui/CopyButton";
+import { copyText } from "@/lib/copyText";
 import { useCreateSetupKey } from "@/lib/mutations";
 import type { SetupKeyResult } from "@/lib/types";
 import AndroidTab from "@nb/modules/setup-netbird-modal/AndroidTab";

@@ -29,8 +29,8 @@ import {
   ProxyLogsSummary,
   type SummaryRow,
 } from "@/components/proxy/ProxyLogsSummary";
-import { LogLoader, useSettledDelay } from "@/components/ui/LogLoader";
-import { Pagination } from "@/components/ui/Pagination";
+import { LogLoader, useSettledDelay } from "@/components/common/LogLoader";
+import { Pagination } from "@/components/common/Pagination";
 import { api } from "@/lib/api";
 import {
   changeLogFilters,

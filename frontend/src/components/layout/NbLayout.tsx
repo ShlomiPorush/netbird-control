@@ -26,7 +26,7 @@ import ApplicationProvider from '@nb/contexts/ApplicationProvider';
 import Header from '@nb/layouts/Header';
 import Navigation from '@nb/layouts/Navigation';
 import PageContainer from '@nb/layouts/PageContainer';
-import { TopProgress } from '@/components/ui';
+import { TopProgress } from '@/components/common/TopProgress';
 import { switchAccount } from '@/lib/api';
 import { GlobalSearch } from './GlobalSearch';
 import { NbPortalContainerContext } from './nbPortal';

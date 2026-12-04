@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { useRequestTargetSearch } from '@/lib/queries';
 import { useDebounced } from '@/lib/useDebounced';
 import type { GrantTarget } from '@/lib/types';
-import { Input } from '@/components/ui';
+import { Input } from '@nb/components/Input';
 import { TARGET_META } from '@/components/access/targets';
 
 /**
@@ -37,11 +37,9 @@ export function TargetSearch({
   const open = dq.trim().length >= 2;
   return (
     <div>
-      <div className="relative">
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-nb-gray-400" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} className="w-full pl-9"
-          onKeyDown={(e) => { if (e.key === 'Enter' && onEnterFree && q.trim()) { onEnterFree(q.trim()); setQ(''); } }} />
-      </div>
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} autoComplete="off"
+        icon={<Search size={15} />}
+        onKeyDown={(e) => { if (e.key === 'Enter' && onEnterFree && q.trim()) { onEnterFree(q.trim()); setQ(''); } }} />
       {open && (
         <div className="nb-scroll mt-1 rounded-md border border-nb-gray-200 dark:border-nb-gray-800 divide-y divide-nb-gray-100 dark:divide-nb-gray-900 max-h-64 overflow-y-auto">
           {!results.length ? (

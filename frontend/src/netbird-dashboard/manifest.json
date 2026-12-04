@@ -200,7 +200,6 @@
     "src/hooks/useEventCallback.ts": "2026-12-01",
     "src/hooks/useEventListener.ts": "2026-12-01",
     "src/hooks/useHasChanges.ts": "2026-12-02",
-    "src/hooks/useIsVisible.ts": "2026-12-01",
     "src/hooks/useIsomorphicLayoutEffect.ts": "2026-12-01",
     "src/hooks/useLocalStorage.tsx": "2026-12-01",
     "src/hooks/useOperatingSystem.ts": "2026-12-01",

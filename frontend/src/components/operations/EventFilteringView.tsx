@@ -16,7 +16,7 @@ import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { FilterRuleModal } from '@/components/operations/FilterRuleModal';
 import { OpsSection, Panel } from '@/components/operations/OpsParts';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { useViewer } from '@/contexts/ViewerContext';
 import { getTenantMode } from '@/lib/api';

@@ -9,7 +9,7 @@ import { AuditEmptyCard, AuditPageHeader, ToolbarSelect, useAuditBody } from '@/
 import { MessagePreviewModal } from '@/components/audit/MessagePreviewModal';
 import { ChannelBadge, FeatureBadge, OutcomeBadge } from '@/components/audit/OutboundBadges';
 import { DateRangePicker } from '@/components/logs/DateRangePicker';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination } from '@/components/common/Pagination';
 import { columnSortParams, OUTBOUND_CHANNELS, OUTBOUND_SORT_KEYS, OUTBOUND_STATUSES, rangeParams } from '@/lib/auditPages';
 import { formatTimestamp } from '@/lib/logfmt';
 import { useOutboundLog } from '@/lib/queries';

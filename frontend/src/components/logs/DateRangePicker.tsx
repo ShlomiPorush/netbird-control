@@ -4,7 +4,7 @@ import { Calendar as CalendarIcon } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
 import { cn } from '@/lib/cn';
 import { registerPopup } from '@/lib/popupBus';
-import { Calendar } from '@/components/ui/Calendar';
+import { Calendar } from '@/components/logs/Calendar';
 import { isLast24HoursRange } from '@/lib/home';
 
 const sod = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };

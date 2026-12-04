@@ -16,7 +16,7 @@ import { SmallBadge } from '@/components/access/AccessCells';
 import { AddFromNetworkModal } from '@/components/operations/AddFromNetworkModal';
 import { BlocklistEntryModal } from '@/components/operations/BlocklistEntryModal';
 import { EnforceBlocklistModal } from '@/components/operations/EnforceBlocklistModal';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { getTenantMode } from '@/lib/api';
 import { blocklistMatches, enforceChip, hasActiveEnforcer, scopeLabel, togglePayload } from '@/lib/blocklistView';

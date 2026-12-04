@@ -10,7 +10,7 @@ import { AppChangeIcon } from '@/components/audit/AppChangeIcon';
 import { AuditDataTable, AuditPager } from '@/components/audit/AuditDataTable';
 import { AuditEmptyCard, AuditPageHeader, MetaRows, metaEntries, ToolbarSelect, useAuditBody } from '@/components/audit/AuditShared';
 import { DateRangePicker } from '@/components/logs/DateRangePicker';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination } from '@/components/common/Pagination';
 import { actionLabel } from '@/lib/auditLabels';
 import { APP_CATEGORIES, APP_CHANGES_SORTS, NEWEST_FIRST, rangeParams, sortChoiceParams } from '@/lib/auditPages';
 import { formatTimestamp } from '@/lib/logfmt';

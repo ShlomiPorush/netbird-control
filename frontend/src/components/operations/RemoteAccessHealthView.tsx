@@ -8,7 +8,7 @@ import DataTableHeader from '@nb/components/table/DataTableHeader';
 import DataTableRefreshButton from '@nb/components/table/DataTableRefreshButton';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { HealthTile, OpsSection, Panel, StatusLine, TileGrid } from '@/components/operations/OpsParts';
-import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { formatTimestamp } from '@/lib/logfmt';
 import {
   gatewaysSummary, remoteApi, type BrowserStatus, type CreatedResource, type CreatedResources, type CreatedResourceState, type RemoteAccessConfig, type RemoteAccessStatus,

@@ -27,7 +27,7 @@ import EmptyRow from "@nb/modules/common-table-rows/EmptyRow";
 import { ReadinessChip } from "@/components/tenants/ReadinessChip";
 import { TenantCards } from "@/components/tenants/TenantCards";
 import { TenantStatusBadge } from "@/components/tenants/TenantStatusBadge";
-import { LoadErrorCallout } from "@/components/ui/LoadErrorCallout";
+import { LoadErrorCallout } from "@/components/common/LoadErrorCallout";
 import { formatTimestamp } from "@/lib/logfmt";
 import {
   estimatedMonthlyCost,
