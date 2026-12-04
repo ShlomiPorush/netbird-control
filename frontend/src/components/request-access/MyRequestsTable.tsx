@@ -187,10 +187,9 @@ function StatusFilter({ table }: { table: Table<AccessRequest> }) {
   );
 }
 
-export function MyRequestsTable({ requests, isLoading, headingTarget, onCancel, requestButton }: {
+export function MyRequestsTable({ requests, isLoading, onCancel, requestButton }: {
   requests: AccessRequest[] | undefined;
   isLoading: boolean;
-  headingTarget: HTMLHeadingElement | null;
   onCancel: (r: AccessRequest) => void;
   requestButton: ReactNode;
 }) {
@@ -201,7 +200,6 @@ export function MyRequestsTable({ requests, isLoading, headingTarget, onCancel, 
 
   return (
     <DataTable
-      headingTarget={headingTarget}
       text="My Requests"
       sorting={sorting}
       setSorting={setSorting}

@@ -4,7 +4,6 @@ import { CheckCircle2, KeyRound } from 'lucide-react';
 import Button from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
 import Paragraph from '@nb/components/Paragraph';
-import { usePortalElement } from '@nb/hooks/usePortalElement';
 import { BypassRequestModal } from '@/components/request-access/BypassRequestModal';
 import { BlockedDevicesSection, BypassedDevicesSection } from '@/components/request-access/DeviceSections';
 import { MyRequestsTable } from '@/components/request-access/MyRequestsTable';
@@ -26,7 +25,6 @@ export default function RequestAccessPage() {
   const { mutateAsync: cancelRequest } = useCancelAccessRequest();
   const revokeBypass = useRevokeBypass();
   const { mutate: refreshNetbird } = useNetbirdRefresh();
-  const { ref: headingRef, portalTarget } = usePortalElement<HTMLHeadingElement>();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [presetTarget] = useState(() => presetTargetFromParams(searchParams));
@@ -130,12 +128,11 @@ export default function RequestAccessPage() {
       )}
 
       <div className="p-default pt-8">
-        <h2 ref={headingRef}>My Requests</h2>
+        <h2>My Requests</h2>
       </div>
       <MyRequestsTable
         requests={requests}
         isLoading={isLoading}
-        headingTarget={portalTarget}
         onCancel={onCancel}
         requestButton={requestButton}
       />
