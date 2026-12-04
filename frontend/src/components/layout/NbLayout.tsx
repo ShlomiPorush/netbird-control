@@ -78,9 +78,11 @@ export default function NbLayout() {
                 <NavigationItems />
               </Navigation>
               <PageContainer>
-                <Suspense fallback={<PageLoading />}>
-                  <Outlet />
-                </Suspense>
+                <main>
+                  <Suspense fallback={<PageLoading />}>
+                    <Outlet />
+                  </Suspense>
+                </main>
               </PageContainer>
             </div>
             {mobileNav.open && <MobileNavigation onClose={mobileNav.close} />}
