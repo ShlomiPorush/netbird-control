@@ -27,9 +27,11 @@ export function RoundReportModal({ id, onClose }: { id: number; onClose: () => v
           ) : (
             <div className="rounded-md border border-nb-gray-900 divide-y divide-nb-gray-900 overflow-hidden">
               {items.map((it) => (
-                <div key={it.id} className="grid gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] md:items-start">
-                  <div><ReviewKindBadge item={it} /></div>
-                  <ReviewItemText item={it} className="min-w-0" />
+                <div key={it.id} className="grid gap-x-6 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+                  <div className="min-w-0">
+                    <ReviewKindBadge item={it} />
+                    <ReviewItemText item={it} className="mt-1.5" />
+                  </div>
                   <ReviewDecision item={it} showDate />
                 </div>
               ))}

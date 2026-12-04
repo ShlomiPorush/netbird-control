@@ -60,7 +60,7 @@ function itemColumns(onDecide: Decide, busy: boolean): ColumnDef<RecertItem>[] {
       accessorFn: (it) => it.label.toLowerCase(),
       sortingFn: 'text',
       header: ({ column }) => <DataTableHeader column={column}>Standing Access</DataTableHeader>,
-      cell: ({ row }) => <ReviewItemText item={row.original} className="max-w-[640px] min-w-[240px] py-1" />,
+      cell: ({ row }) => <ReviewItemText item={row.original} className="max-w-[480px] min-w-[220px] py-1" />,
     },
     {
       id: 'decision',
@@ -80,7 +80,7 @@ function RoundSummary({ round, onCancel, cancelling }: {
 }) {
   const progress = roundProgress(round, Date.now());
   return (
-    <div className="p-default">
+    <div className="p-default pb-5">
       <div className="rounded-md border border-nb-gray-900 bg-nb-gray-940 p-4" data-testid="review-round">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm">

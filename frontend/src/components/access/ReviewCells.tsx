@@ -34,7 +34,7 @@ export function ReviewDecision({ item, showDate, align = 'start' }: {
       <SmallBadge variant={STATUS_VARIANT[item.status]}>{REVIEW_STATUS_LABELS[item.status]}</SmallBadge>
       {item.decidedBy && (
         <span className="text-[0.72rem] text-nb-gray-400">
-          by {item.decidedBy}{showDate && item.decidedAt ? ` · ${formatMaybeDate(item.decidedAt)}` : ''}
+          by <bdi>{item.decidedBy}</bdi>{showDate && item.decidedAt ? ` · ${formatMaybeDate(item.decidedAt)}` : ''}
         </span>
       )}
     </div>

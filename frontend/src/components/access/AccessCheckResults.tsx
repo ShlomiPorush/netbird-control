@@ -23,8 +23,8 @@ const TONE_VARIANT: Record<Tone, 'green' | 'yellow' | 'red' | 'gray'> = { green:
 const PANEL = 'rounded-md border border-nb-gray-900 bg-nb-gray-940 min-w-0';
 const NOTE = 'text-xs text-nb-gray-400';
 
-function AuthBadge({ v, q }: { v: AccessVerdict; q?: AccessQuery }) {
-  return <SmallBadge variant={TONE_VARIANT[VERDICT[v].tone]} className="whitespace-nowrap">{authLabel(v, q)}</SmallBadge>;
+function AuthBadge({ v, q, wrap }: { v: AccessVerdict; q?: AccessQuery; wrap?: boolean }) {
+  return <SmallBadge variant={TONE_VARIANT[VERDICT[v].tone]} className={wrap ? 'whitespace-normal' : 'whitespace-nowrap'}>{authLabel(v, q)}</SmallBadge>;
 }
 
 function VerdictBadge({ v, q }: { v: AccessVerdict | 'cannot_connect'; q?: AccessQuery }) {
@@ -339,7 +339,7 @@ const whoSearch: FilterFn<WhoAuthorizedUser> = (row, _columnId, value) => whoUse
 
 function UserCell({ u }: { u: { name: string; email: string } }) {
   return (
-    <div className="min-w-0 max-w-[260px]">
+    <div className="min-w-0 max-w-[220px]">
       <p className="text-sm font-medium text-nb-gray-100 break-words">{u.name}</p>
       {u.email && u.email !== u.name && <p className="text-xs text-nb-gray-400 break-all">{u.email}</p>}
     </div>
@@ -374,14 +374,14 @@ function authorizedColumns(q: AccessQuery, network: boolean, onDetails: (id: str
       accessorFn: (u) => verdictRank(u.verdict),
       sortingFn: 'basic',
       header: ({ column }) => <DataTableHeader column={column}>Result</DataTableHeader>,
-      cell: ({ row }) => <AuthBadge v={row.original.verdict} q={q} />,
+      cell: ({ row }) => <div className="max-w-[180px]"><AuthBadge v={row.original.verdict} q={q} wrap /></div>,
     },
     {
       id: 'via',
       accessorFn: (u) => u.resources.flatMap((x) => x.policies).join(', ').toLowerCase(),
       enableSorting: false,
       header: () => <span>Authorized Through</span>,
-      cell: ({ row }) => <div className="max-w-[520px] py-1"><AuthorizedVia u={row.original} network={network} /></div>,
+      cell: ({ row }) => <div className="max-w-[360px] py-1"><AuthorizedVia u={row.original} network={network} /></div>,
     },
     {
       id: 'details',
@@ -407,7 +407,7 @@ function AuthorizedTable({ rows, q, network, onDetails }: {
   const [sorting, setSorting] = useState<SortingState>([]);
   const columns = useMemo(() => authorizedColumns(q, network, onDetails), [q, network, onDetails]);
   return (
-    <div className={cn(PANEL, 'overflow-hidden')} data-testid="who-authorized">
+    <div className={cn(PANEL, 'overflow-x-auto')} data-testid="who-authorized">
       <DataTable
         uniqueKey="access-check-authorized"
         text="Authorized Users"
@@ -441,9 +441,9 @@ function AuthorizedCards({ table, q, network, onDetails }: {
     <div className="p-4 flex flex-col gap-2.5">
       {table.getRowModel().rows.map(({ original: u }) => (
         <div key={u.user.id} className="min-w-0 rounded-lg border border-nb-gray-900 bg-nb-gray-940 p-3">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col items-start gap-1.5">
             <UserCell u={u.user} />
-            <AuthBadge v={u.verdict} q={q} />
+            <AuthBadge v={u.verdict} q={q} wrap />
           </div>
           <div className="mt-2"><AuthorizedVia u={u} network={network} /></div>
           <div className="mt-3 flex justify-end">
