@@ -83,6 +83,8 @@ function PlaintextExportCard({ reading, setReading }: { reading: boolean; setRea
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const onExport = async () => {
     setErr(''); setMsg('');
@@ -105,6 +107,7 @@ function PlaintextExportCard({ reading, setReading }: { reading: boolean; setRea
       const parsed = JSON.parse(await file.text());
       const count = parsed && parsed.settings ? Object.keys(parsed.settings).length : 0;
       const hasTables = !!(parsed && parsed.tables && typeof parsed.tables === 'object');
+      if (!mounted.current) return;
       const ok = await confirm({ title: 'Restore Settings Backup', message: importConfirmText(count, hasTables, file.name), confirmText: 'Restore' });
       if (ok) {
         const result = await api.post<Parameters<typeof importResultText>[0]>('/api/settings-import', parsed);

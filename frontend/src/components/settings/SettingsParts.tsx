@@ -62,7 +62,7 @@ export function ShownOnceValue({ label, value, copyLabel = 'Copy' }: { label?: R
       {label && <div className="text-[0.8rem] text-nb-gray-400 mb-1.5">{label}</div>}
       <div className="flex items-start gap-2">
         <code className="min-w-0 flex-1 break-all text-sm text-nb-gray-100">{value}</code>
-        <Button variant="secondary" size="xs" className="!px-2.5 shrink-0" onClick={() => void copy()} title={copyLabel} aria-label={copyLabel}>
+        <Button variant="secondary" size="xs" className="!px-2.5 shrink-0" onClick={() => void copy()} title={copied ? 'Copied' : copyLabel} aria-label={copied ? 'Copied' : copyLabel}>
           {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
         </Button>
       </div>

@@ -390,7 +390,7 @@ export function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function dateOf(iso: string | null | undefined, now = Date.now()): string {
+function dateOf(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime()) || d.getTime() <= now) return '';

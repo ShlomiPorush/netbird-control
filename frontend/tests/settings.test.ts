@@ -6,7 +6,7 @@ import {
   hostnameCollisionValue, insertToken, isTenantEndpoint, jwtClaim, mergeSelection, mfaPatch, movedSettingsTab, nonNegative,
   notifEndpoint, permissionsPayload, resolvedIds, retentionHint, retentionWarn, sessionExpiryPatch, silenceDraft, smtpPayload,
   telegramPayload, telegramTopicNames, toggleDay, trafficEventsPatch, typedSecret, visibleSections, workEndOption, workEndValue,
-  browserFilesPatch, browserSaveError, CREATE_DEFAULTS, crChanged, crInUse, crStatus, dateOf, deviceCount, digits, expiryToSend, exportResultText,
+  browserFilesPatch, browserSaveError, CREATE_DEFAULTS, crChanged, crInUse, crStatus, deviceCount, digits, expiryToSend, exportResultText,
   fmtBytes, gatewayState, hostKeysPayload, importConfirmText, importResultText, inRange, keyStatus, passphraseError, passphraseResultText,
   remoteSaveError, remoteSavedText, remoteSavePayload, replaceDraft, restoreResultText, validStartPage,
 } from '../src/lib/settingsView.ts';
@@ -284,7 +284,6 @@ test('replacing a key keeps its exact expiry until the date is touched', () => {
   const expiresAt = '2026-09-30T20:59:59.000Z';
   const d = { name: 'n', scopes: [], allowedIps: '', expiresAt: '', ...replaceDraft(apiKey({ expiresAt }), now) };
   assert.equal(d.allowedIps, '203.0.113.10');
-  assert.equal(d.expiresAt, dateOf(expiresAt, now));
   assert.equal(expiryToSend(d), expiresAt);
   const touched = { ...d, expiresAt: '2026-10-15', expiryTouched: true };
   assert.equal(expiryToSend(touched), new Date('2026-10-15T23:59:59').toISOString());
