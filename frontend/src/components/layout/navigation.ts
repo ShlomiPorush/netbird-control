@@ -2,6 +2,8 @@ import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartpho
 import { useViewer } from '@/contexts/ViewerContext';
 import { usePendingRequestCount, useMspStatus } from '@/lib/queries';
 import { getTenantMode } from '@/lib/api';
+import type { AccessPage } from '@/lib/accessManagement';
+import { useAccessPages } from '@/components/access/useAccessPages';
 import { useRemoteSessions } from '@/components/remote/RemoteSessions';
 
 export type NavIcon = typeof Activity;
@@ -13,6 +15,7 @@ interface NavItem {
   adminOnly?: boolean;
   perm?: string;
   accessHub?: boolean;
+  accessPage?: AccessPage;
   mspOnly?: boolean;
   visibleInTenantMode?: boolean;
   end?: boolean;
@@ -77,7 +80,11 @@ const NAV: NavSection[] = [
     items: [
       { to: '/remote-access', label: 'Remote Access', icon: MonitorPlay, remoteAccess: true, badge: 'remoteSessions' },
       { to: '/request-access', label: 'Request Access', icon: KeyRound },
-      { to: '/access', label: 'Access Management', icon: ClipboardCheck, accessHub: true, badge: 'pendingRequests', visibleInTenantMode: true },
+      { to: '/access', label: 'Access Management', icon: ClipboardCheck, accessHub: true, badge: 'pendingRequests', visibleInTenantMode: true, shell: 'legacy' },
+      { to: '/access/requests', label: 'Access Requests', icon: ClipboardCheck, accessPage: 'requests', badge: 'pendingRequests', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Access Management' },
+      { to: '/access/temporary', label: 'Temporary Access', icon: ClipboardCheck, accessPage: 'grants', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Access Management' },
+      { to: '/access/review', label: 'Access Review', icon: ClipboardCheck, accessPage: 'review', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Access Management' },
+      { to: '/access/check', label: 'Access Check', icon: ClipboardCheck, accessPage: 'check', visibleInTenantMode: true, shell: 'nb', nbGroup: 'Access Management' },
     ],
   },
   {
@@ -100,7 +107,8 @@ const NAV: NavSection[] = [
 export const TROUBLESHOOT_ITEM = { to: '/troubleshoot', label: 'Troubleshoot', icon: Stethoscope };
 
 export function useNavSections(shell: Shell): VisibleNavSection[] {
-  const { restricted, tenantAdmin, canApprove, can, canCheckAccess, viewer } = useViewer();
+  const { restricted, tenantAdmin, canApprove, can, viewer } = useViewer();
+  const allowedAccess = useAccessPages();
   const mspAvailable = !!useMspStatus(!restricted).data?.available;
   const inTenantMode = !!getTenantMode();
   const pending = usePendingRequestCount(canApprove && !inTenantMode).data?.count || 0;
@@ -111,7 +119,8 @@ export function useNavSections(shell: Shell): VisibleNavSection[] {
     if (inTenantMode && !n.visibleInTenantMode) return false;
     if (n.mspOnly && (!mspAvailable || restricted)) return false;
     if (n.remoteAccess) return !!viewer?.remoteAccess;
-    if (n.accessHub) return !restricted || canApprove || can('temp.manage') || tenantAdmin || canCheckAccess;
+    if (n.accessPage) return allowedAccess.includes(n.accessPage);
+    if (n.accessHub) return allowedAccess.length > 0;
     if (n.adminOnly && !tenantAdmin && !(n.perm && can(n.perm))) return false;
     return true;
   };

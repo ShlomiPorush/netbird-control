@@ -1,483 +1,492 @@
-import { useState } from 'react';
-import { Zap, Plus, Trash2, X, ShieldCheck, FolderGit2, Hourglass, Ban, Network as NetworkIcon } from 'lucide-react';
-import { useAutoApprovalConfig, useAdGroups, useNetworks } from '@/lib/queries';
-import { useSaveAutoApproval } from '@/lib/mutations';
-import type { AutoApprovalAccess, AutoApprovalConfig, AutoApprovalRule, AutoApprovalTrusted, GrantTarget } from '@/lib/types';
-import { Badge, Button, IconButton, EmptyState, LoadingState, Table, THead, Th, SortTh, TBody, Tr, Td, Modal, Field, FieldHint, Input, GroupMultiSelect, SelectMenu, PortSelector, Checkbox } from '@/components/ui';
-import { useTableSort } from '@/lib/useTableSort';
-import { TargetSearch } from '@/components/access/TargetSearch';
+import { useMemo, useState, type ReactNode } from 'react';
+import type { ColumnDef, SortingState, Table } from '@tanstack/react-table';
+import { Ban, FolderGit2, Hourglass, Network as NetworkIcon, PlusCircle, ShieldCheck, Trash2, Zap } from 'lucide-react';
+import Button from '@nb/components/Button';
+import { Callout } from '@nb/components/Callout';
+import Paragraph from '@nb/components/Paragraph';
+import SquareIcon from '@nb/components/SquareIcon';
+import { ToggleSwitch } from '@nb/components/ToggleSwitch';
+import { DataTable } from '@nb/components/table/DataTable';
+import DataTableHeader from '@nb/components/table/DataTableHeader';
+import GetStartedTest from '@nb/components/ui/GetStartedTest';
+import { useLocalStorage } from '@nb/hooks/useLocalStorage';
+import { cn } from '@nb/utils/helpers';
+import { SmallBadge } from '@/components/access/AccessCells';
+import { RuleModal, TrustedModal } from '@/components/access/AutoApprovalModals';
 import { TARGET_META } from '@/components/access/targets';
+import { LoadErrorCallout } from '@/components/ui/LoadErrorCallout';
+import { useConfirm } from '@/contexts/ConfirmContext';
+import {
+  accessSummary, capLabel, removeAt, setEnabledAt, targetNames, upsertAt, type ConfigEdit,
+} from '@/lib/accessManagement';
+import { useSaveAutoApproval } from '@/lib/mutations';
+import { useAdGroups, useAutoApprovalConfig } from '@/lib/queries';
+import type { AutoApprovalAccess, AutoApprovalConfig, AutoApprovalRule, AutoApprovalTrusted } from '@/lib/types';
 
-// Small on/off switch for pausing an entry/rule in place (delete was the only option before).
-function MiniToggle({ checked, onChange, title }: { checked: boolean; onChange: () => void; title: string }) {
+type TrustedRow = { id: string; index: number; entry: AutoApprovalTrusted };
+type RuleRow = { id: string; index: number; entry: AutoApprovalRule };
+type GroupNameOf = (id: string) => string;
+
+const PAUSED_TITLE = 'Paused - click to enable';
+const ACTIVE_TITLE = 'Active - click to pause';
+
+function GroupBadges({ ids, groupName }: { ids: string[]; groupName: GroupNameOf }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      title={title}
-      onClick={(e) => { e.stopPropagation(); onChange(); }}
-      className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ${checked ? 'bg-netbird' : 'bg-nb-gray-300 dark:bg-nb-gray-700'}`}
-    >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`} />
-    </button>
+    <div className="flex flex-wrap gap-1.5">
+      {ids.map((gid) => (
+        <SmallBadge key={gid} variant="gray"><FolderGit2 size={11} />{groupName(gid)}</SmallBadge>
+      ))}
+    </div>
   );
 }
 
-// "8h" / "2 days" / "As requested" for a rule's max-duration cap.
-function capLabel(min: number): string {
-  if (!min) return 'As Requested';
-  if (min % 1440 === 0) return `${min / 1440} day${min === 1440 ? '' : 's'}`;
-  if (min % 60 === 0) return `${min / 60}h`;
-  return `${min}m`;
-}
-const hoursToMinutes = (s: string) => (s.trim() ? Math.max(0, Math.round(parseFloat(s) * 60)) || 0 : 0);
-const minutesToHours = (m: number) => (m ? String(m / 60) : '');
-const asTargets = (arr: { type: GrantTarget['type']; id: string; name: string }[]): GrantTarget[] =>
-  arr.map((t) => ({ type: t.type, id: t.id, name: t.name }));
-
-// "TCP: 80, 443 · UDP: all · Ping" summary of a rule's access spec (null = mirror existing).
-function accessSummary(a?: AutoApprovalAccess | null): string {
-  if (!a) return '';
-  const parts: string[] = [];
-  if (a.tcp) parts.push(`TCP: ${a.tcp.length ? a.tcp.join(', ') : 'all'}`);
-  if (a.udp) parts.push(`UDP: ${a.udp.length ? a.udp.join(', ') : 'all'}`);
-  if (a.icmp) parts.push('Ping');
-  return parts.join(' · ');
+function CapBadge({ minutes }: { minutes: number }) {
+  return <SmallBadge variant={minutes ? 'blue' : 'gray'}><Hourglass size={11} />{capLabel(minutes)}</SmallBadge>;
 }
 
-// null = closed · 'new' = add · number = editing that index.
-type Editing = number | 'new' | null;
+function AccessBadges({ access }: { access?: AutoApprovalAccess | null }) {
+  if (!access) return <SmallBadge variant="gray">As Exposed</SmallBadge>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {access.tcp && <SmallBadge variant="yellow">TCP: {access.tcp.length ? access.tcp.join(', ') : 'all'}</SmallBadge>}
+      {access.udp && <SmallBadge variant="yellow">UDP: {access.udp.length ? access.udp.join(', ') : 'all'}</SmallBadge>}
+      {access.icmp && <SmallBadge variant="yellow">Ping</SmallBadge>}
+    </div>
+  );
+}
 
-/**
- * The Auto-Approval tab on the Access Requests page (admin only). Two rule tables; rows are
- * clickable to edit and each carries its own duration cap. Every change saves immediately:
- *  - Trusted Requesters: groups whose members are auto-approved for ANY target (minus blocked ones).
- *  - Self-Service Resources: specific targets auto-approved for chosen groups.
- */
+function hasNetworkScope(t: AutoApprovalTrusted): boolean {
+  return !!t.networkMode && t.networkMode !== 'all' && !!t.networks?.length;
+}
+
+function NetworkScope({ entry }: { entry: AutoApprovalTrusted }) {
+  if (!hasNetworkScope(entry)) return null;
+  const allow = entry.networkMode === 'allow';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[0.72rem] text-nb-gray-400">{allow ? 'Only:' : 'Except:'}</span>
+      {(entry.networks || []).map((n) => (
+        <SmallBadge key={n.id} variant={allow ? 'green' : 'red'}><NetworkIcon size={11} />{n.name || n.id}</SmallBadge>
+      ))}
+    </div>
+  );
+}
+
+function BlockedCell({ entry }: { entry: AutoApprovalTrusted }) {
+  const blocked = entry.excludedTargets || [];
+  if (!blocked.length && !hasNetworkScope(entry)) return <span className="text-nb-gray-400 text-xs italic">None</span>;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {blocked.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {blocked.map((x) => <SmallBadge key={`${x.type}-${x.id}`} variant="red"><Ban size={11} />{x.name || x.id}</SmallBadge>)}
+        </div>
+      )}
+      <NetworkScope entry={entry} />
+    </div>
+  );
+}
+
+function RuleTargets({ entry }: { entry: AutoApprovalRule }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {entry.targets.map((t) => (
+        <SmallBadge key={`${t.type}-${t.id}`} variant="gray">
+          <span className="inline-flex">{TARGET_META[t.type].icon}</span>{t.name || t.id}
+        </SmallBadge>
+      ))}
+    </div>
+  );
+}
+
+function RowActions({ enabled, busy, onToggle, onDelete, label }: {
+  enabled: boolean;
+  busy: boolean;
+  onToggle: (on: boolean) => void;
+  onDelete: () => void;
+  label: string;
+}) {
+  return (
+    <div className="flex items-center justify-end gap-2.5 pr-4" onClick={(e) => e.stopPropagation()}>
+      <ToggleSwitch
+        size="small"
+        checked={enabled}
+        disabled={busy}
+        title={enabled ? ACTIVE_TITLE : PAUSED_TITLE}
+        aria-label={enabled ? `Pause ${label}` : `Enable ${label}`}
+        onCheckedChange={onToggle}
+      />
+      <Button variant="secondary" className="!px-3" aria-label={`Delete ${label}`} title="Delete" disabled={busy} onClick={onDelete}>
+        <Trash2 size={15} />
+      </Button>
+    </div>
+  );
+}
+
+function SectionHeading({ icon, title, children, action }: { icon: ReactNode; title: string; children: ReactNode; action: ReactNode }) {
+  return (
+    <div className="p-default flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-lg">{icon}{title}</h2>
+        <Paragraph className="text-sm">{children}</Paragraph>
+      </div>
+      <div className="shrink-0">{action}</div>
+    </div>
+  );
+}
+
+function EmptyCard({ icon, title, description }: { icon: ReactNode; title: string; description: string }) {
+  return (
+    <GetStartedTest
+      icon={<SquareIcon icon={icon} color="gray" size="large" />}
+      title={title}
+      description={description}
+    />
+  );
+}
+
 export function AutoApprovalPanel() {
-  const { data, isLoading } = useAutoApprovalConfig();
+  const config = useAutoApprovalConfig();
   const { data: adGroups } = useAdGroups();
   const save = useSaveAutoApproval();
-  const [trustedEdit, setTrustedEdit] = useState<Editing>(null);
-  const [ruleEdit, setRuleEdit] = useState<Editing>(null);
+  const confirm = useConfirm();
+  const [trustedEdit, setTrustedEdit] = useState<ConfigEdit | null>(null);
+  const [ruleEdit, setRuleEdit] = useState<ConfigEdit | null>(null);
   const [error, setError] = useState('');
+  const [trustedSorting, setTrustedSorting] = useLocalStorage<SortingState>('netbird-table-sort/auto-approval-trusted', []);
+  const [rulesSorting, setRulesSorting] = useLocalStorage<SortingState>('netbird-table-sort/auto-approval-rules', []);
 
-  const trusted = data?.trusted || [];
-  const rules = data?.rules || [];
-  const groupName = (id: string) => (adGroups || []).find((g) => g.id === id)?.name || `${id.slice(0, 8)}…`;
+  const trusted = useMemo(() => config.data?.trusted || [], [config.data]);
+  const rules = useMemo(() => config.data?.rules || [], [config.data]);
+  const groupName = useMemo<GroupNameOf>(() => {
+    const names = new Map((adGroups || []).map((g) => [g.id, g.name]));
+    return (id) => names.get(id) || `${id.slice(0, 8)}…`;
+  }, [adGroups]);
 
   const persist = async (next: Partial<AutoApprovalConfig>) => {
     setError('');
-    try { await save.mutateAsync({ trusted, rules, ...next }); }
-    catch (e) { setError((e as Error).message || 'Failed to save'); throw e; }
+    await save.mutateAsync({ trusted, rules, ...next });
   };
-  const upsert = <T,>(list: T[], edit: Editing, value: T): T[] =>
-    edit === 'new' ? [...list, value] : list.map((x, i) => (i === edit ? value : x));
+  const persistQuietly = (next: Partial<AutoApprovalConfig>) => {
+    persist(next).catch((e) => setError((e as Error).message || 'Failed to save'));
+  };
 
-  // Sort the two config tables. Carry each entry's ORIGINAL index so row click (edit) and
-  // delete keep targeting the right entry even when the visible order changes.
-  const trustedRows = trusted.map((t, i) => ({ t, i }));
-  const { sorted: trustedSorted, state: trustedState } = useTableSort(trustedRows, {
-    groups: (x) => x.t.groupIds.map(groupName).join(', '),
-    blocked: (x) => (x.t.excludedTargets || []).map((e) => e.name || e.id).join(', '),
-    maxDuration: (x) => x.t.maxMinutes,
-  });
-  const ruleRows = rules.map((r, i) => ({ r, i }));
-  const { sorted: rulesSorted, state: rulesState } = useTableSort(ruleRows, {
-    targets: (x) => x.r.targets.map((t) => t.name || t.id).join(', '),
-    groups: (x) => x.r.groupIds.map(groupName).join(', '),
-    access: (x) => accessSummary(x.r.access) || 'As exposed',
-    maxDuration: (x) => x.r.maxMinutes,
-  });
+  const deleteTrusted = async (row: TrustedRow) => {
+    const ok = await confirm({
+      title: 'Delete Trusted Groups?',
+      message: `This entry will no longer approve requests from members of ${row.entry.groupIds.map(groupName).join(', ') || 'these groups'} automatically.`,
+      confirmText: 'Delete',
+    });
+    if (ok) persistQuietly({ trusted: removeAt(trusted, row.index) });
+  };
+  const deleteRule = async (row: RuleRow) => {
+    const ok = await confirm({
+      title: 'Delete Self-Service Rule?',
+      message: `This rule will no longer approve requests for ${targetNames(row.entry.targets) || 'these targets'} automatically.`,
+      confirmText: 'Delete',
+    });
+    if (ok) persistQuietly({ rules: removeAt(rules, row.index) });
+  };
 
-  if (isLoading) return <LoadingState />;
+  const trustedRows = useMemo<TrustedRow[]>(() => trusted.map((entry, index) => ({ id: `trusted-${index}`, index, entry })), [trusted]);
+  const ruleRows = useMemo<RuleRow[]>(() => rules.map((entry, index) => ({ id: `rule-${index}`, index, entry })), [rules]);
 
-  const groupBadges = (ids: string[]) => (
-    <div className="flex flex-wrap gap-1.5">
-      {ids.map((gid) => <Badge key={gid} tone="gray" icon={<FolderGit2 size={11} />}>{groupName(gid)}</Badge>)}
-    </div>
-  );
-  const capBadge = (min: number) => <Badge tone={min ? 'cyan' : 'gray'} icon={<Hourglass size={11} />}>{capLabel(min)}</Badge>;
-  // What the auto-approved grant opens: gray = mirrors the target's existing exposure,
-  // orange chips = the rule pins exact protocols/ports (one temp policy per protocol).
-  const accessBadges = (a?: AutoApprovalAccess | null) => !a
-    ? <Badge tone="gray">As Exposed</Badge>
-    : (
-      <div className="flex flex-wrap gap-1.5">
-        {a.tcp && <Badge tone="orange">TCP{a.tcp.length ? `: ${a.tcp.join(', ')}` : ': all'}</Badge>}
-        {a.udp && <Badge tone="orange">UDP{a.udp.length ? `: ${a.udp.join(', ')}` : ': all'}</Badge>}
-        {a.icmp && <Badge tone="orange">Ping</Badge>}
-      </div>
+  const trustedColumns = useMemo<ColumnDef<TrustedRow>[]>(() => [
+    {
+      id: 'groups',
+      accessorFn: (x) => x.entry.groupIds.map(groupName).join(', ').toLowerCase(),
+      sortingFn: 'text',
+      header: ({ column }) => <DataTableHeader column={column}>Groups</DataTableHeader>,
+      cell: ({ row }) => <GroupBadges ids={row.original.entry.groupIds} groupName={groupName} />,
+    },
+    {
+      id: 'blocked',
+      accessorFn: (x) => targetNames(x.entry.excludedTargets).toLowerCase(),
+      sortingFn: 'text',
+      header: ({ column }) => <DataTableHeader column={column}>Blocked Targets</DataTableHeader>,
+      cell: ({ row }) => <BlockedCell entry={row.original.entry} />,
+    },
+    {
+      id: 'maxDuration',
+      accessorFn: (x) => x.entry.maxMinutes,
+      sortingFn: 'basic',
+      header: ({ column }) => <DataTableHeader column={column}>Max Duration</DataTableHeader>,
+      cell: ({ row }) => <CapBadge minutes={row.original.entry.maxMinutes} />,
+    },
+    {
+      id: 'actions',
+      accessorKey: 'id',
+      header: '',
+      enableSorting: false,
+      meta: { fit: true },
+      cell: ({ row }) => (
+        <RowActions
+          enabled={row.original.entry.enabled !== false}
+          busy={save.isPending}
+          label="these trusted groups"
+          onToggle={(on) => persistQuietly({ trusted: setEnabledAt(trusted, row.original.index, on) })}
+          onDelete={() => void deleteTrusted(row.original)}
+        />
+      ),
+    },
+  ], [groupName, save.isPending, trusted, rules]);
+
+  const ruleColumns = useMemo<ColumnDef<RuleRow>[]>(() => [
+    {
+      id: 'targets',
+      accessorFn: (x) => targetNames(x.entry.targets).toLowerCase(),
+      sortingFn: 'text',
+      header: ({ column }) => <DataTableHeader column={column}>Targets</DataTableHeader>,
+      cell: ({ row }) => <RuleTargets entry={row.original.entry} />,
+    },
+    {
+      id: 'groups',
+      accessorFn: (x) => x.entry.groupIds.map(groupName).join(', ').toLowerCase(),
+      sortingFn: 'text',
+      header: ({ column }) => <DataTableHeader column={column}>Allowed Groups</DataTableHeader>,
+      cell: ({ row }) => <GroupBadges ids={row.original.entry.groupIds} groupName={groupName} />,
+    },
+    {
+      id: 'access',
+      accessorFn: (x) => (accessSummary(x.entry.access) || 'As exposed').toLowerCase(),
+      sortingFn: 'text',
+      header: ({ column }) => <DataTableHeader column={column}>Granted Access</DataTableHeader>,
+      cell: ({ row }) => <AccessBadges access={row.original.entry.access} />,
+    },
+    {
+      id: 'maxDuration',
+      accessorFn: (x) => x.entry.maxMinutes,
+      sortingFn: 'basic',
+      header: ({ column }) => <DataTableHeader column={column}>Max Duration</DataTableHeader>,
+      cell: ({ row }) => <CapBadge minutes={row.original.entry.maxMinutes} />,
+    },
+    {
+      id: 'actions',
+      accessorKey: 'id',
+      header: '',
+      enableSorting: false,
+      meta: { fit: true },
+      cell: ({ row }) => (
+        <RowActions
+          enabled={row.original.entry.enabled !== false}
+          busy={save.isPending}
+          label="this self-service rule"
+          onToggle={(on) => persistQuietly({ rules: setEnabledAt(rules, row.original.index, on) })}
+          onDelete={() => void deleteRule(row.original)}
+        />
+      ),
+    },
+  ], [groupName, save.isPending, trusted, rules]);
+
+  if (config.error && !config.data) {
+    return (
+      <LoadErrorCallout
+        error={config.error}
+        noun="the auto-approval settings"
+        onRetry={() => void config.refetch()}
+        retrying={config.isFetching}
+        testId="auto-approval"
+      />
     );
-  // Network-scope chips for a trusted entry: green = only these networks, red = except these.
-  const networkScope = (t: AutoApprovalTrusted) =>
-    t.networkMode && t.networkMode !== 'all' && t.networks?.length ? (
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[0.72rem] text-nb-gray-500">{t.networkMode === 'allow' ? 'Only:' : 'Except:'}</span>
-        {t.networks.map((n) => (
-          <Badge key={n.id} tone={t.networkMode === 'allow' ? 'green' : 'red'} icon={<NetworkIcon size={11} />}>{n.name || n.id}</Badge>
-        ))}
-      </div>
-    ) : null;
-  const del = (e: React.MouseEvent, run: () => Promise<void>) => { e.stopPropagation(); run().catch(() => { }); };
-  // Pause/resume without deleting: a disabled entry keeps its configuration but never matches.
-  const setTrustedEnabled = (i: number, on: boolean) =>
-    persist({ trusted: trusted.map((t, idx) => (idx === i ? { ...t, enabled: on } : t)) }).catch(() => { });
-  const setRuleEnabled = (i: number, on: boolean) =>
-    persist({ rules: rules.map((r, idx) => (idx === i ? { ...r, enabled: on } : r)) }).catch(() => { });
-  const offCls = 'opacity-50';
-  const cardCls = 'rounded-lg border border-nb-gray-200 dark:border-nb-gray-800 bg-white dark:bg-nb-gray-950 p-3.5 cursor-pointer active:bg-nb-gray-50 dark:active:bg-nb-gray-900/40 transition-colors';
+  }
+
+  const paused = (enabled?: boolean) => (enabled === false ? 'opacity-50' : '');
 
   return (
-    <div className="flex flex-col gap-8">
-      {error && <p className="text-sm text-red-500">{error}</p>}
-
-      {/* Trusted requesters */}
-      <div>
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-nb-gray-900 dark:text-nb-gray-50"><ShieldCheck size={17} className="text-netbird" /> Trusted Requesters</h2>
-            <p className="text-sm text-nb-gray-500 mt-0.5">Members of these groups are approved automatically for <b>any</b> request - except the entry's <b>blocked targets</b> (critical resources that always go to review) - up to the entry's max duration.</p>
-          </div>
-          <Button variant="primary" className="shrink-0" onClick={() => setTrustedEdit('new')}><Plus size={15} /><span className="hidden sm:inline">Add Groups</span></Button>
+    <div className="flex flex-col gap-10 pt-2" data-testid="auto-approval">
+      {error && (
+        <div className="p-default">
+          <Callout variant="error" data-testid="auto-approval-error">{error}</Callout>
         </div>
-        {!trusted.length ? (
-          <EmptyState title="No Trusted Groups" hint="Add groups whose members (e.g. senior staff) should never wait for approval." icon={<ShieldCheck size={22} />} />
-        ) : (
-          <>
-            <div className="hidden md:block">
-              <Table>
-                <THead>
-                  <SortTh label="Groups" sortKey="groups" state={trustedState} />
-                  <SortTh label="Blocked Targets" sortKey="blocked" state={trustedState} />
-                  <SortTh label="Max Duration" sortKey="maxDuration" state={trustedState} />
-                  <Th className="text-right">{''}</Th>
-                </THead>
-                <TBody>
-                  {trustedSorted.map(({ t, i }) => (
-                    <Tr key={i} onClick={() => setTrustedEdit(i)}>
-                      <Td><div className={t.enabled === false ? offCls : undefined}>{groupBadges(t.groupIds)}</div></Td>
-                      <Td>
-                        <div className={`flex flex-col gap-1.5 ${t.enabled === false ? offCls : ''}`}>
-                          {t.excludedTargets?.length ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {t.excludedTargets.map((x) => <Badge key={`${x.type}-${x.id}`} tone="red" icon={<Ban size={11} />}>{x.name || x.id}</Badge>)}
-                            </div>
-                          ) : null}
-                          {networkScope(t)}
-                          {!t.excludedTargets?.length && !(t.networkMode && t.networkMode !== 'all' && t.networks?.length) && (
-                            <span className="text-nb-gray-500 text-xs italic">None</span>
-                          )}
-                        </div>
-                      </Td>
-                      <Td><span className={t.enabled === false ? offCls : undefined}>{capBadge(t.maxMinutes)}</span></Td>
-                      <Td className="text-right">
-                        <div className="inline-flex items-center gap-2.5">
-                          <MiniToggle checked={t.enabled !== false} title={t.enabled === false ? 'Paused - click to enable' : 'Active - click to pause'}
-                            onChange={() => setTrustedEnabled(i, t.enabled === false)} />
-                          <IconButton onClick={(e) => del(e, () => persist({ trusted: trusted.filter((_, idx) => idx !== i) }))} title="Remove" className="hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10"><Trash2 size={15} /></IconButton>
-                        </div>
-                      </Td>
-                    </Tr>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-            <div className="md:hidden flex flex-col gap-2.5">
-              {trusted.map((t, i) => (
-                <div key={i} onClick={() => setTrustedEdit(i)} className={cardCls}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">{groupBadges(t.groupIds)}</div>
-                    <span className="shrink-0 inline-flex items-center gap-1.5">
-                      {capBadge(t.maxMinutes)}
-                      <MiniToggle checked={t.enabled !== false} title={t.enabled === false ? 'Paused - click to enable' : 'Active - click to pause'}
-                        onChange={() => setTrustedEnabled(i, t.enabled === false)} />
-                      <IconButton onClick={(e) => del(e, () => persist({ trusted: trusted.filter((_, idx) => idx !== i) }))} title="Remove" className="hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10"><Trash2 size={15} /></IconButton>
-                    </span>
-                  </div>
-                  {t.excludedTargets?.length ? (
-                    <div className="mt-2">
-                      <div className="text-[0.7rem] uppercase tracking-wide text-nb-gray-400 mb-1">Blocked</div>
-                      <div className="flex flex-wrap gap-1.5">{t.excludedTargets.map((x) => <Badge key={`${x.type}-${x.id}`} tone="red" icon={<Ban size={11} />}>{x.name || x.id}</Badge>)}</div>
-                    </div>
-                  ) : null}
-                  {networkScope(t) && <div className="mt-2">{networkScope(t)}</div>}
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+      )}
 
-      {/* Self-service rules */}
-      <div>
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-nb-gray-900 dark:text-nb-gray-50"><Zap size={17} className="text-netbird" /> Self-Service Resources</h2>
-            <p className="text-sm text-nb-gray-500 mt-0.5">Requests for these targets are approved automatically for members of the allowed groups, up to the rule's max duration.</p>
-          </div>
-          <Button variant="primary" className="shrink-0" onClick={() => setRuleEdit('new')}><Plus size={15} /><span className="hidden sm:inline">Add Rule</span></Button>
-        </div>
-        {!rules.length ? (
-          <EmptyState title="No Self-Service Rules" hint="Add a rule to let chosen groups get resources, networks or access profiles on demand - no approval needed." icon={<Zap size={22} />} />
-        ) : (
-          <>
-            <div className="hidden md:block">
-              <Table>
-                <THead>
-                  <SortTh label="Targets" sortKey="targets" state={rulesState} />
-                  <SortTh label="Allowed Groups" sortKey="groups" state={rulesState} />
-                  <SortTh label="Granted Access" sortKey="access" state={rulesState} />
-                  <SortTh label="Max Duration" sortKey="maxDuration" state={rulesState} />
-                  <Th className="text-right">{''}</Th>
-                </THead>
-                <TBody>
-                  {rulesSorted.map(({ r, i }) => (
-                    <Tr key={i} onClick={() => setRuleEdit(i)}>
-                      <Td>
-                        <div className={`flex flex-wrap gap-1.5 ${r.enabled === false ? offCls : ''}`}>
-                          {r.targets.map((t) => <Badge key={`${t.type}-${t.id}`} tone="gray" icon={<span className="inline-flex">{TARGET_META[t.type].icon}</span>}>{t.name || t.id}</Badge>)}
-                        </div>
-                      </Td>
-                      <Td><div className={r.enabled === false ? offCls : undefined}>{groupBadges(r.groupIds)}</div></Td>
-                      <Td><div className={r.enabled === false ? offCls : undefined}>{accessBadges(r.access)}</div></Td>
-                      <Td><span className={r.enabled === false ? offCls : undefined}>{capBadge(r.maxMinutes)}</span></Td>
-                      <Td className="text-right">
-                        <div className="inline-flex items-center gap-2.5">
-                          <MiniToggle checked={r.enabled !== false} title={r.enabled === false ? 'Paused - click to enable' : 'Active - click to pause'}
-                            onChange={() => setRuleEnabled(i, r.enabled === false)} />
-                          <IconButton onClick={(e) => del(e, () => persist({ rules: rules.filter((_, idx) => idx !== i) }))} title="Remove rule" className="hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10"><Trash2 size={15} /></IconButton>
-                        </div>
-                      </Td>
-                    </Tr>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-            <div className="md:hidden flex flex-col gap-2.5">
-              {rules.map((r, i) => (
-                <div key={i} onClick={() => setRuleEdit(i)} className={cardCls}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex flex-wrap gap-1.5">
-                      {r.targets.map((t) => <Badge key={`${t.type}-${t.id}`} tone="gray" icon={<span className="inline-flex">{TARGET_META[t.type].icon}</span>}>{t.name || t.id}</Badge>)}
-                    </div>
-                    <span className="shrink-0 inline-flex items-center gap-1.5">
-                      {capBadge(r.maxMinutes)}
-                      <MiniToggle checked={r.enabled !== false} title={r.enabled === false ? 'Paused - click to enable' : 'Active - click to pause'}
-                        onChange={() => setRuleEnabled(i, r.enabled === false)} />
-                      <IconButton onClick={(e) => del(e, () => persist({ rules: rules.filter((_, idx) => idx !== i) }))} title="Remove rule" className="hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10"><Trash2 size={15} /></IconButton>
-                    </span>
-                  </div>
-                  <div className="mt-2">
-                    <div className="text-[0.7rem] uppercase tracking-wide text-nb-gray-400 mb-1">Allowed Groups</div>
-                    {groupBadges(r.groupIds)}
-                  </div>
-                  <div className="mt-2">
-                    <div className="text-[0.7rem] uppercase tracking-wide text-nb-gray-400 mb-1">Granted Access</div>
-                    {accessBadges(r.access)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+      <section>
+        <SectionHeading
+          icon={<ShieldCheck size={17} className="text-netbird" />}
+          title="Trusted Requesters"
+          action={(
+            <Button variant="primary" disabled={!config.data} onClick={() => setTrustedEdit('new')} data-testid="add-trusted">
+              <PlusCircle size={16} /> Add Groups
+            </Button>
+          )}
+        >
+          Members of these groups are approved automatically for <b>any</b> request - except the entry&apos;s <b>blocked targets</b> (critical resources that always go to review) - up to the entry&apos;s max duration.
+        </SectionHeading>
+        <DataTable
+          uniqueKey="auto-approval-trusted"
+          text="Trusted Requesters"
+          data={trustedRows}
+          columns={trustedColumns}
+          isLoading={config.isPending}
+          inset={false}
+          sorting={trustedSorting}
+          setSorting={setTrustedSorting}
+          initialPageSize={25}
+          showSearchAndFilters={false}
+          keepFiltersInLocalStorage={false}
+          paginationPaddingClassName="px-4 sm:px-6 md:px-8 py-6 flex-wrap gap-4"
+          cellClassName={(cell) => (cell.column.id === 'actions' ? '' : paused(cell.row.original.entry.enabled))}
+          onRowClick={(row, cell) => { if (cell !== 'actions') setTrustedEdit(row.original.index); }}
+          mobileRows={(table) => (
+            <TrustedCards table={table} groupName={groupName} busy={save.isPending}
+              onEdit={(row) => setTrustedEdit(row.index)}
+              onToggle={(row, on) => persistQuietly({ trusted: setEnabledAt(trusted, row.index, on) })}
+              onDelete={(row) => void deleteTrusted(row)} />
+          )}
+          getStartedCard={(
+            <EmptyCard
+              icon={<ShieldCheck size={20} className="text-nb-gray-200" />}
+              title="No Trusted Groups"
+              description="Add groups whose members (e.g. senior staff) should never wait for approval."
+            />
+          )}
+        />
+      </section>
+
+      <section>
+        <SectionHeading
+          icon={<Zap size={17} className="text-netbird" />}
+          title="Self-Service Resources"
+          action={(
+            <Button variant="primary" disabled={!config.data} onClick={() => setRuleEdit('new')} data-testid="add-self-service">
+              <PlusCircle size={16} /> Add Rule
+            </Button>
+          )}
+        >
+          Requests for these targets are approved automatically for members of the allowed groups, up to the rule&apos;s max duration.
+        </SectionHeading>
+        <DataTable
+          uniqueKey="auto-approval-rules"
+          text="Self-Service Resources"
+          data={ruleRows}
+          columns={ruleColumns}
+          isLoading={config.isPending}
+          inset={false}
+          sorting={rulesSorting}
+          setSorting={setRulesSorting}
+          initialPageSize={25}
+          showSearchAndFilters={false}
+          keepFiltersInLocalStorage={false}
+          paginationPaddingClassName="px-4 sm:px-6 md:px-8 py-6 flex-wrap gap-4"
+          cellClassName={(cell) => (cell.column.id === 'actions' ? '' : paused(cell.row.original.entry.enabled))}
+          onRowClick={(row, cell) => { if (cell !== 'actions') setRuleEdit(row.original.index); }}
+          mobileRows={(table) => (
+            <RuleCards table={table} groupName={groupName} busy={save.isPending}
+              onEdit={(row) => setRuleEdit(row.index)}
+              onToggle={(row, on) => persistQuietly({ rules: setEnabledAt(rules, row.index, on) })}
+              onDelete={(row) => void deleteRule(row)} />
+          )}
+          getStartedCard={(
+            <EmptyCard
+              icon={<Zap size={20} className="text-nb-gray-200" />}
+              title="No Self-Service Rules"
+              description="Add a rule to let chosen groups get resources, networks or access profiles on demand - no approval needed."
+            />
+          )}
+        />
+      </section>
 
       {trustedEdit !== null && (
-        <TrustedModal adGroups={adGroups || []} busy={save.isPending}
+        <TrustedModal
+          adGroups={adGroups || []}
+          busy={save.isPending}
           initial={typeof trustedEdit === 'number' ? trusted[trustedEdit] : undefined}
-          onSubmit={async (entry) => { await persist({ trusted: upsert(trusted, trustedEdit, entry) }); setTrustedEdit(null); }}
-          onClose={() => setTrustedEdit(null)} />
+          onSubmit={async (entry) => {
+            await persist({ trusted: upsertAt(trusted, trustedEdit, entry) });
+            setTrustedEdit(null);
+          }}
+          onClose={() => setTrustedEdit(null)}
+        />
       )}
       {ruleEdit !== null && (
-        <RuleModal adGroups={adGroups || []} busy={save.isPending}
+        <RuleModal
+          adGroups={adGroups || []}
+          busy={save.isPending}
           initial={typeof ruleEdit === 'number' ? rules[ruleEdit] : undefined}
-          onSubmit={async (rule) => { await persist({ rules: upsert(rules, ruleEdit, rule) }); setRuleEdit(null); }}
-          onClose={() => setRuleEdit(null)} />
+          onSubmit={async (rule) => {
+            await persist({ rules: upsertAt(rules, ruleEdit, rule) });
+            setRuleEdit(null);
+          }}
+          onClose={() => setRuleEdit(null)}
+        />
       )}
     </div>
   );
 }
 
-const MAX_HINT = 'The requested duration is honored up to this. Blank = as requested (no cap).';
+const CARD = 'min-w-0 rounded-lg border border-nb-gray-900 bg-white dark:bg-nb-gray-940 active:bg-nb-gray-930 p-3 cursor-pointer transition-colors';
 
-const NETWORK_MODES = [
-  { value: 'all', label: 'Any Network' },
-  { value: 'allow', label: 'Only These Networks' },
-  { value: 'block', label: 'Any Except These Networks' },
-];
+function CardLabel({ children }: { children: ReactNode }) {
+  return <div className="text-[0.68rem] font-medium uppercase tracking-wide text-nb-gray-400 mb-1">{children}</div>;
+}
 
-function TrustedModal({ adGroups, busy, initial, onSubmit, onClose }: {
-  adGroups: { id: string; name: string }[];
+type CardHandlers<R> = {
+  groupName: GroupNameOf;
   busy: boolean;
-  initial?: AutoApprovalTrusted;
-  onSubmit: (entry: AutoApprovalTrusted) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [groups, setGroups] = useState<string[]>(initial?.groupIds || []);
-  const [maxHours, setMaxHours] = useState(minutesToHours(initial?.maxMinutes || 0));
-  const [blocked, setBlocked] = useState<GrantTarget[]>(asTargets(initial?.excludedTargets || []));
-  const [networkMode, setNetworkMode] = useState<'all' | 'allow' | 'block'>(initial?.networkMode || 'all');
-  const [netIds, setNetIds] = useState<string[]>((initial?.networks || []).map((n) => n.id));
-  const allNetworks = useNetworks().data || [];
-  const netRefs = allNetworks.map((n) => ({ id: n.id, name: n.name || n.id }));
-  const editing = !!initial;
+  onEdit: (row: R) => void;
+  onToggle: (row: R, on: boolean) => void;
+  onDelete: (row: R) => void;
+};
 
-  const submit = () => onSubmit({
-    ...(initial?.id ? { id: initial.id } : {}), // keeps the entry's identity across edits (Access Review matches on it)
-    groupIds: groups, maxMinutes: hoursToMinutes(maxHours),
-    excludedTargets: blocked.map((t) => ({ type: t.type, id: t.id, name: t.name })),
-    networkMode: netIds.length ? networkMode : 'all',
-    networks: netIds.map((id) => ({ id, name: netRefs.find((n) => n.id === id)?.name || id })),
-    enabled: initial ? initial.enabled !== false : true, // editing must not silently re-enable a paused entry
-  }).catch(() => { });
-
+function TrustedCards({ table, groupName, busy, onEdit, onToggle, onDelete }: { table: Table<TrustedRow> } & CardHandlers<TrustedRow>) {
   return (
-    <Modal open onClose={onClose} size="md" icon={<ShieldCheck size={18} />}
-      title={editing ? 'Edit Trusted Groups' : 'Add Trusted Groups'}
-      subtitle="Members are approved automatically for any request, except the blocked targets."
-      footer={<>
-        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" size="sm" onClick={submit} disabled={busy || !groups.length}>{busy ? '…' : editing ? 'Save' : 'Add'}</Button>
-      </>}>
-      <div className="flex flex-col gap-4">
-        <Field label="Groups">
-          <GroupMultiSelect groups={adGroups} value={groups} onChange={setGroups} placeholder="Select groups…" />
-        </Field>
-        <Field label="Blocked Targets (Optional)" hint="Critical resources this entry must NOT auto-approve - requests for them go to normal review.">
-          <TargetSearch chosen={blocked} onPick={(t) => setBlocked((p) => [...p, t])} placeholder="Search resources, networks or access profiles…" />
-          {blocked.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {blocked.map((t, i) => (
-                <span key={`${t.type}-${t.id}`} className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/5 pl-2 pr-1 py-1 text-[0.78rem]">
-                  <Ban size={11} className="text-red-500" />
-                  <span className="text-nb-gray-700 dark:text-nb-gray-200">{t.name}</span>
-                  <button type="button" onClick={() => setBlocked((p) => p.filter((_, idx) => idx !== i))} className="text-nb-gray-400 hover:text-red-500"><X size={12} /></button>
-                </span>
-              ))}
+    <div className="p-default flex flex-col gap-2.5">
+      {table.getRowModel().rows.map(({ original: row }) => {
+        const { entry } = row;
+        return (
+          <div key={row.id} role="button" tabIndex={0} className={CARD} onClick={() => onEdit(row)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onEdit(row); }}>
+            <div className="flex items-start justify-between gap-2">
+              <div className={cn('min-w-0', entry.enabled === false && 'opacity-50')}>
+                <GroupBadges ids={entry.groupIds} groupName={groupName} />
+              </div>
+              <div className="shrink-0 flex items-center gap-2 -mr-4">
+                <CapBadge minutes={entry.maxMinutes} />
+                <RowActions enabled={entry.enabled !== false} busy={busy} label="these trusted groups"
+                  onToggle={(on) => onToggle(row, on)} onDelete={() => onDelete(row)} />
+              </div>
             </div>
-          )}
-        </Field>
-        <Field label="Network Scope" hint={networkMode === 'allow'
-          ? 'Auto-approve ONLY networks/resources inside the selected networks - everything else goes to review (profiles and groups too, since they aren’t network-bound).'
-          : networkMode === 'block'
-            ? 'Auto-approve anywhere EXCEPT the selected networks - the networks themselves and any resource in them go to review.'
-            : 'Requests for any network are eligible. Pick a mode to approve or block whole networks (including their resources).'}>
-          <div className="flex flex-col gap-2">
-            <SelectMenu value={networkMode} onChange={(v) => setNetworkMode(v as 'all' | 'allow' | 'block')} searchable={false} options={NETWORK_MODES} />
-            {networkMode !== 'all' && (
-              <GroupMultiSelect groups={netRefs} value={netIds} onChange={setNetIds}
-                placeholder="Select networks…" searchPlaceholder="Search networks…" />
-            )}
+            {(entry.excludedTargets?.length || hasNetworkScope(entry)) ? (
+              <div className={cn('mt-2', entry.enabled === false && 'opacity-50')}>
+                <CardLabel>Blocked</CardLabel>
+                <BlockedCell entry={entry} />
+              </div>
+            ) : null}
           </div>
-        </Field>
-        <Field label="Max Duration (Hours)" hint={MAX_HINT}>
-          <Input value={maxHours} onChange={(e) => setMaxHours(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="No cap" className="w-40" />
-        </Field>
-      </div>
-    </Modal>
+        );
+      })}
+    </div>
   );
 }
 
-function RuleModal({ adGroups, busy, initial, onSubmit, onClose }: {
-  adGroups: { id: string; name: string }[];
-  busy: boolean;
-  initial?: AutoApprovalRule;
-  onSubmit: (rule: AutoApprovalRule) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [groups, setGroups] = useState<string[]>(initial?.groupIds || []);
-  const [targets, setTargets] = useState<GrantTarget[]>(asTargets(initial?.targets || []));
-  const [maxHours, setMaxHours] = useState(minutesToHours(initial?.maxMinutes || 0));
-  const editing = !!initial;
-
-  // Granted access: 'auto' mirrors the target's existing exposure (the original behavior);
-  // 'custom' pins exact protocols/ports - each enabled protocol becomes its own temp policy.
-  const acc = initial?.access || null;
-  const [accessMode, setAccessMode] = useState<'auto' | 'custom'>(acc ? 'custom' : 'auto');
-  const [tcpOn, setTcpOn] = useState(!!(acc && acc.tcp !== undefined));
-  const [tcpPorts, setTcpPorts] = useState<string[]>(acc?.tcp || []);
-  const [udpOn, setUdpOn] = useState(!!(acc && acc.udp !== undefined));
-  const [udpPorts, setUdpPorts] = useState<string[]>(acc?.udp || []);
-  const [icmpOn, setIcmpOn] = useState(!!acc?.icmp);
-  const customEmpty = accessMode === 'custom' && !tcpOn && !udpOn && !icmpOn;
-
-  const submit = () => onSubmit({
-    ...(initial?.id ? { id: initial.id } : {}), // keeps the rule's identity across edits (Access Review matches on it)
-    targets: targets.map((t) => ({ type: t.type, id: t.id, name: t.name })),
-    groupIds: groups, maxMinutes: hoursToMinutes(maxHours),
-    access: accessMode === 'custom' && !customEmpty
-      ? { ...(tcpOn ? { tcp: tcpPorts } : {}), ...(udpOn ? { udp: udpPorts } : {}), ...(icmpOn ? { icmp: true } : {}) }
-      : null,
-    enabled: initial ? initial.enabled !== false : true, // editing must not silently re-enable a paused rule
-  }).catch(() => { });
-
+function RuleCards({ table, groupName, busy, onEdit, onToggle, onDelete }: { table: Table<RuleRow> } & CardHandlers<RuleRow>) {
   return (
-    <Modal open onClose={onClose} size="md" icon={<Zap size={18} />}
-      title={editing ? 'Edit Self-Service Rule' : 'Add Self-Service Rule'}
-      subtitle="Members of the allowed groups get these targets instantly when they request them."
-      footer={<>
-        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" size="sm" onClick={submit} disabled={busy || !targets.length || !groups.length || customEmpty}>{busy ? '…' : editing ? 'Save' : 'Add Rule'}</Button>
-      </>}>
-      <div className="flex flex-col gap-4">
-        <Field label="Allowed Groups" hint="Members may get these targets on demand.">
-          <GroupMultiSelect groups={adGroups} value={groups} onChange={setGroups} placeholder="Select groups…" />
-        </Field>
-        <Field label="Targets" hint="Pick one or more resources, networks or access profiles.">
-          <TargetSearch chosen={targets} onPick={(t) => setTargets((p) => [...p, t])} />
-          {targets.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {targets.map((t, i) => (
-                <span key={`${t.type}-${t.id}`} className="inline-flex items-center gap-1.5 rounded-md border border-nb-gray-200 dark:border-nb-gray-800 bg-nb-gray-50 dark:bg-nb-gray-900 pl-2 pr-1 py-1 text-[0.78rem]">
-                  <span className="text-nb-gray-400">{TARGET_META[t.type].icon}</span>
-                  <span className="text-nb-gray-700 dark:text-nb-gray-200">{t.name}</span>
-                  <button type="button" onClick={() => setTargets((p) => p.filter((_, idx) => idx !== i))} className="text-nb-gray-400 hover:text-red-500"><X size={12} /></button>
-                </span>
-              ))}
-            </div>
-          )}
-        </Field>
-        <Field label="Granted Access" hint={accessMode === 'auto'
-          ? 'The grant mirrors each target’s existing policy exposure (a resource open only on TCP 1433 stays TCP 1433); a target with no policies gets full access.'
-          : 'The grant opens exactly these protocols/ports - behind the scenes each protocol becomes its own policy (NetBird can’t mix TCP/UDP/ICMP in one).'}>
-          <div className="flex flex-col gap-2.5">
-            <SelectMenu value={accessMode} onChange={(v) => setAccessMode(v as 'auto' | 'custom')} searchable={false}
-              options={[
-                { value: 'auto', label: 'As Currently Exposed (Automatic)' },
-                { value: 'custom', label: 'Custom Protocols & Ports' },
-              ]} />
-            {accessMode === 'custom' && (
-              <div className="flex flex-col gap-2.5 rounded-md border border-nb-gray-200 dark:border-nb-gray-800 p-3">
-                <div className="flex items-start gap-3">
-                  <label className="flex items-center gap-2 w-20 shrink-0 pt-3 cursor-pointer text-sm text-nb-gray-800 dark:text-nb-gray-200">
-                    <Checkbox checked={tcpOn} onChange={(e) => setTcpOn(e.target.checked)} /> TCP
-                  </label>
-                  <div className={tcpOn ? 'flex-1' : 'flex-1 opacity-40 pointer-events-none'}>
-                    <PortSelector value={tcpPorts} onChange={setTcpPorts} disabled={!tcpOn} />
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <label className="flex items-center gap-2 w-20 shrink-0 pt-3 cursor-pointer text-sm text-nb-gray-800 dark:text-nb-gray-200">
-                    <Checkbox checked={udpOn} onChange={(e) => setUdpOn(e.target.checked)} /> UDP
-                  </label>
-                  <div className={udpOn ? 'flex-1' : 'flex-1 opacity-40 pointer-events-none'}>
-                    <PortSelector value={udpPorts} onChange={setUdpPorts} disabled={!udpOn} />
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer text-sm text-nb-gray-800 dark:text-nb-gray-200">
-                  <Checkbox checked={icmpOn} onChange={(e) => setIcmpOn(e.target.checked)} /> ICMP (Ping)
-                </label>
-                <FieldHint>Leave a protocol’s port list empty to allow all of its ports. {customEmpty && <span className="text-red-500">Enable at least one protocol.</span>}</FieldHint>
+    <div className="p-default flex flex-col gap-2.5">
+      {table.getRowModel().rows.map(({ original: row }) => {
+        const { entry } = row;
+        const dim = entry.enabled === false && 'opacity-50';
+        return (
+          <div key={row.id} role="button" tabIndex={0} className={CARD} onClick={() => onEdit(row)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onEdit(row); }}>
+            <div className="flex items-start justify-between gap-2">
+              <div className={cn('min-w-0', dim)}><RuleTargets entry={entry} /></div>
+              <div className="shrink-0 flex items-center gap-2 -mr-4">
+                <CapBadge minutes={entry.maxMinutes} />
+                <RowActions enabled={entry.enabled !== false} busy={busy} label="this self-service rule"
+                  onToggle={(on) => onToggle(row, on)} onDelete={() => onDelete(row)} />
               </div>
-            )}
+            </div>
+            <div className={cn('mt-2', dim)}>
+              <CardLabel>Allowed Groups</CardLabel>
+              <GroupBadges ids={entry.groupIds} groupName={groupName} />
+            </div>
+            <div className={cn('mt-2', dim)}>
+              <CardLabel>Granted Access</CardLabel>
+              <AccessBadges access={entry.access} />
+            </div>
           </div>
-        </Field>
-        <Field label="Max Duration (Hours)" hint={MAX_HINT}>
-          <Input value={maxHours} onChange={(e) => setMaxHours(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="No cap" className="w-40" />
-        </Field>
-      </div>
-    </Modal>
+        );
+      })}
+    </div>
   );
 }

@@ -1,7 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { legacyProxyPath } from '@/lib/proxyPages';
 import { AUDIT_PATHS, legacyAdminPath } from '@/lib/auditPages';
+import { legacyAccessPath, type AccessPage } from '@/lib/accessManagement';
+import { useAccessPages } from '@/components/access/useAccessPages';
 import { Layout } from '@/components/layout/Layout';
 import { RemoteLayout } from '@/components/layout/RemoteLayout';
 import { RemoteSessionsProvider } from '@/components/remote/RemoteSessions';
@@ -34,10 +36,13 @@ const NbIpHistory = lazy(() => import('@nb/app/(dashboard)/events/ip-history/pag
 const NbNotifications = lazy(() => import('@nb/app/(dashboard)/events/notifications/page'));
 const NbTenants = lazy(() => import('@nb/app/(dashboard)/(cloud)/tenants/page'));
 const NbFleetReport = lazy(() => import('@nb/app/(dashboard)/(cloud)/tenants/fleet-report/page'));
+const NbAccessRequests = lazy(() => import('@nb/app/(dashboard)/access/requests/page'));
+const NbTemporaryAccess = lazy(() => import('@nb/app/(dashboard)/access/temporary/page'));
+const NbAccessReview = lazy(() => import('@nb/app/(dashboard)/access/review/page'));
+const NbAccessCheck = lazy(() => import('@nb/app/(dashboard)/access/check/page'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const RequestAccess = lazy(() => import('@/pages/RequestAccess'));
-const AccessManagement = lazy(() => import('@/pages/AccessManagement'));
 const Troubleshoot = lazy(() => import('@/pages/Troubleshoot'));
 const RemoteAccess = lazy(() => import('@/pages/RemoteAccess'));
 
@@ -49,11 +54,14 @@ function AdminRoute({ children }: { children: ReactNode }) {
   return tenantAdmin ? <>{children}</> : <Navigate to="/" replace />;
 }
 
-// The Access Management hub: admins, approvers, and Manage Temporary Access holders -
-// each sees only the sections their rights unlock (filtered inside the page).
-function AccessMgmtRoute({ children }: { children: ReactNode }) {
-  const { restricted, canApprove, can, canCheckAccess } = useViewer();
-  return (!restricted || canApprove || can('temp.manage') || canCheckAccess) ? <>{children}</> : <Navigate to="/" replace />;
+function AccessPageRoute({ page, children }: { page: AccessPage; children: ReactNode }) {
+  return useAccessPages().includes(page) ? <>{children}</> : <Navigate to="/access" replace />;
+}
+
+function LegacyAccessRedirect({ section }: { section?: AccessPage }) {
+  const pages = useAccessPages();
+  const { search } = useLocation();
+  return <Navigate to={legacyAccessPath(search, pages, section)} replace />;
 }
 
 // Pages open to admins AND holders of a fine-grained feature permission (Settings → Permissions).
@@ -143,6 +151,14 @@ export default function App() {
         <Route path="events/notifications" element={<PermRoute perm="audit.view"><MainAccountOnly><NbNotifications /></MainAccountOnly></PermRoute>} />
         <Route path="tenants" element={<TenantSafeRoute><AdminRoute><NbTenants /></AdminRoute></TenantSafeRoute>} />
         <Route path="tenants/fleet-report" element={<TenantSafeRoute><AdminRoute><NbFleetReport /></AdminRoute></TenantSafeRoute>} />
+        <Route path="access" element={<LegacyAccessRedirect />} />
+        <Route path="access/requests" element={<AccessPageRoute page="requests"><NbAccessRequests /></AccessPageRoute>} />
+        <Route path="access/temporary" element={<AccessPageRoute page="grants"><NbTemporaryAccess /></AccessPageRoute>} />
+        <Route path="access/review" element={<AccessPageRoute page="review"><NbAccessReview /></AccessPageRoute>} />
+        <Route path="access/check" element={<AccessPageRoute page="check"><NbAccessCheck /></AccessPageRoute>} />
+        <Route path="temporary-access" element={<LegacyAccessRedirect section="grants" />} />
+        <Route path="access-requests" element={<LegacyAccessRedirect section="requests" />} />
+        <Route path="access-review" element={<LegacyAccessRedirect section="review" />} />
         <Route path="credits" element={<Credits />} />
       </Route>
       <Route element={<Layout />}>
@@ -154,11 +170,6 @@ export default function App() {
         <Route path="automation" element={<Navigate to="/operations?tab=automation" replace />} />
         {/* Troubleshoot works in tenant mode too - a support user diagnoses the tenant's devices. */}
         <Route path="troubleshoot" element={<Troubleshoot />} />
-        <Route path="access" element={<AccessMgmtRoute><AccessManagement /></AccessMgmtRoute>} />
-        {/* The three standalone pages now live under Access Management - keep deep links alive. */}
-        <Route path="temporary-access" element={<Navigate to="/access?section=grants" replace />} />
-        <Route path="access-requests" element={<Navigate to="/access?section=requests" replace />} />
-        <Route path="access-review" element={<Navigate to="/access?section=review" replace />} />
         <Route path="cleanup" element={<Navigate to="/operations?tab=cleanup" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
