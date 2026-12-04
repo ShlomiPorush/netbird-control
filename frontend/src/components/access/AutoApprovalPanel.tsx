@@ -174,7 +174,7 @@ export function AutoApprovalPanel() {
   const deleteTrusted = async (row: TrustedRow) => {
     const ok = await confirm({
       title: 'Delete Trusted Groups?',
-      message: `Members of ${row.entry.groupIds.map(groupName).join(', ') || 'these groups'} will no longer be approved automatically. Their requests go to normal review.`,
+      message: `This entry will no longer approve requests from members of ${row.entry.groupIds.map(groupName).join(', ') || 'these groups'} automatically.`,
       confirmText: 'Delete',
     });
     if (ok) persistQuietly({ trusted: removeAt(trusted, row.index) });
@@ -182,7 +182,7 @@ export function AutoApprovalPanel() {
   const deleteRule = async (row: RuleRow) => {
     const ok = await confirm({
       title: 'Delete Self-Service Rule?',
-      message: `Requests for ${targetNames(row.entry.targets) || 'these targets'} will no longer be approved automatically. They go to normal review.`,
+      message: `This rule will no longer approve requests for ${targetNames(row.entry.targets) || 'these targets'} automatically.`,
       confirmText: 'Delete',
     });
     if (ok) persistQuietly({ rules: removeAt(rules, row.index) });

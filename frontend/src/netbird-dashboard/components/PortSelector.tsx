@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import Badge from "@nb/components/Badge";
 import { Callout } from "@nb/components/Callout";
 import { Checkbox } from "@nb/components/Checkbox";
@@ -188,6 +188,9 @@ export function PortSelector({
                     ref={searchRef}
                     value={search}
                     onValueChange={setSearch}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !trim(search)) e.preventDefault();
+                    }}
                     placeholder={
                       'Add a port or a range e.g. 80 or 1-1023 and press "Enter" to add...'
                     }
