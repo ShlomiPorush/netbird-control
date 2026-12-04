@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import InlineLink from "@nb/components/InlineLink";
 import Paragraph from "@nb/components/Paragraph";
 import SquareIcon from "@nb/components/SquareIcon";

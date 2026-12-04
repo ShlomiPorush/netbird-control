@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import { useRef, useState } from "react";
 import { copyText } from "@/lib/copyText";
 

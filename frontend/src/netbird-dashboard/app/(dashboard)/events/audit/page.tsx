@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import InlineLink from "@nb/components/InlineLink";
 import { SmallBadge } from "@nb/components/ui/SmallBadge";
 import { ExternalLinkIcon } from "lucide-react";

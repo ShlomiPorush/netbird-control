@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import Button from "@nb/components/Button";
 import FullTooltip from "@nb/components/FullTooltip";
 import SquareIcon from "@nb/components/SquareIcon";
