@@ -442,7 +442,6 @@ export default function RemoteAccess() {
     }
   };
 
-  // The launch link's state, as an alert: a short title and one line under it.
   const launchAlert = launch && (launch.state === 'failed'
     ? { tone: 'error' as const, title: 'Connection Failed', text: launch.message, action: <NbControls><Button variant="secondary" size="xs" className="shrink-0" onClick={() => setLaunch(null)}>Dismiss</Button></NbControls> }
     : launch.state === 'waiting'
@@ -565,7 +564,6 @@ export default function RemoteAccess() {
             </FlowField>
           </div>}
 
-          {/* While a connection is checked, the next step has its own buttons below. */}
           {phase === 'form' && <>
             <NbControls>
               <Button type="submit" variant="primary" size="sm" className={cn('h-12! w-full rounded-lg! text-base font-semibold', protocol === 'web' ? 'mt-1' : 'mt-5')}

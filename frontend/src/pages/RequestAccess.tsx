@@ -155,14 +155,14 @@ function RequestAccessPage() {
                 revoking={revokeBypass.isPending}
               />
             ))}
-            {revokeError && (
-              <div role="alert">
-                <Callout variant="error">
-                  <div className="font-medium">Failed to Remove the Bypass</div>
-                  {revokeError}
-                </Callout>
-              </div>
-            )}
+          </div>
+        )}
+        {revokeError && (
+          <div role="alert" className="mb-6">
+            <Callout variant="error">
+              <div className="font-medium">Failed to Remove the Bypass</div>
+              {revokeError}
+            </Callout>
           </div>
         )}
 
@@ -448,7 +448,7 @@ function MyRequestsPanel({ requests, loading, onClose }: { requests: AccessReque
               <RequestItem
                 key={r.id}
                 request={r}
-                confirming={confirming === r.id}
+                confirming={confirming === r.id && r.status === 'pending'}
                 busy={cancelling}
                 onAsk={() => ask(r.id)}
                 onBack={() => setConfirming(null)}

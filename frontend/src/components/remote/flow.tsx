@@ -30,8 +30,8 @@ export function FlowField({ label, hint, children }: { label: ReactNode; hint?: 
   );
 }
 
-export function NbControls({ className = 'contents', children }: { className?: string; children: ReactNode }) {
-  return <div className={cn(NB_SCOPE, className)}>{children}</div>;
+export function NbControls({ children }: { children: ReactNode }) {
+  return <div className={cn(NB_SCOPE, 'contents')}>{children}</div>;
 }
 
 export function FlowHint({ children }: { children: ReactNode }) {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Input } from '@nb/components/Input';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { cn } from '@/lib/cn';
-import { FlowHint, NB_SCOPE } from '@/components/remote/flow';
+import { FlowHint } from '@/components/remote/flow';
 import { DURATION_PRESETS, DURATION_UNIT_OPTIONS, splitMinutes, UNIT_MIN, type DurationState, type DurationUnit } from '@/lib/duration';
 import { formatMaybeDate } from '@/lib/logfmt';
 
@@ -27,7 +27,7 @@ export function DurationChoices({ value, onChange }: { value: DurationState; onC
   );
 
   return (
-    <div className={cn(NB_SCOPE, 'flex flex-col gap-3')}>
+    <div className="flex flex-col gap-3">
       <div className={cn('nb-legacy', CHOICE_ROW, 'grid-cols-5')}>
         {DURATION_PRESETS.map((p) => choice(String(p.m), p.label, !custom && value.mode === 'in' && value.minutes === p.m, () => {
           setCustom(false);
