@@ -142,7 +142,7 @@ export function SecretInput({ value, onChange, locked, placeholder, revealed, on
       type={revealed && !locked ? 'text' : 'password'}
       autoComplete="new-password"
       value={locked ? '' : value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => { if (!e.target.value) onRevealedChange(false); onChange(e.target.value); }}
       placeholder={placeholder}
       disabled={locked}
       className={className}

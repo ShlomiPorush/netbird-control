@@ -104,6 +104,7 @@ export function Telegram() {
       setTestMsg(r.ok ? `✅ Created ${r.created} topic(s).` : `⚠️ ${(r.errors && r.errors.join(' | ')) || 'Some topics failed - is the bot a group admin with “Manage Topics”?'}`);
     } catch (e) { setError((e as Error).message || 'Failed to create topics'); }
   };
+  const busy = save.isPending || test.isPending || createTopics.isPending;
   const noConn = !data || (!data.hasToken && !token.trim()) || !chatId.trim();
 
   const eventsByCat = useMemo(() => {
@@ -153,7 +154,7 @@ export function Telegram() {
           </FormField>
 
           <div className="flex items-center gap-3 flex-wrap rounded-md border border-dashed border-nb-gray-800 px-3.5 py-3">
-            <Button variant="secondary" onClick={onAutoTopics} disabled={save.isPending || createTopics.isPending || noConn}>
+            <Button variant="secondary" onClick={onAutoTopics} disabled={busy || noConn}>
               <Layers size={14} /> {createTopics.isPending ? 'Creating...' : 'Auto-Create Topics'}
             </Button>
             <span className="text-[0.78rem] text-nb-gray-400 flex-1 min-w-[220px]">
@@ -215,8 +216,8 @@ export function Telegram() {
           </p>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <Button variant="primary" onClick={onSave} disabled={save.isPending || !data}>{save.isPending ? 'Saving...' : 'Save'}</Button>
-            <Button variant="secondary" onClick={onTest} disabled={save.isPending || test.isPending || noConn}>
+            <Button variant="primary" onClick={onSave} disabled={busy || !data}>{save.isPending ? 'Saving...' : 'Save'}</Button>
+            <Button variant="secondary" onClick={onTest} disabled={busy || noConn}>
               <Send size={14} /> {test.isPending ? 'Sending...' : 'Send Test'}
             </Button>
             <Feedback saved={saved} info={testMsg} error={error} />
