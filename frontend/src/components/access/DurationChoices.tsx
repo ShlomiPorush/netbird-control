@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Input } from '@nb/components/Input';
+import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { cn } from '@/lib/cn';
-import { FieldHint, Input, SelectMenu } from '@/components/ui';
+import { FlowHint } from '@/components/remote/flow';
 import { DURATION_PRESETS, DURATION_UNIT_OPTIONS, splitMinutes, UNIT_MIN, type DurationState, type DurationUnit } from '@/lib/duration';
 import { formatMaybeDate } from '@/lib/logfmt';
 
@@ -26,7 +28,7 @@ export function DurationChoices({ value, onChange }: { value: DurationState; onC
 
   return (
     <div className="flex flex-col gap-3">
-      <div className={cn(CHOICE_ROW, 'grid-cols-5')}>
+      <div className={cn('nb-legacy', CHOICE_ROW, 'grid-cols-5')}>
         {DURATION_PRESETS.map((p) => choice(String(p.m), p.label, !custom && value.mode === 'in' && value.minutes === p.m, () => {
           setCustom(false);
           onChange({ ...value, mode: 'in', minutes: p.m });
@@ -35,36 +37,38 @@ export function DurationChoices({ value, onChange }: { value: DurationState; onC
       </div>
       {custom && (
         <>
-          <div className={cn(CHOICE_ROW, 'grid-cols-2')}>
+          <div className={cn('nb-legacy', CHOICE_ROW, 'grid-cols-2')}>
             {choice('in', 'For a Duration', value.mode === 'in', () => set({ mode: 'in' }))}
             {choice('until', 'Until a Time', value.mode === 'until', () => set({ mode: 'until' }))}
           </div>
           {value.mode === 'in' ? (
             <div className="flex items-center gap-2">
-              <Input
-                type="number"
-                min={1}
-                aria-label="Duration"
-                value={split.value}
-                onChange={(e) => set({ minutes: (parseInt(e.target.value, 10) || 0) * UNIT_MIN[split.unit] })}
-                className="w-24"
-              />
+              <div className="w-24">
+                <Input
+                  type="number"
+                  min={1}
+                  aria-label="Duration"
+                  autoComplete="off"
+                  value={split.value}
+                  onChange={(e) => set({ minutes: (parseInt(e.target.value, 10) || 0) * UNIT_MIN[split.unit] })}
+                />
+              </div>
               <div className="w-36">
-                <SelectMenu
-                  searchable={false}
+                <SelectDropdown
                   value={split.unit}
                   onChange={(v) => set({ minutes: split.value * UNIT_MIN[v as DurationUnit] })}
                   options={DURATION_UNIT_OPTIONS}
+                  showSearch
                 />
               </div>
             </div>
           ) : (
-            <Input type="datetime-local" aria-label="Until" value={value.until} onChange={(e) => set({ until: e.target.value })} />
+            <Input type="datetime-local" aria-label="Until" autoComplete="off" value={value.until} onChange={(e) => set({ until: e.target.value })} />
           )}
         </>
       )}
       {value.mode === 'in' && (
-        <FieldHint>Expires around {formatMaybeDate(new Date(Date.now() + value.minutes * 60000).toISOString())}.</FieldHint>
+        <FlowHint>Expires around {formatMaybeDate(new Date(Date.now() + value.minutes * 60000).toISOString())}.</FlowHint>
       )}
     </div>
   );

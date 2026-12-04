@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
-import { LoadingState } from '@/components/ui';
+import { FlowLoading } from '@/components/remote/flow';
 import { AccountMenu } from './TopBar';
 import { useTenantFallback } from './tenant';
 import { useAppShell } from './useAppShell';
@@ -35,7 +35,7 @@ export function RemoteLayout() {
           <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0" />
           <span className="min-w-0 truncate">{appName}</span>
         </div>
-        <Suspense fallback={<LoadingState />}>
+        <Suspense fallback={<FlowLoading />}>
           <Outlet />
         </Suspense>
       </main>

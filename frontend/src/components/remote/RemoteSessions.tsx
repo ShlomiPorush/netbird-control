@@ -7,10 +7,12 @@ import { AlertCircle, Camera, ChevronDown, ClipboardPaste, Command, Expand, Fold
 import { cn } from '@/lib/cn';
 import { useScrollLock } from '@/lib/useScrollLock';
 import { apiText, remoteApi, GUAC, PORTAL_MESSAGE_CODES, type GuacStatus, type RemoteProtocol, type WebSessionInfo } from '@/lib/remoteAccess';
-import { Button, Field, Input, PasswordInput, Textarea } from '@/components/ui';
+import Button from '@nb/components/Button';
+import { Input } from '@nb/components/Input';
+import { Textarea } from '@nb/components/Textarea';
 import { GuacScreen, coarsePointer, deviceSize, isPhone, phoneDesktop, remoteScreen, type PointerMode, type ScreenApi, type ViewerEvent } from './GuacScreen';
 import { ARG_LABELS, FailureBox, StepList, StepSummary, explain, handoffSteps, usePacedSteps, withStep, type Failure, type Step } from './steps';
-import { FLOW_BUTTON, FLOW_INPUT, FLOW_QUIET, FlowCard, FlowHeader, FlowTile } from './flow';
+import { FLOW_BUTTON, FLOW_INPUT, FLOW_INPUT_BOX, FLOW_QUIET, FlowCard, FlowField, FlowHeader, FlowTile, NB_SCOPE, NbControls } from './flow';
 import { BarMenu, DeviceKeyboard, type DeviceKeyboardControl, FONT_MAX, FONT_MIN, KEY_ROW_HEIGHT, KeyRow, MenuRow, SPECIAL_KEYS, ScreenKeyboard, hasTouch, saveScreenshot, useBarPanelPosition } from './SessionTools';
 import { FilesPanel } from './FilesPanel';
 
@@ -628,12 +630,14 @@ function ClipboardPanel({ initial, anchor, note, onSend, onClose }: {
         <span className="text-sm font-semibold">Clipboard</span>
         <button onClick={onClose} aria-label="Close The Clipboard" className="rounded-md p-1 text-nb-gray-500 hover:bg-nb-gray-100 hover:text-nb-gray-900 dark:text-nb-gray-400 dark:hover:bg-nb-gray-800 dark:hover:text-white"><X size={16} /></button>
       </div>
-      <Textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="Clipboard text" rows={12}
-        className="h-64 min-h-16! w-full shrink resize-none! rounded-lg! font-mono text-[0.8rem]" />
+      <div className={cn(NB_SCOPE, 'flex h-64 min-h-16 shrink flex-col [&>div]:min-h-0 [&>div]:flex-1')}>
+        <Textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="Clipboard text" rows={12}
+          className="overflow-auto rounded-lg font-mono text-[0.8rem]" />
+      </div>
       {note && <p className="mt-2 flex items-start gap-1.5 text-[0.78rem] text-nb-gray-500 dark:text-nb-gray-400"><AlertCircle size={14} className="mt-px shrink-0" />{note}</p>}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button variant="primary" className="rounded-lg!" onClick={() => onSend(text)}>Send To Remote</Button>
-        <Button className="rounded-lg!" onClick={() => { navigator.clipboard?.writeText(text).catch(() => { }); }}>Copy Here</Button>
+      <div className={cn(NB_SCOPE, 'mt-3 grid grid-cols-2 gap-2')}>
+        <Button variant="primary" size="sm" className="rounded-lg!" onClick={() => onSend(text)}>Send To Remote</Button>
+        <Button variant="secondary" size="sm" className="rounded-lg!" onClick={() => { navigator.clipboard?.writeText(text).catch(() => { }); }}>Copy Here</Button>
       </div>
     </div>
   );
@@ -905,15 +909,15 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
   };
 
   const fieldsFor = (params: string[]) => params.map((p) => (
-    <Field key={p} label={ARG_LABELS[p] || p}>
+    <FlowField key={p} label={ARG_LABELS[p] || p}>
       {p === 'password' ? (
-        <PasswordInput autoComplete="current-password" autoFocus={active && (p === params[0] || !!argValues.username)} className={FLOW_INPUT}
+        <Input type="password" showPasswordToggle autoComplete="current-password" autoFocus={active && (p === params[0] || !!argValues.username)} className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX}
           value={argValues[p] || ''} onChange={(e) => setArgValues((v) => ({ ...v, [p]: e.target.value }))} />
       ) : (
-        <Input autoComplete={p === 'username' ? 'username' : 'off'} autoFocus={active && p === params[0] && !argValues[p]} className={FLOW_INPUT}
+        <Input autoComplete={p === 'username' ? 'username' : 'off'} autoFocus={active && p === params[0] && !argValues[p]} className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX}
           value={argValues[p] || ''} onChange={(e) => setArgValues((v) => ({ ...v, [p]: e.target.value }))} />
       )}
-    </Field>
+    </FlowField>
   ));
 
   // Each state of the tab is one card: a header (icon, what is happening, the server), then the
@@ -933,7 +937,7 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
         <FlowTile icon={<Power size={26} />} tone="neutral" large />
         <h2 className="mt-4 text-xl font-bold tracking-tight text-nb-gray-900 dark:text-white">Browser Closed</h2>
         <p className="mt-1.5 text-sm text-nb-gray-600 dark:text-nb-gray-300">{webEnd.reason || WEB_GONE}</p>
-        <Button variant="primary" className={cn(FLOW_BUTTON, 'mt-6')} onClick={onClose}>Close</Button>
+        <NbControls><Button variant="primary" size="sm" className={cn(FLOW_BUTTON, 'mt-6')} onClick={onClose}>Close</Button></NbControls>
       </FlowCard>
     ) : (
       <FlowCard className="flex flex-col items-center text-center">
@@ -946,16 +950,16 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
             <AlertCircle size={16} className="mt-px shrink-0 text-red-500" /><span>{resumeError}</span>
           </p>
         )}
-        <div className="mt-6 flex w-full flex-col gap-2">
-          <Button variant="primary" className={FLOW_BUTTON} onClick={() => { void resumeWeb(); }} disabled={busy}>{busy ? 'Resuming…' : 'Resume'}</Button>
-          <Button className={FLOW_BUTTON} onClick={onCloseBrowser} disabled={busy}>Close Browser</Button>
+        <div className={cn(NB_SCOPE, 'mt-6 flex w-full flex-col gap-2')}>
+          <Button variant="primary" size="sm" className={FLOW_BUTTON} onClick={() => { void resumeWeb(); }} disabled={busy}>{busy ? 'Resuming…' : 'Resume'}</Button>
+          <Button variant="secondary" size="sm" className={FLOW_BUTTON} onClick={onCloseBrowser} disabled={busy}>Close Browser</Button>
         </div>
       </FlowCard>
     );
   const signInButtons = (label: string) => (
-    <div className="mt-1 flex flex-col gap-1">
-      <Button type="submit" variant="primary" className={FLOW_BUTTON} disabled={busy}>{label}</Button>
-      <Button variant="ghost" className={FLOW_QUIET} onClick={onClose}>Cancel</Button>
+    <div className={cn(NB_SCOPE, 'mt-1 flex flex-col gap-1')}>
+      <Button type="submit" variant="primary" size="sm" className={FLOW_BUTTON} disabled={busy}>{label}</Button>
+      <Button variant="default-outline" size="sm" className={FLOW_QUIET} onClick={onClose}>Cancel</Button>
     </div>
   );
   const overlay =
@@ -990,13 +994,13 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
             <FlowTile icon={<AlertCircle size={26} />} tone="neutral" large />
             <h2 className="mt-4 text-xl font-bold tracking-tight text-nb-gray-900 dark:text-white">Couldn't Close The Browser</h2>
             <p className="mt-1.5 text-sm text-nb-gray-600 dark:text-nb-gray-300">{closeProblem.message}</p>
-            <div className="mt-6 flex w-full flex-col gap-2">
+            <div className={cn(NB_SCOPE, 'mt-6 flex w-full flex-col gap-2')}>
               {closeProblem.unknown ? <>
-                <Button variant="primary" className={FLOW_BUTTON} onClick={onCheckAgain}>Check Again</Button>
-                <Button variant="ghost" className={FLOW_QUIET} onClick={onCloseTab}>Close Tab</Button>
+                <Button variant="primary" size="sm" className={FLOW_BUTTON} onClick={onCheckAgain}>Check Again</Button>
+                <Button variant="default-outline" size="sm" className={FLOW_QUIET} onClick={onCloseTab}>Close Tab</Button>
               </> : <>
-                <Button variant="primary" className={FLOW_BUTTON} onClick={onCloseBrowser}>Try Again</Button>
-                <Button variant="ghost" className={FLOW_QUIET} onClick={onDismissCloseProblem}>Keep It Open</Button>
+                <Button variant="primary" size="sm" className={FLOW_BUTTON} onClick={onCloseBrowser}>Try Again</Button>
+                <Button variant="default-outline" size="sm" className={FLOW_QUIET} onClick={onDismissCloseProblem}>Keep It Open</Button>
               </>}
             </div>
           </FlowCard>
@@ -1021,7 +1025,7 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
               <FlowTile icon={<Power size={26} />} tone="neutral" large />
               <h2 className="mt-4 text-xl font-bold tracking-tight text-nb-gray-900 dark:text-white">Session Ended</h2>
               <p className="mt-1.5 text-sm text-nb-gray-600 dark:text-nb-gray-300">{ended}</p>
-              <Button variant="primary" className={cn(FLOW_BUTTON, 'mt-6')} onClick={onClose}>Close</Button>
+              <NbControls><Button variant="primary" size="sm" className={cn(FLOW_BUTTON, 'mt-6')} onClick={onClose}>Close</Button></NbControls>
             </FlowCard>
           )
             // Until the paced list has caught up, the step card stays on top (also over a screen that already drew).

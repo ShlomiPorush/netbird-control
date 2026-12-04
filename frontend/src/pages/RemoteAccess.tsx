@@ -6,9 +6,11 @@ import { ApiError } from '@/lib/api';
 import { requestAccessLink } from '@/lib/requestAccess';
 import { apiText, remoteApi, cleanAddressInput, type RemoteHealth, type RemoteInfo, type RemoteProtocol, type RemoteSession, type TargetProtocol } from '@/lib/remoteAccess';
 import { cn } from '@/lib/cn';
-import { Button, Field, Input, LoadingState, PasswordInput, Textarea } from '@/components/ui';
+import Button from '@nb/components/Button';
+import { Input } from '@nb/components/Input';
+import { Textarea } from '@nb/components/Textarea';
 import { PROTOCOL_ICON, WEB_ENDED_TEXT, WEB_SESSIONS_KEY, WEB_TITLE, closesIn, isWebEnded, launchScreenSize, minutesLeft, sessionScreenSize, useRemoteSessions } from '@/components/remote/RemoteSessions';
-import { FLOW_BUTTON, FLOW_INPUT, FLOW_NOTICE, FLOW_QUIET, FlowCard, FlowHeader, FlowTile } from '@/components/remote/flow';
+import { FLOW_BUTTON, FLOW_INPUT, FLOW_INPUT_BOX, FLOW_NOTICE, FLOW_QUIET, FLOW_TEXTAREA, FlowCard, FlowField, FlowHeader, FlowLoading, FlowTile, NB_SCOPE, NbControls } from '@/components/remote/flow';
 import { ServiceStatus } from '@/components/remote/ServiceStatus';
 import { AddResourceModal } from '@/components/networks/AddResourceModal';
 import {
@@ -440,11 +442,10 @@ export default function RemoteAccess() {
     }
   };
 
-  // The launch link's state, as an alert: a short title and one line under it.
   const launchAlert = launch && (launch.state === 'failed'
-    ? { tone: 'error' as const, title: 'Connection Failed', text: launch.message, action: <Button size="sm" className="shrink-0" onClick={() => setLaunch(null)}>Dismiss</Button> }
+    ? { tone: 'error' as const, title: 'Connection Failed', text: launch.message, action: <NbControls><Button variant="secondary" size="xs" className="shrink-0" onClick={() => setLaunch(null)}>Dismiss</Button></NbControls> }
     : launch.state === 'waiting'
-      ? { tone: 'busy' as const, title: 'Getting Ready', text: 'Your connection will open in about a minute.', action: <Button size="sm" className="shrink-0" onClick={cancelLaunch}>Cancel</Button> }
+      ? { tone: 'busy' as const, title: 'Getting Ready', text: 'Your connection will open in about a minute.', action: <NbControls><Button variant="secondary" size="xs" className="shrink-0" onClick={cancelLaunch}>Cancel</Button></NbControls> }
       : { tone: 'busy' as const, title: 'Connecting', text: 'This takes a few seconds.', action: null });
   const launchBanner = launchAlert && (
     <div role={launchAlert.tone === 'error' ? 'alert' : 'status'} className={cn('mb-4 flex items-center gap-3 rounded-xl border px-4 py-3',
@@ -460,7 +461,7 @@ export default function RemoteAccess() {
     </div>
   );
 
-  if (info.isLoading) return <div className="flex w-full max-w-[460px] flex-col">{launchBanner}<LoadingState /></div>;
+  if (info.isLoading) return <div className="flex w-full max-w-[460px] flex-col">{launchBanner}<FlowLoading /></div>;
   const ra = info.data;
   if (!ra || !ra.available || !ra.allowed) {
     const why = !ra ? 'Remote access information could not be loaded.'
@@ -487,9 +488,11 @@ export default function RemoteAccess() {
           <p className="min-w-0 flex-1 basis-32 text-[0.95rem] font-bold text-nb-gray-900 dark:text-nb-gray-50">
             {sessions.count} {sessions.count === 1 ? 'Session' : 'Sessions'} Open
           </p>
-          <Button size="sm" variant="primary" className="ml-auto shrink-0" onClick={sessions.show}>
-            Return To Sessions <ArrowRight size={14} />
-          </Button>
+          <NbControls>
+            <Button size="xs" variant="primary" className="ml-auto shrink-0" onClick={sessions.show}>
+              Return To Sessions <ArrowRight size={14} />
+            </Button>
+          </NbControls>
         </div>
       )}
 
@@ -530,10 +533,9 @@ export default function RemoteAccess() {
           </fieldset>
 
           {protocol !== 'web' && <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
-            <Field label="Server Address">
+            <FlowField label="Server Address">
               <Input
                 value={address}
-                // An edit drops the offer: it comes back only from a new check.
                 onChange={(e) => { setAddress(e.target.value); setAddOffer(null); }}
                 onPaste={(e) => {
                   const text = e.clipboardData.getData('text');
@@ -550,23 +552,25 @@ export default function RemoteAccess() {
                 onBlur={() => applyAddress(address)}
                 placeholder="10.0.0.5 or server.example.com"
                 autoCapitalize="off" autoCorrect="off" spellCheck={false}
-                className={FLOW_INPUT}
+                autoComplete="off"
+                className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX}
                 required disabled={locked}
               />
-            </Field>
-            <Field label="Port">
+            </FlowField>
+            <FlowField label="Port">
               <Input ref={portRef} value={port} onChange={(e) => { setPort(e.target.value.replace(/[^0-9]/g, '')); setPortTouched(true); setAddOffer(null); }}
-                inputMode="numeric" className={cn(FLOW_INPUT, 'aria-invalid:border-red-500! aria-invalid:ring-red-500/30')} required disabled={locked}
+                inputMode="numeric" autoComplete="off" className={cn(FLOW_INPUT, 'aria-invalid:border-red-500! aria-invalid:ring-red-500/30')} maxWidthClass={FLOW_INPUT_BOX} required disabled={locked}
                 aria-invalid={(port !== '' && !validPort(portNum)) || undefined} title="A port from 1 to 65535" />
-            </Field>
+            </FlowField>
           </div>}
 
-          {/* While a connection is checked, the next step has its own buttons below. */}
           {phase === 'form' && <>
-            <Button type="submit" variant="primary" className={cn('h-12! w-full rounded-lg! text-base font-semibold', protocol === 'web' ? 'mt-1' : 'mt-5')}
-              disabled={locked || (protocol !== 'web' && (!address.trim() || !validPort(portNum)))}>
-              <ProtocolGlyph protocol={protocol} size={18} /> {protocol === 'web' ? 'Open Browser' : 'Connect'}
-            </Button>
+            <NbControls>
+              <Button type="submit" variant="primary" size="sm" className={cn('h-12! w-full rounded-lg! text-base font-semibold', protocol === 'web' ? 'mt-1' : 'mt-5')}
+                disabled={locked || (protocol !== 'web' && (!address.trim() || !validPort(portNum)))}>
+                <ProtocolGlyph protocol={protocol} size={18} /> {protocol === 'web' ? 'Open Browser' : 'Connect'}
+              </Button>
+            </NbControls>
             <p className="mt-3 text-center text-[0.78rem] text-nb-gray-500 dark:text-nb-gray-400">
               {protocol === 'web' && ra.browser
                 ? `After you disconnect, your browser keeps running for ${ra.browser.keepAliveMin} minutes.`
@@ -591,14 +595,14 @@ export default function RemoteAccess() {
             </>}
             {failure && caughtUp && <FailureBox failure={failure} onRetry={() => formRef.current?.requestSubmit()} />}
             {phase === 'checked' && caughtUp && !failure && (
-              <div className="mt-5 flex flex-col gap-1">
-                <Button variant="primary" className={FLOW_BUTTON} onClick={() => formRef.current?.requestSubmit()}>
+              <div className={cn(NB_SCOPE, 'mt-5 flex flex-col gap-1')}>
+                <Button variant="primary" size="sm" className={FLOW_BUTTON} onClick={() => formRef.current?.requestSubmit()}>
                   <ProtocolGlyph protocol={protocol} size={17} /> Connect
                 </Button>
-                <Button variant="ghost" className={FLOW_QUIET} onClick={reset}>Cancel</Button>
+                <Button variant="default-outline" size="sm" className={FLOW_QUIET} onClick={reset}>Cancel</Button>
               </div>
             )}
-            {waiting && !failure && <Button variant="ghost" className={cn(FLOW_QUIET, 'mt-4')} onClick={reset}>Cancel</Button>}
+            {waiting && !failure && <NbControls><Button variant="default-outline" size="sm" className={cn(FLOW_QUIET, 'mt-4')} onClick={reset}>Cancel</Button></NbControls>}
           </div>
         )}
 
@@ -611,15 +615,15 @@ export default function RemoteAccess() {
               <FlowHeader icon={<Lock size={19} />} title="Sign In To The Server" />
               <p className="-mt-1 text-[0.82rem] text-nb-gray-500 dark:text-nb-gray-400">Your password or key goes to the server only and is never stored.</p>
             </div>
-            <Field label="User Name"><Input value={sshUser} onChange={(e) => setSshUser(e.target.value)} autoComplete="username" className={FLOW_INPUT} autoFocus required /></Field>
-            <Field label="Password" hint="Leave empty to use a private key, or to type the password in the terminal.">
-              <PasswordInput value={sshPass} onChange={(e) => setSshPass(e.target.value)} autoComplete="current-password" className={FLOW_INPUT} />
-            </Field>
-            <Field label="Private Key (Optional)"><Textarea value={sshKey} onChange={(e) => setSshKey(e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" rows={3} className="rounded-lg!" /></Field>
-            {sshKey.trim() && <Field label="Key Passphrase (Optional)"><PasswordInput value={sshPassphrase} onChange={(e) => setSshPassphrase(e.target.value)} className={FLOW_INPUT} /></Field>}
-            <div className="mt-1 flex flex-col gap-1">
-              <Button type="submit" variant="primary" className={FLOW_BUTTON}><Terminal size={17} /> Connect</Button>
-              <Button variant="ghost" className={FLOW_QUIET} onClick={reset}>Cancel</Button>
+            <FlowField label="User Name"><Input value={sshUser} onChange={(e) => setSshUser(e.target.value)} autoComplete="username" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} autoFocus required /></FlowField>
+            <FlowField label="Password" hint="Leave empty to use a private key, or to type the password in the terminal.">
+              <Input type="password" showPasswordToggle value={sshPass} onChange={(e) => setSshPass(e.target.value)} autoComplete="current-password" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} />
+            </FlowField>
+            <FlowField label="Private Key (Optional)"><Textarea value={sshKey} onChange={(e) => setSshKey(e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" rows={3} className={FLOW_TEXTAREA} /></FlowField>
+            {sshKey.trim() && <FlowField label="Key Passphrase (Optional)"><Input type="password" showPasswordToggle value={sshPassphrase} onChange={(e) => setSshPassphrase(e.target.value)} autoComplete="off" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} /></FlowField>}
+            <div className={cn(NB_SCOPE, 'mt-1 flex flex-col gap-1')}>
+              <Button type="submit" variant="primary" size="sm" className={FLOW_BUTTON}><Terminal size={17} /> Connect</Button>
+              <Button variant="default-outline" size="sm" className={FLOW_QUIET} onClick={reset}>Cancel</Button>
             </div>
           </form>
         )}
@@ -730,14 +734,14 @@ function OpenBrowsers({ clipboard }: { clipboard: boolean }) {
                   {ending ? 'Closing…' : s.state === 'active' ? 'Open in another window.' : `Disconnected. ${left === null ? 'It keeps running for a while.' : `${closesIn(left)}.`}`}
                 </p>
               </div>
-              {ending ? <Loader2 size={16} className="ml-auto shrink-0 animate-spin text-netbird" aria-hidden /> : <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                <Button size="sm" variant="primary" disabled={!!busy} onClick={() => { void resume(s.sessionId); }}>
+              {ending ? <Loader2 size={16} className="ml-auto shrink-0 animate-spin text-netbird" aria-hidden /> : <div className={cn(NB_SCOPE, 'ml-auto flex shrink-0 items-center gap-1.5')}>
+                <Button size="xs" variant="primary" disabled={!!busy} onClick={() => { void resume(s.sessionId); }}>
                   {busy === s.sessionId ? <Loader2 size={14} className="animate-spin" /> : null}
                   {s.state === 'active' ? 'Open Here' : 'Resume'}
                 </Button>
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => { void close(s.sessionId); }}
+                <Button size="xs" variant="default-outline" disabled={!!busy} onClick={() => { void close(s.sessionId); }}
                   title="Close Browser" aria-label={closingId === s.sessionId ? 'Closing The Browser' : 'Close Browser'}
-                  className="w-8 px-0! text-nb-gray-500 hover:text-red-600 dark:text-nb-gray-400 dark:hover:text-red-400">
+                  className="w-8 px-0! hover:text-red-600! dark:hover:text-red-400!">
                   {closingId === s.sessionId ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                 </Button>
               </div>}
