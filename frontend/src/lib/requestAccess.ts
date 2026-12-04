@@ -71,10 +71,6 @@ export function durationDiffers(r: AccessRequest): boolean {
 
 export const REQUEST_STATUSES: AccessRequestStatus[] = ['pending', 'approved', 'denied', 'cancelled', 'expired'];
 
-export function newestFirst(requests: AccessRequest[]): AccessRequest[] {
-  return [...requests].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-}
-
 export function peerLabel(p: Pick<Peer, 'name' | 'dns_label' | 'id'>): string {
   return p.name || p.dns_label || p.id;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ChevronUp, KeyRound, MonitorSmartphone, X } from 'lucide-react';
 import { useMyAccessRequests, usePeers } from '@/lib/queries';
@@ -14,7 +14,7 @@ import { FLOW_BUTTON, FlowCard, FlowTile } from '@/components/remote/flow';
 import { DEFAULT_DURATION, type DurationState } from '@/lib/duration';
 import { formatMaybeDate } from '@/lib/logfmt';
 import {
-  droppedCount, durationDiffers, durationLabel, hasPendingBypass, newestFirst, ownDevices, peerLabel, presetTargetFromParams,
+  droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, peerLabel, presetTargetFromParams,
   proposedMinutes, REQUEST_STATUSES, shownTargets, splitBlockedDevices, submitOutcomeMessage,
 } from '@/lib/requestAccess';
 import { ucLabel } from '@/lib/str';
@@ -63,7 +63,7 @@ export default function RequestAccess() {
     return () => clearTimeout(timer);
   }, [outcome]);
 
-  const requests = useMemo(() => newestFirst(mine || []), [mine]);
+  const requests = mine ?? [];
   const myDevices = useMemo(
     () => ownDevices(peers || [], viewer.email, !restricted || can('peers.all') || can('networks.manage')),
     [peers, viewer.email, restricted, can],
@@ -72,8 +72,7 @@ export default function RequestAccess() {
   const bypassed = useMemo(() => myDevices.filter((p) => p.force_approved), [myDevices]);
   const isRequested = (peerId: string) => hasPendingBypass(requests, peerId);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     if (!targets.length) { setError('Add at least one thing to request.'); return; }
     if (!reason.trim()) { setError('Please add a reason for this request.'); return; }
     setError('');
@@ -130,9 +129,7 @@ export default function RequestAccess() {
                   {showStale ? <ChevronUp size={13} className="shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
                   {blocked.stale.length} blocked device{blocked.stale.length === 1 ? '' : 's'} with no recent connection attempt
                 </button>
-                {showStale
-                  ? <div className="mt-2 flex flex-col gap-2.5">{blocked.stale.map(blockedRow)}</div>
-                  : <p className="mt-1 text-[0.72rem] text-nb-gray-500">Probably powered off or unused - a device moves back up here the moment it tries to connect.</p>}
+                {showStale && <div className="mt-2 flex flex-col gap-2.5">{blocked.stale.map(blockedRow)}</div>}
               </div>
             )}
             {bypassed.map((p) => (
@@ -148,7 +145,7 @@ export default function RequestAccess() {
           </div>
         )}
 
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           <Field label="What Do You Need Access To?" hint="Start typing - pick one or more resources, networks or access profiles.">
             <TargetSearch chosen={targets} onPick={(t) => setTargets((prev) => [...prev, t])} />
             {targets.length > 0 && (
@@ -179,10 +176,10 @@ export default function RequestAccess() {
               <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> {outcome}
             </p>
           )}
-          <Button type="submit" variant="primary" className={FLOW_BUTTON} disabled={create.isPending || !targets.length || !reason.trim()}>
+          <Button variant="primary" onClick={submit} className={FLOW_BUTTON} disabled={create.isPending || !targets.length || !reason.trim()}>
             <KeyRound size={17} /> {create.isPending ? 'Submitting...' : 'Submit Request'}
           </Button>
-        </form>
+        </div>
 
         <div className="mt-6 border-t border-nb-gray-100 dark:border-nb-gray-900 pt-5">
           <div className="mb-2 flex items-center justify-between gap-3">

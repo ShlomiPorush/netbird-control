@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { durationPayload, splitMinutes } from '../src/lib/duration.ts';
 import {
-  droppedCount, durationDiffers, durationLabel, hasPendingBypass, newestFirst, ownDevices, presetTargetFromParams,
+  droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, presetTargetFromParams,
   proposedMinutes, requestAccessLink, shownTargets, splitBlockedDevices, submitOutcomeMessage,
 } from '../src/lib/requestAccess.ts';
 import type { AccessRequest, GrantTarget, Peer } from '../src/lib/types.ts';
@@ -79,12 +79,6 @@ test('the duration shows the granted time once approved', () => {
   const unlimited = request({ status: 'approved', requestedMinutes: 60, approvedMinutes: 0 });
   assert.equal(durationLabel(unlimited), 'Unlimited');
   assert.equal(durationLabel(request({ requestedMinutes: 0 })), '-');
-});
-
-test('requests list newest first', () => {
-  const older = request({ id: 1, createdAt: '2026-12-01T10:00:00Z' });
-  const newer = request({ id: 2, createdAt: '2026-12-03T10:00:00Z' });
-  assert.deepEqual(newestFirst([older, newer]).map((r) => r.id), [2, 1]);
 });
 
 test('viewers who see every peer only get the devices they own', () => {

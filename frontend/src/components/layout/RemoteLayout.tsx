@@ -7,8 +7,6 @@ import { AccountMenu } from './TopBar';
 import { useTenantFallback } from './tenant';
 import { useAppShell } from './useAppShell';
 
-/** The Remote Access shell: a page of its own, without the portal's sidebar and top bar. Only the
- * way back to the portal, the theme switch and the account menu stay, above one centered card. */
 export function RemoteLayout() {
   const appName = useAppShell()?.appName || 'NetBird Control';
   const { effective, toggle } = useTheme();
@@ -16,7 +14,6 @@ export function RemoteLayout() {
 
   return (
     <div className="relative isolate flex min-h-screen flex-col bg-nb-gray-50 dark:bg-nb-gray-960">
-      {/* A soft brand glow behind the card. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[28rem] bg-[radial-gradient(56rem_26rem_at_50%_-5rem,rgba(246,131,48,0.16),transparent_70%)] dark:bg-[radial-gradient(56rem_26rem_at_50%_-5rem,rgba(246,131,48,0.12),transparent_70%)]" />
 
       <header className="flex items-center justify-between gap-3 px-3 py-3 sm:px-5">
