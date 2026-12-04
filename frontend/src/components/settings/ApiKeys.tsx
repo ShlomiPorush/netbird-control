@@ -30,7 +30,7 @@ export function ApiKeys() {
   const create = useMutation({
     mutationFn: (d: KeyDraft) => apiKeysApi.create({ name: d.name.trim(), scopes: d.scopes, allowedIps: d.allowedIps, expiresAt: expiryToSend(d) }),
     gcTime: 0,
-    onSettled: () => qc.invalidateQueries({ queryKey: ['api-keys'] }),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['api-keys'] }); },
   });
   const revoke = useMutation({
     mutationFn: (id: number) => apiKeysApi.revoke(id),

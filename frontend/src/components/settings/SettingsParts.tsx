@@ -31,6 +31,7 @@ export function SettingsModal({ title, description, icon, busy = false, onClose,
     <Modal open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <ModalContent
         maxWidthClass={maxWidthClass}
+        showClose={!busy}
         data-testid={testId}
         onInteractOutside={keepOnOutsideClick ? (e) => e.preventDefault() : undefined}
         onCloseAutoFocus={(e) => {
