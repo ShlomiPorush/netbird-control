@@ -1,11 +1,10 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import { Checkbox } from "@nb/components/Checkbox";
 import { CommandItem } from "@nb/components/Command";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
 import { ScrollArea } from "@nb/components/ScrollArea";
 import GroupBadge from "@nb/components/ui/GroupBadge";
-import { useSearch } from "@nb/hooks/useSearch";
 import useSortedDropdownOptions from "@nb/hooks/useSortedDropdownOptions";
 import { cn } from "@nb/utils/helpers";
 import { Command, CommandGroup, CommandInput, CommandList } from "cmdk";
@@ -78,10 +77,13 @@ export function PeerGroupSelector({
     open,
   );
 
-  const [filteredGroups, search, setSearch] = useSearch(
-    sortedDropdownOptions,
-    groupsSearchPredicate,
-    { filter: true, debounce: 150 },
+  const [search, setSearch] = useState("");
+  const filteredGroups = useMemo(
+    () =>
+      search
+        ? sortedDropdownOptions.filter((g) => groupsSearchPredicate(g, search))
+        : sortedDropdownOptions,
+    [sortedDropdownOptions, search],
   );
 
   const toggleGroup = (option: Group) => {
@@ -255,7 +257,7 @@ export function PeerGroupSelector({
                               showResourceCounter={showResourceCounter}
                             />
                           )}
-                          <Checkbox checked={isSelected} />
+                          <Checkbox checked={isSelected} tabIndex={-1} aria-hidden className={"pointer-events-none"} />
                         </div>
                       </div>
                     </CommandItem>
