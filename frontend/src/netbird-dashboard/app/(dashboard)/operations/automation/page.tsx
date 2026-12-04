@@ -1,6 +1,13 @@
-import { LegacyOpsPage } from '@/components/operations/OpsParts';
-import Automation from '@/pages/Automation';
+import { AutomationTable } from '@/components/operations/AutomationTable';
+import { OpsPageHeader } from '@/components/operations/OpsParts';
 
 export default function AutomationPage() {
-  return <LegacyOpsPage title="Automation"><Automation /></LegacyOpsPage>;
+  return (
+    <>
+      <OpsPageHeader title="Automation">
+        Connect an external HTTP API that returns IP addresses and auto-provision NetBird resources from it - on a schedule or on demand.
+      </OpsPageHeader>
+      <AutomationTable />
+    </>
+  );
 }
