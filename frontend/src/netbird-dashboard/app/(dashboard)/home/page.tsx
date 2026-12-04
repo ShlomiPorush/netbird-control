@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle, Clock, ExternalLinkIcon, Inbox, KeyRound, Layers3, MonitorSmartphone, Network as NetworkIcon,
@@ -114,9 +114,11 @@ function IngestionRows({ attention }: { attention: ReturnType<typeof useIngestio
   );
 }
 
-function RecentChange({ ev }: { ev: AuditEvent }) {
+type NetName = (action: string, target?: string) => string;
+
+function RecentChange({ ev, netName }: { ev: AuditEvent; netName: NetName }) {
   const actor = ev.actor_name || ev.actor_email || 'Unknown';
-  const target = ev.target;
+  const target = netName(ev.action, ev.target);
   return (
     <ActivityEntryRow
       testId="home-change"
@@ -166,6 +168,11 @@ function AdminHome() {
   const conflicts = useResourceConflicts().data?.conflicts || [];
   const nbNotices = useDiagNotices().data?.notices || [];
   const ingestion = useIngestionAttention(tenantAdmin);
+
+  const netName = useMemo<NetName>(() => {
+    const names = new Map((networks || []).map((n) => [n.id, n.name || n.id]));
+    return (action, target) => (target && action.startsWith('network.') && names.has(target) ? names.get(target)! : (target || ''));
+  }, [networks]);
 
   const online = peers.filter((p) => p.connected).length;
   const servers = peers.filter((p) => p.kind === 'server');
@@ -337,7 +344,7 @@ function AdminHome() {
               <EmptyLine>No changes recorded yet.</EmptyLine>
             ) : (
               <div className="pt-2 [&>*:last-child]:pb-0">
-                {audit.map((ev) => <RecentChange key={ev.id} ev={ev} />)}
+                {audit.map((ev) => <RecentChange key={ev.id} ev={ev} netName={netName} />)}
               </div>
             )}
           </HomePanel>
