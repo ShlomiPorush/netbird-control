@@ -17,7 +17,8 @@ export function ClusterCards({ table }: { table: Table<ProxyCluster> }) {
       {table.getRowModel().rows.map(({ original: c }) => (
         <div key={c.id || c.address} data-row-id={c.id} className={cardClass}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <CircleIcon size={8} active={c.online} inactiveDot="gray" className="shrink-0" />
+            <CircleIcon size={8} active={c.online} className="shrink-0" />
+            <span className="sr-only">{c.online ? 'Online' : 'Offline'}</span>
             <span className="min-w-0 flex-1 break-all text-sm font-medium text-nb-gray-100">{c.address || '-'}</span>
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

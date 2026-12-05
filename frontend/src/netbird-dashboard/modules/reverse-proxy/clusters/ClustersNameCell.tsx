@@ -18,6 +18,7 @@ export default function ClustersNameCell({ cluster }: Readonly<Props>) {
         inactiveDot={"gray"}
         className={"shrink-0"}
       />
+      <span className={"sr-only"}>{cluster.online ? "Online" : "Offline"}</span>
       <CopyToClipboardText
         message={`${cluster.address} has been copied to clipboard`}
         className={"min-w-0"}

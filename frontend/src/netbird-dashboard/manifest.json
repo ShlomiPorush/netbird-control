@@ -217,7 +217,7 @@
     "src/layouts/Header.tsx": "2026-12-02",
     "src/layouts/Navigation.tsx": "2026-12-01",
     "src/layouts/PageContainer.tsx": "2026-12-01",
-    "src/modules/access-control/AccessControlModal.tsx": "2026-12-02",
+    "src/modules/access-control/AccessControlModal.tsx": "2026-12-05",
     "src/modules/access-control/table/AccessControlActionCell.tsx": "2026-12-02",
     "src/modules/access-control/table/AccessControlDestinationsCell.tsx": "2026-12-02",
     "src/modules/access-control/table/AccessControlDirectionCell.tsx": "2026-12-02",
