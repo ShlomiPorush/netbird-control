@@ -224,7 +224,7 @@ export function PeerGroupSelector({
                       }}
                       onClick={(e) => e.preventDefault()}
                     >
-                      <div className={"flex items-center gap-2 w-0 flex-1 min-w-0"}>
+                      <div className={"flex items-center gap-2 w-0 flex-1 min-w-[40%]"}>
                         <GroupBadge group={option} className={"h-7 max-w-full"} />
                       </div>
 
