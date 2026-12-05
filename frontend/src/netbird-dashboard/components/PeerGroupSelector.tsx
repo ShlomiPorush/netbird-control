@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-04. See NOTICE.md.
+// Modified by netbird-control on 2026-12-05. See NOTICE.md.
 import { CommandItem } from "@nb/components/Command";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
@@ -159,7 +159,7 @@ export function PeerGroupSelector({
         )}
       </PopoverTrigger>
       <PopoverContent
-        className="w-full p-0 shadow-sm dark:shadow-nb-gray-950"
+        className="w-full max-w-[calc(100vw-2rem)] p-0 shadow-sm dark:shadow-nb-gray-950"
         style={{
           width: popoverWidth === "auto" ? width : popoverWidth,
         }}

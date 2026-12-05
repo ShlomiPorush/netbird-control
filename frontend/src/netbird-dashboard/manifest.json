@@ -119,7 +119,7 @@
     "src/components/ListItem.tsx": "2026-12-01",
     "src/components/NoPeersGettingStarted.tsx": "2026-12-01",
     "src/components/Paragraph.tsx": "2026-12-01",
-    "src/components/PeerGroupSelector.tsx": "2026-12-03",
+    "src/components/PeerGroupSelector.tsx": "2026-12-05",
     "src/components/PeerSelector.tsx": "2026-12-02",
     "src/components/PinCodeInput.tsx": "2026-12-02",
     "src/components/Popover.tsx": "2026-12-01",
