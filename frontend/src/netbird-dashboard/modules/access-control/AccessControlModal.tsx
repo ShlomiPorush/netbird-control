@@ -416,7 +416,7 @@ export function AccessControlModalContent({
                   </Label>
                   <PeerGroupSelector
                     data-testid={"source-group-selector"}
-                    popoverWidth={"auto"}
+                    popoverWidth={500}
                     placeholder={"Select source(s)..."}
                     showResourceCounter={false}
                     groups={groupOptions}
@@ -478,7 +478,7 @@ export function AccessControlModalContent({
                   ) : (
                     <PeerGroupSelector
                       data-testid={"destination-group-selector"}
-                      popoverWidth={"auto"}
+                      popoverWidth={500}
                       placeholder={"Select destination(s)..."}
                       showResourceCounter={true}
                       groups={groupOptions}

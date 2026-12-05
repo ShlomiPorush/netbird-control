@@ -758,6 +758,9 @@ async function getReverseProxyStatus() {
             online: !!c.online,
             connectedProxies: c.connected_proxies || 0,
             private: !!c.private,
+            supportsCustomPorts: !!c.supports_custom_ports,
+            requireSubdomain: !!c.require_subdomain,
+            supportsCrowdsec: !!c.supports_crowdsec,
             services: services.filter(s => s && s.proxy_cluster === c.address).length,
         }));
     }

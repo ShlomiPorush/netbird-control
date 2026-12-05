@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
 const proxyReads = () => st.reads.filter((r) => r.includes('/reverse-proxies/'));
 const json = (status, body) => ({ status, raw: JSON.stringify(body) });
 const service = { id: 'svc-1', name: 'App', domain: 'app.example.com', proxy_cluster: 'eu.proxy', targets: [] };
-const cluster = { id: 'c1', address: 'eu.proxy', type: 'account', online: true, connected_proxies: 2 };
+const cluster = { id: 'c1', address: 'eu.proxy', type: 'account', online: true, connected_proxies: 2, supports_crowdsec: true };
 const answer = (main, t1 = {}) => {
     let clock = 0;
     nb._setNetbirdTimingForTests({ sleep: async (ms) => { clock += ms; }, now: () => clock });
@@ -83,6 +83,7 @@ test('a services answer of JSON null is a confirmed empty list', async () => {
     assert.equal('readError' in status, false);
     assert.deepEqual(status.services, []);
     assert.deepEqual(status.clusters.map((c) => [c.address, c.services, c.connectedProxies]), [['eu.proxy', 0, 2]]);
+    assert.deepEqual(status.clusters.map((c) => [c.supportsCustomPorts, c.requireSubdomain, c.supportsCrowdsec, c.private]), [[false, false, true, false]]);
 });
 
 test('a read error is cached for 15 seconds and a confirmed answer for 60', async (t) => {
