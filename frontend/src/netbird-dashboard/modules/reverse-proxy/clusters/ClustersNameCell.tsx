@@ -1,5 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
-import Badge from "@nb/components/Badge";
+// Modified by netbird-control on 2026-12-05. See NOTICE.md.
 import CopyToClipboardText from "@nb/components/CopyToClipboardText";
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import CircleIcon from "@nb/assets/icons/CircleIcon";
@@ -16,9 +15,10 @@ export default function ClustersNameCell({ cluster }: Readonly<Props>) {
       <CircleIcon
         active={cluster.online}
         size={8}
-        inactiveDot={"red"}
+        inactiveDot={"gray"}
         className={"shrink-0"}
       />
+      <span className={"sr-only"}>{cluster.online ? "Online" : "Offline"}</span>
       <CopyToClipboardText
         message={`${cluster.address} has been copied to clipboard`}
         className={"min-w-0"}
@@ -30,11 +30,6 @@ export default function ClustersNameCell({ cluster }: Readonly<Props>) {
         />
       </CopyToClipboardText>
       <ClusterTypeIndicator cluster={cluster} />
-      {cluster.private && (
-        <Badge variant={"netbird"} size={"xs"} className={"shrink-0"}>
-          Private
-        </Badge>
-      )}
     </div>
   );
 }

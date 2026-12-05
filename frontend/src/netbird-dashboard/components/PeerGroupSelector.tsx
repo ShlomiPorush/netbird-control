@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-04. See NOTICE.md.
+// Modified by netbird-control on 2026-12-05. See NOTICE.md.
 import { CommandItem } from "@nb/components/Command";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
@@ -159,7 +159,7 @@ export function PeerGroupSelector({
         )}
       </PopoverTrigger>
       <PopoverContent
-        className="w-full p-0 shadow-sm dark:shadow-nb-gray-950"
+        className="w-full max-w-[calc(100vw-2rem)] p-0 shadow-sm dark:shadow-nb-gray-950"
         style={{
           width: popoverWidth === "auto" ? width : popoverWidth,
         }}
@@ -224,11 +224,11 @@ export function PeerGroupSelector({
                       }}
                       onClick={(e) => e.preventDefault()}
                     >
-                      <div className={"flex items-center gap-2 min-w-0"}>
-                        <GroupBadge group={option} className={"h-7"} />
+                      <div className={"flex items-center gap-2 w-0 flex-1 min-w-[40%]"}>
+                        <GroupBadge group={option} className={"h-7 max-w-full"} />
                       </div>
 
-                      <div className={"flex items-center gap-4"}>
+                      <div className={"flex flex-wrap items-center justify-end gap-x-4 gap-y-1"}>
                         {showResourceCounter && (
                           <ResourcesCounter group={option} />
                         )}

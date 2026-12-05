@@ -440,7 +440,7 @@ export function defaultBaseDomain(domains: ProxyDomain[], preferred: string | un
 export function serviceClusters(clusters: ProxyCluster[], cluster: string): ProxyCluster[] {
   if (!cluster) return clusters;
   const own = clusters.filter((c) => c.address === cluster);
-  return own.length ? own : [{ id: cluster, address: cluster, type: '', online: true, connectedProxies: 0, private: true, services: 0 }];
+  return own.length ? own : [{ id: cluster, address: cluster, type: '', online: true, connectedProxies: 0, private: true, supportsCustomPorts: false, requireSubdomain: false, supportsCrowdsec: false, services: 0 }];
 }
 
 export interface NamedGroup { id: string; name: string }

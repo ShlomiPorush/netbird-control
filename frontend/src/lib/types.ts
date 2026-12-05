@@ -743,6 +743,9 @@ export interface ProxyCluster {
   online: boolean;
   connectedProxies: number;
   private: boolean;
+  supportsCustomPorts: boolean;
+  requireSubdomain: boolean;
+  supportsCrowdsec: boolean;
   services: number;
 }
 export interface ProxyService {
