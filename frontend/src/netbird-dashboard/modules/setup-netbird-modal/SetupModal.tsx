@@ -1,11 +1,11 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 "use client";
 
 import Button from "@nb/components/Button";
 import Code from "@nb/components/Code";
 import { HelpTooltip } from "@nb/components/HelpTooltip";
 import InlineLink from "@nb/components/InlineLink";
-import { ModalContent, ModalFooter } from "@nb/components/modal/Modal";
+import { ModalContent, ModalFooter, ModalHeading } from "@nb/components/modal/Modal";
 import Paragraph from "@nb/components/Paragraph";
 import SmallParagraph from "@nb/components/SmallParagraph";
 import { Tabs, TabsList, TabsTrigger } from "@nb/components/Tabs";
@@ -28,7 +28,7 @@ import ShellIcon from "@nb/assets/icons/ShellIcon";
 import WindowsIcon from "@nb/assets/icons/WindowsIcon";
 import useOperatingSystem from "@nb/hooks/useOperatingSystem";
 import { OperatingSystem } from "@nb/interfaces/OperatingSystem";
-import { copyText } from "@/components/ui/CopyButton";
+import { copyText } from "@/lib/copyText";
 import { useCreateSetupKey } from "@/lib/mutations";
 import type { SetupKeyResult } from "@/lib/types";
 import AndroidTab from "@nb/modules/setup-netbird-modal/AndroidTab";
@@ -175,14 +175,16 @@ export function SetupModalContent({
     <>
       {header && (
         <div className={"text-center pb-5 pt-4 px-8"}>
-          <h2
-            className={cn(
-              "max-w-lg mx-auto",
-              setupKey ? "text-2xl" : "text-3xl",
-            )}
-          >
-            {titleMessage}
-          </h2>
+          <ModalHeading>
+            <h2
+              className={cn(
+                "max-w-lg mx-auto",
+                setupKey ? "text-2xl" : "text-3xl",
+              )}
+            >
+              {titleMessage}
+            </h2>
+          </ModalHeading>
           <Paragraph
             className={cn(
               "mx-auto mt-3",

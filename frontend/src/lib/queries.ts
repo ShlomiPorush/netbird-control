@@ -22,6 +22,9 @@ export type LogParams = {
   category?: string;
   sort?: string;
   dir?: string;
+  pair_source?: string;
+  pair_destination?: string;
+  summary_scope?: string;
 };
 
 const REFRESH_MS = 10_000;
@@ -546,8 +549,8 @@ export function useUserDetail(id: string | undefined) {
   });
 }
 
-export function useNetworks() {
-  return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks') });
+export function useNetworks(enabled = true) {
+  return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks'), enabled });
 }
 
 export function useNetworkDetail(id: string | undefined, { fresh = false } = {}) {

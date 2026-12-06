@@ -30,7 +30,7 @@ import type {
   ResourceRowActions,
 } from "@/components/networks/resourceActions";
 import { POLICIES_NOT_LOADED } from "@/components/networks/stagedPolicies";
-import { AddFromNetworkModal } from "@/components/settings/Blocklist";
+import { AddFromNetworkModal } from "@/components/operations/AddFromNetworkModal";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { bulkDeleteMessage } from "@/lib/bulkDelete";
 import {

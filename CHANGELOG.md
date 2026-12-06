@@ -22,6 +22,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   Events API pull shows on the same places. Before, a proxy that redirected the webhook stopped all
   events for hours while the page still said **Active** and System Health said **All Healthy**.
 
+### Removed
+- **Images no longer carry the `netbird-control.compose-sha256` label.** The
+  `netbird-control.rollout-from` label stays.
+
 ### Fixed
 - **Emails stay left to right in a right-to-left mail client.** Outlook on the web with a Hebrew
   interface showed them right to left, with labels on the wrong side and full stops at the start of

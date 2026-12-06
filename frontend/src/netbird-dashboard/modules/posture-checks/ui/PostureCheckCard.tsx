@@ -1,5 +1,5 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
-import { Modal, ModalContent } from "@nb/components/modal/Modal";
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
+import { Modal, ModalContent, ModalHeading } from "@nb/components/modal/Modal";
 import { IconCircleFilled } from "@tabler/icons-react";
 import { cn } from "@nb/utils/helpers";
 import { ScaleIcon } from "lucide-react";
@@ -150,7 +150,9 @@ export const PostureCheckCard = ({
             </div>
             <div className={"pr-10 min-w-0"}>
               <div className={"text-sm font-medium flex gap-2 items-center"}>
-                {title}
+                <ModalHeading>
+                  <span>{title}</span>
+                </ModalHeading>
                 {license && licenseToolTip}
               </div>
               <div className={"text-xs mt-0.5 text-nb-gray-300"}>

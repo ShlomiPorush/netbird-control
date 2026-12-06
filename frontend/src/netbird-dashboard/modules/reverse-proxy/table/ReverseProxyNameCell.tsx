@@ -1,7 +1,6 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-05. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
 import { ChevronDown, ChevronRightIcon } from "lucide-react";
-import Badge from "@nb/components/Badge";
 import ExternalLinkText from "@nb/components/ExternalLinkText";
 import CopyToClipboardText from "@nb/components/CopyToClipboardText";
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
@@ -18,18 +17,6 @@ type Props = {
 
 export const hasExpandableTargets = (reverseProxy: ProxyService) =>
   !isL4Service(reverseProxy) && (reverseProxy.targetsDetail?.length ?? 0) > 0;
-
-export const pathOverrideCount = (reverseProxy: ProxyService) =>
-  (reverseProxy.targetsDetail ?? []).filter((t) => t.accessAction).length;
-
-export function PathOverrideBadge({ count }: { count: number }) {
-  if (count < 1) return null;
-  return (
-    <Badge variant={"netbird"} size={"xs"} className={"shrink-0"}>
-      {count} Path Override{count === 1 ? "" : "s"}
-    </Badge>
-  );
-}
 
 export default function ReverseProxyNameCell({
   reverseProxy,
@@ -127,7 +114,6 @@ export default function ReverseProxyNameCell({
               clusters={clusters}
               compact={true}
             />
-            <PathOverrideBadge count={pathOverrideCount(reverseProxy)} />
           </div>
         </div>
       </div>

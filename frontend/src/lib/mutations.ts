@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -252,6 +252,7 @@ export function useRunAutomation() {
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: ['automations'] });
       qc.invalidateQueries({ queryKey: ['automation-runs', id] });
+      qc.invalidateQueries({ queryKey: ['automation-managed', id] });
       qc.invalidateQueries({ queryKey: ['network-detail'] });
     },
   });
@@ -268,6 +269,7 @@ export function useRepairAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<{ removed: number }>(`/api/automations/${id}/repair`),
+    networkMode: 'always',
     onSuccess: (_d, id) => qc.invalidateQueries({ queryKey: ['automation-managed', id] }),
   });
 }
@@ -276,6 +278,7 @@ export function useForgetAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<{ forgotten: number }>(`/api/automations/${id}/forget`),
+    networkMode: 'always',
     onSuccess: (_d, id) => qc.invalidateQueries({ queryKey: ['automation-managed', id] }),
   });
 }
@@ -553,9 +556,14 @@ export function useBulkTagPeers() {
   });
 }
 
+export const RECERT_DECIDE_KEY = ['recert-decide'];
+export const RECERT_CANCEL_KEY = ['recert-cancel'];
+export const RECERT_START_KEY = ['recert-start'];
+
 export function useStartRecert() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_START_KEY,
     mutationFn: () => api.post('/api/recertification/start', {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['recertification'] }),
   });
@@ -563,18 +571,23 @@ export function useStartRecert() {
 export function useCancelRecert() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_CANCEL_KEY,
     mutationFn: () => api.post('/api/recertification/cancel', {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['recertification'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['recert-rounds'] });
+      return qc.invalidateQueries({ queryKey: ['recertification'] });
+    },
   });
 }
 export function useDecideRecertItem() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_DECIDE_KEY,
     mutationFn: ({ id, decision }: { id: number; decision: 'keep' | 'revoke' }) =>
       api.post(`/api/recertification/items/${id}/${decision}`, {}),
     onSuccess: (_r, vars) => {
       qc.invalidateQueries({ queryKey: ['recertification'] });
-      // A revoke performs the actual removal, so the affected caches are invalidated too.
+      qc.invalidateQueries({ queryKey: ['recert-rounds'] });
       if (vars.decision === 'revoke') {
         qc.invalidateQueries({ queryKey: ['peers'] });
         qc.invalidateQueries({ queryKey: ['feature-permissions'] });
@@ -1002,14 +1015,9 @@ export function useSetCleanupIgnore() {
   });
 }
 
-// ─── MSP tenants ───
 export function useSaveTenant() {
   const qc = useQueryClient();
   return useMutation({
-    // Create returns { id, status, dnsChallenge, setup } - the caller opens the TXT modal when
-    // a challenge comes back and warns when a requested setup step failed. Update returns { ok }
-    // (id/dnsChallenge/setup absent). `payload.setup` (create only) toggles the initial-setup steps;
-    // response `setup` reports each: null = skipped/not requested, true/false = attempted result.
     mutationFn: ({ id, payload }: { id?: string; payload: { name: string; domain?: string; groups: { id: string; role: string }[]; setup?: { seed: boolean; provision: boolean; notifications: boolean; events: boolean } } }): Promise<{ ok?: boolean; id?: string; status?: string; dnsChallenge?: string; setup?: { provisioned: boolean | null; seeded: boolean | null; notifications: boolean | null; events: boolean | null } }> =>
       id
         ? api.put(`/api/msp/tenants/${encodeURIComponent(id)}`, payload)
@@ -1032,15 +1040,13 @@ export function useSetProvisioningToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-status'] }),
   });
 }
-// Provision (or rotate) a tenant's managed service user + token.
 export function useProvisionTenant() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post<{ serviceUser: string; expiresAt: string }>(`/api/msp/tenants/${encodeURIComponent(id)}/provision`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// Write-only; an empty string clears it.
 export function useSetTenantToken() {
   const qc = useQueryClient();
   return useMutation({
@@ -1049,18 +1055,23 @@ export function useSetTenantToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// REAL BILLING ACTION: subscribe a tenant to a paid plan, billed to the MSP account. The server
-// picks POST (free/trial) or PUT (already paying) against NetBird itself.
-export function useChangeTenantPlan() {
+export const tenantPlanMutationKey = (tenantId: string) => ['tenant-plan', tenantId];
+
+export function useChangeTenantPlan(tenantId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, priceId }: { id: string; priceId: string }) =>
-      api.post(`/api/msp/tenants/${encodeURIComponent(id)}/subscription`, { priceId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
+    mutationKey: tenantPlanMutationKey(tenantId),
+    mutationFn: (plan: MspBillingPlan) =>
+      api.post(`/api/msp/tenants/${encodeURIComponent(tenantId)}/subscription`, { priceId: plan.priceId }),
+    onSuccess: async (_data, plan) => {
+      await qc.cancelQueries({ queryKey: ['msp-tenants'] });
+      qc.setQueryData<MspTenant[]>(['msp-tenants'], (rows) =>
+        rows?.map((t) => (t.id === tenantId ? { ...t, plan: { tier: plan.tier, remainingTrialDays: null } } : t)),
+      );
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// Settings Sync: REPLACE this tenant's Event Filtering + Blocklist + Data Retention with main's
-// current config (webhook tokens are NOT touched). The caller refetches the drift afterwards.
 export function useApplyTenantDefaults() {
   const qc = useQueryClient();
   return useMutation({
@@ -1087,15 +1098,16 @@ export function useSaveNetbirdSettings() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['netbird-settings'] }),
   });
 }
-// ── Weekly MSP digest (admin, main only) ──
 export function useSaveMspDigest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: MspDigestConfig) => api.put('/api/msp-digest', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-digest'] }),
+    mutationFn: (payload: MspDigestConfig) => api.put<MspDigestConfig>('/api/msp-digest', payload),
+    onSuccess: async (cfg) => {
+      await qc.cancelQueries({ queryKey: ['msp-digest'] });
+      qc.setQueryData(['msp-digest'], cfg);
+    },
   });
 }
-// Skips the schedule.
 export function useSendMspDigest() {
   return useMutation({
     mutationFn: () => api.post<MspDigestSendResult>('/api/msp-digest/send', {}),

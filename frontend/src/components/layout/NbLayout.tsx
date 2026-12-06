@@ -13,6 +13,7 @@ import PeerIcon from '@nb/assets/icons/PeerIcon';
 import ReverseProxyIcon from '@nb/assets/icons/ReverseProxyIcon';
 import SettingsIcon from '@nb/assets/icons/SettingsIcon';
 import TeamIcon from '@nb/assets/icons/TeamIcon';
+import TrafficEventsIcon from '@nb/assets/icons/TrafficEventsIcon';
 import Badge from '@nb/components/Badge';
 import Button from '@nb/components/Button';
 import SidebarItem from '@nb/components/SidebarItem';
@@ -25,7 +26,7 @@ import ApplicationProvider from '@nb/contexts/ApplicationProvider';
 import Header from '@nb/layouts/Header';
 import Navigation from '@nb/layouts/Navigation';
 import PageContainer from '@nb/layouts/PageContainer';
-import { TopProgress } from '@/components/ui';
+import { TopProgress } from '@/components/common/TopProgress';
 import { switchAccount } from '@/lib/api';
 import { GlobalSearch } from './GlobalSearch';
 import { NbPortalContainerContext } from './nbPortal';
@@ -37,7 +38,8 @@ import { useAppShell } from './useAppShell';
 const MSP_ACCOUNT_ID = 'msp-account';
 
 const NETBIRD_NAV_ICONS: Record<string, ComponentType<IconProps>> = {
-  '/activity': ActivityIcon,
+  '/events/traffic': TrafficEventsIcon,
+  '/events/app-changes': ActivityIcon,
   '/peers': PeerIcon,
   '/users': TeamIcon,
   '/groups': GroupsIcon,
@@ -76,9 +78,11 @@ export default function NbLayout() {
                 <NavigationItems />
               </Navigation>
               <PageContainer>
-                <Suspense fallback={<PageLoading />}>
-                  <Outlet />
-                </Suspense>
+                <main>
+                  <Suspense fallback={<PageLoading />}>
+                    <Outlet />
+                  </Suspense>
+                </main>
               </PageContainer>
             </div>
             {mobileNav.open && <MobileNavigation onClose={mobileNav.close} />}
@@ -106,7 +110,7 @@ function groupedItems(items: VisibleNavItem[]): NavigationEntry[] {
 }
 
 function NavigationItems() {
-  const sections = useNavSections('nb');
+  const sections = useNavSections();
   return sections.map((section) => (
     <SidebarItemGroup key={section.title ?? 'main'} label={section.title}>
       {groupedItems(section.items).map((entry) =>

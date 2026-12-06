@@ -102,7 +102,7 @@ const {
     getGroupRefMap, getUsageData, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 } = require('./lib/netbird');
 // The tenant scope of the CURRENT request for DB queries: '' = the main account. Every
@@ -1273,9 +1273,7 @@ async function tgResolveAnyId(id) {
     return null;
 }
 
-// Resolve a NetBird meta id (group_id / network_id / resource_id / peer_id / policy_id / user_id)
-// to a human name via the warm caches, so a notification names the thing instead of a hash.
-async function tgResolveIdName(key, id) {
+async function tgResolveIdName(key, id, lookupUser = resolveUser) {
     const v = String(id || '');
     if (!v) return '';
     try {
@@ -1284,25 +1282,21 @@ async function tgResolveIdName(key, id) {
         if (/resource/i.test(key)) { const u = await getUsageData(); const r = (u.resources || []).find(x => x.id === v); return (r && (r.name || r.address)) || ''; }
         if (/peer/i.test(key)) { const ps = await getAllPeers(); const p = (ps || []).find(x => x.id === v); return (p && (p.name || p.hostname)) || ''; }
         if (/policy/i.test(key)) { const u = await getUsageData(); const p = (u.policies || []).find(x => x.id === v); return (p && p.name) || ''; }
-        // Reverse-proxy (ingress) service ids: resolve via the cached cloud service list.
         if (/service|ingress/i.test(key)) { const st = await getReverseProxyStatus().catch(() => null); const s = st && (st.services || []).find(x => x.id === v); return (s && s.name) || ''; }
-        if (/user|account/i.test(key)) { const usr = await resolveUser(v); return (usr && (usr.display_name || usr.email)) || ''; }
-    } catch { /* fall through - the id will just be dropped */ }
-    // Deleted objects fall off the live caches - recover the name from stored event history.
+        if (/user|account/i.test(key)) { const usr = await lookupUser(v); return (usr && (usr.display_name || usr.email)) || ''; }
+    } catch { }
     return await tgNameFromHistory(v);
 }
 
-// Turn NetBird event meta into a human-friendly object: for each opaque `<x>_id` that has no
-// `<x>_name` sibling, resolve the id to a name. tgFormatFields then drops the leftover raw ids.
-async function tgEnrichNbMeta(meta) {
+async function tgEnrichNbMeta(meta, lookupUser) {
     if (!meta || typeof meta !== 'object') return meta;
     const out = { ...meta };
     for (const [k, v] of Object.entries(meta)) {
         if (!tgIsIdKey(k)) continue;
-        const base = k.replace(/[_\s]?id$/i, '');           // group_id → group, id → ''
+        const base = k.replace(/[_\s]?id$/i, '');
         const nameKey = base ? `${base}_name` : 'name';
-        if (out[nameKey]) continue;                          // already carries a name
-        const name = await tgResolveIdName(k, v);
+        if (out[nameKey]) continue;
+        const name = await tgResolveIdName(k, v, lookupUser);
         if (name) out[nameKey] = name;
     }
     return out;
@@ -2194,12 +2188,15 @@ async function exposeDockerService(cfg = {}, opts = {}) {
     }
 }
 
-// ─── MSP tenants (NetBird Cloud Managed Service Provider portal) ───
-// Same endpoints the official dashboard's Tenants section uses. Tenant CRUD is always a
-// MAIN-account operation; per-tenant usage/subscription pass the tenant id explicitly as
-// ?account= (exactly like upstream). Availability itself comes from getMspStatus().
-async function listMspTenants({ withUsage = true } = {}) {
-    const raw = await netbirdGet('/api/integrations/msp/tenants');
+async function readMspTenantList(strict) {
+    if (!strict) return netbirdGet('/api/integrations/msp/tenants');
+    if (!netbirdApiConfigured()) throw new Error('NetBird API is not configured');
+    const r = await netbirdReq('GET', '/api/integrations/msp/tenants');
+    if (!nbWriteOk(r) || !Array.isArray(r.body)) throw new Error(`NetBird did not return the tenant list (HTTP ${(r && r.status) || 0})`);
+    return r.body;
+}
+async function listMspTenants({ withUsage = true, strict = false } = {}) {
+    const raw = await readMspTenantList(strict);
     const tenants = (Array.isArray(raw) ? raw : []).filter(t => t && t.id).map(t => ({
         id: t.id,
         name: t.name || '',
@@ -2255,7 +2252,6 @@ async function listMspTenants({ withUsage = true } = {}) {
     return tenants;
 }
 
-// ── Tenant readiness + Fleet Report + Weekly MSP digest (all DB/settings, no per-tenant NetBird) ──
 // Semver helpers: parse "major.minor.patch" (a leading v and any pre-release suffix are ignored),
 // return null on anything unparseable. cmpSemver compares full triples (b may be null - any real
 // version wins); cmpSemverMinor compares major.minor ONLY, so patch-level lag never flags a client.
@@ -2301,12 +2297,8 @@ function tenantReadinessOf(t, settingsMap) {
     };
 }
 
-// GET /api/msp/fleet-report backing - a one-row-per-tenant management snapshot built ENTIRELY from
-// the app's own DB + settings. The tenant list comes from listMspTenants (withUsage:false → no
-// per-tenant billing calls); every metric below is read from the peers mirror, nb_notifications,
-// events/admin_events and the readiness settings - no per-tenant NetBird API calls.
-async function getFleetReport() {
-    const tenants = (await listMspTenants({ withUsage: false }))
+async function getFleetReport({ strict = false } = {}) {
+    const tenants = (await listMspTenants({ withUsage: false, strict }))
         .filter(t => String(t.status).toLowerCase() !== 'invited');
     const ids = tenants.map(t => t.id);
 
@@ -2451,9 +2443,6 @@ async function setMspDigestConfig(input) {
     await setSetting('msp_digest', JSON.stringify(cfg));
     return cfg;
 }
-// Build the fleet report and send a compact digest. `force` = the admin's "Send Now": skips the
-// enabled/schedule/daily gates but STILL stamps the daily marker, so today's scheduled tick won't
-// duplicate it. Runs from the main account (schedulers never enter tenant context) → main's Telegram.
 async function sendMspDigest({ force = false } = {}) {
     const cfg = await getMspDigestConfig();
     const now = await tzNowParts();
@@ -2462,8 +2451,11 @@ async function sendMspDigest({ force = false } = {}) {
         // AT-or-AFTER the configured hour on the configured day (see internalBackupTick).
         if (now.dow !== cfg.day || now.hour < cfg.hour) return { telegram: false, emails: 0 };
         const last = await getSetting('msp_digest_last').catch(() => '');
-        if (last === now.dateKey) return { telegram: false, emails: 0 }; // already sent today
+        if (last === now.dateKey) return { telegram: false, emails: 0 };
     }
+    const telegramOn = !!(cfg.telegram && getTelegramConfig().enabled);
+    const emailOn = !!(cfg.emails.length && getSmtpConfig().enabled);
+    if (!telegramOn && !emailOn) return { telegram: false, emails: 0 };
 
     const report = await getFleetReport();
     const tenants = report.tenants;
@@ -2509,11 +2501,11 @@ async function sendMspDigest({ force = false } = {}) {
         if (miss.length) html += `\n   ⚠️ missing: ${tgEsc(miss.join(', '))}`;
     }
     if (!tenants.length) html += `\n\n• none`;
-    const tgSent = cfg.telegram ? await sendTelegram('alerts', html).catch(() => null) : null;
+    const tgSent = telegramOn ? await sendTelegram('alerts', html).catch(() => null) : null;
 
     // Email (simple HTML table, via the existing mailer + its outbound logging).
     let emailsSent = 0;
-    if (cfg.emails.length && getSmtpConfig().enabled) {
+    if (emailOn) {
         const esc = htmlEsc;
         let body = `<p>${tenants.length} tenant(s) · generated ${esc(genLabel)}</p>`;
         body += `<p><b>Fleet totals:</b> ${totActiveUsers} active users · ${totBilledUsers} billed users · ${totPeers} peers · ${totIssues} known issue(s)</p>`;
@@ -2531,7 +2523,9 @@ async function sendMspDigest({ force = false } = {}) {
         const sent = await Promise.all(cfg.emails.map(to => sendMail({ to, subject: 'MSP Weekly Digest', html: mailLayout('MSP Weekly Digest', body), tag: 'msp-digest' }).catch(() => null)));
         emailsSent = sent.filter(r => r && r.ok).length;
     }
-    if (!tgSent && !emailsSent && ((cfg.telegram && getTelegramConfig().enabled) || (cfg.emails.length && getSmtpConfig().enabled))) throw new Error('The MSP digest reached no recipient. Check the Telegram and SMTP settings.');
+    if (!tgSent && !emailsSent) {
+        throw Object.assign(new Error('The MSP digest reached no recipient. Check the Telegram and SMTP settings.'), { code: 'digest_no_recipient' });
+    }
     console.log('[MspDigest] weekly digest sent');
     await setSetting('msp_digest_last', now.dateKey);
     return { telegram: !!tgSent, emails: emailsSent };
@@ -3290,95 +3284,93 @@ async function setMspProvisioningToken(token) {
     return { hasProvisioningToken: !!tok };
 }
 
-// Create (or reuse) a service user named like the APP inside the tenant, issue it a fresh
-// 365-day token, delete its older tokens, and store the token for routine tenant calls.
-// Idempotent - also serves rotation. Runs with the provisioning token + ?account=.
-async function provisionTenantServiceUser(tenantId) {
+const nbStatusOf = (r) => (r && r.refused ? `: ${r.error}` : `(HTTP ${(r && r.status) || 0})`);
+async function provisionTenantServiceUser(tenantId, { onlyIfDue = false } = {}) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
-    const prov = getMspProvisioningToken();
-    if (!prov) throw new Error('No MSP provisioning token is configured (Settings - NetBird API).');
     const appName = (await getSetting('app_name').catch(() => null)) || 'NetBird Control';
-    return withLock('tenant', [id], () => runWithTenant(id, async () => {
-        // Reuse an existing service user with the app's name, else create one.
-        const users = await netbirdGet('/api/users?service_user=true');
-        let su = (Array.isArray(users) ? users : []).find(u => u && u.is_service_user && (u.name || '') === appName);
-        if (!su) {
-            const r = await netbirdPost('/api/users', { name: appName, role: 'admin', is_service_user: true, auto_groups: [] });
-            if (!r || r.status >= 300 || !r.body || !r.body.id) {
-                throw new Error('Failed to create the tenant service user: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
-            }
-            su = r.body;
-        }
-        const tr = await netbirdPost(`/api/users/${encodeURIComponent(su.id)}/tokens`, { name: `${appName} token`, expires_in: 365 });
-        const plain = tr && tr.body && (tr.body.plain_token || (tr.body.personal_access_token && tr.body.plain_token));
-        const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
-        if (!tr || tr.status >= 300 || !plain) {
-            throw new Error('Failed to issue the tenant token: ' + (tr && ((tr.body && (tr.body.message || tr.body.error)) || tr.raw || tr.error || tr.status)));
-        }
-        const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
-        const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
-        if (!Array.isArray(listed)) {
-            await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
-            throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
-        }
-        const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
-        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
-        const left = [];
-        for (const tid of olds) {
-            const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
-            if (!nbWriteOk(resp, true)) left.push(tid);
-        }
-        await setSetting(`msp_tenant_su:${id}`, JSON.stringify({ ...meta, pendingRevoke: left }));
-        return { serviceUser: appName, userId: su.id, expiresAt: meta.expiresAt };
-    }, { authToken: prov }));
+    return withLock('tenant', [id], async () => {
+        if (onlyIfDue && !tenantRotationDue(await getSetting(`msp_tenant_su:${id}`))) return { skipped: true };
+        const prov = getMspProvisioningToken();
+        if (!prov) throw new Error('No MSP provisioning token is configured (Settings - NetBird API).');
+        return runWithTenant(id, () => issueTenantServiceUserToken(id, appName), { authToken: prov });
+    });
+}
+async function issueTenantServiceUserToken(id, appName) {
+    const users = await netbirdGet('/api/users?service_user=true');
+    let su = (Array.isArray(users) ? users : []).find(u => u && u.is_service_user && (u.name || '') === appName);
+    if (!su) {
+        const r = await netbirdPost('/api/users', { name: appName, role: 'admin', is_service_user: true, auto_groups: [] });
+        if (!r || r.status >= 300 || !r.body || !r.body.id) throw new Error(`Failed to create the tenant service user ${nbStatusOf(r)}`);
+        su = r.body;
+    }
+    const tr = await netbirdPost(`/api/users/${encodeURIComponent(su.id)}/tokens`, { name: `${appName} token`, expires_in: 365 });
+    const plain = tr && tr.body && tr.body.plain_token;
+    const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
+    if (!tr || tr.status >= 300 || !plain) throw new Error(`Failed to issue the tenant token ${nbStatusOf(tr)}`);
+    const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
+    const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
+    if (!Array.isArray(listed)) {
+        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
+        throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
+    }
+    const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
+    await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
+    const left = [];
+    for (const tid of olds) {
+        const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
+        if (!nbWriteOk(resp, true)) left.push(tid);
+    }
+    await setSetting(`msp_tenant_su:${id}`, JSON.stringify({ ...meta, pendingRevoke: left }));
+    return { serviceUser: appName, userId: su.id, expiresAt: meta.expiresAt };
 }
 
-// Scheduler: rotate tenant tokens that are within 30 days of their 365-day expiry.
-// Silent when there is nothing to do; throws when rotation is DUE but impossible
-// (missing provisioning token / API failure) so tracked() raises the 3-strikes alert.
+function tenantRotationDue(raw) {
+    let meta;
+    try { meta = JSON.parse(raw); } catch { return false; }
+    if (!meta || typeof meta !== 'object') return false;
+    const expiring = !!meta.expiresAt && new Date(meta.expiresAt).getTime() < Date.now() + 30 * 86400_000;
+    const revokeLeft = (Array.isArray(meta.pendingRevoke) && meta.pendingRevoke.length > 0) || !!meta.tokensUnlisted;
+    return expiring || revokeLeft;
+}
 async function rotateTenantTokens() {
     const r = await pool.query(`SELECT key, value FROM app_settings WHERE key LIKE 'msp_tenant_su:%'`).catch(() => ({ rows: [] }));
-    const due = [];
-    for (const row of r.rows) {
-        try {
-            const meta = JSON.parse(row.value);
-            const expiring = meta && meta.expiresAt && new Date(meta.expiresAt).getTime() < Date.now() + 30 * 86400_000;
-            const revokeLeft = meta && ((Array.isArray(meta.pendingRevoke) && meta.pendingRevoke.length > 0) || meta.tokensUnlisted);
-            if (expiring || revokeLeft) {
-                due.push(row.key.slice('msp_tenant_su:'.length));
-            }
-        } catch { /* unreadable metadata - re-provisioning will rewrite it */ }
-    }
+    const due = r.rows.filter(row => tenantRotationDue(row.value)).map(row => row.key.slice('msp_tenant_su:'.length));
     if (!due.length) return { rotated: 0 };
     const errors = [];
+    let rotated = 0;
     for (const id of due) {
-        try { await provisionTenantServiceUser(id); }
+        try { if (!(await provisionTenantServiceUser(id, { onlyIfDue: true })).skipped) rotated++; }
         catch (e) { errors.push(`${id}: ${e.message}`); }
     }
     if (errors.length) throw new Error(`Tenant token rotation failed for ${errors.length}/${due.length}: ${errors[0]}`);
-    return { rotated: due.length };
+    return { rotated };
 }
 
-// Save (or clear, with an empty token) a per-tenant API token - a PAT created INSIDE the
-// tenant account. Registered in memory under the tenant record id AND its switcher/account
-// ids, so whichever id form the switch context carries resolves to the token. Write-only:
-// the token is never returned to the browser (only hasApiToken).
+function dropTenantCredentials(id) {
+    return withLock('tenant', [id], async () => {
+        await pool.query(`DELETE FROM app_settings WHERE key = ANY($1)`, [[`msp_tenant_token:${id}`, `msp_tenant_su:${id}`]]);
+        forgetTenantToken(id);
+    });
+}
 async function setMspTenantToken(tenantId, token, serviceUserMeta) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
     const tok = String(token || '').trim();
+    if (!tok) {
+        await dropTenantCredentials(id);
+        return { hasApiToken: false };
+    }
     const sw = await listMspSwitcher().catch(() => []);
     const match = sw.find(s => s.id === id || s.accountId === id);
     const ids = [id, match && match.id, match && match.accountId].filter(Boolean);
     return withLock('tenant', [id], async () => {
         await inOneTransaction(async (client) => {
-            if (tok) await putSetting(client, `msp_tenant_token:${id}`, tok);
-            else await client.query(`DELETE FROM app_settings WHERE key = $1`, [`msp_tenant_token:${id}`]);
+            await putSetting(client, `msp_tenant_token:${id}`, tok);
             if (serviceUserMeta) await putSetting(client, `msp_tenant_su:${id}`, JSON.stringify(serviceUserMeta));
         });
-        setTenantTokenInMemory(ids, tok || null);
-        return { hasApiToken: !!tok };
+        setTenantTokenInMemory(ids, tok);
+        return { hasApiToken: true };
     });
 }
 
@@ -3448,17 +3440,23 @@ async function updateMspTenant(id, { name, groups }) {
     return { ok: true };
 }
 
-async function deleteMspTenant(id) {
+async function deleteMspTenant(tenantId) {
+    const id = String(tenantId || '').trim();
+    if (!id) throw new Error('a tenant id is required');
     const r = await netbirdReq('DELETE', `/api/integrations/msp/tenants/${encodeURIComponent(id)}`);
-    if (!r || r.status >= 300) throw new Error('Failed to delete tenant: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
-    return { ok: true };
+    if (!nbWriteOk(r)) throw new Error('Failed to delete tenant: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
+    try {
+        await dropTenantCredentials(id);
+        return { ok: true, cleaned: true };
+    } catch (e) {
+        console.error('[MSP] tenant %s was deleted in NetBird, but its local token could not be removed:', id, e.message);
+        return { ok: true, cleaned: false };
+    }
 }
 
-// Domain ownership verification. Success = verified; failure carries the dns_challenge the
-// customer must publish on the tenant domain as a TXT record: `nb-verification=<challenge>`.
 async function verifyMspTenantDomain(id) {
     const r = await netbirdPost(`/api/integrations/msp/tenants/${encodeURIComponent(id)}/dns`, {});
-    if (r && r.status < 300) return { verified: true };
+    if (nbWriteOk(r)) return { verified: true };
     const challenge = (r && r.body && r.body.dns_challenge) || '';
     if (challenge) return { verified: false, dnsChallenge: challenge };
     throw new Error('Verification failed: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
@@ -3702,12 +3700,9 @@ async function getProxyServiceStats() {
     }));
 }
 
-// Resolve opaque ids in a NetBird event's meta to NAMES for display - the admin-events page
-// renders meta verbatim, so this is where service/group/network/peer/user ids get translated.
-// A resolved id is DROPPED and replaced by its `<x>_name` key; unresolved ids stay visible.
 async function enrichAdminEventMeta(meta) {
     if (!meta || typeof meta !== 'object') return meta;
-    const out = await tgEnrichNbMeta(meta).catch(() => null);
+    const out = await tgEnrichNbMeta(meta, resolveActiveAccountUser).catch(() => null);
     if (!out || typeof out !== 'object') return meta;
     const res = { ...out };
     for (const k of Object.keys(meta)) {
@@ -9494,49 +9489,43 @@ async function getUserPeerGroupIds(userId, oid) {
     return [...ids];
 }
 
+async function resolveActiveAccountUser(userId) {
+    const r = await pool.query(
+        `SELECT user_id, display_name, email FROM users WHERE tenant = $2 AND user_id = $1`, [userId, tnt()]
+    );
+    return r.rows[0] || null;
+}
+
 async function resolveUsersForEvents(events) {
     const userIds = [...new Set(events.filter(e => e.user_id).map(e => e.user_id))];
     const userMap = {};
 
     await Promise.all(userIds.map(async (uid) => {
-        const user = await resolveUser(uid);
-        if (user) userMap[uid] = user;
+        userMap[uid] = (await resolveActiveAccountUser(uid)) || { user_id: uid, display_name: '', email: '' };
     }));
 
     return userMap;
 }
 
-async function resolveUsersForAdminEvents(events) {
-    const userMap = {};
-    // Look in the ACTIVE account's users mirror FIRST - a tenant's initiator lives under the tenant,
-    // not main (resolveUser stays main-pinned for viewer/notification identity, so admin-event display
-    // does its own account-scoped lookup here). Main is the fallback for a shared/app id.
-    const acct = tnt();
-    const scopes = acct ? [acct, ''] : [''];
-    // Last resort: the audit-events API pull carries the initiator's name/email ON the event itself
-    // (the streaming webhook does not), so a tenant initiator with no mirror row is still named.
-    const fromPayload = {};
-    for (const e of events) {
-        const uid = e.initiator_id;
-        if (!uid || fromPayload[uid]) continue;
-        const raw = e.raw_json || {};
-        if (raw.initiator_name || raw.initiator_email) {
-            fromPayload[uid] = { user_id: uid, display_name: raw.initiator_name || '', email: raw.initiator_email || '' };
-        }
-    }
+function storedInitiator(event) {
+    const raw = event.raw_json && typeof event.raw_json === 'object' ? event.raw_json : {};
+    const text = (v) => (typeof v === 'string' ? v : '');
+    return { initiator_name: text(raw.initiator_name), initiator_email: text(raw.initiator_email) };
+}
 
+async function resolveAdminEventInitiators(events) {
+    const users = {};
     const initiatorIds = [...new Set(events.filter(e => e.initiator_id).map(e => e.initiator_id))];
     await Promise.all(initiatorIds.map(async (uid) => {
-        for (const t of scopes) {
-            const r = await pool.query(
-                `SELECT user_id, display_name, email FROM users WHERE tenant = $2 AND user_id = $1`, [uid, t]
-            ).catch(() => ({ rows: [] }));
-            if (r.rows[0] && (r.rows[0].display_name || r.rows[0].email)) { userMap[uid] = r.rows[0]; return; }
-        }
-        userMap[uid] = fromPayload[uid] || { user_id: uid, display_name: '', email: '' };
+        const row = await resolveActiveAccountUser(uid).catch(() => null);
+        users[uid] = (row && (row.display_name || row.email)) ? row : { user_id: uid, display_name: '', email: '' };
     }));
-
-    return userMap;
+    const named = events.map((e) => {
+        const known = e.initiator_id ? users[e.initiator_id] : null;
+        if (!known || known.display_name || known.email) return e;
+        return { ...e, ...storedInitiator(e) };
+    });
+    return { users, events: named };
 }
 
 // ─── Peer (router) resolution via NetBird Management API ───
@@ -13354,7 +13343,7 @@ module.exports = {
     listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess,
     getSecurityConfig, setSecurityConfig,
     getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS,
-    resolveUser, resolveUsersForEvents, resolveUsersForAdminEvents, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
+    resolveUser, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
     ensurePeersFresh, ensureUsersFresh, resetNbCaches, netbirdApiConfigured,
     inviteUser, resendUserInvite, USER_ROLES, createSetupKey,
     getInviteDefaultGroups, setInviteDefaultGroups,

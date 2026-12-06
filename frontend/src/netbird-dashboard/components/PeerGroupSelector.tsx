@@ -1,23 +1,22 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
-import { Checkbox } from "@nb/components/Checkbox";
+// Modified by netbird-control on 2026-12-05. See NOTICE.md.
 import { CommandItem } from "@nb/components/Command";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
 import { ScrollArea } from "@nb/components/ScrollArea";
 import GroupBadge from "@nb/components/ui/GroupBadge";
-import { useSearch } from "@nb/hooks/useSearch";
 import useSortedDropdownOptions from "@nb/hooks/useSortedDropdownOptions";
 import { cn } from "@nb/utils/helpers";
 import { Command, CommandGroup, CommandInput, CommandList } from "cmdk";
 import { sortBy } from "lodash";
 import {
+  Check,
   ChevronsUpDown,
   Layers3,
   MonitorSmartphoneIcon,
   SearchIcon,
 } from "lucide-react";
 import * as React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useElementSize } from "@nb/hooks/useElementSize";
 import type { Group } from "@nb/interfaces/Group";
 
@@ -41,6 +40,7 @@ interface MultiSelectProps {
   align?: "start" | "end";
   side?: "top" | "bottom";
   placeholderForSearch?: string;
+  customTrigger?: React.ReactNode;
 }
 export function PeerGroupSelector({
   groups,
@@ -56,11 +56,12 @@ export function PeerGroupSelector({
   align = "start",
   side = "bottom",
   placeholderForSearch = "Search groups...",
+  customTrigger,
 }: Readonly<MultiSelectProps>) {
   const searchRef = React.useRef<HTMLInputElement>(null);
 
   const [inputRef, { width }] = useElementSize<
-    HTMLButtonElement | HTMLSpanElement
+    HTMLButtonElement | HTMLDivElement
   >();
 
   const [open, setOpen] = useState(false);
@@ -76,11 +77,13 @@ export function PeerGroupSelector({
     open,
   );
 
-  const [filteredGroups, search, setSearch] = useSearch(
-    sortedDropdownOptions,
-    groupsSearchPredicate,
-    { filter: true, debounce: 150 },
-  );
+  const [search, setSearch] = useState("");
+  const filteredGroups = useMemo(() => {
+    const query = search.trim();
+    return query
+      ? sortedDropdownOptions.filter((g) => groupsSearchPredicate(g, query))
+      : sortedDropdownOptions;
+  }, [sortedDropdownOptions, search]);
 
   const toggleGroup = (option: Group) => {
     const isSelected =
@@ -92,31 +95,20 @@ export function PeerGroupSelector({
     }
   };
 
-  const [slice, setSlice] = useState(10);
-
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => {
-        setSlice(visibleDropdownOptions.length);
-      }, 100);
-    } else {
-      setSlice(10);
-    }
-  }, [open, visibleDropdownOptions]);
-
   return (
     <Popover
       open={open}
       onOpenChange={(isOpen) => {
+        if (isOpen) setSearch("");
         setOpen(isOpen);
-        if (!isOpen && search.length > 0) {
-          setTimeout(() => {
-            setSearch("");
-          }, 200);
-        }
       }}
     >
       <PopoverTrigger asChild>
+        {customTrigger ? (
+          <div ref={inputRef} className={"w-full"}>
+            {customTrigger}
+          </div>
+        ) : (
         <button
           type={"button"}
           className={cn(
@@ -164,9 +156,10 @@ export function PeerGroupSelector({
             />
           </div>
         </button>
+        )}
       </PopoverTrigger>
       <PopoverContent
-        className="w-full p-0 shadow-sm dark:shadow-nb-gray-950"
+        className="w-full max-w-[calc(100vw-2rem)] p-0 shadow-sm dark:shadow-nb-gray-950"
         style={{
           width: popoverWidth === "auto" ? width : popoverWidth,
         }}
@@ -216,7 +209,7 @@ export function PeerGroupSelector({
                   </DropdownInfoText>
                 )}
 
-                {filteredGroups.slice(0, slice).map((option) => {
+                {filteredGroups.map((option) => {
                   const isSelected =
                     values.find((group) => group.id == option.id) !=
                     undefined;
@@ -231,11 +224,11 @@ export function PeerGroupSelector({
                       }}
                       onClick={(e) => e.preventDefault()}
                     >
-                      <div className={"flex items-center gap-2 min-w-0"}>
-                        <GroupBadge group={option} className={"h-7"} />
+                      <div className={"flex items-center gap-2 w-0 flex-1 min-w-[40%]"}>
+                        <GroupBadge group={option} className={"h-7 max-w-full"} />
                       </div>
 
-                      <div className={"flex items-center gap-4"}>
+                      <div className={"flex flex-wrap items-center justify-end gap-x-4 gap-y-1"}>
                         {showResourceCounter && (
                           <ResourcesCounter group={option} />
                         )}
@@ -247,7 +240,17 @@ export function PeerGroupSelector({
                               showResourceCounter={showResourceCounter}
                             />
                           )}
-                          <Checkbox checked={isSelected} />
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border",
+                              isSelected
+                                ? "border-netbird bg-netbird text-neutral-50"
+                                : "border-nb-gray-700 dark:border-nb-gray-900 dark:bg-nb-gray-950",
+                            )}
+                          >
+                            {isSelected && <Check size={14} />}
+                          </span>
                         </div>
                       </div>
                     </CommandItem>

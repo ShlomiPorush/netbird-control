@@ -36,27 +36,35 @@ const _tenantTokens = new Map(); // tenant/account id → PAT
 const _mspProv = { token: '' };
 function getMspProvisioningToken() { return _mspProv.token; }
 function setMspProvisioningTokenInMemory(token) { _mspProv.token = String(token || ''); }
+const _tenantTokenOwners = new Map();
 async function loadTenantTokens({ strict = false } = {}) {
     try {
         const r = await pool.query(`SELECT key, value FROM app_settings WHERE key LIKE 'msp_tenant_token:%' OR key = 'msp_provisioning_token'`);
         _tenantTokens.clear();
+        _tenantTokenOwners.clear();
         _mspProv.token = '';
         for (const row of r.rows) {
             if (row.key === 'msp_provisioning_token') { _mspProv.token = row.value || ''; continue; }
             const id = row.key.slice('msp_tenant_token:'.length);
-            if (id && row.value) _tenantTokens.set(id, row.value);
+            if (id && row.value) { _tenantTokens.set(id, row.value); _tenantTokenOwners.set(id, id); }
         }
     } catch (e) {
         if (strict && !(e instanceof SyntaxError)) throw e;
         console.error('[MSP] tenant token load error:', e.message);
     }
 }
-// Register/unregister in memory under one or more ids (record id + switcher/account ids,
-// so the token resolves no matter which id form the switch context carries).
-function setTenantTokenInMemory(ids, token) {
-    for (const id of ids) {
+function setTenantTokenInMemory([recordId, ...aliases], token) {
+    for (const id of [recordId, ...aliases]) {
         if (!id) continue;
-        if (token) _tenantTokens.set(id, token); else _tenantTokens.delete(id);
+        if (token) { _tenantTokens.set(id, token); _tenantTokenOwners.set(id, recordId); }
+        else { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
+    }
+}
+function forgetTenantToken(recordId) {
+    _tenantTokens.delete(recordId);
+    _tenantTokenOwners.delete(recordId);
+    for (const [id, owner] of _tenantTokenOwners) {
+        if (owner === recordId) { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
     }
 }
 function hasTenantToken(id) { return _tenantTokens.has(String(id)); }
@@ -105,8 +113,8 @@ async function checkTenantAccount(cred) {
 }
 function refusalOf(cred) {
     if (cred.switched) return "NetBird did not confirm that the MSP Provisioning Token works in this tenant, so nothing was sent. Its user must be in one of the tenant's permission groups.";
-    if (!cred.token) return 'This tenant has no API token, so nothing was sent. An administrator can create one on the Tenants page (the key icon).';
-    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can replace the token on the Tenants page (the key icon).';
+    if (!cred.token) return 'This tenant has no API token, so nothing was sent. An administrator can create one in Tenant API Access on the Tenants page.';
+    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can replace the token in Tenant API Access on the Tenants page.';
 }
 function sendChecked(cred, method, label, attempt, from429, refused) {
     const checked = async () => {
@@ -326,7 +334,7 @@ async function withNbRateLimitRetry(label, maxWaitMs, attempt, from429) {
 }
 const nbWaitFor = (method) => (String(method).toUpperCase() === 'GET' ? NB_429_READ_WAIT_MS : NB_429_WRITE_WAIT_MS);
 const writeFrom429 = (a) => ({ status: 429, body: a.body, raw: a.raw });
-const refusedWrite = (error) => ({ status: 502, error, raw: error });
+const refusedWrite = (error) => ({ status: 502, error, raw: error, refused: true });
 
 
 // Generic authenticated GET to the NetBird API → parsed JSON (array/object) or null
@@ -750,27 +758,32 @@ async function getReverseProxyStatus() {
             online: !!c.online,
             connectedProxies: c.connected_proxies || 0,
             private: !!c.private,
+            supportsCustomPorts: !!c.supports_custom_ports,
+            requireSubdomain: !!c.require_subdomain,
+            supportsCrowdsec: !!c.supports_crowdsec,
             services: services.filter(s => s && s.proxy_cluster === c.address).length,
         }));
     }
     return storeReverseProxyStatus(data);
 }
 
-// ─── MSP (Managed Service Provider) status ───
-// Cloud-only: GET /api/integrations/msp answers with the MSP object when the MAIN account
-// is an activated MSP parent (non-empty activated_at). Self-hosted / non-MSP accounts get
-// an error body → { available: false } and the whole Tenants feature stays hidden.
-// Cached 5 minutes; always about the main account (never called in tenant context).
 let _msp = { at: 0, data: null };
 function bustMspCache() { _msp = { at: 0, data: null }; }
+function mspStatusOf(r) {
+    const status = (r && r.status) || 0;
+    const raw = r && r.body;
+    if (status >= 200 && status < 300 && raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        return raw.activated_at
+            ? { available: true, name: raw.name || '', domain: raw.domain || '', status: raw.status || '' }
+            : { available: false };
+    }
+    if (status === 403 || status === 404) return { available: false };
+    throw new Error(`NetBird did not answer the MSP status (HTTP ${status})`);
+}
 async function getMspStatus() {
     if (!netbirdApiConfigured()) return { available: false };
     if (_msp.data && Date.now() - _msp.at < 5 * 60_000) return _msp.data;
-    const raw = await netbirdGet('/api/integrations/msp');
-    const active = !!(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.activated_at);
-    const data = active
-        ? { available: true, name: raw.name || '', domain: raw.domain || '', status: raw.status || '' }
-        : { available: false };
+    const data = mspStatusOf(await netbirdReq('GET', '/api/integrations/msp'));
     _msp = { at: Date.now(), data };
     return data;
 }
@@ -803,6 +816,6 @@ module.exports = {
     getGroupRefMap, getUsageData, invalidateUsage, nbDirectGet, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 };

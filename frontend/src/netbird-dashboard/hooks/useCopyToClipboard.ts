@@ -1,6 +1,6 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import { useRef, useState } from "react";
-import { copyText } from "@/components/ui/CopyButton";
+import { copyText } from "@/lib/copyText";
 
 export default function useCopyToClipboard<
   T extends HTMLElement = HTMLDivElement,

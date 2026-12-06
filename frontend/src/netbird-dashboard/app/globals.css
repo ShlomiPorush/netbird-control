@@ -1,4 +1,4 @@
-/* Modified by netbird-control on 2026-12-01. See NOTICE.md. */
+/* Modified by netbird-control on 2026-12-04. See NOTICE.md. */
 @plugin 'tailwindcss-animate';
 
 @theme {
@@ -277,7 +277,7 @@
   --color-nb-gray-960: rgb(var(--nb-gray-960));
 }
 
-.dark .nb-shell {
+.dark .nb-shell:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) {
   color-scheme: dark;
 
   /* nb-gray ORIGINAL ramp (dark mode) */
@@ -325,13 +325,13 @@
         color: CanvasText;
     }
 
-    .nb-shell h1:not(:where(.nb-legacy, .nb-legacy *)) {
+    .nb-shell h1 {
         @apply text-2xl font-medium text-nb-gray-100 my-1;
     }
-    .nb-shell h2:not(:where(.nb-legacy, .nb-legacy *)) {
+    .nb-shell h2 {
         @apply text-xl font-medium text-nb-gray-100 my-1;
     }
-    .nb-shell p:not(:where(.nb-legacy, .nb-legacy *)) {
+    .nb-shell p {
         @apply font-light tracking-wide text-nb-gray-200 text-sm;
     }
 }
@@ -340,20 +340,20 @@
    plain text colour classes but lose to `dark:text-*` ones. Light mode uses
    the overridable base-layer defaults above. */
 @layer utilities {
-    .nb-shell h1:is(.dark *):not(:where(.nb-legacy, .nb-legacy *)),
-    .nb-shell h2:is(.dark *):not(:where(.nb-legacy, .nb-legacy *)) {
+    .nb-shell h1:is(.dark *),
+    .nb-shell h2:is(.dark *) {
         color: rgb(var(--nb-gray-100));
     }
-    .nb-shell p:is(.dark *):not(:where(.nb-legacy, .nb-legacy *)) {
+    .nb-shell p:is(.dark *) {
         color: var(--color-zinc-50);
     }
 
     /* v4's outline-none removes the outline, which also hides it in forced
        colors mode; v3 made it transparent instead (v4's outline-hidden).
        Same selectors as the generated utilities, later in the layer. */
-    .nb-shell .outline-none:not(:where(.nb-legacy, .nb-legacy *)),
-    .nb-shell .focus\:outline-none:focus:not(:where(.nb-legacy, .nb-legacy *)),
-    .nb-shell .focus-visible\:outline-none:focus-visible:not(:where(.nb-legacy, .nb-legacy *)) {
+    .nb-shell .outline-none,
+    .nb-shell .focus\:outline-none:focus,
+    .nb-shell .focus-visible\:outline-none:focus-visible {
         outline: 2px solid transparent;
         outline-offset: 2px;
     }
@@ -362,12 +362,12 @@
        outline above went from the resting colour (currentcolor, so white on a
        hovered button) to transparent and flashed a solid outline while it
        faded. A transparent resting colour leaves nothing to transition. */
-    .nb-shell .focus\:outline-none:not(:where(.nb-legacy, .nb-legacy *)),
-    .nb-shell .focus-visible\:outline-none:not(:where(.nb-legacy, .nb-legacy *)) {
+    .nb-shell .focus\:outline-none,
+    .nb-shell .focus-visible\:outline-none {
         outline-color: transparent;
     }
 
-    :where(.nb-shell) .shadow-sm:not(:where(.nb-legacy, .nb-legacy *)) {
+    :where(.nb-shell) .shadow-sm {
         --tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05));
     }
 }
@@ -410,11 +410,11 @@
     background-color: var(--color-nb-gray-700);
 }
 
-.nb-shell [placeholder]:not(:where(.nb-legacy, .nb-legacy *)){
+.nb-shell [placeholder]{
     text-overflow:ellipsis;
 }
 
-.nb-shell .sticky:not(:where(.nb-legacy, .nb-legacy *)) {
+.nb-shell .sticky {
     position: sticky !important;
     left: 0;
     top: 0;
@@ -423,15 +423,9 @@
 
 
 .table-fixed-scroll {
-    display: table;
+    display: block;
     position: relative;
     width: 100%;
-}
-
-@media (max-width: 47.99rem) {
-    .table-fixed-scroll {
-        display: block;
-    }
 }
 
 .webkit-scroll{
@@ -440,7 +434,7 @@
 }
 
 
-.nb-shell .animate-fade-in:not(:where(.nb-legacy, .nb-legacy *)) {
+.nb-shell .animate-fade-in {
   animation: fadeIn 0.4s ease-in-out;
 }
 

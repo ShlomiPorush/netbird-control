@@ -1,18 +1,16 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-04. See NOTICE.md.
 import Button, { ButtonVariants } from "@nb/components/Button";
 import { CommandItem } from "@nb/components/Command";
 import Paragraph from "@nb/components/Paragraph";
 import { Popover, PopoverContent, PopoverTrigger } from "@nb/components/Popover";
 import { ScrollArea } from "@nb/components/ScrollArea";
 import { SelectDropdownSearchInput } from "@nb/components/select/SelectDropdownSearchInput";
-import { useDebounce } from "@nb/hooks/useDebounce";
-import useIsVisible from "@nb/hooks/useIsVisible";
 import { cn } from "@nb/utils/helpers";
 import { Command, CommandGroup, CommandList } from "cmdk";
 import { isEmpty } from "lodash";
 import { ChevronsUpDown } from "lucide-react";
 import * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Skeleton from "react-loading-skeleton";
 import { useElementSize } from "@nb/hooks/useElementSize";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
@@ -121,15 +119,14 @@ export function SelectDropdown({
 
   const searchRef = React.useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounce(search, 200);
 
   const filteredItems = React.useMemo(() => {
-    if (isEmpty(debouncedSearch)) return options;
+    if (isEmpty(search)) return options;
     return options.filter((item) => {
       const value = item?.searchValue || `${item.label}${item.value}` || "";
-      return value.toLowerCase().includes(debouncedSearch.toLowerCase());
+      return value.toLowerCase().includes(search.trim().toLowerCase());
     });
-  }, [options, debouncedSearch]);
+  }, [options, search]);
 
   // Section order follows the first option naming each group; null falls back
   // to the flat render path.
@@ -355,23 +352,10 @@ const SelectDropdownItem = ({
   iconSize?: number;
 }) => {
   const value = option.value || "" + option.label || "";
-  const elementRef = useRef<HTMLDivElement>(null);
-  const isVisible = useIsVisible(elementRef);
-
-  const [visible, setVisible] = useState(isVisible);
-
-  useEffect(() => {
-    if (isVisible && !visible) {
-      setVisible(true);
-    }
-  }, [isVisible]);
-
   return (
-    <div ref={elementRef} className={"transition-all w-full"}>
-      {visible ? (
+    <div className={"transition-all w-full"}>
         <CommandItem
-          value={option?.searchValue ?? value}
-          ref={elementRef}
+          value={value}
           className={"py-1 px-2 w-full"}
           onSelect={() => !option?.disabled && toggle(option.value)}
           onClick={(e) => e.preventDefault()}
@@ -412,9 +396,6 @@ const SelectDropdownItem = ({
             </div>
           )}
         </CommandItem>
-      ) : (
-        <div className={"h-[35px] py-1 px-2"}></div>
-      )}
     </div>
   );
 };

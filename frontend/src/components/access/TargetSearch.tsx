@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { useRequestTargetSearch } from '@/lib/queries';
 import { useDebounced } from '@/lib/useDebounced';
 import type { GrantTarget } from '@/lib/types';
-import { Input } from '@/components/ui';
+import { Input } from '@nb/components/Input';
 import { TARGET_META } from '@/components/access/targets';
 
 /**
@@ -37,15 +37,13 @@ export function TargetSearch({
   const open = dq.trim().length >= 2;
   return (
     <div>
-      <div className="relative">
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-nb-gray-400" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} className="w-full pl-9"
-          onKeyDown={(e) => { if (e.key === 'Enter' && onEnterFree && q.trim()) { onEnterFree(q.trim()); setQ(''); } }} />
-      </div>
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} autoComplete="off"
+        icon={<Search size={15} />}
+        onKeyDown={(e) => { if (e.key === 'Enter' && onEnterFree && q.trim()) { onEnterFree(q.trim()); setQ(''); } }} />
       {open && (
-        <div className="nb-scroll mt-1 rounded-md border border-nb-gray-200 dark:border-nb-gray-800 divide-y divide-nb-gray-100 dark:divide-nb-gray-900 max-h-64 overflow-y-auto">
+        <div className="nb-scroll mt-1 rounded-md border border-nb-gray-700 dark:border-nb-gray-800 divide-y divide-nb-gray-900 max-h-64 overflow-y-auto">
           {!results.length ? (
-            <div className="px-3 py-2.5 text-sm text-nb-gray-500">
+            <div className="px-3 py-2.5 text-sm text-nb-gray-400 dark:text-nb-gray-250">
               {isFetching ? 'Searching…' : onEnterFree ? 'No matches - press Enter to check it as an address (IP or host, optional :port).' : 'No matches - try another name.'}
             </div>
           ) : results.map((r) => (
@@ -54,13 +52,13 @@ export function TargetSearch({
             // item drops out of the list (chosen filter), so picking several in a row is
             // one search + N clicks.
             <button key={sig(r)} type="button" onClick={() => onPick({ type: r.type, id: r.id, name: r.name, networkId: r.networkId, resourceType: r.resourceType, groupId: r.groupId, access: r.access })}
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-nb-gray-50 dark:hover:bg-nb-gray-900/50">
-              <span className="text-nb-gray-400">{TARGET_META[r.type].icon}</span>
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-nb-gray-930 dark:hover:bg-nb-gray-900/50">
+              <span className="text-nb-gray-500 dark:text-nb-gray-200">{TARGET_META[r.type].icon}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-nb-gray-800 dark:text-nb-gray-100">{r.name}</span>
-                {r.subtitle && <span className="block truncate text-[0.76rem] text-nb-gray-500">{r.subtitle}</span>}
+                <span className="block truncate text-sm text-nb-gray-250 dark:text-nb-gray-100">{r.name}</span>
+                {r.subtitle && <span className="block truncate text-[0.76rem] text-nb-gray-400 dark:text-nb-gray-250">{r.subtitle}</span>}
               </span>
-              <span className="text-[0.66rem] uppercase text-nb-gray-400 whitespace-nowrap">{r.access ? 'Ports Only' : TARGET_META[r.type].label}</span>
+              <span className="text-[0.66rem] uppercase text-nb-gray-500 dark:text-nb-gray-200 whitespace-nowrap">{r.access ? 'Ports Only' : TARGET_META[r.type].label}</span>
             </button>
           ))}
         </div>

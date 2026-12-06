@@ -96,7 +96,7 @@ export function ProxyTargetPicker({ value, onChange, clusters, options, state }:
 
   const tabBtn = (k: PickerTab, icon: ReactNode, label: string) => (
     <button type="button" onClick={() => setTab(k)} data-testid={`picker-tab-${k}`}
-      className={cn('inline-flex items-center gap-1.5 px-3 py-2 text-[0.82rem] font-medium border-b-2 -mb-px transition-colors whitespace-nowrap',
+      className={cn('inline-flex items-center gap-1.5 px-3 py-2 text-[0.82rem] font-medium border-b-2 transition-colors whitespace-nowrap',
         tab === k ? 'text-netbird border-netbird' : 'text-nb-gray-500 border-transparent hover:text-nb-gray-700 dark:hover:text-nb-gray-300')}>
       {icon} {label}
     </button>
@@ -137,7 +137,7 @@ export function ProxyTargetPicker({ value, onChange, clusters, options, state }:
           <PanelSearch value={search} onChange={setSearch}
             placeholder={tab === 'peers' ? 'Search peer by name or ip...' : tab === 'resources' ? 'Search resource by name or address...' : 'Search clusters...'} />
         )}
-        <div className="flex items-center gap-1 px-2 border-b border-neutral-200 dark:border-nb-gray-800 overflow-x-auto">
+        <div className="flex items-center gap-1 px-2 border-b border-neutral-200 dark:border-nb-gray-800 overflow-x-auto overflow-y-hidden">
           {tabBtn('peers', <Monitor size={13} />, 'Peers')}
           {tabBtn('resources', <Share2 size={13} />, 'Resources')}
           {clusters.length > 0 && tabBtn('clusters', <Server size={13} />, 'Proxy Clusters')}
