@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.12.0] - 2026-12-06
+
 ### Added
 - **An email when a user signs in to NetBird.** When a user signs in on a device or adds a new
   device, they get an email with the device, location, IP address and time, so they can spot a
