@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.12.0] - 2026-12-06
+
 ### Added
 - **An email when a user signs in to NetBird.** When a user signs in on a device or adds a new
   device, they get an email with the device, location, IP address and time, so they can spot a
@@ -21,6 +25,23 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   hours, or turn the warning off with 0, on the Activity Events card. A failing Traffic or Audit
   Events API pull shows on the same places. Before, a proxy that redirected the webhook stopped all
   events for hours while the page still said **Active** and System Health said **All Healthy**.
+
+### Changed
+- **The app now uses NetBird's own dashboard design.** Every page is rebuilt on the code of
+  NetBird's dashboard (`netbirdio/dashboard`, AGPL-3.0), so the header, sidebar, tables, filters,
+  dialogs and phone layouts look and work like the NetBird dashboard. Each page keeps what it could
+  do before. The image ships that code's licence and a list of every change made to it under
+  `/app/licenses/netbird-dashboard/`, and the version number at the bottom of the sidebar links to
+  the source of the running release.
+- **The sidebar is grouped like NetBird's, and some pages moved or were renamed.** Old links and
+  bookmarks open the matching new page.
+  - Activity is now **Traffic Events**. It shows one row for each flow with a count, and the row
+    opens to show its events.
+  - Admin is now the **Audit Logs** group: App Changes, NetBird Events, IP History and
+    Notifications.
+  - **Access Management** and **Operations** are groups with one page for each section. Operations
+    → Remote Access is now **Remote Access Health**.
+  - **Request Access** is a page of its own, and Tenants has a **Fleet Report** page.
 
 ### Removed
 - **Images no longer carry the `netbird-control.compose-sha256` label.** The
