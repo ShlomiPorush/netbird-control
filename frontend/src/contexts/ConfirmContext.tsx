@@ -1,68 +1,97 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Trash2 } from 'lucide-react';
-import { Modal } from '@/components/ui/Modal';
-import { Button } from '@/components/ui/Button';
+import Button from '@nb/components/Button';
+import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
+import ModalHeader from '@nb/components/modal/ModalHeader';
+import { NbPortalContainerContext } from '@/components/layout/nbPortal';
+import { withoutSettled, withQueued, type QueuedConfirm } from '@/lib/confirmQueue';
 
 interface ConfirmOptions {
   title?: string;
   message: ReactNode;
   confirmText?: string;
   danger?: boolean;
+  icon?: ReactNode;
 }
+
+type ShownConfirm = ConfirmOptions & { queuedBehindAnother: boolean };
 
 type ConfirmFn = (opts: ConfirmOptions) => Promise<boolean>;
 
 const Ctx = createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
-  const [opts, setOpts] = useState<ConfirmOptions | null>(null);
-  const [resolver, setResolver] = useState<((v: boolean) => void) | null>(null);
+  const [queue, setQueue] = useState<QueuedConfirm<ShownConfirm>[]>([]);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const nextId = useRef(0);
+  const queueRef = useRef(queue);
+  const opener = useRef<Element | null>(null);
+  const shown = queue[0];
 
-  const confirm = useCallback<ConfirmFn>((o) => {
-    setOpts(o);
-    return new Promise<boolean>((resolve) => setResolver(() => resolve));
+  useEffect(() => { queueRef.current = queue; }, [queue]);
+
+  const confirm = useCallback<ConfirmFn>((options) => new Promise<boolean>((resolve) => {
+    if (!queueRef.current.length) opener.current = document.activeElement;
+    nextId.current += 1;
+    const id = nextId.current;
+    setQueue((current) => withQueued(current, { id, options: { ...options, queuedBehindAnother: current.length > 0 }, resolve }));
+  }), []);
+
+  const confirmButton = useRef<HTMLButtonElement>(null);
+
+  const settle = useCallback((request: QueuedConfirm<ShownConfirm>, ok: boolean) => {
+    request.resolve(ok);
+    setQueue((current) => withoutSettled(current, request.id));
   }, []);
 
-  const close = (result: boolean) => {
-    if (resolver) resolver(result);
-    setResolver(null);
-    setOpts(null);
-  };
-
-  // Enter confirms the dialog (Escape cancels via the Modal). Ignored while typing in
-  // an input/textarea so it never fires unexpectedly.
-  useEffect(() => {
-    if (!opts) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
-      if (e.key === 'Enter' && !typing) { e.preventDefault(); close(true); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts, resolver]);
+  const returnFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    if (queueRef.current.length) return;
+    const el = opener.current;
+    if (el instanceof HTMLElement && el !== document.body && el.isConnected) el.focus();
+  }, []);
 
   return (
     <Ctx.Provider value={confirm}>
       {children}
-      <Modal
-        open={!!opts}
-        onClose={() => close(false)}
-        title={opts?.title || 'Are You Sure?'}
-        icon={<Trash2 size={18} />}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" size="sm" onClick={() => close(false)}>Cancel</Button>
-            <Button variant={opts?.danger === false ? 'primary' : 'danger'} size="sm" onClick={() => close(true)}>
-              {opts?.confirmText || 'Delete'}
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[0.9rem] leading-relaxed text-nb-gray-600 dark:text-nb-gray-400">{opts?.message}</p>
-      </Modal>
+      <NbPortalContainerContext.Provider value={host}>
+        {host && (
+          <Modal open={!!shown} onOpenChange={(open) => { if (!open && shown) settle(shown, false); }}>
+            {shown && (
+              <ModalContent
+                key={shown.id}
+                maxWidthClass="max-w-md"
+                onPointerDownOutside={(e) => e.preventDefault()}
+                onOpenAutoFocus={(e) => { if (shown.options.queuedBehindAnother) return; e.preventDefault(); confirmButton.current?.focus(); }}
+                onCloseAutoFocus={returnFocus}
+                data-testid="confirm-dialog"
+              >
+                <ModalHeader
+                  icon={shown.options.icon ?? <Trash2 size={18} />}
+                  color="netbird"
+                  title={shown.options.title || 'Are You Sure?'}
+                  description=""
+                >
+                  <DialogPrimitive.Description className="text-sm text-nb-gray-400 dark:text-gray-400">
+                    {shown.options.message}
+                  </DialogPrimitive.Description>
+                </ModalHeader>
+                <ModalFooter className="items-center">
+                  <div className="flex w-full justify-end gap-3">
+                    <Button variant="secondary" onClick={() => settle(shown, false)}>Cancel</Button>
+                    <Button ref={confirmButton} variant={shown.options.danger === false ? 'primary' : 'danger'} onClick={() => settle(shown, true)}>
+                      {shown.options.confirmText || 'Delete'}
+                    </Button>
+                  </div>
+                </ModalFooter>
+              </ModalContent>
+            )}
+          </Modal>
+        )}
+      </NbPortalContainerContext.Provider>
+      {shown && createPortal(<div className="nb-shell relative z-1000" ref={setHost} />, document.body)}
     </Ctx.Provider>
   );
 }

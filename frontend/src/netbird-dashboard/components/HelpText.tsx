@@ -1,0 +1,26 @@
+// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+import { cn } from "@nb/utils/helpers";
+import React from "react";
+
+type Props = {
+  children?: React.ReactNode;
+  margin?: boolean;
+  className?: string;
+};
+export default function HelpText({
+  children,
+  margin = true,
+  className,
+}: Props) {
+  return (
+    <span
+      className={cn(
+        "text-[.8rem] text-nb-gray-300 block font-light tracking-wide",
+        margin && "mb-2",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}

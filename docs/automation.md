@@ -12,7 +12,7 @@ Connect an **external HTTP source** that returns IP addresses and **auto-provisi
   - **JSON**: an *items path* (dot-path to the array) + field mapping (**address**, name, description, and a **key** = stable external id used for dedupe; falls back to the address).
   - **Text**: one IP per line (`#` comments ignored), optional name prefix.
 - **Target** - one network + one or more shared [Access Profiles](access-profiles.md); created resources join those profiles' groups and inherit their policy.
-- **Schedule** - `interval_minutes` (0 = manual only) + a manual **Sync now**.
+- **Schedule** - `interval_minutes` (0 = manual only) + a manual **Sync Now**.
 - **Removal mode** - what to do when an item **disappears** from the source: `disable` (default, reversible) · `none` (leave) · `delete`.
 - **Safety floor** (`min_items`) - if the source returns fewer than N valid items (or 0 while resources are managed), the **entire sync is skipped** so a broken/partial response can't wipe the inventory.
 
@@ -34,7 +34,7 @@ Connect an **external HTTP source** that returns IP addresses and **auto-provisi
 ## Diagnostics
 
 - **Test connection & mapping** - fetches + maps **without** creating anything; shows a preview of mapped items, marks invalid addresses and **blocklisted** ones, and flags duplicate keys.
-- **Sync now** - runs immediately and reports counts.
+- **Sync Now** - runs immediately and reports counts.
 - **Repair / Forget** - reconcile the ledger against reality / stop managing everything (leaves resources in NetBird as-is). The tracking list marks a row as an orphan the same way (an unreadable network shows as unknown, not orphan). Repair checks each row in the network it recorded; if a network's resource list can't be read, it changes nothing. Rows of a network that was deleted are removed as orphans.
 - An automation can only be saved with Access Profiles that exist, and a profile an automation uses can't be deleted.
 - Per-run history is kept for observability.

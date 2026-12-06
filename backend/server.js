@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { auth, requiresAuth } = require('express-openid-connect');
 const { parseTrustProxy, limiterOptions } = require('./lib/rate-limit');
-const { safeReturnTo, isPlausibleEmail } = require('./lib/pure');
+const { safeReturnTo, isPlausibleEmail, viewerOwnsPeer } = require('./lib/pure');
 const { missingSsoSettings } = require('./lib/sso-config');
 const { dbPasswordProblem } = require('./lib/db-config');
 const { withCancelOnClose, DB_CONNECTION } = require('./lib/core');
@@ -15,7 +15,7 @@ const { Client: PgClient } = require('pg');
 const { createLeader } = require('./lib/leader');
 const { settleTelegramQueue } = require('./lib/telegram');
 const { createCloudStatus, usesNetbirdCloud } = require('./lib/cloud-status');
-const { initializeDatabase, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats, syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, getUserDetail, deleteUser, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork, getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, mergeResources, moveResources, scanResourceConflicts, setResourceEnabled, setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups, getTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, getFilterConfig, getFilterRules, createFilterRule, updateFilterRule, deleteFilterRule, scanEvents, deleteEventsByIds, getSetting, setSetting, getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, setWebhookConfig, getWebhookToken, getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback, getSmtpConfig, setSmtpConfig, smtpTest, getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms, getAutoApprovalConfig, setAutoApprovalConfig, getApproverConfig, setApproverConfig, getApproverGroupIds, searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests, approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations, recordAudit, getAuditLog, listAccessProfiles, createAccessProfile, updateAccessProfile, deleteAccessProfile, getAccessProfileUsage, getNetworkDefaultProfiles, getAllNetworkDefaultProfiles, setNetworkDefaultProfiles, listPostureChecks, createPostureCheck, updatePostureCheck, deletePostureCheck, getCountries, getCities, listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, getAutomationRuns, runAutomation, testAutomation, runDueAutomations, getAutomationManaged, repairAutomation, forgetAutomation, getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork, scanBlockedResources, enforceBlockedResources, listTemporaryAccessGrants, createTemporaryAccessGrant, revokeTemporaryAccessGrant, extendTemporaryAccessGrant, deleteTemporaryAccessGrant, revokeExpiredGrants, reconcileActiveGrants, resetAllStuckRuns, reloadConfigCaches, ensureSettingsCurrent, cleanupStuckCreatingGrants, revokeExpiredBypasses, escalatePendingRequests, sendAccessReviewDigest, checkTrafficAnomalies, purgeOldEvents, getRetentionStatus, getSystemStats, exportAppSettings, importAppSettings, getInternalBackupStatus, setBackupPassphrase, getInternalBackupConfig, setInternalBackupConfig, runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, internalBackupTick, BACKUP_DIR, runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound, isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess, getSecurityConfig, setSecurityConfig, resolveUsersForEvents, resolveUsersForAdminEvents, getOwnNetbirdUserId, ensurePeersFresh, ensureUsersFresh, resetNbCaches, resolveViewer, getUserPeerGroupIds, netbirdApiConfigured, fetchUserGroups, graphGroupDiag, NETBIRD_READONLY } = require('./db');
+const { initializeDatabase, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats, syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, getUserDetail, deleteUser, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork, getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, mergeResources, moveResources, scanResourceConflicts, setResourceEnabled, setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups, getTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, getFilterConfig, getFilterRules, createFilterRule, updateFilterRule, deleteFilterRule, scanEvents, deleteEventsByIds, getSetting, setSetting, getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, getIngestionHealth, noteWebhookDelivery, setWebhookSilenceHours, setWebhookConfig, getWebhookToken, getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback, getSmtpConfig, setSmtpConfig, smtpTest, getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms, getAutoApprovalConfig, setAutoApprovalConfig, getApproverConfig, setApproverConfig, getApproverGroupIds, searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests, approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations, recordAudit, getAuditLog, listAccessProfiles, createAccessProfile, updateAccessProfile, deleteAccessProfile, getAccessProfileUsage, getNetworkDefaultProfiles, getAllNetworkDefaultProfiles, setNetworkDefaultProfiles, listPostureChecks, createPostureCheck, updatePostureCheck, deletePostureCheck, getCountries, getCities, listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, getAutomationRuns, runAutomation, testAutomation, runDueAutomations, getAutomationManaged, repairAutomation, forgetAutomation, getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork, scanBlockedResources, enforceBlockedResources, listTemporaryAccessGrants, createTemporaryAccessGrant, revokeTemporaryAccessGrant, extendTemporaryAccessGrant, deleteTemporaryAccessGrant, revokeExpiredGrants, reconcileActiveGrants, resetAllStuckRuns, reloadConfigCaches, ensureSettingsCurrent, cleanupStuckCreatingGrants, revokeExpiredBypasses, escalatePendingRequests, sendAccessReviewDigest, checkTrafficAnomalies, purgeOldEvents, getRetentionStatus, getSystemStats, exportAppSettings, importAppSettings, getInternalBackupStatus, setBackupPassphrase, getInternalBackupConfig, setInternalBackupConfig, runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, internalBackupTick, BACKUP_DIR, runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound, isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess, getSecurityConfig, setSecurityConfig, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, ensurePeersFresh, ensureUsersFresh, resetNbCaches, resolveViewer, getUserPeerGroupIds, netbirdApiConfigured, fetchUserGroups, graphGroupDiag, NETBIRD_READONLY } = require('./db');
 
 // Later additions to db.js's API - kept as a separate require so the huge destructure
 // above stays untouched (require() returns the same cached module instance).
@@ -41,19 +41,30 @@ async function resolveTemplatePorts(template, protocol, ports) {
     return { protocol: p, ports: (p === 'all' || p === 'icmp') ? [] : t.ports };
 }
 
-// Normalize a resource's policies for the acting viewer. Admins choose source groups
-// freely; a regular editor's sources are forced to the network's Network Access grants.
+function defaultPolicySourceGroups(networkId, grants) {
+    const rows = grants[networkId] || [];
+    return resolveGrantGroups(rows.filter(g => g.access === 'edit' && g.policySource !== false).map(g => g.id));
+}
+
+async function policySourceScope(viewer, networkId, grants) {
+    if (viewer.isAdmin) return { anyGroup: true };
+    const rows = grants[networkId] || [];
+    const defaults = await defaultPolicySourceGroups(networkId, grants);
+    const grantable = await resolveGrantGroups(rows.filter(g => g.access === 'source').map(g => g.id));
+    const seen = new Set();
+    const allowed = [...defaults, ...grantable].filter(g => !seen.has(g.id) && seen.add(g.id));
+    return { anyGroup: false, defaults, allowed, canChoose: grantable.length > 0 };
+}
+
 async function resolvePolicySources(viewer, networkId, grants, policies) {
     const list = Array.isArray(policies) ? policies : [];
-    // The shared policy editor sends richer per-policy fields - they must survive this
-    // source-resolution step or they silently vanish on save (posture checks did). An existing
-    // policy's id too: the resource editor updates that policy in place.
     const extras = (p) => ({
         name: p.name, description: p.description, enabled: p.enabled, bidirectional: p.bidirectional,
         postureChecks: Array.isArray(p.postureChecks) ? p.postureChecks.filter(Boolean) : [],
         ...(p.id ? { id: p.id } : {}),
     });
-    if (viewer.isAdmin) {
+    const scope = await policySourceScope(viewer, networkId, grants);
+    if (scope.anyGroup) {
         return list.map(p => ({
             sources: (p.sources || []).filter(Boolean),
             protocol: p.protocol,
@@ -61,15 +72,8 @@ async function resolvePolicySources(viewer, networkId, grants, policies) {
             ...extras(p),
         }));
     }
-    // A regular editor may pick sources ONLY from the network's allowed set: the edit grants
-    // flagged as policy sources (the defaults) plus the admin-curated 'source' (grantable)
-    // groups. Anything else the client sends is silently dropped; an empty/invalid pick
-    // falls back to the defaults - exactly the pre-grantable behavior.
-    const rows = grants[networkId] || [];
-    const grantGroups = await resolveGrantGroups(rows.filter(g => g.access === 'edit' && g.policySource !== false).map(g => g.id));
-    const grantable = await resolveGrantGroups(rows.filter(g => g.access === 'source').map(g => g.id));
-    const allowed = new Set([...grantGroups, ...grantable].map(g => g.id));
-    const srcIds = grantGroups.map(g => g.id);
+    const allowed = new Set(scope.allowed.map(g => g.id));
+    const srcIds = scope.defaults.map(g => g.id);
     return list.map(p => {
         const chosen = (p.sources || []).map(String).filter(s => allowed.has(s));
         return { sources: chosen.length ? chosen : srcIds, protocol: p.protocol, ports: p.ports, ...extras(p) };
@@ -267,9 +271,8 @@ app.post('/api/integrations/netbird-notifications', notifReceiver);
 app.post('/api/integrations/netbird-notifications/t/:acct', notifReceiver);
 
 // ────────────── Webhook Endpoint ──────────────
-// The main account posts to /api/webhook; a managed tenant posts to /api/webhook/t/<tenantId>.
-// The id in the URL selects the account: auth uses THAT account's token and the whole body runs
-// inside runWithTenant so addEvent/addAdminEvent/ensureUsersFresh stamp + refresh the right one.
+const recordDelivery = () => noteWebhookDelivery().catch((e) => console.error('[Webhook] could not record the delivery:', e.message));
+
 async function webhookReceiver(req, res) {
     let acct;
     try { acct = await resolveWebhookAccount(req.params.acct); } catch { acct = null; }
@@ -284,6 +287,7 @@ async function webhookReceiver(req, res) {
 
         if (isAdminEvent(payload)) {
             await addAdminEvent(payload);
+            await recordDelivery();
             // Keep the users cache warm so initiator_id resolves to a name/email
             ensureUsersFresh().catch(err => console.error('User refresh error:', err.message));
             console.log(`[${new Date().toISOString()}] Admin event received: ${payload.ID} (${payload.Message})`);
@@ -292,10 +296,12 @@ async function webhookReceiver(req, res) {
 
         // Filter out broadcast/keepalive noise + user-defined rules
         if (await isNoiseTraffic(payload)) {
+            await recordDelivery();
             return res.status(200).json({ status: 'ok', filtered: true });
         }
 
         await addEvent(payload);
+        await recordDelivery();
 
         // Keep the users cache warm so user_id resolves to a name/email
         ensureUsersFresh().catch(err => console.error('User refresh error:', err.message));
@@ -781,7 +787,7 @@ const TENANT_CTX_PREFIXES = [
     // a CUSTOMER's server while managing that tenant, so it runs IN tenant context.
     '/api/setup-keys',
     '/api/networks', '/api/policies', '/api/posture-checks',
-    '/api/blocklist', '/api/filter-rules', '/api/system-health',
+    '/api/blocklist', '/api/filter-rules', '/api/system-health', '/api/ingestion-health',
     // NetBird Cloud status is the same for every account; the dashboard shows it in tenant mode too.
     '/api/netbird-cloud-status',
     '/api/cleanup-scan', '/api/access-profiles',
@@ -1047,6 +1053,11 @@ function canEditNetwork(viewer, networkId, grants) {
     return viewer.isAdmin || managesNetworks(viewer) || hasGrant(viewer, networkId, grants, true);
 }
 
+function peerListOwner(viewer) {
+    const p = viewer.perms || {};
+    return (viewer.isAdmin || p['peers.all'] || p['networks.manage']) ? null : (viewer.oid || '__no_match__');
+}
+
 // Middleware: network editors - admins, 'networks.manage' holders, or members of a group with an
 // 'edit' grant on at least one existing network - plus holders of any feature permission given.
 function requireNetworkEditor(...perms) {
@@ -1098,6 +1109,7 @@ app.get('/version.txt', (req, res) => {
 // content-hashed /assets/* are safe to cache forever.
 app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res, filePath) => {
+        if (/[\\/](LICENSE|NOTICE)$/.test(filePath)) res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
@@ -1392,14 +1404,31 @@ app.get('/api/integrations/webhook', requireAdmin, async (req, res) => {
     }
 });
 
-// Live "is it actually configured in NetBird" status for the Webhook page badges. Reads NetBird's own
-// integration state for the current account (main or managed tenant) - the honest on/off signal, not a
-// guess from whether rows arrived. Kept separate from the fast DB-only config GET because these NetBird
-// calls can be slow or fail on a plan without the feature; the UI shows it with its own loading state.
 app.get('/api/integrations/webhook/nb-status', requireAdmin, async (req, res) => {
     try {
-        res.json(await getNetbirdWebhookStatus());
+        const status = await getNetbirdWebhookStatus();
+        const delivery = await getIngestionHealth().then((h) => h.webhook, () => undefined);
+        res.json({ ...status, delivery });
     } catch (err) {
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+app.put('/api/integrations/webhook/silence-hours', requireAdmin, async (req, res) => {
+    try {
+        const silenceHours = await setWebhookSilenceHours(req.body && req.body.silenceHours);
+        audit(await getViewer(req), 'settings.webhook_silence', '', { silenceHours });
+        res.json({ silenceHours });
+    } catch (err) {
+        res.status(400).json({ error: err.message || 'Failed to save' });
+    }
+});
+
+app.get('/api/ingestion-health', requireAdmin, async (req, res) => {
+    try {
+        res.json(await getIngestionHealth());
+    } catch (err) {
+        console.error('Error building ingestion health:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -1615,7 +1644,7 @@ app.post('/api/msp/tenants/:id/provision', requireAdmin, async (req, res) => {
 
 app.get('/api/msp/tenants', requirePerm('tenants.support'), async (req, res) => {
     try {
-        res.json(await listMspTenants());
+        res.json(await listMspTenants({ strict: true }));
     } catch (err) {
         console.error('Error listing MSP tenants:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -1706,7 +1735,7 @@ app.delete('/api/msp/tenants/:id', requireAdmin, async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const out = await deleteMspTenant(req.params.id);
-        audit(await getViewer(req), 'tenant.delete', String(req.params.id), {});
+        audit(await getViewer(req), 'tenant.delete', String(req.params.id), { cleaned: out.cleaned });
         res.json(out);
     } catch (err) {
         console.error('Error deleting MSP tenant:', err.message);
@@ -1714,12 +1743,13 @@ app.delete('/api/msp/tenants/:id', requireAdmin, async (req, res) => {
     }
 });
 
-// Per-tenant API token (write-only): a PAT created INSIDE the tenant account. NetBird's
-// permission groups can't contain service users, so this is the reliable way to give the
-// app tenant access. Empty token = clear.
 app.put('/api/msp/tenants/:id/token', requireAdmin, async (req, res) => {
+    const token = (req.body || {}).token;
+    if (typeof token !== 'string' || (token !== '' && !token.trim())) {
+        return res.status(400).json({ error: 'Send token as a string; an empty string clears it.' });
+    }
     try {
-        const out = await setMspTenantToken(req.params.id, (req.body || {}).token);
+        const out = await setMspTenantToken(req.params.id, token);
         audit(await getViewer(req), 'tenant.token', String(req.params.id), { set: out.hasApiToken });
         res.json(out);
     } catch (err) {
@@ -1809,13 +1839,10 @@ app.get('/api/msp/tenants/:id/drift', requireAdmin, async (req, res) => {
     }
 });
 
-// ─── Fleet Report (main account only, read-only) - a management snapshot across every tenant ───
-// Built entirely from the app's own DB + settings (no per-tenant NetBird calls). /api/msp is a
-// tenant-PLAIN prefix, so the middleware passes it through here where an X-Tenant-Account is refused.
 app.get('/api/msp/fleet-report', requireAdmin, async (req, res) => {
     if (req.headers['x-tenant-account']) return res.status(400).json({ error: 'The fleet report runs from the main account only' });
     try {
-        res.json(await getFleetReport());
+        res.json(await getFleetReport({ strict: true }));
     } catch (err) {
         console.error('Error building fleet report:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -1847,8 +1874,6 @@ app.put('/api/msp-digest', requireAdmin, async (req, res) => {
         res.status(400).json({ error: err.message || 'Failed to save' });
     }
 });
-// Send the digest RIGHT NOW (does not require enabled; still stamps the daily gate so today's
-// scheduled run won't duplicate it). Admin only, audited.
 app.post('/api/msp-digest/send', requireAdmin, async (req, res) => {
     if (req.headers['x-tenant-account']) return res.status(400).json({ error: 'The MSP digest is managed from the main account only' });
     try {
@@ -1857,6 +1882,7 @@ app.post('/api/msp-digest/send', requireAdmin, async (req, res) => {
         res.json(out || { telegram: false, emails: 0 });
     } catch (err) {
         console.error('Error sending MSP digest:', err.message);
+        if (err.code === 'digest_no_recipient') return res.status(502).json({ error: err.message, code: err.code });
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -2298,12 +2324,13 @@ app.post('/api/integrations/telegram/create-topics', requireAdmin, async (req, r
 });
 
 // ─── Email (SMTP) notifications - so requesters learn their access was approved/denied/ended ───
+const smtpNotificationSwitches = async () => ({
+    complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false',
+    signInEmail: (await getSetting('sign_in_email')) === 'true',
+});
 app.get('/api/integrations/smtp', requireAdmin, async (req, res) => {
     try {
-        res.json({
-            ...getSmtpConfig(),
-            complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false',
-        });
+        res.json({ ...getSmtpConfig(), ...(await smtpNotificationSwitches()) });
     } catch (err) {
         res.status(500).json({ error: 'Internal server error' });
     }
@@ -2315,8 +2342,12 @@ app.put('/api/integrations/smtp', requireAdmin, async (req, res) => {
         if (b.complianceBlockedEmail !== undefined) {
             await setSetting('compliance_blocked_email', b.complianceBlockedEmail ? 'true' : 'false');
         }
-        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()), complianceBlockedEmail: b.complianceBlockedEmail === undefined ? undefined : !!b.complianceBlockedEmail });
-        res.json({ ...out, complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false' });
+        if (b.signInEmail !== undefined) {
+            await setSetting('sign_in_email', b.signInEmail ? 'true' : 'false');
+        }
+        const switchAudit = (v) => v === undefined ? undefined : !!v;
+        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()), complianceBlockedEmail: switchAudit(b.complianceBlockedEmail), signInEmail: switchAudit(b.signInEmail) });
+        res.json({ ...out, ...(await smtpNotificationSwitches()) });
     } catch (err) {
         console.error('Error saving SMTP config:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -2793,16 +2824,23 @@ app.get('/api/outbound-log/:id/body', requirePerm('audit.view'), async (req, res
     }
 });
 
-// Get logs with filtering & pagination. Non-admins are restricted to their own events.
+function trafficPairFilter(query) {
+    const { pair_source: pairSource, pair_destination: pairDestination } = query;
+    if (pairSource === undefined && pairDestination === undefined) return {};
+    const usable = (v) => typeof v === 'string' && v !== '';
+    if (!usable(pairSource) || !usable(pairDestination)) return { error: 'Send pair_source and pair_destination together.' };
+    return { pair_source: pairSource, pair_destination: pairDestination };
+}
+
 app.get('/api/logs', async (req, res) => {
     try {
-        // Keep the NetBird caches warm so user_id and reporter_id resolve to names
+        const pair = trafficPairFilter(req.query);
+        if (pair.error) return res.status(400).json({ error: pair.error });
         ensureUsersFresh().catch(err => console.error('User refresh error:', err.message));
         ensurePeersFresh().catch(err => console.error('Peer refresh error:', err.message));
 
         const viewer = await getViewer(req);
-        const { search, source, destination, type, protocol, from, to, user, exclude_addr, page, per_page, sort, dir } = req.query;
-        // The SQL runs on its own client, so it stops when the browser drops the request (a newer search).
+        const { search, source, destination, type, protocol, from, to, user, exclude_addr, page, per_page, sort, dir, summary_scope } = req.query;
         const result = await queryEvents({
             run: (sql) => withCancelOnClose(res, sql),
             search,
@@ -2815,19 +2853,18 @@ app.get('/api/logs', async (req, res) => {
             user,
             sort, dir,
             exclude_addr: exclude_addr || undefined,
-            // Restrict to own events unless admin or granted 'View All Activity'
+            ...pair,
+            summary_scope: summary_scope === '1',
             viewer_oid: (viewer.isAdmin || (viewer.perms && viewer.perms['activity.all'])) ? undefined : (viewer.oid || '__no_match__'),
             page: parseInt(page, 10) || 1,
             per_page: Math.min(200, parseInt(per_page, 10) || 10)
         });
 
-        // Resolve user identities for the returned events
-        const users = await resolveUsersForEvents(result.events);
-        result.users = users;
+        result.users = await resolveUsersForEvents(result.events);
 
         res.json(result);
     } catch (err) {
-        if (err && err.requestClosed) return; // the browser dropped the request; its query was cancelled
+        if (err && err.requestClosed) return;
         console.error('Error querying logs:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
@@ -2864,11 +2901,9 @@ app.get('/api/logs/stats', requireAdmin, async (req, res) => {
     }
 });
 
-// Admin logs - admin only
 app.get('/api/admin-logs', requirePerm('audit.view'), async (req, res) => {
     try {
         const { search, from, to, category, sort, dir, page, per_page } = req.query;
-        // Keep the users cache warm so initiator_id resolves to a name/email (per-account).
         ensureUsersFresh().catch(err => console.error('User refresh error:', err.message));
 
         const result = await queryAdminEvents({
@@ -2881,8 +2916,7 @@ app.get('/api/admin-logs', requirePerm('audit.view'), async (req, res) => {
             page: parseInt(page, 10) || 1,
             per_page: Math.min(200, parseInt(per_page, 10) || 10)
         });
-        result.users = await resolveUsersForAdminEvents(result.events);
-        // The app's own NetBird user (its API token) - lets the UI tag app-driven events.
+        Object.assign(result, await resolveAdminEventInitiators(result.events));
         result.appUserId = await getOwnNetbirdUserId().catch(() => '');
         res.json(result);
     } catch (err) {
@@ -2891,10 +2925,10 @@ app.get('/api/admin-logs', requirePerm('audit.view'), async (req, res) => {
     }
 });
 
-// Traffic summary - the filtered events aggregated per source→destination pair. Same filters
-// and viewer scoping as /api/logs; powers the Activity page's Summary view.
 app.get('/api/logs/summary', async (req, res) => {
     try {
+        const pair = trafficPairFilter(req.query);
+        if (pair.error) return res.status(400).json({ error: pair.error });
         const viewer = await getViewer(req);
         const { search, source, destination, type, protocol, from, to, user, page, per_page, sort, dir } = req.query;
         const result = await queryTrafficSummary({
@@ -2904,48 +2938,35 @@ app.get('/api/logs/summary', async (req, res) => {
             from: from || undefined,
             to: to || undefined,
             user: user || undefined,
+            ...pair,
             viewer_oid: (viewer.isAdmin || (viewer.perms && viewer.perms['activity.all'])) ? undefined : (viewer.oid || '__no_match__'),
             page: parseInt(page, 10) || 1,
             per_page: Math.min(parseInt(per_page, 10) || 25, 200),
         });
-        // Resolve each pair's user_id to a display name/email (same resolver as /api/logs).
         result.users = await resolveUsersForEvents(result.rows.map(r => ({ user_id: r.userId })));
         res.json(result);
     } catch (err) {
-        if (err && err.requestClosed) return; // the browser dropped the request; its query was cancelled
+        if (err && err.requestClosed) return;
         console.error('Error querying traffic summary:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// Reverse-proxy (NetBird Cloud ingress) status: clusters + published services. Cloud-only;
-// `available: false` on self-hosted so the dashboard card hides itself.
-// Reverse-proxy ACCESS logs (which host/path each request hit), enriched with service and
-// user names. Cloud-only; on self-hosted the endpoint is absent → { available: false }.
-// Admins + holders of the 'proxy.manage' feature permission.
+const PROXY_LOG_FILTERS = ['search', 'status', 'method', 'user', 'user_id', 'user_empty', 'service_id', 'service_empty', 'location', 'from', 'to'];
+const proxyLogFilters = (query) => Object.fromEntries(PROXY_LOG_FILTERS.map(k => [k, query[k]]));
+
 app.get('/api/reverse-proxy-logs', requirePerm('proxy.manage'), async (req, res) => {
     try {
-        res.json(await getProxyAccessLogs({
-            page: req.query.page, per_page: req.query.per_page, search: req.query.search,
-            status: req.query.status, method: req.query.method,
-            user: req.query.user, user_id: req.query.user_id, user_empty: req.query.user_empty,
-            service_id: req.query.service_id, location: req.query.location,
-            from: req.query.from, to: req.query.to,
-        }));
+        res.json(await getProxyAccessLogs({ page: req.query.page, per_page: req.query.per_page, ...proxyLogFilters(req.query) }));
     } catch (err) {
         console.error('Error loading reverse-proxy access logs:', err.message);
         res.status(500).json({ error: err.message || 'Failed to load access logs' });
     }
 });
 
-// Summary view: the filtered access logs aggregated per service (same filters as the list).
 app.get('/api/reverse-proxy-logs/summary', requirePerm('proxy.manage'), async (req, res) => {
     try {
-        res.json(await getProxyLogsSummary({
-            search: req.query.search, status: req.query.status, method: req.query.method,
-            user: req.query.user, user_id: req.query.user_id, location: req.query.location,
-            from: req.query.from, to: req.query.to,
-        }));
+        res.json(await getProxyLogsSummary(proxyLogFilters(req.query)));
     } catch (err) {
         console.error('Error loading proxy logs summary:', err.message);
         res.status(500).json({ error: err.message || 'Failed to load summary' });
@@ -2962,12 +2983,12 @@ app.get('/api/reverse-proxy-logs/service-stats', requirePerm('proxy.manage'), as
     }
 });
 
-// Custom domains available as bases for new reverse-proxy services.
 app.get('/api/reverse-proxy-domains', requirePerm('proxy.manage'), async (req, res) => {
     try {
         res.json(await getProxyDomains());
     } catch (err) {
         console.error('Error loading reverse-proxy domains:', err.message);
+        if (err.status === 502) return res.status(502).json({ error: err.message });
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -2983,24 +3004,31 @@ function networkEditCheck(viewer) {
     };
 }
 
-// Create a reverse-proxy service (Add Service).
-app.post('/api/reverse-proxy-services', requirePerm('proxy.manage'), async (req, res) => {
+function proxyWriteRefusal(res, action, serviceId, err, keptStatuses, fallback) {
+    const status = keptStatuses.includes(err.status) ? err.status : 502;
+    console.error('[proxy] %s %s failed: status %s: %s', action, serviceId || '-', err.nbStatus || err.status || status, err.message);
+    res.status(status).json({ error: err.message || fallback, ...(err.nbStatus ? { nbStatus: err.nbStatus } : {}) });
+}
+
+app.post('/api/reverse-proxy-services/create', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
+    const body = req.body || {};
     try {
         const viewer = await getViewer(req);
-        const out = await createProxyService(req.body || {}, { canEditNetwork: networkEditCheck(viewer) });
-        const t = (req.body && req.body.target) || {};
+        const out = await createProxyService(body, { canEditNetwork: networkEditCheck(viewer) });
+        const targets = Array.isArray(body.targets) && body.targets.length ? body.targets : (body.target ? [body.target] : []);
+        const t = targets[0] || {};
         audit(viewer, 'proxy.create', out.domain, {
-            cluster: String((req.body && req.body.cluster) || ''), targetType: String(t.type || ''), port: t.port, protocol: t.protocol || 'http',
+            cluster: String(body.cluster || ''), targetType: String(t.target_type || t.type || ''), port: t.port, protocol: t.protocol || 'http',
+            targets: targets.length,
+            protection: out.protection.join(', ') || 'none',
         });
         res.json(out);
     } catch (err) {
-        console.error('Error creating reverse-proxy service:', err.message);
-        res.status(err.status === 403 ? 403 : 502).json({ error: err.message || 'Failed to create service' });
+        proxyWriteRefusal(res, 'create', String(body.domain || ''), err, [400, 403], 'Failed to create service');
     }
 });
 
-// Flat peers + resources inventory for the unified target picker.
 app.get('/api/reverse-proxy-target-options', requirePerm('proxy.manage'), async (req, res) => {
     try {
         res.json(await getProxyTargetOptions());
@@ -3010,17 +3038,15 @@ app.get('/api/reverse-proxy-target-options', requirePerm('proxy.manage'), async 
     }
 });
 
-// One service, browser-safe (auth secrets stripped - only "set" flags survive).
 app.get('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (req, res) => {
     try {
         res.json(sanitizeProxyService(await getProxyServiceRaw(req.params.id)));
     } catch (err) {
         console.error('Error loading reverse-proxy service:', err.message);
-        res.status(502).json({ error: err.message || 'Failed to load service' });
+        res.status(err.status === 404 ? 404 : 502).json({ error: err.message || 'Failed to load service' });
     }
 });
 
-// Partial update (name / enabled / targets / auth / access restrictions / NetBird-only).
 app.put('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
@@ -3028,34 +3054,34 @@ app.put('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (r
         const out = await updateProxyService(req.params.id, req.body || {}, { canEditNetwork: networkEditCheck(viewer) });
         audit(viewer, 'proxy.update', String((req.body && req.body.domain) || req.params.id), {
             fields: Object.keys(req.body || {}).filter(k => k !== 'domain').join(', ') || 'nothing',
-            ...(out.syncedResources && out.syncedResources.length ? { linkedResources: out.syncedResources.join(', ') } : {}),
+            ...(out.syncedResources.length ? { linkedResources: out.syncedResources.join(', ') } : {}),
+            ...(out.failedResources.length ? { failedResources: out.failedResources.join(', ') } : {}),
         });
         res.json(out);
     } catch (err) {
-        console.error('Error updating reverse-proxy service:', err.message);
-        res.status(err.status === 409 || err.status === 400 || err.status === 403 ? err.status : 502).json({ error: err.message || 'Failed to update service' });
+        proxyWriteRefusal(res, 'update', req.params.id, err, [400, 403, 404, 409], 'Failed to update service');
     }
 });
 
 app.delete('/api/reverse-proxy-services/:id', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
-        // Resolve the domain BEFORE deletion so the audit names the service, not an id.
-        let label = req.params.id;
-        try { label = (await getProxyServiceRaw(req.params.id)).domain || label; } catch { /* keep id */ }
         const viewer = await getViewer(req);
         const out = await deleteProxyService(req.params.id, { canEditNetwork: networkEditCheck(viewer) });
-        audit(viewer, 'proxy.delete', label,
-            out.cleanedResources && out.cleanedResources.length ? { deletedResources: out.cleanedResources.join(', ') } : undefined);
+        if (!out.alreadyGone) {
+            const meta = {
+                ...(out.cleanedResources.length ? { deletedResources: out.cleanedResources.join(', ') } : {}),
+                ...(out.failedResources.length ? { failedResources: out.failedResources.join(', ') } : {}),
+            };
+            audit(viewer, 'proxy.delete', out.domain || req.params.id, Object.keys(meta).length ? meta : undefined);
+        }
         res.json(out);
     } catch (err) {
-        console.error('Error deleting reverse-proxy service:', err.message);
-        res.status(err.status === 403 ? 403 : 502).json({ error: err.message || 'Failed to delete service' });
+        proxyWriteRefusal(res, 'delete', req.params.id, err, [403], 'Failed to delete service');
     }
 });
 
-// Expose a Docker container: [routing peer] → domain resource → service, with rollback.
-app.post('/api/reverse-proxy-services/expose-docker', requirePerm('proxy.manage'), async (req, res) => {
+app.post('/api/reverse-proxy-services/expose-container', requirePerm('proxy.manage'), async (req, res) => {
     if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true).' });
     try {
         const viewer = await getViewer(req);
@@ -3064,11 +3090,11 @@ app.post('/api/reverse-proxy-services/expose-docker', requirePerm('proxy.manage'
             container: String((req.body && req.body.containerDomain) || ''),
             network: await netLabel(String((req.body && req.body.networkId) || '')),
             routerAttached: req.body && req.body.routerPeerId ? 'yes' : 'no',
+            protection: out.service.protection.join(', ') || 'none',
         });
         res.json(out);
     } catch (err) {
-        console.error('Error exposing docker container:', err.message);
-        res.status(err.status === 403 ? 403 : 502).json({ error: err.message || 'Failed to expose container' });
+        proxyWriteRefusal(res, 'expose', String((req.body && req.body.serviceDomain) || ''), err, [400, 403], 'Failed to expose container');
     }
 });
 
@@ -3314,21 +3340,13 @@ app.post('/api/users/:id/reset-mfa', requireAdmin, async (req, res) => {
     }
 });
 
-// Peers list (NetBird /api/peers cache). Admins see all; regular users see only
-// their own devices (peers they own).
 app.get('/api/peers', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         await ensurePeersFresh();
-        // Own devices only, unless admin or granted 'View All Peers' - or 'Manage All Networks',
-        // which needs the full list to pick routing peers. `?own=1` marks the TROUBLESHOOT
-        // picker: there, 'Troubleshoot All Peers' (support desk) also unlocks the full list -
-        // without granting the Peers page itself (plain /api/peers ignores that permission).
-        const p = viewer.perms || {};
-        const seesAll = viewer.isAdmin || p['peers.all'] || p['networks.manage']
-            || (String(req.query.own || '') === '1' && p['troubleshoot.all']);
-        const viewerOid = seesAll ? null : (viewer.oid || '__no_match__');
-        res.json(await getAllPeers(viewerOid));
+        const troubleshootsAll = String(req.query.own || '') === '1' && !!(viewer.perms || {})['troubleshoot.all'];
+        const peers = await getAllPeers(troubleshootsAll ? null : peerListOwner(viewer));
+        res.json(peers.map((peer) => ({ ...peer, viewer_owns: viewerOwnsPeer(viewer, peer) })));
     } catch (err) {
         console.error('Error listing peers:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -3404,19 +3422,17 @@ app.post('/api/peers/bulk-delete', requireAdmin, async (req, res) => {
     }
 });
 
-// Expanded detail for one peer. Admins see any peer; a regular user only their own.
 app.get('/api/peers/:id', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         await ensurePeersFresh();
         const peer = await getPeerDetail(req.params.id);
         if (!peer) return res.status(404).json({ error: 'Peer not found' });
-        if (!viewer.isAdmin && !(viewer.perms && (viewer.perms['peers.all'] || viewer.perms['networks.manage']))) {
-            const ownsByOid = viewer.oid && (peer.user_id === viewer.oid || peer.user_id.endsWith('|' + viewer.oid));
-            const ownsById = viewer.user_id && peer.user_id === viewer.user_id;
-            if (!ownsByOid && !ownsById) return res.status(403).json({ error: 'Forbidden' });
+        const viewerOwns = viewerOwnsPeer(viewer, peer);
+        if (!viewer.isAdmin && !(viewer.perms && (viewer.perms['peers.all'] || viewer.perms['networks.manage'])) && !viewerOwns) {
+            return res.status(403).json({ error: 'Forbidden' });
         }
-        res.json(peer);
+        res.json({ ...peer, viewer_owns: viewerOwns });
     } catch (err) {
         console.error('Error loading peer detail:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -3713,15 +3729,11 @@ function handleRemoteUpgrade(req, socket, head) {
 }
 
 // ─── Connectivity diagnostics (Troubleshoot page) - all read-only ───
-// A regular user may diagnose only their OWN devices; admins - and holders of View All
-// Peers / Manage All Networks / Troubleshoot All Peers (support desk) - any device.
 async function canDiagnosePeer(viewer, peerId) {
     if (viewer.isAdmin || (viewer.perms && (viewer.perms['peers.all'] || viewer.perms['networks.manage'] || viewer.perms['troubleshoot.all']))) return true;
     const peer = await getPeerDetail(peerId);
     if (!peer) return true; // let the handler 404 with a consistent message
-    const ownsByOid = viewer.oid && (peer.user_id === viewer.oid || String(peer.user_id || '').endsWith('|' + viewer.oid));
-    const ownsById = viewer.user_id && peer.user_id === viewer.user_id;
-    return !!(ownsByOid || ownsById);
+    return viewerOwnsPeer(viewer, peer);
 }
 
 // NetBird Cloud status for the dashboard banner and System Health. Public information, so every
@@ -3925,19 +3937,13 @@ app.get('/api/diagnostics/script', (req, res) => {
     res.status(404).json({ error: 'Script not available on this deployment' });
 });
 
-// Remove a compliance bypass (EDR) so the device is blocked again until it passes the
-// checks. Admins may remove any bypass; a regular user only on their OWN device.
 app.post('/api/peers/:id/revoke-bypass', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         await ensurePeersFresh();
         const peer = await getPeerDetail(req.params.id);
         if (!peer) return res.status(404).json({ error: 'Peer not found' });
-        if (!viewer.isAdmin) {
-            const ownsByOid = viewer.oid && (peer.user_id === viewer.oid || peer.user_id.endsWith('|' + viewer.oid));
-            const ownsById = viewer.user_id && peer.user_id === viewer.user_id;
-            if (!ownsByOid && !ownsById) return res.status(403).json({ error: 'Forbidden' });
-        }
+        if (!viewer.isAdmin && !viewerOwnsPeer(viewer, peer)) return res.status(403).json({ error: 'Forbidden' });
         const wasAuto = await revokeBypassByHuman(req.params.id);
         audit(viewer, 'peer.bypass_revoke', peer.name || req.params.id, {
             device: peer.name || req.params.id, ip: peer.ip || '',
@@ -4116,13 +4122,10 @@ app.post('/api/groups/:id/users', requireAdmin, async (req, res) => {
     }
 });
 
-// Networks list. Admins see all (with the AD groups granted edit access); regular
-// users see only the networks they may edit. Each item carries a `canEdit` flag.
 app.get('/api/networks', async (req, res) => {
     try {
         const viewer = await getViewer(req);
         const [networks, grants] = await Promise.all([getNetworks(), getAllGrants()]);
-        // Resolve granted AD group ids → names for the admin UI
         let groupNames = {};
         if (viewer.isAdmin) {
             const adGroups = await getAdGroups().catch(() => []);
@@ -4135,13 +4138,11 @@ app.get('/api/networks', async (req, res) => {
                     ...n,
                     canEdit: canEditNetwork(viewer, n.id, grants),
                     canView: canViewNetwork(viewer, n.id, grants),
-                    grants: viewer.isAdmin ? grantedList.map(g => ({ id: g.id, name: groupNames[g.id] || g.id, access: g.access })) : undefined,
+                    grants: viewer.isAdmin ? grantedList.map(g => ({ id: g.id, name: groupNames[g.id] || g.id, access: g.access, policySource: g.policySource })) : undefined,
                 };
             })
             .filter(n => viewer.isAdmin || n.canView);
 
-        // Diagnostic: a non-admin who sees nothing while grants exist usually means a
-        // group-id mismatch (or Graph/NetBird groups not synced for this user).
         if (!viewer.isAdmin && out.length === 0) {
             const allGranted = [...new Set(Object.values(grants).flat().map(g => g.id))];
             if (allGranted.length) {
@@ -4854,7 +4855,6 @@ app.get('/api/network-grants', requireAdmin, async (req, res) => {
     }
 });
 
-// Add a routing peer (router) to a network - peer or peer group(s)
 app.post('/api/networks/:id/routers', async (req, res) => {
     try {
         const viewer = await getViewer(req);
@@ -4863,6 +4863,17 @@ app.post('/api/networks/:id/routers', async (req, res) => {
         const { peer, peerGroups, metric, masquerade, enabled } = req.body || {};
         if (!peer && !(Array.isArray(peerGroups) && peerGroups.length)) {
             return res.status(400).json({ error: 'a peer or at least one peer group is required' });
+        }
+        if (peer) {
+            const owner = peerListOwner(viewer);
+            if (owner !== null) {
+                await ensurePeersFresh();
+                if (!(await getAllPeers(owner)).some(x => x.id === String(peer))) {
+                    return res.status(403).json({ error: 'You can only add your own devices as routing peers.' });
+                }
+            }
+        } else if (!viewer.isAdmin && !managesNetworks(viewer)) {
+            return res.status(403).json({ error: 'Only admins and network managers can add a peer group as a routing peer.' });
         }
         const out = await createNetworkRouter(req.params.id, { peer, peerGroups, metric, masquerade, enabled }, { linkWrite: !!viewer.isAdmin });
         audit(viewer, 'router.create', peer || (peerGroups || []).join(', '), { network: await netLabel(req.params.id) });
@@ -4888,9 +4899,6 @@ app.delete('/api/networks/:id/routers/:rid', async (req, res) => {
     }
 });
 
-// Source-group options for the resource policy editor. Both admins and regular editors
-// get the network's granted groups pre-selected by default; admins may additionally
-// pick from all NetBird groups and edit the selection, regular editors are locked to it.
 app.get('/api/networks/:id/policy-options', async (req, res) => {
     try {
         const viewer = await getViewer(req);
@@ -4898,29 +4906,23 @@ app.get('/api/networks/:id/policy-options', async (req, res) => {
         if (!canEditNetwork(viewer, req.params.id, grants) && !viewer.isAdmin) {
             return res.status(403).json({ error: 'Forbidden' });
         }
-        const rows = grants[req.params.id] || [];
-        const grantGroups = await resolveGrantGroups(rows.filter(g => g.access === 'edit' && g.policySource !== false).map(g => g.id));
-        const defaultIds = grantGroups.map(g => g.id);
+        const scope = await policySourceScope(viewer, req.params.id, grants);
+        const defaults = scope.anyGroup ? await defaultPolicySourceGroups(req.params.id, grants) : scope.defaults;
+        const defaultIds = defaults.map(g => g.id);
         const defaultProfileIds = await getNetworkDefaultProfiles(req.params.id);
-        if (viewer.isAdmin || managesNetworks(viewer)) {
-            res.json({ canChoose: true, groups: await getNetbirdGroups(), defaultIds, defaultProfileIds });
-        } else {
-            // Editors: the admin-curated 'source' (grantable) groups unlock a REAL picker,
-            // limited to defaults + grantable. No grantable groups configured = the old
-            // locked behavior.
-            const grantable = await resolveGrantGroups(rows.filter(g => g.access === 'source').map(g => g.id));
-            const seen = new Set();
-            const groups = [...grantGroups, ...grantable].filter(g => !seen.has(g.id) && seen.add(g.id));
-            res.json({ canChoose: grantable.length > 0, groups, defaultIds, defaultProfileIds });
-        }
+        const allGroups = (viewer.isAdmin || managesNetworks(viewer)) ? await getNetbirdGroups() : null;
+        const policySources = scope.anyGroup
+            ? { canChoose: true, groups: allGroups, defaultIds }
+            : { canChoose: scope.canChoose, groups: scope.allowed, defaultIds };
+        res.json(allGroups
+            ? { canChoose: true, groups: allGroups, defaultIds, defaultProfileIds, policySources }
+            : { canChoose: scope.canChoose, groups: scope.allowed, defaultIds, defaultProfileIds, policySources });
     } catch (err) {
         console.error('Error loading policy options:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// Full detail of one network - admins, or users granted edit OR view access. The page
-// renders read-only for view-only users (driven by the list item's `canEdit` flag).
 app.get('/api/networks/:id/detail', async (req, res) => {
     try {
         const viewer = await getViewer(req);
@@ -4928,7 +4930,14 @@ app.get('/api/networks/:id/detail', async (req, res) => {
         if (!canViewNetwork(viewer, req.params.id, grants)) {
             return res.status(403).json({ error: 'Forbidden' });
         }
-        res.json(await getNetworkDetail(req.params.id));
+        const detail = await getNetworkDetail(req.params.id);
+        if (detail.networkMissing) {
+            return res.status(404).json({ error: "This network doesn't exist in NetBird. It may have been deleted." });
+        }
+        if (!detail.networkListed) {
+            return res.status(502).json({ error: "NetBird didn't answer for this network." });
+        }
+        res.json(detail);
     } catch (err) {
         console.error('Error loading network detail:', err.message);
         res.status(500).json({ error: 'Internal server error' });

@@ -102,7 +102,7 @@ const {
     getGroupRefMap, getUsageData, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 } = require('./lib/netbird');
 // The tenant scope of the CURRENT request for DB queries: '' = the main account. Every
@@ -286,36 +286,172 @@ async function getWebhookConfig() {
         hasNotifToken: !!nTok, notifAuthEnabled: !!nTok,
         eventsLastAt: (evLast.rows[0] && evLast.rows[0].at) || null,
         notifLastAt: (nLast.rows[0] && nLast.rows[0].at) || null,
+        silenceHours: await getWebhookSilenceHours().catch(() => null),
     };
 }
 
-// Live "is the feature actually set up in NetBird" probe for the CURRENT account. This is the honest
-// on/off signal the Webhook page badges use: it reads NetBird's own integration state, independent of
-// whether any rows have arrived (traffic events can also come via the API pull, so data presence alone
-// is not proof the Generic HTTP streaming integration exists). Matches by our receiver PATH (the host
-// may differ behind a reverse proxy). Each probe is independent and returns null when it cannot be
-// determined (API not configured, plan lacks the feature, or a transient error) so the UI degrades to
-// "Unknown" rather than lying. Runs in whatever account context the caller is in.
+function receiverPathname(path) {
+    const base = (process.env.BASE_URL || '').replace(/\/$/, '');
+    if (!base) return { pathname: path, host: null };
+    try {
+        const u = new URL(base + path);
+        return { pathname: u.pathname.replace(/\/+$/, ''), host: u.host.toLowerCase() };
+    } catch { return { pathname: path, host: null }; }
+}
+
+function accountReceiverPath(prefix) {
+    return prefix + (tnt() ? `/t/${encodeURIComponent(tnt())}` : '');
+}
+
+function matchReceiver(items, path, urlOf) {
+    const want = receiverPathname(path);
+    const matches = [];
+    for (const item of items) {
+        let u;
+        try { u = new URL(String(urlOf(item) || '')); } catch { continue; }
+        if (u.pathname.replace(/\/+$/, '') !== want.pathname) continue;
+        matches.push({ enabled: item.enabled !== false, hostMatches: want.host === null || u.host.toLowerCase() === want.host });
+    }
+    if (!matches.length) return { configured: false, enabled: false, hostMatches: false };
+    const best = matches.find((m) => m.enabled && m.hostMatches) || matches.find((m) => m.enabled) || matches[0];
+    return { configured: true, ...best };
+}
+
+async function probeNetbirdList(apiPath) {
+    const r = await netbirdReq('GET', apiPath);
+    if (!r || r.status < 200 || r.status >= 300 || !Array.isArray(r.body)) return null;
+    return r.body;
+}
+
+async function probeEventStreaming() {
+    const list = await probeNetbirdList('/api/integrations/event-streaming');
+    if (!list) return null;
+    return matchReceiver(list.filter((x) => x && x.platform === 'generic_http'), accountReceiverPath('/api/webhook'), (x) => x.config && x.config.url);
+}
+
+async function probeNotificationChannel() {
+    const list = await probeNetbirdList('/api/integrations/notifications/channels');
+    if (!list) return null;
+    return matchReceiver(list.filter((x) => x && x.type === 'webhook'), accountReceiverPath('/api/integrations/netbird-notifications'), (x) => x.target && x.target.url);
+}
+
+const STREAM_PROBE_TTL_MS = 5 * 60 * 1000;
+const _streamProbe = new Map();
+
+function rememberStreamProbe(status) {
+    const prev = _streamProbe.get(tnt());
+    _streamProbe.set(tnt(), { at: Date.now(), status: status || (prev ? prev.status : null) });
+    return _streamProbe.get(tnt()).status;
+}
+
+async function decisiveStreamProbe() {
+    const cached = _streamProbe.get(tnt());
+    if (cached && Date.now() - cached.at < STREAM_PROBE_TTL_MS) return cached.status;
+    if (!netbirdApiConfigured()) return rememberStreamProbe(null);
+    return rememberStreamProbe(await probeEventStreaming().catch(() => null));
+}
+
 async function getNetbirdWebhookStatus() {
     if (!netbirdApiConfigured()) return { eventStreaming: null, notifications: null };
-    const probeEvents = async () => {
-        try {
-            const list = await netbirdGet('/api/integrations/event-streaming');
-            const i = (Array.isArray(list) ? list : []).find(x => x && x.platform === 'generic_http'
-                && x.config && typeof x.config.url === 'string' && x.config.url.includes('/api/webhook'));
-            return i ? { configured: true, enabled: i.enabled !== false } : { configured: false, enabled: false };
-        } catch { return null; }
-    };
-    const probeNotifs = async () => {
-        try {
-            const channels = await netbirdGet('/api/integrations/notifications/channels');
-            const c = (Array.isArray(channels) ? channels : []).find(x => x && x.type === 'webhook'
-                && x.target && typeof x.target.url === 'string' && x.target.url.includes('/api/integrations/netbird-notifications'));
-            return c ? { configured: true, enabled: c.enabled !== false } : { configured: false, enabled: false };
-        } catch { return null; }
-    };
-    const [eventStreaming, notifications] = await Promise.all([probeEvents(), probeNotifs()]);
+    const [eventStreaming, notifications] = await Promise.all([
+        probeEventStreaming().catch(() => null),
+        probeNotificationChannel().catch(() => null),
+    ]);
+    rememberStreamProbe(eventStreaming);
     return { eventStreaming, notifications };
+}
+
+const WEBHOOK_SILENCE_DEFAULT_HOURS = 12;
+const WEBHOOK_SILENCE_MAX_HOURS = 168;
+const whSilenceKey = () => tnt() ? `webhook_silence_hours:${tnt()}` : 'webhook_silence_hours';
+
+function parseSilenceHours(value) {
+    const n = typeof value === 'number' ? value : (typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : NaN);
+    return Number.isInteger(n) && n >= 0 && n <= WEBHOOK_SILENCE_MAX_HOURS ? n : null;
+}
+
+async function getWebhookSilenceHours() {
+    const n = parseSilenceHours(await getSetting(whSilenceKey()));
+    return n === null ? WEBHOOK_SILENCE_DEFAULT_HOURS : n;
+}
+
+async function setWebhookSilenceHours(value) {
+    const n = parseSilenceHours(value);
+    if (n === null) throw new Error(`silenceHours must be a whole number from 0 to ${WEBHOOK_SILENCE_MAX_HOURS}`);
+    await setSetting(whSilenceKey(), String(n));
+    return n;
+}
+
+async function noteWebhookDelivery() {
+    const updated = await pool.query(
+        `UPDATE ingest_status SET at = NOW() WHERE tenant = $1 AND kind = 'webhook' AND at < NOW() - interval '60 seconds'`, [tnt()]);
+    if (updated.rowCount) return;
+    await pool.query(
+        `INSERT INTO ingest_status (tenant, kind, at) VALUES ($1, 'webhook', NOW()) ON CONFLICT (tenant, kind) DO NOTHING`, [tnt()]);
+}
+
+async function recordPullOutcome(kind, result) {
+    await pool.query(
+        `INSERT INTO ingest_status (tenant, kind, at, outcome, count, error) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (tenant, kind) DO UPDATE SET at = EXCLUDED.at, outcome = EXCLUDED.outcome, count = EXCLUDED.count, error = EXCLUDED.error
+         WHERE ingest_status.at <= EXCLUDED.at`,
+        [tnt(), kind, result.at, result.outcome, result.count, result.error || '']
+    ).catch((e) => console.error(`[Ingest] could not record the ${kind} outcome:`, e.message));
+}
+
+async function readIngestRow(kind) {
+    const r = await pool.query(`SELECT at, outcome, count, error FROM ingest_status WHERE tenant = $1 AND kind = $2`, [tnt(), kind]);
+    return r.rows[0] || null;
+}
+
+function pullStatusFromRow(enabled, row, unsupportedTtlMs) {
+    const at = row ? new Date(row.at).toISOString() : null;
+    return {
+        enabled,
+        lastRunAt: at,
+        lastCount: row ? row.count : 0,
+        unsupported: !!row && row.outcome === 'unsupported' && Date.now() - Date.parse(at) < unsupportedTtlMs,
+        lastError: row && row.outcome === 'error' ? (row.error || 'failed') : null,
+    };
+}
+
+let _ingestTrackingSince = null;
+async function ingestTrackingSince() {
+    if (_ingestTrackingSince) return _ingestTrackingSince;
+    const r = await pool.query(`SELECT applied_at FROM schema_migrations WHERE id = 'm7'`);
+    if (r.rows[0]) _ingestTrackingSince = new Date(r.rows[0].applied_at).toISOString();
+    return _ingestTrackingSince;
+}
+
+async function lastStoredEventAt() {
+    const r = await pool.query(
+        `SELECT GREATEST(
+            (SELECT MAX(timestamp) FROM events WHERE tenant = $1 AND COALESCE(source_type, '') <> 'BROWSER_GATEWAY' AND COALESCE(reference, '') <> 'remote-access:web-connection'),
+            (SELECT MAX(timestamp) FROM admin_events WHERE tenant = $1)) AS at`, [tnt()]);
+    return r.rows[0] && r.rows[0].at ? new Date(r.rows[0].at).toISOString() : null;
+}
+
+async function getIngestionHealth() {
+    const status = await decisiveStreamProbe();
+    const [delivery, silenceHours, trackingSince, lastEventAt, trafficPull, auditPull] = await Promise.all([
+        readIngestRow('webhook'), getWebhookSilenceHours(), ingestTrackingSince(), lastStoredEventAt(),
+        getTrafficPullStatus(), getAuditPullStatus(),
+    ]);
+    const lastDeliveryAt = delivery ? new Date(delivery.at).toISOString() : null;
+    const armed = status
+        ? status.configured && status.enabled && (status.hostMatches || !!lastDeliveryAt)
+        : !!lastDeliveryAt;
+    const reference = lastDeliveryAt || trackingSince;
+    const quietHours = reference ? Math.max(0, (Date.now() - Date.parse(reference)) / 3600_000) : 0;
+    const silent = armed && silenceHours > 0 && quietHours > silenceHours;
+    const problems = [];
+    if (silent) problems.push({ kind: 'webhook_silent', hours: Math.floor(quietHours), since: reference, error: '' });
+    if (trafficPull.enabled && trafficPull.lastError) problems.push({ kind: 'traffic_pull_error', hours: 0, since: trafficPull.lastRunAt, error: trafficPull.lastError });
+    if (auditPull.enabled && auditPull.lastError) problems.push({ kind: 'audit_pull_error', hours: 0, since: auditPull.lastRunAt, error: auditPull.lastError });
+    return {
+        webhook: { status, lastDeliveryAt, trackingSince, silent, quietHours: Math.floor(quietHours) },
+        lastEventAt, trafficPull, auditPull, problems,
+    };
 }
 
 // Set or clear either webhook token for the current account. The env-managed MAIN events token
@@ -541,7 +677,7 @@ async function notifyComplianceBlockedEmail({ to, name, device, reason }) {
     const appUrl = process.env.BASE_URL || '';
     const font = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
     const btn = appUrl
-        ? `<p style="margin:18px 0 0;"><a href="${htmlEsc(appUrl)}/request-access" style="display:inline-block;background-color:#f68330;color:#ffffff;font-family:${font};font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:8px;">Open Request Access</a></p>`
+        ? `<p style="margin:18px 0 0;"><a href="${htmlEsc(appUrl)}/request-access" style="display:inline-block;background-color:#f68330;color:#ffffff !important;font-family:${font};font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:8px;">Open Request Access</a></p>`
         : '';
     const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
         + `<p>Your device <b>${htmlEsc(device)}</b> just tried to connect to the network and was <b>blocked</b> - it does not pass the compliance checks, so it has no network access right now.</p>`
@@ -554,6 +690,22 @@ async function notifyComplianceBlockedEmail({ to, name, device, reason }) {
         + `<p style="margin:14px 0 0;">Both options are on the Request Access page - your request goes straight to an admin for review:</p>`
         + btn;
     return sendMail({ to, subject: `Device blocked by compliance: ${device}`, html: mailLayout('Device Blocked', body), tag: 'compliance-blocked' });
+}
+
+async function notifySignInEmail({ to, name, device, os, location, ip, at }) {
+    if (!getSmtpConfig().enabled || !to) return;
+    const when = new Date(at).getTime() > 0 ? await tgFmtTime(at) : '';
+    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
+        + `<p>Your account signed in to NetBird on <b>${htmlEsc(device)}</b>.</p>`
+        + mailRows([
+            ['Device', device],
+            os ? ['Operating System', os] : null,
+            location ? ['Location', location] : null,
+            ip ? ['IP Address', ip] : null,
+            when ? ['Time', when] : null,
+        ])
+        + `<p style="margin:16px 0 0;">If this was you, there is nothing to do. If you don't recognize this sign-in, contact your IT team right away.</p>`;
+    return sendMail({ to, subject: `New sign-in to NetBird: ${device}`, html: mailLayout('New Sign-In', body), tag: 'sign-in' });
 }
 
 async function notifyBypassEndedEmail({ to, name, device, why }) {
@@ -1028,6 +1180,7 @@ const TG_ACTION_LABELS = {
     'settings.app_config': 'Updated general settings', 'settings.netbird_api': 'Updated the NetBird API connection',
     'settings.webhook': 'Updated webhook authentication', 'settings.telegram': 'Updated Telegram notifications',
     'settings.traffic_pull': 'Changed the Traffic Events API pull',
+    'settings.webhook_silence': 'Changed the webhook silence warning',
     'settings.approvers': 'Updated access-request approvers', 'settings.smtp': 'Updated email (SMTP) settings',
     'settings.permissions': 'Updated feature permissions', 'settings.security': 'Updated security settings',
     'settings.edr_auto_bypass': 'Updated automatic EDR bypass rules',
@@ -1120,9 +1273,7 @@ async function tgResolveAnyId(id) {
     return null;
 }
 
-// Resolve a NetBird meta id (group_id / network_id / resource_id / peer_id / policy_id / user_id)
-// to a human name via the warm caches, so a notification names the thing instead of a hash.
-async function tgResolveIdName(key, id) {
+async function tgResolveIdName(key, id, lookupUser = resolveUser) {
     const v = String(id || '');
     if (!v) return '';
     try {
@@ -1131,25 +1282,21 @@ async function tgResolveIdName(key, id) {
         if (/resource/i.test(key)) { const u = await getUsageData(); const r = (u.resources || []).find(x => x.id === v); return (r && (r.name || r.address)) || ''; }
         if (/peer/i.test(key)) { const ps = await getAllPeers(); const p = (ps || []).find(x => x.id === v); return (p && (p.name || p.hostname)) || ''; }
         if (/policy/i.test(key)) { const u = await getUsageData(); const p = (u.policies || []).find(x => x.id === v); return (p && p.name) || ''; }
-        // Reverse-proxy (ingress) service ids: resolve via the cached cloud service list.
         if (/service|ingress/i.test(key)) { const st = await getReverseProxyStatus().catch(() => null); const s = st && (st.services || []).find(x => x.id === v); return (s && s.name) || ''; }
-        if (/user|account/i.test(key)) { const usr = await resolveUser(v); return (usr && (usr.display_name || usr.email)) || ''; }
-    } catch { /* fall through - the id will just be dropped */ }
-    // Deleted objects fall off the live caches - recover the name from stored event history.
+        if (/user|account/i.test(key)) { const usr = await lookupUser(v); return (usr && (usr.display_name || usr.email)) || ''; }
+    } catch { }
     return await tgNameFromHistory(v);
 }
 
-// Turn NetBird event meta into a human-friendly object: for each opaque `<x>_id` that has no
-// `<x>_name` sibling, resolve the id to a name. tgFormatFields then drops the leftover raw ids.
-async function tgEnrichNbMeta(meta) {
+async function tgEnrichNbMeta(meta, lookupUser) {
     if (!meta || typeof meta !== 'object') return meta;
     const out = { ...meta };
     for (const [k, v] of Object.entries(meta)) {
         if (!tgIsIdKey(k)) continue;
-        const base = k.replace(/[_\s]?id$/i, '');           // group_id → group, id → ''
+        const base = k.replace(/[_\s]?id$/i, '');
         const nameKey = base ? `${base}_name` : 'name';
-        if (out[nameKey]) continue;                          // already carries a name
-        const name = await tgResolveIdName(k, v);
+        if (out[nameKey]) continue;
+        const name = await tgResolveIdName(k, v, lookupUser);
         if (name) out[nameKey] = name;
     }
     return out;
@@ -1238,7 +1385,6 @@ const TRAFFIC_PULL_FIRST_RUN_MS = 48 * 60 * 60 * 1000;
 // A plan/permission refusal is a STANDING answer, not a blip - stop asking for an hour.
 const TRAFFIC_UNSUPPORTED_TTL_MS = 60 * 60 * 1000;
 
-const _trafficPull = new Map();        // tnt() → { at, count, error }; absent = never ran
 const _trafficUnsupported = new Map(); // tnt() → epoch ms until which the API is known unavailable
 
 async function getTrafficPullConfig() {
@@ -1251,29 +1397,19 @@ async function getTrafficPullConfig() {
 
 async function setTrafficPullConfig({ enabled }) {
     await setSetting(trafficPullKey(), JSON.stringify({ enabled: enabled === true }));
-    // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
-    // (e.g. the plan was upgraded) - the next run asks NetBird again.
     if (enabled === true) _trafficUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
-// Config + last-run facts for the CURRENT account, for the Settings card.
 async function getTrafficPullStatus() {
     const { enabled } = await getTrafficPullConfig();
-    const s = _trafficPull.get(tnt()) || null;
-    return {
-        enabled,
-        lastRunAt: (s && s.at) || null,
-        lastCount: (s && s.count) || 0,
-        unsupported: (_trafficUnsupported.get(tnt()) || 0) > Date.now(),
-        lastError: (s && s.error) || null,
-    };
+    return pullStatusFromRow(enabled, await readIngestRow('traffic_pull'), TRAFFIC_UNSUPPORTED_TTL_MS);
 }
 
 // The account's plan/permissions do not expose the endpoint. Record it, stay quiet for an hour.
 function noteTrafficUnsupported(inserted) {
     _trafficUnsupported.set(tnt(), Date.now() + TRAFFIC_UNSUPPORTED_TTL_MS);
-    _trafficPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+    return { at: new Date(), outcome: 'unsupported', count: inserted, error: '' };
 }
 
 async function syncTrafficEvents() {
@@ -1289,6 +1425,7 @@ async function syncTrafficEvents() {
     const startDate = new Date(startMs).toISOString();
 
     let inserted = 0, newest = cursor, capped = false;
+    let result = null;
     try {
         for (let page = 1; page <= TRAFFIC_PULL_MAX_PAGES; page++) {
             // netbirdReq (not netbirdGet) because the STATUS is the signal here: netbirdGet
@@ -1297,11 +1434,11 @@ async function syncTrafficEvents() {
             const r = await netbirdReq('GET', `/api/events/network-traffic?page=${page}&page_size=${TRAFFIC_PULL_PAGE_SIZE}&start_date=${encodeURIComponent(startDate)}`);
             // 402 payment required / 403 forbidden / 404 not found / 501 not implemented - every
             // shape a lower plan or a self-hosted deployment answers with.
-            if ([402, 403, 404, 501].includes(r.status)) { noteTrafficUnsupported(inserted); return; }
+            if ([402, 403, 404, 501].includes(r.status)) { result = noteTrafficUnsupported(inserted); return; }
             if (r.status < 200 || r.status >= 300) throw new Error(`NetBird traffic events HTTP ${r.status || 'request failed'}`);
             const body = r.body;
             const list = Array.isArray(body) ? body : (body && Array.isArray(body.data)) ? body.data : null;
-            if (!list) { noteTrafficUnsupported(inserted); return; } // 200 but not the documented envelope
+            if (!list) { result = noteTrafficUnsupported(inserted); return; }
 
             for (const e of list) {
                 const payload = mapApiTrafficEvent(e);
@@ -1328,10 +1465,12 @@ async function syncTrafficEvents() {
         // free). It advances even on a capped run: NetBird does not promise a page ORDER, so
         // freezing the cursor could otherwise stall an oldest-first backlog forever.
         if (newest && newest !== cursor) await setSetting(trafficCursorKey(), newest);
-        _trafficPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+        result = { at: new Date(), outcome: 'ok', count: inserted, error: '' };
     } catch (e) {
-        _trafficPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: e.message });
-        throw e; // let the tracked() wrapper surface it on System Health
+        result = { at: new Date(), outcome: 'error', count: inserted, error: e.message };
+        throw e;
+    } finally {
+        if (result) await recordPullOutcome('traffic_pull', result);
     }
 }
 
@@ -1358,7 +1497,6 @@ const AUDIT_PULL_MAX_PAGES = 50;
 // A plan/permission refusal is a STANDING answer, not a blip - stop asking for an hour.
 const AUDIT_UNSUPPORTED_TTL_MS = 60 * 60 * 1000;
 
-const _auditPull = new Map();        // tnt() → { at, count, error }; absent = never ran
 const _auditUnsupported = new Map(); // tnt() → epoch ms until which the API is known unavailable
 
 async function getAuditPullConfig() {
@@ -1371,29 +1509,19 @@ async function getAuditPullConfig() {
 
 async function setAuditPullConfig({ enabled }) {
     await setSetting(auditPullKey(), JSON.stringify({ enabled: enabled === true }));
-    // Turning it on must not inherit a stale "unsupported" verdict from a previous account state
-    // (e.g. the plan was upgraded) - the next run asks NetBird again.
     if (enabled === true) _auditUnsupported.delete(tnt());
     return { enabled: enabled === true };
 }
 
-// Config + last-run facts for the CURRENT account, for the Settings card.
 async function getAuditPullStatus() {
     const { enabled } = await getAuditPullConfig();
-    const s = _auditPull.get(tnt()) || null;
-    return {
-        enabled,
-        lastRunAt: (s && s.at) || null,
-        lastCount: (s && s.count) || 0,
-        unsupported: (_auditUnsupported.get(tnt()) || 0) > Date.now(),
-        lastError: (s && s.error) || null,
-    };
+    return pullStatusFromRow(enabled, await readIngestRow('audit_pull'), AUDIT_UNSUPPORTED_TTL_MS);
 }
 
 // The account's plan/permissions do not expose the endpoint. Record it, stay quiet for an hour.
 function noteAuditUnsupported(inserted) {
     _auditUnsupported.set(tnt(), Date.now() + AUDIT_UNSUPPORTED_TTL_MS);
-    _auditPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+    return { at: new Date(), outcome: 'unsupported', count: inserted, error: '' };
 }
 
 // Shape the GET /api/events/audit row into the payload addAdminEvent expects. `Message` MUST carry
@@ -1425,6 +1553,7 @@ async function syncAuditEvents() {
     const notify = seeded;
 
     let inserted = 0, capped = false;
+    let result = null;
     try {
         // Newest first; walk pages until a whole page brings nothing new (caught up). See the stop
         // conditions after the loop for the bare-array and total_pages cases.
@@ -1435,14 +1564,14 @@ async function syncAuditEvents() {
             const r = await netbirdReq('GET', `/api/events/audit?page=${page}&page_size=${AUDIT_PULL_PAGE_SIZE}&sort_by=timestamp&sort_order=descending`);
             // 402 payment required / 403 forbidden / 404 not found / 501 not implemented - every
             // shape a lower plan or a self-hosted deployment answers with.
-            if ([402, 403, 404, 501].includes(r.status)) { noteAuditUnsupported(inserted); return; }
+            if ([402, 403, 404, 501].includes(r.status)) { result = noteAuditUnsupported(inserted); return; }
             if (r.status < 200 || r.status >= 300) throw new Error(`NetBird audit events HTTP ${r.status || 'request failed'}`);
             const body = r.body;
             // The endpoint answers either a bare array (whole set, unpaginated) or the documented
             // { data, total_pages } envelope - handle both, and tell them apart for the stop logic.
             const isEnvelope = body && !Array.isArray(body) && Array.isArray(body.data);
             const list = Array.isArray(body) ? body : (isEnvelope ? body.data : null);
-            if (!list) { noteAuditUnsupported(inserted); return; } // 200 but neither shape
+            if (!list) { result = noteAuditUnsupported(inserted); return; }
 
             let newOnPage = 0;
             for (const e of list) {
@@ -1468,10 +1597,12 @@ async function syncAuditEvents() {
         if (capped) {
             console.warn(`[AuditPull] ${tnt() || 'main'}: hit the ${AUDIT_PULL_MAX_PAGES}-page cap - the rest is picked up by the next run`);
         }
-        _auditPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: null });
+        result = { at: new Date(), outcome: 'ok', count: inserted, error: '' };
     } catch (e) {
-        _auditPull.set(tnt(), { at: new Date().toISOString(), count: inserted, error: e.message });
-        throw e; // let the tracked() wrapper surface it on System Health
+        result = { at: new Date(), outcome: 'error', count: inserted, error: e.message };
+        throw e;
+    } finally {
+        if (result) await recordPullOutcome('audit_pull', result);
     }
 }
 
@@ -1479,12 +1610,51 @@ async function syncAuditEvents() {
 const PROXY_TARGET_TYPES = ['peer', 'host', 'domain', 'subnet', 'cluster'];
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
-// Domain bases for new services: FREE domains (connected proxy clusters) + validated CUSTOM
-// domains. Each carries its target cluster - the official dashboard derives the service's
-// proxy_cluster from the chosen domain, never as a separate field.
+const PROXY_NO_ANSWER = "NetBird didn't answer, so nothing was changed. Try again.";
+const PROXY_UNCONFIRMED_CHANGE = "NetBird didn't confirm the change. Check the service before you try again.";
+const PROXY_UNCONFIRMED_CREATE = "NetBird didn't confirm the service was created. Check the services list before you try again.";
+const nbAnswerLost = (r) => !r || !r.status || r.status >= 500 || r.answerLost === true;
+const proxyError = (message, status, extra = {}) => Object.assign(new Error(message), { status }, extra);
+const proxyReadRefused = () => proxyError(PROXY_NO_ANSWER, 502);
+const PROXY_SECRET_KEY = /^pin$|pass(word|wd|phrase)?$|secret|token|api_?key|private_?key|credential|cookie/i;
+function proxySecretsOf(body) {
+    const found = [];
+    const walk = (v, key, secret) => {
+        if (typeof v === 'string') {
+            if (v && (secret || PROXY_SECRET_KEY.test(key))) found.push(v);
+            return;
+        }
+        if (!v || typeof v !== 'object') return;
+        for (const [k, x] of Object.entries(v)) {
+            if (Array.isArray(v)) walk(x, key, secret);
+            else walk(x, k, secret || k === 'custom_headers' || (key === 'header_auths' && k === 'value'));
+        }
+    };
+    walk(body, '', false);
+    return found;
+}
+function netbirdRefusalReason(resp, sentBody) {
+    const said = resp && resp.body && typeof resp.body.message === 'string' ? resp.body.message : '';
+    const longestFirst = proxySecretsOf(sentBody).sort((a, b) => b.length - a.length);
+    return longestFirst.reduce((text, secret) => text.split(secret).join('***'), said).trim().slice(0, 300);
+}
+function proxyWriteFailed(resp, failedMessage, unclearMessage, sentBody) {
+    const unclear = nbWriteOk(resp) || nbAnswerLost(resp);
+    if (unclear) bustReverseProxyCache();
+    const reason = unclear ? '' : netbirdRefusalReason(resp, sentBody);
+    const message = unclear ? unclearMessage : reason ? `${failedMessage} NetBird says: ${reason}` : failedMessage;
+    return proxyError(message, 502, { unclear, nbStatus: (resp && resp.status) || 0 });
+}
+async function readProxyServices() {
+    const r = await netbirdReq('GET', '/api/reverse-proxies/services');
+    return r && r.status === 404 ? [] : nbListBody(r);
+}
+
 async function getProxyDomains() {
-    const raw = await netbirdGet('/api/reverse-proxies/domains');
-    return (Array.isArray(raw) ? raw : [])
+    const r = await netbirdReq('GET', '/api/reverse-proxies/domains');
+    const raw = r && r.status === 404 ? [] : nbListBody(r);
+    if (!raw) throw proxyError("Couldn't read the domains from NetBird. Try again.", 502);
+    return raw
         .map(d => d && ({
             id: d.id || '',
             domain: d.domain || '',
@@ -1598,7 +1768,7 @@ async function materializeContainerTargets(plan) {
                 });
                 resourceId = (resource && resource.id) || null;
                 if (!resourceId) throw new Error('resource creation returned no id');
-                created.push({ networkId, resourceId });
+                created.push({ networkId, resourceId, address });
                 createdByAddress.set(`${networkId}|${address}`, resourceId);
             }
             targets.push({ ...t, type: 'domain', target_type: 'domain', id: resourceId, target_id: resourceId });
@@ -1627,9 +1797,107 @@ async function assertCanEditLinked(changes, canEdit) {
     }
 }
 
-// Create one HTTPS reverse-proxy service. Targets: peer/resource (NetBird resolves the host
-// from target_id) or 'cluster' = direct upstream (the proxy dials the given host via its own
-// network stack - useful when the self-hosted proxy shares a Docker network with the target).
+function badRequest(message) {
+    const e = new Error(message); e.status = 400; return e;
+}
+function optionalObject(v, name) {
+    if (v === undefined) return undefined;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw badRequest(`${name} must be an object`);
+    return v;
+}
+function trimmedList(v, name) {
+    if (!Array.isArray(v) || !v.every(s => typeof s === 'string')) throw badRequest(`${name} must be a list of text values`);
+    const items = v.map(s => s.trim()).filter(Boolean);
+    if (v.length && !items.length) throw badRequest(`${name} has only empty values`);
+    return items;
+}
+function methodSwitch(method, name) {
+    if (method && typeof method.enabled !== 'boolean') throw badRequest(`${name}.enabled must be true or false`);
+    return method;
+}
+function secretValue(v, name) {
+    if (v === undefined || v === null || v === '') return '';
+    if (typeof v !== 'string') throw badRequest(`${name} must be text`);
+    return v;
+}
+const PROTECTION_FIELDS = ['private', 'accessGroups', 'auth', 'access'];
+
+function applyProtection(body, patch, existing) {
+    if (patch.private !== undefined) body.private = !!patch.private;
+    if (patch.accessGroups !== undefined) body.access_groups = trimmedList(patch.accessGroups, 'accessGroups');
+    const pa = optionalObject(patch.auth, 'auth');
+    if (pa) {
+        const a = { ...(existing.auth || {}) };
+        const wasEnabled = (key) => !!(existing.auth && existing.auth[key] && existing.auth[key].enabled);
+        const password = methodSwitch(optionalObject(pa.password, 'auth.password'), 'auth.password');
+        if (password) {
+            const value = password.enabled ? secretValue(password.value, 'auth.password.value') : '';
+            if (password.enabled && !value && !wasEnabled('password_auth')) throw badRequest('a password is required to enable password auth');
+            a.password_auth = { enabled: !!password.enabled, password: value };
+        }
+        const pin = methodSwitch(optionalObject(pa.pin, 'auth.pin'), 'auth.pin');
+        if (pin) {
+            const value = pin.enabled ? secretValue(pin.value, 'auth.pin.value') : '';
+            if (pin.enabled && !value && !wasEnabled('pin_auth')) throw badRequest('a PIN is required to enable PIN auth');
+            a.pin_auth = { enabled: !!pin.enabled, pin: value };
+        }
+        const sso = methodSwitch(optionalObject(pa.sso, 'auth.sso'), 'auth.sso');
+        const storedSsoGroups = existing.auth && existing.auth.bearer_auth && Array.isArray(existing.auth.bearer_auth.distribution_groups) ? existing.auth.bearer_auth.distribution_groups : [];
+        if (sso) a.bearer_auth = { enabled: sso.enabled, distribution_groups: sso.groups === undefined ? storedSsoGroups : trimmedList(sso.groups, 'auth.sso.groups') };
+        if (pa.link !== undefined) throw badRequest('auth.link cannot be set here');
+        if (pa.headers !== undefined) {
+            if (!Array.isArray(pa.headers)) throw badRequest('headers must be a list');
+            const stored = (existing.auth && Array.isArray(existing.auth.header_auths)) ? existing.auth.header_auths.filter(Boolean) : [];
+            const used = new Set();
+            a.header_auths = pa.headers.map(h => {
+                const header = String((h && h.header) || '').trim();
+                if (!header) throw badRequest('a header name is required');
+                const enabled = !h || h.enabled !== false;
+                if (!enabled) return { enabled, header, value: '' };
+                let value = secretValue(h.value, `value of header "${header}"`);
+                if (!value) {
+                    const idx = stored.findIndex((e, i) => !used.has(i) && (e.header || '') === header);
+                    if (idx === -1) throw badRequest(`a value is required for header "${header}"`);
+                    used.add(idx);
+                    value = stored[idx].value || '';
+                }
+                return { enabled, header, value };
+            });
+        }
+        body.auth = a;
+    }
+    const access = optionalObject(patch.access, 'access');
+    if (access) {
+        const ar = { ...(existing.access_restrictions || {}) };
+        if (access.allowedCidrs !== undefined) ar.allowed_cidrs = trimmedList(access.allowedCidrs, 'access.allowedCidrs');
+        if (access.blockedCidrs !== undefined) ar.blocked_cidrs = trimmedList(access.blockedCidrs, 'access.blockedCidrs');
+        if (access.allowedCountries !== undefined) ar.allowed_countries = trimmedList(access.allowedCountries, 'access.allowedCountries').map(c => c.toUpperCase());
+        if (access.blockedCountries !== undefined) ar.blocked_countries = trimmedList(access.blockedCountries, 'access.blockedCountries').map(c => c.toUpperCase());
+        if (access.crowdsec !== undefined) {
+            if (!['off', 'observe', 'enforce'].includes(access.crowdsec)) throw badRequest('access.crowdsec must be off, observe or enforce');
+            ar.crowdsec_mode = access.crowdsec;
+        }
+        body.access_restrictions = ar;
+    }
+}
+
+function protectionSummary(body) {
+    const a = body.auth || {};
+    const ar = body.access_restrictions || {};
+    const on = (x) => !!(x && x.enabled);
+    const filled = (v) => Array.isArray(v) && v.length > 0;
+    return [
+        body.private && 'netbird-only',
+        on(a.bearer_auth) && 'sso',
+        on(a.password_auth) && 'password',
+        on(a.pin_auth) && 'pin',
+        (a.header_auths || []).some(on) && 'headers',
+        (filled(ar.allowed_cidrs) || filled(ar.blocked_cidrs)) && 'ip-rules',
+        (filled(ar.allowed_countries) || filled(ar.blocked_countries)) && 'country-rules',
+        ar.crowdsec_mode && ar.crowdsec_mode !== 'off' && `crowdsec-${ar.crowdsec_mode}`,
+    ].filter(Boolean);
+}
+
 async function createProxyService(cfg = {}, opts = {}) {
     const domain = String(cfg.domain || '').trim().toLowerCase();
     if (!DOMAIN_RE.test(domain)) throw new Error('a valid service domain is required (e.g. app.example.com)');
@@ -1637,57 +1905,80 @@ async function createProxyService(cfg = {}, opts = {}) {
     if (!cluster) throw new Error('a proxy cluster is required');
     const rawTargets = Array.isArray(cfg.targets) && cfg.targets.length ? cfg.targets : (cfg.target ? [cfg.target] : []);
     if (!rawTargets.length) throw new Error('at least one target is required');
+    const body = {
+        name: String(cfg.name || '').trim() || domain,
+        domain,
+        mode: 'http',
+        proxy_cluster: cluster,
+        enabled: cfg.enabled !== false,
+    };
+    if (cfg.passHostHeader !== undefined) body.pass_host_header = !!cfg.passHostHeader;
+    if (cfg.rewriteRedirects !== undefined) body.rewrite_redirects = !!cfg.rewriteRedirects;
+    applyProtection(body, cfg, {});
+    const accessErr = proxyAccessActionError({ ...body, targets: rawTargets.map(t => ({ access_action: t && t.accessAction })) });
+    if (accessErr) throw badRequest(accessErr);
     const { targets: matTargets, created } = await materializeContainerTargets(await planContainerTargets(rawTargets, networkEditPredicate(opts)));
+    let resp;
     try {
-        const body = {
-            name: String(cfg.name || '').trim() || domain,
-            domain,
-            mode: 'http',
-            proxy_cluster: cluster,
-            enabled: cfg.enabled !== false,
-            targets: matTargets.map(buildProxyTarget),
-        };
-        if (cfg.passHostHeader !== undefined) body.pass_host_header = !!cfg.passHostHeader;
-        if (cfg.rewriteRedirects !== undefined) body.rewrite_redirects = !!cfg.rewriteRedirects;
-        const resp = await netbirdPost('/api/reverse-proxies/services', body);
-        if (!resp || resp.status >= 300 || !resp.body || !resp.body.id) {
-            throw new Error('Failed to create service: ' + (resp && (resp.raw || resp.error || resp.status)));
-        }
-        bustReverseProxyCache();
-        return { id: resp.body.id, domain, name: body.name };
+        body.targets = matTargets.map(buildProxyTarget);
+        resp = await netbirdPost('/api/reverse-proxies/services', body);
     } catch (e) {
         await rollbackContainerResources(created);
         throw e;
     }
+    const id = nbWriteOk(resp) && resp.body && resp.body.id;
+    if (!id) {
+        const e = proxyWriteFailed(resp, "Couldn't create the service in NetBird.", PROXY_UNCONFIRMED_CREATE, body);
+        if (!e.unclear) await rollbackContainerResources(created);
+        throw e;
+    }
+    bustReverseProxyCache();
+    return { id, domain, name: body.name, protection: protectionSummary(body) };
 }
 
-// Flat peers+resources inventory for the unified target selector (official-dashboard style).
 async function getProxyTargetOptions() {
-    const usage = await getUsageData().catch(() => ({ resources: [], networks: [] }));
+    const [peers, resources, networks, groups] = await Promise.all([
+        getAllPeers().catch(() => null),
+        netbirdReq('GET', '/api/networks/resources').then(nbListBody),
+        netbirdReq('GET', '/api/networks').then(nbListBody),
+        netbirdReq('GET', '/api/groups').then(nbListBody),
+    ]);
+    const resourcesLoaded = !!(resources && networks);
     const netName = new Map();
-    for (const n of (usage.networks || [])) netName.set(n.id, n.name || n.id);
     const resOfNet = new Map();
-    for (const n of (usage.networks || [])) for (const rid of (Array.isArray(n.resources) ? n.resources : [])) resOfNet.set(rid, n.id);
-    const peers = (await getAllPeers().catch(() => [])).map(p => ({
-        id: p.id, name: p.name || p.hostname || p.id, ip: p.ip || '', dns: p.dns_label || '', os: p.os || '',
-    }));
-    const resources = (usage.resources || []).map(r => ({
-        id: r.id, name: r.name || r.address || r.id, address: r.address || '',
-        type: (r.type || '').toLowerCase(),
-        network: netName.get(resOfNet.get(r.id)) || '',
-    }));
-    return { peers, resources };
+    for (const n of (networks || [])) {
+        if (!n) continue;
+        netName.set(n.id, n.name || n.id);
+        for (const rid of (Array.isArray(n.resources) ? n.resources : [])) resOfNet.set(rid, n.id);
+    }
+    return {
+        peers: (peers || []).map(p => ({
+            id: p.id, name: p.name || p.hostname || p.id, ip: p.ip || '', dns: p.dns_label || '', os: p.os || '',
+        })),
+        resources: resourcesLoaded ? resources.filter(Boolean).map(r => ({
+            id: r.id, name: r.name || r.address || r.id, address: r.address || '',
+            type: (r.type || '').toLowerCase(),
+            network: netName.get(resOfNet.get(r.id)) || '',
+        })) : [],
+        groups: (groups || []).filter(g => g && g.id).map(g => ({ id: String(g.id), name: String(g.name || g.id) })),
+        peersLoaded: !!peers,
+        resourcesLoaded,
+        groupsLoaded: !!groups,
+    };
 }
 
-// One service, raw from NetBird (server-side only - may contain auth secrets).
+async function readProxyService(id) {
+    const r = await netbirdReq('GET', '/api/reverse-proxies/services/' + encodeURIComponent(id));
+    if (r && r.status === 404) return null;
+    if (!nbWriteOk(r) || !r.body || typeof r.body !== 'object' || !r.body.id) throw proxyReadRefused();
+    return r.body;
+}
 async function getProxyServiceRaw(id) {
-    const raw = await netbirdGet('/api/reverse-proxies/services/' + encodeURIComponent(id));
-    if (!raw || !raw.id) throw new Error('service not found');
+    const raw = await readProxyService(id);
+    if (!raw) throw proxyError('This service no longer exists in NetBird.', 404);
     return raw;
 }
 
-// The browser-safe view of a service for the Edit modal. Secrets (password/PIN values,
-// header values) are NEVER returned - only whether they are set.
 function sanitizeProxyService(raw) {
     const auth = raw.auth || {};
     const ar = raw.access_restrictions || {};
@@ -1707,8 +1998,8 @@ function sanitizeProxyService(raw) {
             ...(t.access_action ? { accessAction: t.access_action } : {}),
         })).filter(Boolean),
         auth: {
-            password: { enabled: !!(auth.password_auth && auth.password_auth.enabled), set: !!(auth.password_auth && auth.password_auth.password) },
-            pin: { enabled: !!(auth.pin_auth && auth.pin_auth.enabled), set: !!(auth.pin_auth && auth.pin_auth.pin) },
+            password: { enabled: !!(auth.password_auth && auth.password_auth.enabled) },
+            pin: { enabled: !!(auth.pin_auth && auth.pin_auth.enabled) },
             sso: { enabled: !!(auth.bearer_auth && auth.bearer_auth.enabled), groups: (auth.bearer_auth && auth.bearer_auth.distribution_groups) || [] },
             link: { enabled: !!(auth.link_auth && auth.link_auth.enabled) },
             headers: (Array.isArray(auth.header_auths) ? auth.header_auths : []).filter(Boolean).map(h => ({ enabled: h.enabled !== false, header: h.header || '' })),
@@ -1723,197 +2014,139 @@ function sanitizeProxyService(raw) {
     };
 }
 
-// Partial update: GET the full service, merge the patch, PUT it back. Password/PIN values
-// are only replaced when a NEW value arrives - otherwise the existing one is kept
-// server-side and never travels to the browser.
+const PROXY_STORED_UPSTREAM_TYPES = ['peer', 'host', 'domain', 'subnet'];
+function keepStoredUpstream(storedTargets, sentTargets, builtTargets) {
+    const stored = (Array.isArray(storedTargets) ? storedTargets : []).filter(t => t && typeof t === 'object');
+    return builtTargets.map((t, i) => {
+        const sent = sentTargets[i] || {};
+        if (!PROXY_STORED_UPSTREAM_TYPES.includes(sent.target_type || sent.type) || (sent.target_type || sent.type) !== t.target_type) return t;
+        const host = String(sent.host || '').trim();
+        const holders = stored.filter(e => e.target_type === t.target_type && e.target_id === t.target_id && String(e.host || '').trim() === host);
+        if (sent.direct === true && holders.some(e => e.options && e.options.direct_upstream === true)) {
+            return { ...t, ...(host ? { host } : {}), options: { ...(t.options || {}), direct_upstream: true } };
+        }
+        if (t.target_type === 'subnet' && host && holders.length) return { ...t, host };
+        return t;
+    });
+}
+
 async function updateProxyService(id, patch = {}, opts = {}) {
     const canEdit = networkEditPredicate(opts);
     const raw = await getProxyServiceRaw(id);
     const body = { ...raw };
+    applyProtection(body, patch, raw);
     if (patch.name !== undefined) body.name = String(patch.name).trim() || raw.name;
-    if (patch.enabled !== undefined) body.enabled = !!patch.enabled;
-    // Enable/disable follows through to the resources the service targets - work out which ones
-    // change and check the caller may edit their networks BEFORE writing anything.
-    const toggled = patch.enabled !== undefined && !!patch.enabled !== (raw.enabled !== false);
+    const setsEnabled = patch.enabled !== undefined;
+    if (setsEnabled) body.enabled = !!patch.enabled;
+    const mode = patch.enabled ? 'enable' : 'disable';
     let linked = [];
-    let createdContainerRes = [];
+    let created = [];
     if (patch.targets !== undefined) {
         if (!Array.isArray(patch.targets) || !patch.targets.length) throw new Error('at least one target is required');
         const plan = await planContainerTargets(patch.targets, canEdit);
-        if (toggled) {
-            // A resource still to be created is left out here - its network was checked above.
+        if (setsEnabled) {
             const planned = plan.filter(p => !p.networkId || p.resourceId).map(p => buildProxyTarget(p.networkId
                 ? { ...p.t, type: 'domain', target_type: 'domain', id: p.resourceId, target_id: p.resourceId } : p.t));
-            linked = await linkedProxyResourceChanges({ id, targets: planned }, patch.enabled ? 'enable' : 'disable');
+            linked = await linkedProxyResourceChanges({ id, targets: planned }, mode);
             await assertCanEditLinked(linked, canEdit);
         }
-        const { targets: matTargets, created } = await materializeContainerTargets(plan);
-        createdContainerRes = created;
-        // A resource just created for a container target follows the service's new state too;
-        // its network was checked before it was created.
-        if (toggled && created.length) {
-            linked = linked.concat(await linkedProxyResourceChanges({ id, targets: created.map(c => ({ target_type: 'domain', target_id: c.resourceId })) }, patch.enabled ? 'enable' : 'disable'));
-        }
-        // Keep fields the app doesn't model on targets that already existed. Refuses (409) an
-        // ambiguous edit - then a resource just created for a container target must not outlive it.
-        try { body.targets = mergeProxyTargets(raw.targets, matTargets.map(buildProxyTarget)); }
-        catch (e) { await rollbackContainerResources(createdContainerRes); throw e; }
+        const materialized = await materializeContainerTargets(plan);
+        created = materialized.created;
+        if (setsEnabled && mode === 'disable') linked = linked.concat(created.map(c => ({ rid: c.resourceId, networkId: c.networkId, r: { name: c.address } })));
+        try { body.targets = mergeProxyTargets(raw.targets, keepStoredUpstream(raw.targets, patch.targets, materialized.targets.map(buildProxyTarget))); }
+        catch (e) { await rollbackContainerResources(created); throw e; }
     }
     if (patch.passHostHeader !== undefined) body.pass_host_header = !!patch.passHostHeader;
     if (patch.rewriteRedirects !== undefined) body.rewrite_redirects = !!patch.rewriteRedirects;
-    if (patch.private !== undefined) body.private = !!patch.private;
-    if (patch.accessGroups !== undefined) body.access_groups = Array.isArray(patch.accessGroups) ? patch.accessGroups.filter(Boolean) : [];
-    if (patch.auth) {
-        const a = { ...(raw.auth || {}) };
-        const pa = patch.auth;
-        if (pa.password) {
-            const existing = (raw.auth && raw.auth.password_auth) || {};
-            const value = pa.password.value ? String(pa.password.value) : (existing.password || '');
-            if (pa.password.enabled && !value) throw new Error('a password is required to enable password auth');
-            a.password_auth = { enabled: !!pa.password.enabled, password: value };
-        }
-        if (pa.pin) {
-            const existing = (raw.auth && raw.auth.pin_auth) || {};
-            const value = pa.pin.value ? String(pa.pin.value) : (existing.pin || '');
-            if (pa.pin.enabled && !value) throw new Error('a PIN is required to enable PIN auth');
-            a.pin_auth = { enabled: !!pa.pin.enabled, pin: value };
-        }
-        if (pa.sso) a.bearer_auth = { enabled: !!pa.sso.enabled, distribution_groups: Array.isArray(pa.sso.groups) ? pa.sso.groups.filter(Boolean) : [] };
-        if (pa.link) a.link_auth = { enabled: !!pa.link.enabled };
-        if (pa.headers !== undefined) {
-            if (!Array.isArray(pa.headers)) throw new Error('headers must be a list');
-            const existing = (raw.auth && Array.isArray(raw.auth.header_auths)) ? raw.auth.header_auths.filter(Boolean) : [];
-            const used = new Set();
-            a.header_auths = pa.headers.map(h => {
-                const header = String((h && h.header) || '').trim();
-                if (!header) throw new Error('a header name is required');
-                let value = h && h.value ? String(h.value) : '';
-                if (!value) {
-                    // Blank value = keep the existing secret for this header (matched by name, in order).
-                    const idx = existing.findIndex((e, i) => !used.has(i) && (e.header || '') === header);
-                    if (idx === -1) throw new Error(`a value is required for header "${header}"`);
-                    used.add(idx);
-                    value = existing[idx].value || '';
-                }
-                return { enabled: !h || h.enabled !== false, header, value };
-            });
-        }
-        body.auth = a;
-    }
-    if (patch.access) {
-        const ar = { ...(raw.access_restrictions || {}) };
-        const list = v => (Array.isArray(v) ? v.map(s => String(s).trim()).filter(Boolean) : []);
-        if (patch.access.allowedCidrs !== undefined) ar.allowed_cidrs = list(patch.access.allowedCidrs);
-        if (patch.access.blockedCidrs !== undefined) ar.blocked_cidrs = list(patch.access.blockedCidrs);
-        if (patch.access.allowedCountries !== undefined) ar.allowed_countries = list(patch.access.allowedCountries).map(c => c.toUpperCase());
-        if (patch.access.blockedCountries !== undefined) ar.blocked_countries = list(patch.access.blockedCountries).map(c => c.toUpperCase());
-        if (patch.access.crowdsec !== undefined) ar.crowdsec_mode = ['off', 'observe', 'enforce'].includes(patch.access.crowdsec) ? patch.access.crowdsec : 'off';
-        body.access_restrictions = ar;
-    }
     const accessErr = proxyAccessActionError(body);
     if (accessErr) {
-        await rollbackContainerResources(createdContainerRes);
-        const e = new Error(accessErr); e.status = 400; throw e;
+        await rollbackContainerResources(created);
+        throw badRequest(accessErr);
     }
-    // Without a target edit the check runs here - nothing has been written yet.
-    if (toggled && patch.targets === undefined) {
-        linked = await linkedProxyResourceChanges({ id, targets: body.targets }, patch.enabled ? 'enable' : 'disable');
+    if (setsEnabled && patch.targets === undefined) {
+        linked = await linkedProxyResourceChanges({ id, targets: body.targets }, mode);
         await assertCanEditLinked(linked, canEdit);
     }
     const resp = await netbirdReq('PUT', '/api/reverse-proxies/services/' + encodeURIComponent(id), body);
-    if (!resp || resp.status >= 300) {
-        // A resource created for a NEW container target must not outlive a failed update.
-        await rollbackContainerResources(createdContainerRes);
-        throw new Error('Failed to update service: ' + (resp && (resp.raw || resp.error || resp.status)));
+    if (!nbWriteOk(resp)) {
+        const e = proxyWriteFailed(resp, "Couldn't save the service in NetBird.", PROXY_UNCONFIRMED_CHANGE, body);
+        if (!e.unclear) await rollbackContainerResources(created);
+        throw e;
     }
     bustReverseProxyCache();
-    let syncedResources = [];
-    if (toggled) {
-        syncedResources = await syncLinkedProxyResources(linked, patch.enabled ? 'enable' : 'disable');
-    }
-    return { id, syncedResources };
+    const { done, failed } = setsEnabled ? await syncLinkedProxyResources(linked, mode) : { done: [], failed: [] };
+    return { id, syncedResources: done, failedResources: failed };
 }
 
-// A service's resource-targets (host/domain/subnet ids) - peers and direct/cluster targets excluded.
 function proxyResourceTargetIds(svc) {
     return [...new Set((Array.isArray(svc && svc.targets) ? svc.targets : [])
         .filter(t => t && ['host', 'domain', 'subnet'].includes(t.target_type) && t.target_id)
         .map(t => t.target_id))];
 }
 
-// Keep linked network resources in step with their service: deleting a service deletes the
-// resources it targeted, disabling/enabling a service disables/enables them. A resource still
-// referenced by ANOTHER service (any for delete, an enabled one for disable) is left alone, and
-// so is one already in the requested state. Returns the resources that WILL change,
-// [{ rid, networkId, r }], so the caller can check network edit rights before any write.
 async function linkedProxyResourceChanges(svc, mode) {
     const ids = proxyResourceTargetIds(svc);
     if (!ids.length) return [];
-    const services = await netbirdGet('/api/reverse-proxies/services').catch(() => null);
-    const usedElsewhere = (rid) => Array.isArray(services) && services.some(s => s && s.id !== svc.id &&
+    const services = mode === 'enable' ? [] : nbListBody(await netbirdReq('GET', '/api/reverse-proxies/services'));
+    if (!services) throw proxyReadRefused();
+    const networks = nbListBody(await netbirdReq('GET', '/api/networks'));
+    if (!networks) throw proxyReadRefused();
+    const usedElsewhere = (rid) => services.some(s => s && s.id !== svc.id &&
         (mode !== 'disable' || s.enabled !== false) &&
         (Array.isArray(s.targets) ? s.targets : []).some(t => t && t.target_id === rid));
-    const nets = await netbirdGet('/api/networks').catch(() => null);
     const netOf = new Map();
-    for (const n of (Array.isArray(nets) ? nets : [])) {
-        for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOf.set(rid, n.id);
+    for (const n of networks) {
+        for (const rid of (n && Array.isArray(n.resources) ? n.resources : [])) netOf.set(rid, n.id);
     }
     const changes = [];
     for (const rid of ids) {
         const networkId = netOf.get(rid);
-        if (!networkId) continue; // already gone / not a network resource
+        if (!networkId) continue;
         if (mode !== 'enable' && usedElsewhere(rid)) continue;
-        if (mode === 'delete') { changes.push({ rid, networkId }); continue; }
-        let r = null;
-        try { r = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`); }
-        catch (e) { console.error('[proxy] linked resource sync failed:', mode, rid, e.message); }
-        if (!r || !r.id) continue;
-        if ((r.enabled !== false) === (mode === 'enable')) continue; // already in the right state
-        changes.push({ rid, networkId, r });
+        const got = await netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`);
+        if (got && got.status === 404) continue;
+        if (!nbWriteOk(got) || !got.body || !got.body.id) throw proxyReadRefused();
+        if (mode !== 'delete' && (got.body.enabled !== false) === (mode === 'enable')) continue;
+        changes.push({ rid, networkId, r: got.body });
     }
     return changes;
 }
 
 async function syncLinkedProxyResources(changes, mode) {
     const done = [];
+    const failed = [];
     for (const { rid, networkId, r } of changes) {
+        const name = (r && r.name) || rid;
         try {
-            if (mode === 'delete') {
-                let name = rid;
-                try { name = ((await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`)) || {}).name || rid; } catch { /* keep id */ }
-                await deleteResource(networkId, rid);
-                done.push(name);
-            } else {
-                // Read again and write under the target lock (setResourceEnabled), never from the
-                // earlier read: the groups may have changed since.
-                await setResourceEnabled(networkId, rid, mode === 'enable');
-                done.push(r.name || rid);
-            }
-        } catch (e) { console.error('[proxy] linked resource sync failed:', mode, rid, e.message); }
+            if (mode === 'delete') await deleteResource(networkId, rid);
+            else await setResourceEnabled(networkId, rid, mode === 'enable');
+            done.push(name);
+        } catch (e) {
+            console.error('[proxy] linked resource sync failed:', mode, rid, e.message);
+            failed.push(name);
+        }
     }
     if (done.length) bustNbCaches('policies', 'gref', 'usage');
-    return done;
+    return { done, failed };
 }
 
 async function deleteProxyService(id, opts = {}) {
-    // Snapshot the service BEFORE deletion - afterwards its targets are gone.
-    let svc = null;
-    try { svc = await getProxyServiceRaw(id); } catch { /* service may already be gone */ }
-    const linked = svc ? await linkedProxyResourceChanges(svc, 'delete') : [];
+    const alreadyGone = () => {
+        bustReverseProxyCache();
+        return { ok: true, alreadyGone: true, domain: '', cleanedResources: [], failedResources: [] };
+    };
+    const svc = await readProxyService(id);
+    if (!svc) return alreadyGone();
+    const linked = await linkedProxyResourceChanges(svc, 'delete');
     await assertCanEditLinked(linked, networkEditPredicate(opts));
     const resp = await netbirdReq('DELETE', '/api/reverse-proxies/services/' + encodeURIComponent(id));
-    if (!resp || (resp.status >= 300 && resp.status !== 404)) {
-        throw new Error('Failed to delete service: ' + (resp && (resp.raw || resp.error || resp.status)));
-    }
+    if (resp && resp.status === 404) return alreadyGone();
+    if (!nbWriteOk(resp)) throw proxyWriteFailed(resp, "Couldn't delete the service in NetBird.", PROXY_UNCONFIRMED_CHANGE);
     bustReverseProxyCache();
-    const cleanedResources = await syncLinkedProxyResources(linked, 'delete');
-    return { ok: true, cleanedResources };
+    const { done, failed } = await syncLinkedProxyResources(linked, 'delete');
+    return { ok: true, domain: svc.domain || '', cleanedResources: done, failedResources: failed };
 }
 
-// The proven Docker recipe, automated WITH ROLLBACK: [attach routing peer] → create a
-// DOMAIN resource (the container's DNS name, resolved by the routing peer on the Docker
-// host) → create a service targeting that resource. Any step failing tears down whatever
-// this call already created - nothing half-configured is left behind.
 async function exposeDockerService(cfg = {}, opts = {}) {
     const networkId = String(cfg.networkId || '').trim();
     if (!networkId) throw new Error('a network is required');
@@ -1923,6 +2156,8 @@ async function exposeDockerService(cfg = {}, opts = {}) {
     if (!DOMAIN_RE.test(address)) throw new Error('the container address must be a domain name (e.g. app.internal)');
     const blocked = addressBlockedForNetwork(address, networkId, await getBlocklist());
     if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
+    applyProtection({}, cfg, {});
+    const protection = Object.fromEntries(PROTECTION_FIELDS.filter(k => cfg[k] !== undefined).map(k => [k, cfg[k]]));
 
     let routerId = null;
     let resourceId = null;
@@ -1941,21 +2176,27 @@ async function exposeDockerService(cfg = {}, opts = {}) {
             name: cfg.serviceName, domain: cfg.serviceDomain, cluster: cfg.cluster, enabled: true,
             target: { type: 'domain', id: resourceId, port: cfg.port, protocol: cfg.protocol || 'http', path: cfg.path, preservePath: cfg.preservePath },
             passHostHeader: cfg.passHostHeader, rewriteRedirects: cfg.rewriteRedirects,
+            ...protection,
         });
         return { service, resourceId, routerId };
     } catch (e) {
-        if (resourceId) await deleteResource(networkId, resourceId).catch(() => { });
-        if (routerId) await deleteNetworkRouter(networkId, routerId, { linkWrite: true }).catch(() => { });
+        if (!e.unclear && e.code !== 'RESOURCE_UNCONFIRMED') {
+            if (resourceId) await deleteResource(networkId, resourceId).catch(() => { });
+            if (routerId) await deleteNetworkRouter(networkId, routerId, { linkWrite: true }).catch(() => { });
+        }
         throw e;
     }
 }
 
-// ─── MSP tenants (NetBird Cloud Managed Service Provider portal) ───
-// Same endpoints the official dashboard's Tenants section uses. Tenant CRUD is always a
-// MAIN-account operation; per-tenant usage/subscription pass the tenant id explicitly as
-// ?account= (exactly like upstream). Availability itself comes from getMspStatus().
-async function listMspTenants({ withUsage = true } = {}) {
-    const raw = await netbirdGet('/api/integrations/msp/tenants');
+async function readMspTenantList(strict) {
+    if (!strict) return netbirdGet('/api/integrations/msp/tenants');
+    if (!netbirdApiConfigured()) throw new Error('NetBird API is not configured');
+    const r = await netbirdReq('GET', '/api/integrations/msp/tenants');
+    if (!nbWriteOk(r) || !Array.isArray(r.body)) throw new Error(`NetBird did not return the tenant list (HTTP ${(r && r.status) || 0})`);
+    return r.body;
+}
+async function listMspTenants({ withUsage = true, strict = false } = {}) {
+    const raw = await readMspTenantList(strict);
     const tenants = (Array.isArray(raw) ? raw : []).filter(t => t && t.id).map(t => ({
         id: t.id,
         name: t.name || '',
@@ -2011,7 +2252,6 @@ async function listMspTenants({ withUsage = true } = {}) {
     return tenants;
 }
 
-// ── Tenant readiness + Fleet Report + Weekly MSP digest (all DB/settings, no per-tenant NetBird) ──
 // Semver helpers: parse "major.minor.patch" (a leading v and any pre-release suffix are ignored),
 // return null on anything unparseable. cmpSemver compares full triples (b may be null - any real
 // version wins); cmpSemverMinor compares major.minor ONLY, so patch-level lag never flags a client.
@@ -2057,12 +2297,8 @@ function tenantReadinessOf(t, settingsMap) {
     };
 }
 
-// GET /api/msp/fleet-report backing - a one-row-per-tenant management snapshot built ENTIRELY from
-// the app's own DB + settings. The tenant list comes from listMspTenants (withUsage:false → no
-// per-tenant billing calls); every metric below is read from the peers mirror, nb_notifications,
-// events/admin_events and the readiness settings - no per-tenant NetBird API calls.
-async function getFleetReport() {
-    const tenants = (await listMspTenants({ withUsage: false }))
+async function getFleetReport({ strict = false } = {}) {
+    const tenants = (await listMspTenants({ withUsage: false, strict }))
         .filter(t => String(t.status).toLowerCase() !== 'invited');
     const ids = tenants.map(t => t.id);
 
@@ -2207,9 +2443,6 @@ async function setMspDigestConfig(input) {
     await setSetting('msp_digest', JSON.stringify(cfg));
     return cfg;
 }
-// Build the fleet report and send a compact digest. `force` = the admin's "Send Now": skips the
-// enabled/schedule/daily gates but STILL stamps the daily marker, so today's scheduled tick won't
-// duplicate it. Runs from the main account (schedulers never enter tenant context) → main's Telegram.
 async function sendMspDigest({ force = false } = {}) {
     const cfg = await getMspDigestConfig();
     const now = await tzNowParts();
@@ -2218,8 +2451,11 @@ async function sendMspDigest({ force = false } = {}) {
         // AT-or-AFTER the configured hour on the configured day (see internalBackupTick).
         if (now.dow !== cfg.day || now.hour < cfg.hour) return { telegram: false, emails: 0 };
         const last = await getSetting('msp_digest_last').catch(() => '');
-        if (last === now.dateKey) return { telegram: false, emails: 0 }; // already sent today
+        if (last === now.dateKey) return { telegram: false, emails: 0 };
     }
+    const telegramOn = !!(cfg.telegram && getTelegramConfig().enabled);
+    const emailOn = !!(cfg.emails.length && getSmtpConfig().enabled);
+    if (!telegramOn && !emailOn) return { telegram: false, emails: 0 };
 
     const report = await getFleetReport();
     const tenants = report.tenants;
@@ -2265,11 +2501,11 @@ async function sendMspDigest({ force = false } = {}) {
         if (miss.length) html += `\n   ⚠️ missing: ${tgEsc(miss.join(', '))}`;
     }
     if (!tenants.length) html += `\n\n• none`;
-    const tgSent = cfg.telegram ? await sendTelegram('alerts', html).catch(() => null) : null;
+    const tgSent = telegramOn ? await sendTelegram('alerts', html).catch(() => null) : null;
 
     // Email (simple HTML table, via the existing mailer + its outbound logging).
     let emailsSent = 0;
-    if (cfg.emails.length && getSmtpConfig().enabled) {
+    if (emailOn) {
         const esc = htmlEsc;
         let body = `<p>${tenants.length} tenant(s) · generated ${esc(genLabel)}</p>`;
         body += `<p><b>Fleet totals:</b> ${totActiveUsers} active users · ${totBilledUsers} billed users · ${totPeers} peers · ${totIssues} known issue(s)</p>`;
@@ -2287,7 +2523,9 @@ async function sendMspDigest({ force = false } = {}) {
         const sent = await Promise.all(cfg.emails.map(to => sendMail({ to, subject: 'MSP Weekly Digest', html: mailLayout('MSP Weekly Digest', body), tag: 'msp-digest' }).catch(() => null)));
         emailsSent = sent.filter(r => r && r.ok).length;
     }
-    if (!tgSent && !emailsSent && ((cfg.telegram && getTelegramConfig().enabled) || (cfg.emails.length && getSmtpConfig().enabled))) throw new Error('The MSP digest reached no recipient. Check the Telegram and SMTP settings.');
+    if (!tgSent && !emailsSent) {
+        throw Object.assign(new Error('The MSP digest reached no recipient. Check the Telegram and SMTP settings.'), { code: 'digest_no_recipient' });
+    }
     console.log('[MspDigest] weekly digest sent');
     await setSetting('msp_digest_last', now.dateKey);
     return { telegram: !!tgSent, emails: emailsSent };
@@ -3046,95 +3284,93 @@ async function setMspProvisioningToken(token) {
     return { hasProvisioningToken: !!tok };
 }
 
-// Create (or reuse) a service user named like the APP inside the tenant, issue it a fresh
-// 365-day token, delete its older tokens, and store the token for routine tenant calls.
-// Idempotent - also serves rotation. Runs with the provisioning token + ?account=.
-async function provisionTenantServiceUser(tenantId) {
+const nbStatusOf = (r) => (r && r.refused ? `: ${r.error}` : `(HTTP ${(r && r.status) || 0})`);
+async function provisionTenantServiceUser(tenantId, { onlyIfDue = false } = {}) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
-    const prov = getMspProvisioningToken();
-    if (!prov) throw new Error('No MSP provisioning token is configured (Settings - NetBird API).');
     const appName = (await getSetting('app_name').catch(() => null)) || 'NetBird Control';
-    return withLock('tenant', [id], () => runWithTenant(id, async () => {
-        // Reuse an existing service user with the app's name, else create one.
-        const users = await netbirdGet('/api/users?service_user=true');
-        let su = (Array.isArray(users) ? users : []).find(u => u && u.is_service_user && (u.name || '') === appName);
-        if (!su) {
-            const r = await netbirdPost('/api/users', { name: appName, role: 'admin', is_service_user: true, auto_groups: [] });
-            if (!r || r.status >= 300 || !r.body || !r.body.id) {
-                throw new Error('Failed to create the tenant service user: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
-            }
-            su = r.body;
-        }
-        const tr = await netbirdPost(`/api/users/${encodeURIComponent(su.id)}/tokens`, { name: `${appName} token`, expires_in: 365 });
-        const plain = tr && tr.body && (tr.body.plain_token || (tr.body.personal_access_token && tr.body.plain_token));
-        const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
-        if (!tr || tr.status >= 300 || !plain) {
-            throw new Error('Failed to issue the tenant token: ' + (tr && ((tr.body && (tr.body.message || tr.body.error)) || tr.raw || tr.error || tr.status)));
-        }
-        const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
-        const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
-        if (!Array.isArray(listed)) {
-            await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
-            throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
-        }
-        const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
-        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
-        const left = [];
-        for (const tid of olds) {
-            const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
-            if (!nbWriteOk(resp, true)) left.push(tid);
-        }
-        await setSetting(`msp_tenant_su:${id}`, JSON.stringify({ ...meta, pendingRevoke: left }));
-        return { serviceUser: appName, userId: su.id, expiresAt: meta.expiresAt };
-    }, { authToken: prov }));
+    return withLock('tenant', [id], async () => {
+        if (onlyIfDue && !tenantRotationDue(await getSetting(`msp_tenant_su:${id}`))) return { skipped: true };
+        const prov = getMspProvisioningToken();
+        if (!prov) throw new Error('No MSP provisioning token is configured (Settings - NetBird API).');
+        return runWithTenant(id, () => issueTenantServiceUserToken(id, appName), { authToken: prov });
+    });
+}
+async function issueTenantServiceUserToken(id, appName) {
+    const users = await netbirdGet('/api/users?service_user=true');
+    let su = (Array.isArray(users) ? users : []).find(u => u && u.is_service_user && (u.name || '') === appName);
+    if (!su) {
+        const r = await netbirdPost('/api/users', { name: appName, role: 'admin', is_service_user: true, auto_groups: [] });
+        if (!r || r.status >= 300 || !r.body || !r.body.id) throw new Error(`Failed to create the tenant service user ${nbStatusOf(r)}`);
+        su = r.body;
+    }
+    const tr = await netbirdPost(`/api/users/${encodeURIComponent(su.id)}/tokens`, { name: `${appName} token`, expires_in: 365 });
+    const plain = tr && tr.body && tr.body.plain_token;
+    const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
+    if (!tr || tr.status >= 300 || !plain) throw new Error(`Failed to issue the tenant token ${nbStatusOf(tr)}`);
+    const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
+    const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
+    if (!Array.isArray(listed)) {
+        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
+        throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
+    }
+    const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
+    await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
+    const left = [];
+    for (const tid of olds) {
+        const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
+        if (!nbWriteOk(resp, true)) left.push(tid);
+    }
+    await setSetting(`msp_tenant_su:${id}`, JSON.stringify({ ...meta, pendingRevoke: left }));
+    return { serviceUser: appName, userId: su.id, expiresAt: meta.expiresAt };
 }
 
-// Scheduler: rotate tenant tokens that are within 30 days of their 365-day expiry.
-// Silent when there is nothing to do; throws when rotation is DUE but impossible
-// (missing provisioning token / API failure) so tracked() raises the 3-strikes alert.
+function tenantRotationDue(raw) {
+    let meta;
+    try { meta = JSON.parse(raw); } catch { return false; }
+    if (!meta || typeof meta !== 'object') return false;
+    const expiring = !!meta.expiresAt && new Date(meta.expiresAt).getTime() < Date.now() + 30 * 86400_000;
+    const revokeLeft = (Array.isArray(meta.pendingRevoke) && meta.pendingRevoke.length > 0) || !!meta.tokensUnlisted;
+    return expiring || revokeLeft;
+}
 async function rotateTenantTokens() {
     const r = await pool.query(`SELECT key, value FROM app_settings WHERE key LIKE 'msp_tenant_su:%'`).catch(() => ({ rows: [] }));
-    const due = [];
-    for (const row of r.rows) {
-        try {
-            const meta = JSON.parse(row.value);
-            const expiring = meta && meta.expiresAt && new Date(meta.expiresAt).getTime() < Date.now() + 30 * 86400_000;
-            const revokeLeft = meta && ((Array.isArray(meta.pendingRevoke) && meta.pendingRevoke.length > 0) || meta.tokensUnlisted);
-            if (expiring || revokeLeft) {
-                due.push(row.key.slice('msp_tenant_su:'.length));
-            }
-        } catch { /* unreadable metadata - re-provisioning will rewrite it */ }
-    }
+    const due = r.rows.filter(row => tenantRotationDue(row.value)).map(row => row.key.slice('msp_tenant_su:'.length));
     if (!due.length) return { rotated: 0 };
     const errors = [];
+    let rotated = 0;
     for (const id of due) {
-        try { await provisionTenantServiceUser(id); }
+        try { if (!(await provisionTenantServiceUser(id, { onlyIfDue: true })).skipped) rotated++; }
         catch (e) { errors.push(`${id}: ${e.message}`); }
     }
     if (errors.length) throw new Error(`Tenant token rotation failed for ${errors.length}/${due.length}: ${errors[0]}`);
-    return { rotated: due.length };
+    return { rotated };
 }
 
-// Save (or clear, with an empty token) a per-tenant API token - a PAT created INSIDE the
-// tenant account. Registered in memory under the tenant record id AND its switcher/account
-// ids, so whichever id form the switch context carries resolves to the token. Write-only:
-// the token is never returned to the browser (only hasApiToken).
+function dropTenantCredentials(id) {
+    return withLock('tenant', [id], async () => {
+        await pool.query(`DELETE FROM app_settings WHERE key = ANY($1)`, [[`msp_tenant_token:${id}`, `msp_tenant_su:${id}`]]);
+        forgetTenantToken(id);
+    });
+}
 async function setMspTenantToken(tenantId, token, serviceUserMeta) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
     const tok = String(token || '').trim();
+    if (!tok) {
+        await dropTenantCredentials(id);
+        return { hasApiToken: false };
+    }
     const sw = await listMspSwitcher().catch(() => []);
     const match = sw.find(s => s.id === id || s.accountId === id);
     const ids = [id, match && match.id, match && match.accountId].filter(Boolean);
     return withLock('tenant', [id], async () => {
         await inOneTransaction(async (client) => {
-            if (tok) await putSetting(client, `msp_tenant_token:${id}`, tok);
-            else await client.query(`DELETE FROM app_settings WHERE key = $1`, [`msp_tenant_token:${id}`]);
+            await putSetting(client, `msp_tenant_token:${id}`, tok);
             if (serviceUserMeta) await putSetting(client, `msp_tenant_su:${id}`, JSON.stringify(serviceUserMeta));
         });
-        setTenantTokenInMemory(ids, tok || null);
-        return { hasApiToken: !!tok };
+        setTenantTokenInMemory(ids, tok);
+        return { hasApiToken: true };
     });
 }
 
@@ -3204,17 +3440,23 @@ async function updateMspTenant(id, { name, groups }) {
     return { ok: true };
 }
 
-async function deleteMspTenant(id) {
+async function deleteMspTenant(tenantId) {
+    const id = String(tenantId || '').trim();
+    if (!id) throw new Error('a tenant id is required');
     const r = await netbirdReq('DELETE', `/api/integrations/msp/tenants/${encodeURIComponent(id)}`);
-    if (!r || r.status >= 300) throw new Error('Failed to delete tenant: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
-    return { ok: true };
+    if (!nbWriteOk(r)) throw new Error('Failed to delete tenant: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
+    try {
+        await dropTenantCredentials(id);
+        return { ok: true, cleaned: true };
+    } catch (e) {
+        console.error('[MSP] tenant %s was deleted in NetBird, but its local token could not be removed:', id, e.message);
+        return { ok: true, cleaned: false };
+    }
 }
 
-// Domain ownership verification. Success = verified; failure carries the dns_challenge the
-// customer must publish on the tenant domain as a TXT record: `nb-verification=<challenge>`.
 async function verifyMspTenantDomain(id) {
     const r = await netbirdPost(`/api/integrations/msp/tenants/${encodeURIComponent(id)}/dns`, {});
-    if (r && r.status < 300) return { verified: true };
+    if (nbWriteOk(r)) return { verified: true };
     const challenge = (r && r.body && r.body.dns_challenge) || '';
     if (challenge) return { verified: false, dnsChallenge: challenge };
     throw new Error('Verification failed: ' + (r && ((r.body && (r.body.message || r.body.error)) || r.raw || r.error || r.status)));
@@ -3349,9 +3591,9 @@ function buildProxyLogConds(q = {}) {
     if (userId) { conds.push(`user_id = $${i}`); params.push(userId); i++; }
     // Anonymous-only (a summary pair with no user expands to just the unauthenticated requests).
     if (q.user_empty === '1' || q.user_empty === true) conds.push(`user_id = ''`);
-    // Exact service (a summary pair's expanded request list).
     const serviceId = String(q.service_id || '').trim();
     if (serviceId) { conds.push(`service_id = $${i}`); params.push(serviceId); i++; }
+    if (q.service_empty === '1' || q.service_empty === true) conds.push(`service_id = ''`);
     const location = String(q.location || '').trim();
     if (location) { conds.push(`(source_ip ILIKE $${i} OR city_name ILIKE $${i} OR country_code ILIKE $${i})`); params.push(`%${location}%`); i++; }
     if (q.from) { conds.push(`timestamp >= $${i}`); params.push(q.from); i++; }
@@ -3458,12 +3700,9 @@ async function getProxyServiceStats() {
     }));
 }
 
-// Resolve opaque ids in a NetBird event's meta to NAMES for display - the admin-events page
-// renders meta verbatim, so this is where service/group/network/peer/user ids get translated.
-// A resolved id is DROPPED and replaced by its `<x>_name` key; unresolved ids stay visible.
 async function enrichAdminEventMeta(meta) {
     if (!meta || typeof meta !== 'object') return meta;
-    const out = await tgEnrichNbMeta(meta).catch(() => null);
+    const out = await tgEnrichNbMeta(meta, resolveActiveAccountUser).catch(() => null);
     if (!out || typeof out !== 'object') return meta;
     const res = { ...out };
     for (const k of Object.keys(meta)) {
@@ -4963,9 +5202,8 @@ async function getAllPeers(viewerOid) {
             country_code: raw.country_code || '',
             geo: [raw.country_code, raw.city_name].filter(Boolean).join(', '),
             groups: Array.isArray(raw.groups) ? raw.groups.map(g => (g && g.name) ? g.name : g).filter(Boolean) : [],
-            // Full group refs with peer counts for the "Assigned Groups" hover popover.
             groupRefs: Array.isArray(raw.groups)
-                ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || '', peers_count: (g && g.peers_count) || 0 })).filter(g => g.name)
+                ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || '', peers_count: (g && g.peers_count) || 0, issued: (g && g.issued) || 'api' })).filter(g => g.name)
                 : [],
             group_count: Array.isArray(raw.groups) ? raw.groups.length : 0,
             user_id: userId,
@@ -5062,7 +5300,7 @@ async function getPeerDetail(peerId) {
         ssh_enabled: !!raw.ssh_enabled,
         ephemeral: !!raw.ephemeral,
         groups: Array.isArray(raw.groups)
-            ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || (typeof g === 'string' ? g : '') })).filter(g => g.name)
+            ? raw.groups.map(g => ({ id: (g && g.id) || '', name: (g && g.name) || (typeof g === 'string' ? g : ''), issued: (g && g.issued) || 'api' })).filter(g => g.name)
             : [],
         user_id: userId,
         owner_name: row.owner_name || '',
@@ -5968,7 +6206,7 @@ async function releaseLaunchNetwork(viewer) {
 async function deleteNetworkRouter(networkId, routerId, { linkWrite = false } = {}) {
     if (!linkWrite) await refuseLinkNetwork(networkId);
     const resp = await netbirdReq('DELETE', `/api/networks/${encodeURIComponent(networkId)}/routers/${encodeURIComponent(routerId)}`);
-    if (!resp || resp.status >= 300) throw new Error('Failed to delete routing peer: ' + (resp && (resp.raw || resp.error || resp.status)));
+    if (!resp || !(resp.status >= 200 && resp.status < 300)) throw new Error('Failed to delete routing peer: ' + ((resp && (resp.raw || resp.error || resp.status)) || 'no answer'));
     bustNbCaches('usage');
     return { status: 'ok' };
 }
@@ -6051,19 +6289,24 @@ async function getPeerNames(ids) {
     return m;
 }
 
-// Full detail of one network: resolved resources, routing peers and policies
+const readNbList = async (apiPath) => nbListBody(await netbirdReq('GET', apiPath));
+
 async function getNetworkDetail(id) {
-    const [net, resources, routers] = await Promise.all([
-        netbirdGet('/api/networks/' + encodeURIComponent(id)),
-        netbirdGet('/api/networks/' + encodeURIComponent(id) + '/resources'),
-        netbirdGet('/api/networks/' + encodeURIComponent(id) + '/routers'),
+    const base = '/api/networks/' + encodeURIComponent(id);
+    const [netRes, resources, routers, rawPolicies] = await Promise.all([
+        netbirdReq('GET', base),
+        readNbList(base + '/resources'),
+        readNbList(base + '/routers'),
+        readNbList('/api/policies'),
     ]);
+    const netAnswered = !!netRes && netRes.status >= 200 && netRes.status < 300;
+    const net = netAnswered && netRes.body && typeof netRes.body === 'object' && !Array.isArray(netRes.body) ? netRes.body : null;
     await Promise.all([ensureGroupsFresh(), ensurePoliciesFresh()]);
 
-    const routerArr = Array.isArray(routers) ? routers : [];
+    const routerArr = routers || [];
     const peerNames = await getPeerNames(routerArr.map(r => r.peer));
 
-    const resourceList = (Array.isArray(resources) ? resources : []).map(r => ({
+    const resourceList = (resources || []).map(r => ({
         id: r.id,
         name: r.name || '',
         address: r.address || '',
@@ -6079,12 +6322,7 @@ async function getNetworkDetail(id) {
         for (const r of resourceList) r.inSession = inSession.has(String(r.id));
     }
 
-    // Attach the policies that grant access to each resource. A policy is "direct"
-    // when it targets the resource via destinationResource (the app manages these);
-    // it is "inherited" when it targets a group the resource belongs to (shared,
-    // shown read-only so the view matches the NetBird portal).
-    const rawPolicies = await netbirdGet('/api/policies');
-    const polArr = Array.isArray(rawPolicies) ? rawPolicies : [];
+    const polArr = rawPolicies || [];
     const gidOf = x => (x && x.id) || x;
     const profByPolicy = await profileNamesByPolicy();
     for (const r of resourceList) {
@@ -6106,7 +6344,6 @@ async function getNetworkDetail(id) {
                     protocol: rule.protocol || 'all',
                     ports: mergeRulePorts(rule),
                     sources: (rule.sources || []).map(s => ({ id: gidOf(s), name: (s && s.name) || getGroupsMap()[gidOf(s)] || gidOf(s) })),
-                    // Extra fields the shared policy editor round-trips for DIRECT policies.
                     description: p.description || '',
                     bidirectional: !!rule.bidirectional,
                     postureChecks: Array.isArray(p.source_posture_checks)
@@ -6115,8 +6352,6 @@ async function getNetworkDetail(id) {
                     inherited: !direct,
                     viaGroup: viaGid ? (groupNames[viaGid] || '') : '',
                     ...(profByPolicy.has(p.id) ? { profileName: profByPolicy.get(p.id) } : {}),
-                    // Several rules, an SSH / unmodeled rule, a Drop rule or a rule whose status
-                    // differs: the resource editor can't reproduce it (Duplicate skips it, Save refuses).
                     ...((p.rules || []).length > 1 || (p.rules || []).some(ru => ruleHasUnmodeled(ru) || (ru.action || 'accept') !== 'accept' || (ru.enabled !== false) !== (p.enabled !== false))
                         ? { notReproducible: true } : {}),
                 };
@@ -6129,63 +6364,61 @@ async function getNetworkDetail(id) {
         masquerade: !!r.masquerade,
         metric: r.metric,
         peer: r.peer ? (peerNames[r.peer] || r.peer) : '',
-        // Raw ids alongside the display names, so the UI can LINK to the peer/group pages.
         peerId: r.peer || '',
         peerGroups: Array.isArray(r.peer_groups) ? r.peer_groups.map(gid => getGroupsMap()[gid] || gid) : [],
         peerGroupRefs: Array.isArray(r.peer_groups) ? r.peer_groups.map(gid => ({ id: gid, name: getGroupsMap()[gid] || gid })) : [],
     }));
 
-    // Policies that belong to this network - resolve each rule's source/destination
-    // groups to {id,name,peers_count,resources_count} so the UI can link + show counts.
     const gmap = await getGroupRefMap();
+    const resMap = new Map(resourceList.map(r => [r.id, r]));
     const polById = {};
     for (const p of polArr) if (p && p.id) polById[p.id] = p;
     const policyIds = (net && Array.isArray(net.policies)) ? net.policies : [];
     const policyList = policyIds.map(pid => {
         const p = polById[pid];
-        if (!p) return { name: pid, enabled: true, description: '', rules: [] };
+        if (!p) return { id: pid, name: pid, enabled: false, missing: true, description: '', rules: [] };
         return {
+            id: p.id,
             name: p.name || pid,
             enabled: p.enabled !== false,
             description: p.description || '',
             rules: (Array.isArray(p.rules) ? p.rules : []).map(rule => ({
                 action: rule.action || 'accept',
                 protocol: rule.protocol || 'all',
-                ports: Array.isArray(rule.ports) ? rule.ports : [],
+                ports: mergeRulePorts(rule),
                 bidirectional: !!rule.bidirectional,
                 enabled: rule.enabled !== false,
                 sources: resolvePolicyGroups(rule.sources, gmap),
                 destinations: resolvePolicyGroups(rule.destinations, gmap),
+                destinationResource: resolveResourceRef(rule.destinationResource, resMap),
+                sourceResource: resolveResourceRef(rule.sourceResource, resMap),
             })),
         };
     });
 
     return {
         id,
+        networkListed: !!net,
+        networkMissing: !!netRes && netRes.status === 404,
         name: net ? (net.name || '') : '',
         description: net ? (net.description || '') : '',
         resources: resourceList,
-        resourcesListed: Array.isArray(resources),
+        resourcesListed: !!resources,
         routers: routerList,
+        routersListed: !!routers,
         policies: policyList,
+        policiesListed: !!rawPolicies,
         allowDuplicates: (await getDupAllowedNetworkIds()).includes(String(id)),
         managedByApi,
     };
 }
 
-// All access-control policies (read-only overview page). Each rule's source/destination
-// groups are resolved to {id,name,peers_count,resources_count} like getNetworkDetail,
-// and port_ranges are merged into the ports list for display.
-// A rule's destinationResource (single-resource target) → { id, name, type }, name resolved
-// from the resources list. Policies created for a specific resource (e.g. temporary access)
-// target the resource directly, not a group.
-function resolveDestinationResource(rule, resMap) {
-    const dr = rule && rule.destinationResource;
-    if (!dr) return null;
-    const id = (dr && dr.id) || dr;
+function resolveResourceRef(ref, resMap) {
+    if (!ref) return null;
+    const id = ref.id || ref;
     if (!id) return null;
     const r = resMap.get(id);
-    return { id: String(id), name: (r && (r.name || r.address)) || String(id), type: (dr && dr.type) || (r && r.type) || '' };
+    return { id: String(id), name: (r && (r.name || r.address)) || String(id), type: ref.type || (r && r.type) || '' };
 }
 
 // Labels only, so a failed read labels nothing. A profile's next save overwrites what was edited in its
@@ -6222,7 +6455,7 @@ async function getAllPolicies() {
             enabled: rule.enabled !== false,
             sources: resolvePolicyGroups(rule.sources, gmap),
             destinations: resolvePolicyGroups(rule.destinations, gmap),
-            destinationResource: resolveDestinationResource(rule, resMap),
+            destinationResource: resolveResourceRef(rule.destinationResource, resMap),
             // Duplicate copies such rules verbatim instead of rebuilding them from the form.
             ...(ruleHasUnmodeled(rule) ? { unmodeled: true } : {}),
         })),
@@ -7191,8 +7424,7 @@ async function createClientResource(networkId, { name, address, description, gro
             sent = netbirdApiConfigured() && !NETBIRD_READONLY;
             return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite });
         });
-        // No answer, or a 5xx: NetBird can save the resource and then fail building its answer.
-        if (sent && resp && (resp.status === 0 || resp.status >= 500)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
+        if (sent && resp && (resp.status === 0 || resp.status >= 500 || resp.answerLost === true)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
         if (!nbWriteOk(resp)) {
             throw Object.assign(new Error('Failed to create resource: ' + (resp && (resp.raw || resp.error || resp.status))), { nbStatus: resp && resp.status });
         }
@@ -7596,23 +7828,22 @@ async function scanCleanup({ staleDays = 30 } = {}) {
         }
     }
 
-    // 3) Groups unused EVERYWHERE - no members, no resources, and not referenced by any
-    // policy/route/DNS/setup key (getGroups already cross-references all of those). The
-    // reverse-proxy services can also hold group references NetBird doesn't count, so any
-    // group id appearing in the proxy status JSON is excluded too (ids are unique strings -
-    // a plain substring check is exact enough and avoids coupling to the service shape).
-    let proxyJson = '';
-    try { proxyJson = JSON.stringify(await getReverseProxyStatus() || {}); } catch { /* self-hosted */ }
-    const emptyGroups = groups.filter(g => (g.name || '') !== 'All'
+    const proxyServices = await readProxyServices().catch(() => null);
+    const proxyUnread = !proxyServices;
+    const proxyGroupIds = new Set();
+    const proxyResourceIds = new Set();
+    for (const s of (proxyServices || [])) {
+        if (!s) continue;
+        const sso = s.auth && s.auth.bearer_auth;
+        for (const g of [...(Array.isArray(s.access_groups) ? s.access_groups : []), ...(sso && Array.isArray(sso.distribution_groups) ? sso.distribution_groups : [])]) proxyGroupIds.add(gid(g));
+        for (const t of (Array.isArray(s.targets) ? s.targets : [])) if (t && t.target_id) proxyResourceIds.add(t.target_id);
+    }
+    const emptyGroups = (proxyUnread ? [] : groups).filter(g => (g.name || '') !== 'All'
         && !g.peers_count && !g.users_count && !g.resources_count
         && !g.policies_count && !g.routes_count && !g.nameservers_count && !g.zones_count && !g.setup_keys_count
-        && !(proxyJson && proxyJson.includes(`"${g.id}"`)))
+        && !proxyGroupIds.has(g.id))
         .map(g => ({ id: g.id, name: g.name, issued: g.issued || 'api' }));
 
-    // 4) Resources no ENABLED policy reaches - directly or via one of the resource's groups.
-    // A resource serving as a reverse-proxy target is reachable through the proxy without
-    // any policy, so those are excluded (same substring check as above). Skipped entirely
-    // when the policies list came back empty - that's an API hiccup, not a clean account.
     const reachableRes = new Set();
     const reachableGroups = new Set();
     for (const p of policies) {
@@ -7624,10 +7855,10 @@ async function scanCleanup({ staleDays = 30 } = {}) {
             for (const g of (Array.isArray(r.destinations) ? r.destinations : [])) { const id = gid(g); if (id) reachableGroups.add(id); }
         }
     }
-    const unreachableResources = (policies.length ? resources : [])
+    const unreachableResources = (policies.length && !proxyUnread ? resources : [])
         .filter(r => !reachableRes.has(r.id)
             && !(Array.isArray(r.groups) ? r.groups : []).some(g => reachableGroups.has(gid(g)))
-            && !(proxyJson && proxyJson.includes(`"${r.id}"`)))
+            && !proxyResourceIds.has(r.id))
         .map(r => ({
             id: r.id, name: r.name || r.address || r.id, address: r.address || '',
             networkId: resOfNet.get(r.id) || '', network: netName.get(resOfNet.get(r.id)) || '',
@@ -7667,8 +7898,10 @@ async function scanCleanup({ staleDays = 30 } = {}) {
         ignored,
         staleDays: days,
         scannedAt: new Date().toISOString(),
+        ...(proxyUnread ? { proxyUnread: true } : {}),
     };
 }
+const CLEANUP_PROXY_UNREAD = "Reverse Proxy services couldn't be read, so some groups and resources aren't listed.";
 
 // Mark / unmark one Cleanup finding as deliberately ignored.
 const CLEANUP_CATEGORIES = new Set(['orphaned-policy', 'ineffective-policy', 'empty-group', 'unreachable-resource', 'stale-peer']);
@@ -8537,7 +8770,7 @@ async function scanResourceConflicts() {
             crossNetwork: netIds.length > 1,
             address: cluster[0].address || '',
             resources: cluster.map(r => ({
-                id: r.id, name: r.name || r.id,
+                id: r.id, name: r.name || r.id, address: r.address || '',
                 networkId: netOf.get(r.id), networkName: netName.get(netOf.get(r.id)) || '',
             })),
             overlapCount: everyone ? -1 : affected.length, // -1 = everyone
@@ -9256,49 +9489,43 @@ async function getUserPeerGroupIds(userId, oid) {
     return [...ids];
 }
 
+async function resolveActiveAccountUser(userId) {
+    const r = await pool.query(
+        `SELECT user_id, display_name, email FROM users WHERE tenant = $2 AND user_id = $1`, [userId, tnt()]
+    );
+    return r.rows[0] || null;
+}
+
 async function resolveUsersForEvents(events) {
     const userIds = [...new Set(events.filter(e => e.user_id).map(e => e.user_id))];
     const userMap = {};
 
     await Promise.all(userIds.map(async (uid) => {
-        const user = await resolveUser(uid);
-        if (user) userMap[uid] = user;
+        userMap[uid] = (await resolveActiveAccountUser(uid)) || { user_id: uid, display_name: '', email: '' };
     }));
 
     return userMap;
 }
 
-async function resolveUsersForAdminEvents(events) {
-    const userMap = {};
-    // Look in the ACTIVE account's users mirror FIRST - a tenant's initiator lives under the tenant,
-    // not main (resolveUser stays main-pinned for viewer/notification identity, so admin-event display
-    // does its own account-scoped lookup here). Main is the fallback for a shared/app id.
-    const acct = tnt();
-    const scopes = acct ? [acct, ''] : [''];
-    // Last resort: the audit-events API pull carries the initiator's name/email ON the event itself
-    // (the streaming webhook does not), so a tenant initiator with no mirror row is still named.
-    const fromPayload = {};
-    for (const e of events) {
-        const uid = e.initiator_id;
-        if (!uid || fromPayload[uid]) continue;
-        const raw = e.raw_json || {};
-        if (raw.initiator_name || raw.initiator_email) {
-            fromPayload[uid] = { user_id: uid, display_name: raw.initiator_name || '', email: raw.initiator_email || '' };
-        }
-    }
+function storedInitiator(event) {
+    const raw = event.raw_json && typeof event.raw_json === 'object' ? event.raw_json : {};
+    const text = (v) => (typeof v === 'string' ? v : '');
+    return { initiator_name: text(raw.initiator_name), initiator_email: text(raw.initiator_email) };
+}
 
+async function resolveAdminEventInitiators(events) {
+    const users = {};
     const initiatorIds = [...new Set(events.filter(e => e.initiator_id).map(e => e.initiator_id))];
     await Promise.all(initiatorIds.map(async (uid) => {
-        for (const t of scopes) {
-            const r = await pool.query(
-                `SELECT user_id, display_name, email FROM users WHERE tenant = $2 AND user_id = $1`, [uid, t]
-            ).catch(() => ({ rows: [] }));
-            if (r.rows[0] && (r.rows[0].display_name || r.rows[0].email)) { userMap[uid] = r.rows[0]; return; }
-        }
-        userMap[uid] = fromPayload[uid] || { user_id: uid, display_name: '', email: '' };
+        const row = await resolveActiveAccountUser(uid).catch(() => null);
+        users[uid] = (row && (row.display_name || row.email)) ? row : { user_id: uid, display_name: '', email: '' };
     }));
-
-    return userMap;
+    const named = events.map((e) => {
+        const known = e.initiator_id ? users[e.initiator_id] : null;
+        if (!known || known.display_name || known.email) return e;
+        return { ...e, ...storedInitiator(e) };
+    });
+    return { users, events: named };
 }
 
 // ─── Peer (router) resolution via NetBird Management API ───
@@ -9320,33 +9547,39 @@ function fetchPeersFromApi() {
     return netbirdGet('/api/peers').then(r => (Array.isArray(r) ? r : null));
 }
 
-// ─── Device tags & notes - operational metadata, app-only (NetBird has no such field) ───
-// Tags are free-form, deduped, capped (20 tags × 40 chars); the note is capped at 2000.
 async function setPeerMeta(peerId, { note, tags } = {}, actor) {
-    const cleanTags = [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))].slice(0, 20);
-    const cleanNote = String(note || '').trim().slice(0, 2000);
-    await pool.query(`
+    const cleanTags = tags === undefined ? null : [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))];
+    if (cleanTags && cleanTags.length > 20) throw new Error('A device can have at most 20 tags - remove some before saving.');
+    const cleanNote = note === undefined ? null : String(note || '').trim().slice(0, 2000);
+    const r = await pool.query(`
         INSERT INTO peer_meta (tenant, peer_id, note, tags, updated_by, updated_at)
-        VALUES ($5, $1, $2, $3, $4, NOW())
-        ON CONFLICT (tenant, peer_id) DO UPDATE SET note = EXCLUDED.note, tags = EXCLUDED.tags, updated_by = EXCLUDED.updated_by, updated_at = NOW()
-    `, [peerId, cleanNote, JSON.stringify(cleanTags), (actor && (actor.email || actor.name)) || '', tnt()]);
+        VALUES ($5, $1, COALESCE($2, ''), COALESCE($3::jsonb, '[]'::jsonb), $4, NOW())
+        ON CONFLICT (tenant, peer_id) DO UPDATE SET
+            note = COALESCE($2, peer_meta.note),
+            tags = COALESCE($3::jsonb, peer_meta.tags),
+            updated_by = EXCLUDED.updated_by, updated_at = NOW()
+        RETURNING note, tags
+    `, [peerId, cleanNote, cleanTags && JSON.stringify(cleanTags), (actor && (actor.email || actor.name)) || '', tnt()]);
+    const stored = r.rows[0];
+    const storedTags = Array.isArray(stored.tags) ? stored.tags : [];
+    const storedNote = stored.note || '';
     const nameRow = await pool.query(`SELECT name FROM peers WHERE tenant = $2 AND peer_id=$1`, [peerId, tnt()]).catch(() => ({ rows: [] }));
     recordAudit({
         actorId: (actor && (actor.user_id || actor.oid)) || '', actorEmail: (actor && actor.email) || '', actorName: (actor && actor.name) || '',
         action: 'peer.meta', target: (nameRow.rows[0] && nameRow.rows[0].name) || peerId,
-        meta: { tags: cleanTags.join(', ') || 'none', note: cleanNote ? `${cleanNote.length} chars` : 'none' },
+        meta: { tags: storedTags.join(', ') || 'none', note: storedNote ? `${storedNote.length} chars` : 'none' },
     }).catch(() => { });
-    return { note: cleanNote, tags: cleanTags };
+    return { note: storedNote, tags: storedTags };
 }
-// Bulk-add tags to many devices at once. MERGE semantics: existing tags are kept and
-// deduped, notes are untouched - so tagging a batch can never erase per-device data.
 async function bulkTagPeers(ids, tags, actor) {
-    const peerIds = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))];
+    const peerIds = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))].sort();
     const cleanTags = [...new Set((Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(t => t && t.length <= 40))].slice(0, 20);
     if (!peerIds.length) throw new Error('no devices selected');
     if (!cleanTags.length) throw new Error('add at least one tag');
-    for (const pid of peerIds) {
-        await pool.query(`
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        for (const pid of peerIds) await client.query(`
             INSERT INTO peer_meta (tenant, peer_id, note, tags, updated_by, updated_at)
             VALUES ($4, $1, '', $2::jsonb, $3, NOW())
             ON CONFLICT (tenant, peer_id) DO UPDATE SET
@@ -9359,6 +9592,12 @@ async function bulkTagPeers(ids, tags, actor) {
                 ),
                 updated_by = EXCLUDED.updated_by, updated_at = NOW()
         `, [pid, JSON.stringify(cleanTags), (actor && (actor.email || actor.name)) || '', tnt()]);
+        await client.query('COMMIT');
+    } catch (e) {
+        await client.query('ROLLBACK').catch(() => { });
+        throw e;
+    } finally {
+        client.release();
     }
     recordAudit({
         actorId: (actor && (actor.user_id || actor.oid)) || '', actorEmail: (actor && actor.email) || '', actorName: (actor && actor.name) || '',
@@ -9793,13 +10032,8 @@ const withPeersMirror = (acct, fn) => withLock('mirror', [acct, 'peers'], fn);
 async function upsertPeers(client, peers, t) {
     const notes = [];
     const anomalies = _security.anomalyEnabled && getTelegramConfig().enabled;
-    // Snapshot the previous geo/owner per peer, to detect country changes and
-    // new devices enrolling from a country the user was never seen in.
     const before = await client.query(`SELECT peer_id, raw_json->>'country_code' AS cc, raw_json->>'user_id' AS uid, raw_json->>'last_login' AS ll FROM peers WHERE tenant = $1`, [t]);
     const prev = new Map(before.rows.map(x => [x.peer_id, x]));
-    // Previous login state per peer - the compliance-blocked owner email fires ONLY on a
-    // transition observed between two syncs (a login happening right now), never on state.
-    const loginPrev = new Map(before.rows.map(x => [x.peer_id, x.ll || '']));
     for (const p of peers) {
         if (!p || !p.id) continue;
         await client.query(`
@@ -9823,35 +10057,38 @@ async function upsertPeers(client, peers, t) {
         }
     }
     const alerts = notes.slice(0, 5);
-    return [...alerts, ...(await complianceBlockedNotes(peers, loginPrev))];
+    return [...alerts, ...(await userLoginNotes(peers, prev))];
 }
 
-// A user-owned peer with approval_required (and no bypass) failed to get network access.
-// The trigger is a TRANSITION between two consecutive syncs - nothing else:
-//   - an existing peer whose last_login CHANGED (the user logged in just now), or
-//   - a brand-new peer that enrolled since the previous sync (enrolling IS logging in).
-// Pure state ("this peer is blocked") never emails - so a deploy, a restart or an initial
-// cache fill (empty baseline) can never mass-mail the backlog.
-// Kill switch: Settings → Email → compliance_blocked_email ('false' disables).
-async function complianceBlockedNotes(peers, loginPrev) {
+const loggedInSincePreviousSync = (p, prev) => {
+    const old = prev.get(p.id);
+    return old === undefined || String(old.ll || '') !== String(p.last_login || '');
+};
+
+async function userLoginNotes(peers, prev) {
     const notes = [];
-    if (tnt()) return notes; // customer-facing emails for tenants need their own policy - main only for now
+    if (tnt()) return notes;
     if (!getSmtpConfig().enabled) return notes;
-    if (!loginPrev || !loginPrev.size) return notes; // no baseline (initial fill) - nothing is "now"
-    if ((await getSetting('compliance_blocked_email')) === 'false') return notes;
+    if (!prev.size) return notes;
+    const complianceOn = (await getSetting('compliance_blocked_email')) !== 'false';
+    const signInOn = (await getSetting('sign_in_email')) === 'true';
+    if (!complianceOn && !signInOn) return notes;
     for (const p of (Array.isArray(peers) ? peers : [])) {
         if (!p || !p.id || !p.user_id) continue;
-        if (!p.approval_required || peerIsBypassed(p.id, p)) continue;
-        const before = loginPrev.get(p.id);
-        const isNewPeer = before === undefined;
-        const loggedInNow = before !== undefined && String(before || '') !== String(p.last_login || '');
-        if (!isNewPeer && !loggedInNow) continue;
+        if (!loggedInSincePreviousSync(p, prev)) continue;
+        const blocked = !!p.approval_required && !peerIsBypassed(p.id, p);
+        if (blocked ? !complianceOn : !signInOn) continue;
         const u = await resolveUser(p.user_id).catch(() => null);
-        if (u && u.email) {
-            notes.push({ channel: 'compliance-email', payload: {
-                to: u.email, name: u.display_name || '',
-                device: p.name || p.dns_label || p.id,
-                reason: p.disapproval_reason || '',
+        const recipient = { userId: p.user_id, to: (u && u.email) || '', name: (u && u.display_name) || '', device: p.name || p.dns_label || p.id };
+        if (blocked) {
+            notes.push({ channel: 'compliance-email', payload: { ...recipient, reason: p.disapproval_reason || '' } });
+        } else {
+            notes.push({ channel: 'sign-in-email', payload: {
+                ...recipient,
+                os: p.os || '',
+                location: [p.city_name, countryName(p.country_code)].filter(Boolean).join(', '),
+                ip: p.connection_ip || '',
+                at: p.last_login || '',
             } });
         }
     }
@@ -9901,8 +10138,18 @@ async function deliverOutboxRow(row) {
         const sent = await sendTelegram('alerts', `🚨 ${p.html}`);
         return sent ? { ok: true } : { ok: false, error: 'Telegram did not accept the alert' };
     }
-    if (row.channel === 'compliance-email') return notifyComplianceBlockedEmail(p);
+    if (row.channel === 'compliance-email') {
+        return (await getSetting('compliance_blocked_email')) === 'false' ? { ok: true } : notifyComplianceBlockedEmail(await withOwnerEmail(p));
+    }
+    if (row.channel === 'sign-in-email') {
+        return (await getSetting('sign_in_email')) === 'true' ? notifySignInEmail(await withOwnerEmail(p)) : { ok: true };
+    }
     return { ok: false, permanent: true, error: `unknown channel ${row.channel}` };
+}
+async function withOwnerEmail(p) {
+    if (p.to || !p.userId) return p;
+    const u = await resolveUserRow(p.userId, '');
+    return { ...p, to: u.email || '', name: p.name || u.display_name || '' };
 }
 async function deliverOutbox() {
     const due = (await pool.query(`SELECT * FROM outbox WHERE status = 'pending' AND next_at <= NOW() ORDER BY id LIMIT 50`)).rows;
@@ -12866,8 +13113,9 @@ async function sendAccessReviewDigest({ force = false } = {}) {
 
     html += `\n\n🧹 <b>Hygiene:</b>`;
     if (cleanup) {
-        html += `\n• Policies: ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective · Groups unused: ${cleanup.emptyGroups.length}`;
-        html += `\n• Unreachable resources: ${cleanup.unreachableResources.length} · Devices offline 30d+: ${cleanup.stalePeers.length}`;
+        html += `\n• Policies: ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective${cleanup.proxyUnread ? '' : ` · Groups unused: ${cleanup.emptyGroups.length}`}`;
+        html += `\n• ${cleanup.proxyUnread ? '' : `Unreachable resources: ${cleanup.unreachableResources.length} · `}Devices offline 30d+: ${cleanup.stalePeers.length}`;
+        if (cleanup.proxyUnread) html += `\n• ${CLEANUP_PROXY_UNREAD}`;
     }
     html += `\n• Open address conflicts: ${conflictCount}`;
     if (cleanup || conflictCount) html += `\n(Details: Operations → Cleanup)`;
@@ -12895,8 +13143,10 @@ async function sendAccessReviewDigest({ force = false } = {}) {
         mail += `<h3>Hygiene</h3><ul>`
             + (cleanup
                 ? `<li><b>Policies:</b> ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective</li>`
-                + `<li><b>Unused groups:</b> ${cleanup.emptyGroups.length}</li>`
-                + `<li><b>Unreachable resources:</b> ${cleanup.unreachableResources.length}</li>`
+                + (cleanup.proxyUnread
+                    ? `<li>${esc(CLEANUP_PROXY_UNREAD)}</li>`
+                    : `<li><b>Unused groups:</b> ${cleanup.emptyGroups.length}</li>`
+                    + `<li><b>Unreachable resources:</b> ${cleanup.unreachableResources.length}</li>`)
                 + `<li><b>Devices offline 30d+:</b> ${cleanup.stalePeers.length}</li>`
                 : '')
             + `<li><b>Open address conflicts:</b> ${conflictCount}</li>`
@@ -13045,6 +13295,7 @@ module.exports = {
     // Opt-in Audit Events API pull (the no-streaming alternative for admin/audit events).
     syncAuditEvents, getAuditPullConfig, setAuditPullConfig, getAuditPullStatus,
     getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, setWebhookConfig, getWebhookToken, getNotifWebhookToken,
+    getIngestionHealth, noteWebhookDelivery, setWebhookSilenceHours,
     getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics,
     getSmtpConfig, setSmtpConfig, smtpTest,
     getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms,
@@ -13092,7 +13343,7 @@ module.exports = {
     listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess,
     getSecurityConfig, setSecurityConfig,
     getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS,
-    resolveUser, resolveUsersForEvents, resolveUsersForAdminEvents, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
+    resolveUser, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, resolveViewer, getUserPeerGroupIds,
     ensurePeersFresh, ensureUsersFresh, resetNbCaches, netbirdApiConfigured,
     inviteUser, resendUserInvite, USER_ROLES, createSetupKey,
     getInviteDefaultGroups, setInviteDefaultGroups,

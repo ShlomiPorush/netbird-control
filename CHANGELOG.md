@@ -10,6 +10,55 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **An email when a user signs in to NetBird.** When a user signs in on a device or adds a new
+  device, they get an email with the device, location, IP address and time, so they can spot a
+  sign-in that wasn't theirs. A device reconnecting does not send it. It is off by default: turn
+  it on in **Settings → Email → Email users when they sign in to NetBird**.
+- **A warning when NetBird events stop arriving.** The webhook receiver now records when it last
+  accepted a delivery. When the Event Streaming integration is on but no delivery has arrived for
+  12 hours, Home, Troubleshoot, System Health and Settings → Webhook say so. Change the number of
+  hours, or turn the warning off with 0, on the Activity Events card. A failing Traffic or Audit
+  Events API pull shows on the same places. Before, a proxy that redirected the webhook stopped all
+  events for hours while the page still said **Active** and System Health said **All Healthy**.
+
+### Removed
+- **Images no longer carry the `netbird-control.compose-sha256` label.** The
+  `netbird-control.rollout-from` label stays.
+
+### Fixed
+- **Emails stay left to right in a right-to-left mail client.** Outlook on the web with a Hebrew
+  interface showed them right to left, with labels on the wrong side and full stops at the start of
+  sentences. Dates and addresses that a mail client turns into links keep the text colour, and the
+  card borders are neutral greys that stay visible in Outlook's dark mode.
+- **Settings → Email can be saved when SMTP comes from `SMTP_*` environment variables.** Before,
+  the page hid **Save**, so the notification switches could not be changed.
+- **Settings → Webhook no longer shows another account's integration as Active.** The check now
+  matches this account's exact receiver path, so a tenant whose integration points at the main
+  account is not counted. An integration on another host is watched for silence only after it has
+  delivered, so another app on the same NetBird account does not warn. A NetBird error now shows
+  **Unknown** instead of **Not Configured**.
+- **The last result of the Traffic and Audit Events API pulls survives a restart** and is the same
+  on every instance.
+- **Remove or keep a reverse proxy service's password or PIN.** The Edit dialog of a service with
+  a password or PIN now has **Remove**, and saving the service without typing the secret again
+  keeps the current one. Before, the dialog offered only **Add**, and any save of such a service
+  failed with "a password is required".
+- **A new reverse proxy service is never public before its protection applies.** Add Service and
+  Expose Docker Container now send the authentication and access rules in the create request.
+  Before, the service was created open and protected by a second request, so a failure or a closed
+  tab in between left it public. Malformed protection is refused instead of read as none, and the
+  audit entry names the protection that was applied.
+
+---
+
+## [1.11.0] - 2026-11-30
+
+### Added
+- **Choose the remote browser's search engine.** Settings → Remote Access → Remote Browser has a
+  **Search Engine** choice: Google (the default), Bing or DuckDuckGo. The address bar searches with
+  it, users can't change it in the browser, and a change applies to open browsers too.
+
 ---
 
 ## [1.10.1] - 2026-11-29

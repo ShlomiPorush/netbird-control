@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_LINE_BYTES, isFileName, parseRequest, scaleFactor, slotIds } = require('../supervisor/protocol');
+const { MAX_LINE_BYTES, SEARCH_ENGINES, isFileName, parseRequest, scaleFactor, slotIds } = require('../supervisor/protocol');
 
 const start = (fields) => JSON.stringify({ op: 'start', session: 'abc', width: 1280, height: 720, dpi: 96, terminal: false, until: 2_000_000, ...fields });
 const GIB = 1024 ** 3;
@@ -69,7 +69,7 @@ test('start, renew and credentials require until as a positive integer', () => {
 });
 
 test('an unknown op names every op', () => {
-  assert.throws(() => parseRequest('{"op":"explode"}'), { message: 'op must be start, renew, status, credentials, stop, list, ready or files.' });
+  assert.throws(() => parseRequest('{"op":"explode"}'), { message: 'op must be start, renew, status, credentials, stop, list, ready, files or search.' });
 });
 
 test('malformed requests are refused', () => {
@@ -124,6 +124,15 @@ test('a files request carries enabled, transfer and a non-negative rev', () => {
   assert.deepEqual(parseRequest('{"op":"files","enabled":true,"transfer":false,"rev":0,"extra":1}'), { op: 'files', enabled: true, transfer: false, rev: 0 });
   for (const fields of [{ enabled: 'true' }, { transfer: 1 }, { rev: -1 }, { rev: 1.5 }, { rev: '3' }, { rev: undefined }]) {
     rejects(JSON.stringify({ op: 'files', enabled: true, transfer: true, rev: 1, ...fields }));
+  }
+});
+
+test('a search request names one of the known engines and a non-negative rev', () => {
+  for (const engine of SEARCH_ENGINES) {
+    assert.deepEqual(parseRequest(JSON.stringify({ op: 'search', engine, rev: 2, extra: 1 })), { op: 'search', engine, rev: 2 });
+  }
+  for (const fields of [{ engine: 'yahoo' }, { engine: 'Bing' }, { engine: '' }, { engine: ['bing'] }, { engine: undefined }, { rev: -1 }, { rev: 1.5 }, { rev: '3' }, { rev: undefined }]) {
+    rejects(JSON.stringify({ op: 'search', engine: 'bing', rev: 1, ...fields }));
   }
 });
 

@@ -15,6 +15,7 @@ const FILES_LIMIT = { min: GIB, max: 10 * GIB, fallback: 2 * GIB };
 const FILE_NAME_MAX_BYTES = 255;
 const LANGUAGES = ['en-US', 'he'];
 const THEMES = ['light', 'dark'];
+const SEARCH_ENGINES = ['google', 'bing', 'duckduckgo'];
 
 class RequestError extends Error {
   constructor(code, message) {
@@ -161,8 +162,13 @@ function parseRequest(line) {
         transfer: boolean(request.transfer, 'transfer'),
         rev: nonNegativeInteger(request.rev, 'rev'),
       };
+    case 'search':
+      if (!SEARCH_ENGINES.includes(request.engine)) {
+        throw new RequestError('BAD_REQUEST', `engine must be one of ${SEARCH_ENGINES.join(', ')}.`);
+      }
+      return { op: 'search', engine: request.engine, rev: nonNegativeInteger(request.rev, 'rev') };
     default:
-      throw new RequestError('BAD_REQUEST', 'op must be start, renew, status, credentials, stop, list, ready or files.');
+      throw new RequestError('BAD_REQUEST', 'op must be start, renew, status, credentials, stop, list, ready, files or search.');
   }
 }
 
@@ -183,6 +189,7 @@ module.exports = {
   FILES_LIMIT,
   MAX_LINE_BYTES,
   SCREEN,
+  SEARCH_ENGINES,
   SLOT_COUNT,
   RequestError,
   failure,

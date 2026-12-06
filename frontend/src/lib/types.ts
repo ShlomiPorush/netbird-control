@@ -411,7 +411,7 @@ export interface ResourceConflict {
   networks: { id: string; name: string }[];
   crossNetwork: boolean;
   address: string;
-  resources: { id: string; name: string; networkId?: string; networkName?: string }[];
+  resources: { id: string; name: string; address: string; networkId?: string; networkName?: string }[];
   /** Number of affected users; -1 = everyone (both sides open to the All group). */
   overlapCount: number;
   overlapUsers: string[];
@@ -434,6 +434,7 @@ export interface WebhookConfig {
    * NOT the on/off signal - traffic can also arrive via the API pull. Use NetbirdWebhookStatus for on/off. */
   eventsLastAt: string | null;
   notifLastAt: string | null;
+  silenceHours: number | null;
 }
 
 /** One feature's live state in NetBird, or null when it could not be determined (API not configured,
@@ -447,6 +448,30 @@ export interface NetbirdWebhookStatus {
   eventStreaming: NetbirdFeatureStatus;
   /** The account-notifications webhook channel. */
   notifications: NetbirdFeatureStatus;
+  delivery?: WebhookDelivery;
+}
+
+export interface WebhookDelivery {
+  status: NetbirdFeatureStatus;
+  lastDeliveryAt: string | null;
+  trackingSince: string | null;
+  silent: boolean;
+  quietHours: number;
+}
+
+export interface IngestionProblem {
+  kind: 'webhook_silent' | 'traffic_pull_error' | 'audit_pull_error';
+  hours: number;
+  since: string | null;
+  error: string;
+}
+
+export interface IngestionHealth {
+  webhook: WebhookDelivery;
+  lastEventAt: string | null;
+  trafficPull: TrafficPullStatus;
+  auditPull: AuditPullStatus;
+  problems: IngestionProblem[];
 }
 
 export interface TrafficPullStatus {
@@ -506,8 +531,8 @@ export interface SmtpConfig {
   from: string;
   hasPass: boolean;
   envManaged: boolean;
-  /** Email a device's owner when it fails compliance on a login attempt. */
   complianceBlockedEmail?: boolean;
+  signInEmail?: boolean;
 }
 export interface SmtpConfigInput {
   enabled?: boolean;
@@ -518,6 +543,7 @@ export interface SmtpConfigInput {
   from?: string;
   pass?: string;
   complianceBlockedEmail?: boolean;
+  signInEmail?: boolean;
 }
 
 // One Telegram approver: a Telegram user id mapped to a system user, so a Telegram approval is
@@ -596,6 +622,8 @@ export interface AdminEvent {
   timestamp?: string;
   message?: string;
   initiator_id?: string;
+  initiator_name?: string;
+  initiator_email?: string;
   user_id?: string;
   meta?: Record<string, unknown>;
   reference?: string;
@@ -625,7 +653,6 @@ export interface AuditEvent {
   meta?: Record<string, unknown> | null;
 }
 
-// One email / Telegram message the app actually sent (Admin → Notifications).
 export interface OutboundEntry {
   id: number;
   timestamp: string;
@@ -706,6 +733,7 @@ export interface CleanupReport {
   ignored: CleanupIgnored[];
   staleDays: number;
   scannedAt: string;
+  proxyUnread?: boolean;
 }
 
 export interface ProxyCluster {
@@ -715,6 +743,9 @@ export interface ProxyCluster {
   online: boolean;
   connectedProxies: number;
   private: boolean;
+  supportsCustomPorts: boolean;
+  requireSubdomain: boolean;
+  supportsCrowdsec: boolean;
   services: number;
 }
 export interface ProxyService {
@@ -741,6 +772,7 @@ export interface ProxyService {
 }
 export interface ReverseProxyStatus {
   available: boolean;
+  readError?: boolean;
   clusters: ProxyCluster[];
   services: ProxyService[];
 }
@@ -775,7 +807,8 @@ export interface ProxyTargetInput {
   /** NetBird v0.81+ per-path access; omitted = leave the stored value as it is. */
   accessAction?: 'inherit' | 'bypass' | 'block';
 }
-export interface CreateProxyServiceInput {
+export type ProxyProtectionInput = Pick<UpdateProxyServiceInput, 'private' | 'accessGroups' | 'auth' | 'access'>;
+export interface CreateProxyServiceInput extends ProxyProtectionInput {
   name?: string;
   domain: string;
   cluster: string;
@@ -787,10 +820,24 @@ export interface CreateProxyServiceInput {
 export interface ProxyTargetOptions {
   peers: { id: string; name: string; ip: string; dns: string; os: string }[];
   resources: { id: string; name: string; address: string; type: string; network: string }[];
+  groups: { id: string; name: string }[];
+  peersLoaded: boolean;
+  resourcesLoaded: boolean;
+  groupsLoaded: boolean;
 }
 
-// Expose a Docker container: [routing peer] + domain resource + service, rolled back on failure.
-export interface ExposeDockerInput {
+export interface DeleteProxyServiceResult {
+  alreadyGone?: boolean;
+  cleanedResources: string[];
+  failedResources: string[];
+}
+export interface UpdateProxyServiceResult {
+  id: string;
+  syncedResources: string[];
+  failedResources: string[];
+}
+
+export interface ExposeDockerInput extends ProxyProtectionInput {
   networkId: string;
   containerDomain: string;
   resourceName?: string;
@@ -834,8 +881,8 @@ export interface EditableProxyService {
   accessGroups: string[];
   targets: EditableProxyTarget[];
   auth: {
-    password: { enabled: boolean; set: boolean };
-    pin: { enabled: boolean; set: boolean };
+    password: { enabled: boolean };
+    pin: { enabled: boolean };
     sso: { enabled: boolean; groups: string[] };
     link: { enabled: boolean };
     headers: { enabled: boolean; header: string }[];
@@ -856,7 +903,6 @@ export interface UpdateProxyServiceInput {
     password?: { enabled: boolean; value?: string };
     pin?: { enabled: boolean; value?: string };
     sso?: { enabled: boolean; groups: string[] };
-    link?: { enabled: boolean };
     /** Full replacement list. Blank value on an existing header = keep its current secret. */
     headers?: { enabled: boolean; header: string; value?: string }[];
   };
@@ -957,6 +1003,8 @@ export interface TrafficSummaryRow {
   lastSeen: string;
   ports: string[];
   protocols: number[];
+  pairSource: string;
+  pairDestination: string;
 }
 export interface TrafficSummaryResponse {
   rows: TrafficSummaryRow[];
@@ -1211,7 +1259,7 @@ export interface Peer {
   owner_name?: string;
   owner_email?: string;
   groups?: string[];
-  groupRefs?: { id: string; name: string; peers_count: number }[];
+  groupRefs?: (PeerGroupRef & { peers_count: number })[];
   group_count?: number;
   disapproval_reason?: string;
   connected?: boolean;
@@ -1239,9 +1287,11 @@ export interface Peer {
   /** Operational metadata (app-side): free-form tags + a note. */
   tags?: string[];
   note?: string;
+  viewer_owns?: boolean;
 }
 
 export interface GroupRef { id: string; name: string }
+export interface PeerGroupRef extends GroupRef { issued: 'api' | 'integration' | 'jwt' }
 
 // Recurring access: a standing weekday + daily-window schedule that spawns a normal
 // temporary grant at each window start (expires at the window end on its own).
@@ -1267,6 +1317,7 @@ export type RecurringAccessInput = Omit<RecurringAccessRule, 'id' | 'createdBy' 
 export interface PeerDetail {
   id: string;
   name: string;
+  viewer_owns?: boolean;
   hostname?: string;
   dns_label?: string;
   ip?: string;
@@ -1300,7 +1351,7 @@ export interface PeerDetail {
   note?: string;
   disapproval_reason?: string;
   raw?: Record<string, unknown>;
-  groups: GroupRef[];
+  groups: PeerGroupRef[];
   user_id?: string;
   owner_name?: string;
   owner_email?: string;
@@ -1386,6 +1437,7 @@ export interface PolicyRule {
   sources?: PolicyGroupRef[];
   destinations?: PolicyGroupRef[];
   destinationResource?: PolicyResourceRef | null; // single-resource target (vs group destinations)
+  sourceResource?: PolicyResourceRef | null;
   /** The rule holds fields the single-rule editor can't show (SSH authorized groups, source resource, ...). */
   unmodeled?: boolean;
 }
@@ -1399,6 +1451,7 @@ export interface Policy {
   rules?: PolicyRule[];
   /** Set when a shared Access Profile owns this policy - it's managed from the profile. */
   profileName?: string;
+  missing?: boolean;
 }
 
 // Tidy Names: align existing resource-policy names with the admin's naming template.
@@ -1439,6 +1492,17 @@ export interface PolicyEditInput {
   postureChecks: string[];
 }
 
+export interface PolicyMetadataInput {
+  name: string;
+  description: string;
+  enabled: boolean;
+  postureChecks: string[];
+  preserveRules?: true;
+  rulesFromPolicyId?: string;
+}
+
+export type PolicySaveInput = PolicyEditInput | PolicyMetadataInput;
+
 export interface NetworkDetail {
   id: string;
   name?: string;
@@ -1446,27 +1510,27 @@ export interface NetworkDetail {
   resources: Resource[];
   routers: Router[];
   policies: Policy[];
+  resourcesListed: boolean;
+  routersListed: boolean;
+  policiesListed: boolean;
   allowDuplicates?: boolean;
   managedByApi?: boolean;
 }
 
-export interface PolicyOptions {
+export interface PolicySourceView {
   canChoose: boolean;
   groups: GroupRef[];
   defaultIds: string[];
-  defaultProfileIds?: number[]; // network's default Access Profiles (pre-selected on new resources)
+}
+
+export interface PolicyOptions {
+  groups: GroupRef[];
+  defaultProfileIds?: number[];
+  policySources: PolicySourceView;
 }
 
 // { networkId: [profileId, ...] } - per-network default Access Profiles.
 export type NetworkDefaultProfiles = Record<string, number[]>;
-
-export interface Template {
-  id: number | string;
-  name: string;
-  protocol: string;
-  ports: string[];
-  description?: string;
-}
 
 // A named {source groups + protocol/ports} bundle = one group + one policy under the
 // hood. Assign resources to it; they inherit the shared policy.
@@ -1818,10 +1882,6 @@ export interface AutomationRunResult {
   failed?: number;
   profiled?: number;
   error?: string;
-}
-
-export interface TemplatesResponse {
-  templates: Template[];
 }
 
 export interface PolicyInput {

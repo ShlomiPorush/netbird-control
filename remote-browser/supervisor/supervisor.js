@@ -36,6 +36,7 @@ class Supervisor {
     this.filesPolicy = { enabled: false, transfer: false, rev: -1 };
     this.policyFailed = false;
     this.failedRev = -1;
+    this.searchPolicy = { engine: null, rev: -1 };
     this.endings = new Map();
     const saved = store.load();
     this.nextSlot = Number.isInteger(saved) && saved >= 0 && saved < slotCount ? saved : 0;
@@ -57,6 +58,8 @@ class Supervisor {
         return Promise.resolve(this.list(request.ack));
       case 'files':
         return this.setFilesPolicy(request);
+      case 'search':
+        return Promise.resolve(this.setSearchPolicy(request));
       case 'ready':
         return this.runtime.ready().then((state) => ({ ok: true, instance: this.instance, ...state }));
       default:
@@ -95,6 +98,21 @@ class Supervisor {
     }
     this.filesPolicy = { enabled, transfer: enabled && transfer, rev };
     if (changed && !enabled) await this.closeFileWindows();
+    return { ok: true, rev };
+  }
+
+  setSearchPolicy({ engine, rev }) {
+    if (rev < this.searchPolicy.rev) return { ok: true, rev: this.searchPolicy.rev };
+    if (this.searchPolicy.engine !== engine) {
+      try {
+        this.runtime.writeSearchPolicy(engine);
+      } catch (error) {
+        this.log(`search engine policy (rev ${rev}) could not be written: ${error.message}`);
+        return failure('POLICY_FAILED', 'The search engine policy could not be written.');
+      }
+      this.log(`search engine ${engine} (rev ${rev})`);
+    }
+    this.searchPolicy = { engine, rev };
     return { ok: true, rev };
   }
 

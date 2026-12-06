@@ -5,3 +5,8 @@ netbird-docker-compose-files/exit-node-isolation/netbird-exit-isolation.conf tex
 netbird-docker-compose-files/remote-access-isolation/netbird-control-gateway-isolation.service text eol=lf
 # The remote browser image copies these files as they are; resolv.conf and ulogd.conf break with CRLF.
 remote-browser/** text eol=lf
+# The NetBird dashboard import script writes LF; refreshes merge against a fresh import.
+frontend/src/netbird-dashboard/** text eol=lf
+# Images from the dashboard are binary and stay byte for byte as upstream has them.
+frontend/src/netbird-dashboard/**/*.png binary
+frontend/src/netbird-dashboard/**/*.jpg binary

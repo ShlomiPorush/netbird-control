@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './netbird-dashboard/app/globals.css';
 
 @custom-variant dark (&:is(.dark *):not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)));
 
@@ -72,6 +73,16 @@
   --text-4xl--line-height: 2.5rem;
 
   --animate-fade-in: fade-in 150ms ease-out;
+  --animate-slide-in-right: slide-in-right 200ms ease-out;
+
+  @keyframes slide-in-right {
+    0% {
+      transform: translateX(100%);
+    }
+    100% {
+      transform: translateX(0);
+    }
+  }
 
   @keyframes fade-in {
     0% {
@@ -137,26 +148,18 @@
   p { @apply font-light tracking-wide; }
 }
 
-/* Dark mode: brighten fonts app-wide. Each gray *text* shade is remapped one/two steps lighter
-   so body copy, labels and hints read more clearly on the dark background. This only touches
-   `text-nb-gray-*` colour utilities (plain and the `dark:` variant) - backgrounds (`bg-*`) and
-   borders (`border-*`) use different classes and are left exactly as they were. These rules
-   must beat every utility, including `!important` ones like `text-red-500!`. Between cascade
-   layers an earlier layer wins for `!important`, so they live in the base layer: unlayered,
-   they would lose to important utilities. */
+/* Outside the base layer these !important colours would lose to important utilities such as text-red-500!. */
 @layer base {
-  .dark .text-nb-gray-600:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-600:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #9ba6ae !important; }
-  .dark .text-nb-gray-500:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-500:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #b6bfc5 !important; }
-  .dark .text-nb-gray-400:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-400:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #c9cfd4 !important; }
-  .dark .text-nb-gray-350:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-350:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #d3d8db !important; }
-  .dark .text-nb-gray-300:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-300:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #dee2e4 !important; }
-  .dark .text-nb-gray-250:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-250:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #eceef0 !important; }
-  .dark .text-nb-gray-200:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-200:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #e6e9eb !important; }
-  .dark .text-nb-gray-100:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)), .dark .dark\:text-nb-gray-100:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)) { color: #edeff1 !important; }
+  .dark .text-nb-gray-600:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-600:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #9ba6ae !important; }
+  .dark .text-nb-gray-500:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-500:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #b6bfc5 !important; }
+  .dark .text-nb-gray-400:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-400:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #c9cfd4 !important; }
+  .dark .text-nb-gray-350:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-350:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #d3d8db !important; }
+  .dark .text-nb-gray-300:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-300:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #dee2e4 !important; }
+  .dark .text-nb-gray-250:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-250:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #eceef0 !important; }
+  .dark .text-nb-gray-200:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-200:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #e6e9eb !important; }
+  .dark .text-nb-gray-100:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)), .dark .dark\:text-nb-gray-100:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *)) { color: #edeff1 !important; }
 
-  /* Placeholders (search boxes, inputs, textareas) - brighten them and cancel the reduced
-     opacity some use (`/70`), which no `text-*` rule above can reach since it's a separate class. */
-  .dark input:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *))::placeholder, .dark textarea:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *))::placeholder { color: #aab3ba !important; opacity: 1 !important; }
+  .dark input:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *))::placeholder, .dark textarea:not(:where(html:not(.dark) .nb-follow-theme, html:not(.dark) .nb-follow-theme *)):not(:where(.nb-shell, .nb-shell *))::placeholder { color: #aab3ba !important; opacity: 1 !important; }
 }
 
 /* While the remote session view covers the window, the page's scrollbar would show at the
@@ -164,6 +167,14 @@
    window, which resizes the remote desktop and makes it flicker on every open and close. Its
    strip takes the session view's background. Overflow is left alone (see lib/useScrollLock:
    hiding the root's overflow breaks sticky). */
+html body[data-scroll-locked] {
+  overflow: visible !important;
+  position: static !important;
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px;
+}
+
 html.nb-session-open { scrollbar-color: transparent transparent; background-color: var(--color-nb-gray-950); }
 
 /* Slim, theme-aware scrollbar for popovers / menus / scrollable lists (matches the NetBird

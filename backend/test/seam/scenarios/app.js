@@ -3,6 +3,7 @@ module.exports = async function appScenario(ctx) {
     const core = require('../../../lib/core');
     return {
         async db({ fn, args = [] }) { return db[fn](...args); },
+        async dbIn({ tenant, fn, args = [] }) { return db.runWithTenant(tenant, () => db[fn](...args)); },
         async sql({ text, params = [] }) { return (await core.pool.query(text, params)).rows; },
         async init() { await db.initializeDatabase(); return true; },
         async migrate({ ops }) {

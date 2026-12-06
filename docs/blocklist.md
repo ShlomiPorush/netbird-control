@@ -35,9 +35,9 @@ A candidate is rejected when it is an IPv4/CIDR that **overlaps** the entry's ra
 ## Two layers
 
 1. **Prevent new** (always on) - creating/editing a resource, or an automation import, checks the address against every entry whose scope covers the target network. A match is rejected (automations count it as `blocked` and skip it). **Admins are the exception**: they see a warning instead of a hard stop and may knowingly save anyway - every such save is audited as `blocklist.override`. Automations and non-admin editors are always blocked.
-2. **Enforce on existing** (opt-in per entry) - set an entry's *enforce* to **Disable** or **Delete**, then run **Enforce on existing**.
+2. **Enforce On Existing** (opt-in per entry) - set an entry's *enforce* to **Disable** or **Delete**, then run **Enforce On Existing**.
 
-## Enforce on existing - scan → review → apply
+## Enforce On Existing - scan → review → apply
 
 Because touching live resources is destructive, it's a deliberate three-step flow:
 

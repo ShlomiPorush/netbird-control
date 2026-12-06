@@ -23,7 +23,6 @@ function ssoServer() {
     const codes = new Map();
     let ISSUER = '';
     let BASE = '';
-    // NetBird answers by path; anything else is an empty list.
     const netbird = { answers: {}, seen: [] };
 
     const issuer = http.createServer((req, res) => {
@@ -54,9 +53,11 @@ function ssoServer() {
     const nbServer = http.createServer((req, res) => {
         netbird.seen.push(`${req.method} ${req.url}`);
         const path = req.url.split('?')[0];
-        const a = netbird.answers[path];
+        const a = Object.hasOwn(netbird.answers, path) ? netbird.answers[path] : undefined;
+        const out = typeof a === 'function' ? a(req.method) : { status: 200, body: a === undefined ? [] : a };
+        res.statusCode = out.status;
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify(a === undefined ? [] : a));
+        res.end(JSON.stringify(out.body));
     });
     const deadDb = net.createServer((socket) => socket.destroy());
     const appServer = http.createServer();

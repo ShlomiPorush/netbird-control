@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, Circle, Loader2, XCircle } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { GUAC, PORTAL_MESSAGE_CODES, type GuacStatus, type RemoteProtocol } from '@/lib/remoteAccess';
-import { Button, LinkButton } from '@/components/ui';
-import { FLOW_BUTTON } from './flow';
+import { Link } from 'react-router-dom';
+import Button from '@nb/components/Button';
+import { FLOW_BUTTON, NB_SCOPE, NbControls, flowLinkClass } from './flow';
 
 // The connection steps a user sees, shared by the Remote Access page (the checks before a session,
 // and opening the route: the server joins its gateway's targets and the route reaches the gateway)
@@ -137,9 +138,11 @@ export function StepList({ steps, action }: { steps: Step[]; action?: StepAction
               s.state === 'pending' ? 'text-nb-gray-400 dark:text-nb-gray-500' : 'text-nb-gray-800 dark:text-nb-gray-100')}>{s.label}</div>
             {s.detail && <div className="text-[0.8rem] text-nb-gray-500 dark:text-nb-gray-400 mt-0.5">{s.detail}</div>}
             {action?.key === s.key && (
-              <Button size="sm" variant="primary" className="mt-2" onClick={action.onClick}>
-                {action.icon}{action.label}
-              </Button>
+              <NbControls>
+                <Button size="xs" variant="primary" className="mt-2" onClick={action.onClick}>
+                  {action.icon}{action.label}
+                </Button>
+              </NbControls>
             )}
           </div>
         </li>
@@ -171,10 +174,10 @@ export function FailureBox({ failure, onRetry, retryLabel = 'Try Again', onLeave
   const main = failure.requestLink ? 'request' : failure.troubleshoot ? 'troubleshoot' : 'retry';
   const variant = (k: typeof main) => (k === main ? 'primary' : 'secondary');
   return (
-    <div className="mt-5 flex flex-col gap-2">
-      {failure.requestLink && <LinkButton to={failure.requestLink} onClick={onLeave} variant={variant('request')} className={FLOW_BUTTON}>Request Access</LinkButton>}
-      {failure.troubleshoot && <LinkButton to="/troubleshoot" onClick={onLeave} variant={variant('troubleshoot')} className={FLOW_BUTTON}>Open Troubleshoot</LinkButton>}
-      <Button variant={variant('retry')} className={FLOW_BUTTON} onClick={onRetry}>{retryLabel}</Button>
+    <div className={cn(NB_SCOPE, 'mt-5 flex flex-col gap-2')}>
+      {failure.requestLink && <Link to={failure.requestLink} onClick={onLeave} className={flowLinkClass(variant('request'))}>Request Access</Link>}
+      {failure.troubleshoot && <Link to="/troubleshoot" onClick={onLeave} className={flowLinkClass(variant('troubleshoot'))}>Open Troubleshoot</Link>}
+      <Button variant={variant('retry')} size="sm" className={FLOW_BUTTON} onClick={onRetry}>{retryLabel}</Button>
     </div>
   );
 }

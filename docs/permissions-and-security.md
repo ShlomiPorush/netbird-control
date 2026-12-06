@@ -17,9 +17,9 @@ How the app decides **who sees what** and **who can change what**, and how it pr
 
 | Permission | What it unlocks |
 |---|---|
-| **View All Activity** | Traffic events of **every** user/device on the Activity page (instead of only their own), plus the user filter. |
+| **View All Activity** | Traffic events of **every** user/device on the Traffic Events page (instead of only their own), plus the user filter. |
 | **View All Peers** | **All** peers on the Peers page, with the full User Devices / Servers tabs and filters. |
-| **View Audit Logs** | The **Admin** page: app change audit, NetBird admin activity, statistics, IP history, and the outbound notifications log (Admin → Notifications) - which now includes a full **Preview** of each sent email / Telegram message, rendered inside a sandboxed iframe. |
+| **View Audit Logs** | The **Audit Logs** pages: App Changes (the app's own audit trail), NetBird Events, IP History, and Notifications (the outbound notifications log) - which includes a full **Preview** of each sent email / Telegram message, rendered inside a sandboxed iframe. |
 | **Manage Temporary Access** | The **Temporary Access** page - create, extend, and revoke grants, including recurring rules (plus the user/group pickers it needs). |
 | **Manage All Networks** | Admin-grade access to **every** network: view/edit all resources, routing peers and per-resource policies, and create/rename/delete networks. Implies seeing **all peers** (needed to pick routing peers). |
 | **Manage Reverse Proxy** | The **Reverse Proxy** page (services + access logs) and creating/editing proxy services, including the Expose Docker Container wizard. A proxy action that changes a network also needs edit rights on that network (an `edit` grant, **Manage All Networks**, or admin): attaching a routing peer, creating the resource for a Docker container target, and deleting, disabling or enabling the network resources a service targets when the service is deleted, disabled or enabled. Without them the whole action is refused (403) and nothing changes. |

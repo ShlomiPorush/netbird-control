@@ -13,6 +13,8 @@ const X_SOCKET_DIR = '/tmp/.X11-unix';
 const SHM_DIR = '/dev/shm';
 const POLICY_FILE = '/etc/chromium/policies/managed/files.json';
 const POLICY_TEMPORARY = '/etc/chromium/policies/files.json.tmp';
+const SEARCH_POLICY_FILE = '/etc/chromium/policies/managed/search.json';
+const SEARCH_POLICY_TEMPORARY = '/etc/chromium/policies/search.json.tmp';
 const FILEIO = path.join(__dirname, 'fileio.js');
 const GATEWAY_STATUS = '/run/nbc-status/gateway.json';
 const KEYMAP_SCRIPT = '/usr/local/bin/hebrew-keymap';
@@ -33,6 +35,19 @@ const ENABLED_POLICY = {
   DefaultFileSystemReadGuardSetting: 2,
   DefaultFileSystemWriteGuardSetting: 2,
   URLAllowlist: [`file://${FILES_ROOT}/`],
+};
+
+const searchPolicy = (name, keyword, searchUrl, suggestUrl) => ({
+  DefaultSearchProviderEnabled: true,
+  DefaultSearchProviderName: name,
+  DefaultSearchProviderKeyword: keyword,
+  DefaultSearchProviderSearchURL: searchUrl,
+  DefaultSearchProviderSuggestURL: suggestUrl,
+});
+const SEARCH_POLICIES = {
+  google: searchPolicy('Google', 'google.com', 'https://www.google.com/search?q={searchTerms}', 'https://www.google.com/complete/search?client=chrome&q={searchTerms}'),
+  bing: searchPolicy('Bing', 'bing.com', 'https://www.bing.com/search?q={searchTerms}', 'https://www.bing.com/osjson.aspx?query={searchTerms}'),
+  duckduckgo: searchPolicy('DuckDuckGo', 'duckduckgo.com', 'https://duckduckgo.com/?q={searchTerms}', 'https://duckduckgo.com/ac/?q={searchTerms}&type=list'),
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -157,10 +172,18 @@ function ownedEntryUnder(root, uids) {
 
 const temporaryLeftovers = (uids, roots = [TMP_DIR, SHM_DIR]) => roots.some((root) => ownedEntryUnder(root, uids));
 
-function writeFilesPolicy(enabled, file = POLICY_FILE, temporary = POLICY_TEMPORARY) {
-  fs.writeFileSync(temporary, `${JSON.stringify(enabled ? ENABLED_POLICY : BLOCKED_POLICY)}\n`, { mode: 0o644 });
+function writePolicy(policy, file, temporary) {
+  fs.writeFileSync(temporary, `${JSON.stringify(policy)}\n`, { mode: 0o644 });
   fs.chmodSync(temporary, 0o644);
   fs.renameSync(temporary, file);
+}
+
+function writeFilesPolicy(enabled, file = POLICY_FILE, temporary = POLICY_TEMPORARY) {
+  writePolicy(enabled ? ENABLED_POLICY : BLOCKED_POLICY, file, temporary);
+}
+
+function writeSearchPolicy(engine, file = SEARCH_POLICY_FILE, temporary = SEARCH_POLICY_TEMPORARY) {
+  writePolicy(SEARCH_POLICIES[engine], file, temporary);
 }
 
 function createOwnedDir(dir, uid, files) {
@@ -543,6 +566,7 @@ async function prepareHost() {
 module.exports = {
   BLOCKED_POLICY,
   ENABLED_POLICY,
+  SEARCH_POLICIES,
   appendUpload,
   chromiumArgs,
   chromiumCommand,
@@ -570,5 +594,6 @@ module.exports = {
   wipe,
   wipeLeftoverFiles,
   writeFilesPolicy,
+  writeSearchPolicy,
   xvncArgs,
 };

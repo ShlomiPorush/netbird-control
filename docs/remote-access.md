@@ -144,7 +144,7 @@ The first sync after upgrading from 1.4.x takes out, in one write per group, eve
 1.4.x added for the selected networks: there are no holds yet. Sessions don't survive the restart,
 so nothing in use is lost; the next session to a server opens it again.
 
-Operations → Remote Access lists the servers that are open right now: **In Use** when a session of
+Operations → Remote Access Health lists the servers that are open right now: **In Use** when a session of
 the instance that answered uses it, otherwise until when it stays open. When NetBird can't be read,
 the list is empty and the page shows the error.
 
@@ -386,7 +386,7 @@ peers: it uses the copy as it is.
 - **A failed sign-in asks again.** When the server refuses the user name or password (RDP with
   Network Level Authentication, or SSH), the tab shows the sign-in form again with the user name
   kept. Signing in opens a new session to the same server, checked like any other, and the
-  Activity page keeps a record of each attempt. Over RDP, a locked, disabled or expired account
+  Traffic Events page keeps a record of each attempt. Over RDP, a locked, disabled or expired account
   ends the session instead; SSH servers report every refused sign-in the same way, so SSH always
   asks again. SSH asks for a user name and password only; to use a private key, connect again
   from the Remote Access page. Every password field has a button that shows what was typed.
@@ -479,8 +479,8 @@ peers: it uses the copy as it is.
 
    Leave out `--profile remote-names` to run without the names gateway; host names of domain
    resources are then refused.
-6. **Check the status:** Settings → Remote Access shows **Gateways Online**. Operations → Remote
-   Access has the details: both gateways online, both guacd reachable, and no warning.
+6. **Check the status:** Settings → Remote Access shows **Gateways Online**. Operations → Remote Access
+   Health has the details: both gateways online, both guacd reachable, and no warning.
 7. **Reverse proxy.** The session runs over a WebSocket at `/api/remote-access/tunnel`. Traefik and
    Caddy pass WebSockets through by default. nginx needs the `Upgrade` and `Connection` headers:
 
@@ -538,7 +538,7 @@ Each gateway container runs a short start script (in
 guacd joins its gateway's network namespace when it starts, so it has to follow the gateway:
 
 - **A gateway restarted:** restart its guacd. Until then guacd stays in the old namespace, its
-  container is unhealthy and **Operations → Remote Access** shows "guacd Not Reachable". Both guacd
+  container is unhealthy and **Operations → Remote Access Health** shows "guacd Not Reachable". Both guacd
   services carry the label `autoheal=true`, so a host that runs
   [autoheal](https://github.com/willfarrell/docker-autoheal) with its default label restarts them.
   Without autoheal the label does nothing. If the gateway is still down when autoheal restarts
@@ -742,7 +742,7 @@ Each user may have one browser open at a time, and all users together five. Both
 (**Browsers Per User**, 1 to 10, and **Browsers At A Time**, 1 to 50). A disconnected browser that
 still runs counts, so a user at the limit resumes it or closes it first.
 
-Operations → Remote Access shows how many browsers are open, of the **Browsers At A Time** limit,
+Operations → Remote Access Health shows how many browsers are open, of the **Browsers At A Time** limit,
 and how many of them are disconnected, with the browser gateway's state under **Gateways**. A browser
 gateway that is not ready also turns the status line in Settings → Remote Access to **Needs
 Attention**.
@@ -755,6 +755,10 @@ keeps its own tabs.
 language of a new browser's menus. Websites are asked for that language first and English second,
 so a site that offers it shows it. A changed language applies to browsers opened after the change;
 a resumed browser keeps the language it started with.
+
+**Search Engine** in the same card (Google, Bing or DuckDuckGo; default Google) is what the address
+bar searches with and suggests from. Users can't change it in the browser. A change applies to the
+browsers that are open as well as to new ones.
 
 A new browser opens in the portal's theme at that moment, light or dark. In dark, its toolbar,
 menus and file windows are dark, and websites are told the user prefers dark. A browser keeps the
@@ -1086,7 +1090,7 @@ on. Turn it on with a save on this page, which checks the profile and the networ
 (encrypted) backup carries the `ra_created_resources` table; the plaintext settings export doesn't.
 A restore adds the backup's rows that aren't there yet and never removes the rows tracked now.
 
-**The list.** Operations > Remote Access lists every resource created by the API that still exists (or may),
+**The list.** Operations > Remote Access Health lists every resource created by the API that still exists (or may),
 and the latest 50 finished entries (failed, removed, gone), with a note when older ones were left
 out.
 

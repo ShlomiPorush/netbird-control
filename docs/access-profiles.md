@@ -36,7 +36,7 @@ Each network can pre-select one or more **shared** profiles as defaults. When yo
 
 ## Deleting a profile
 
-A profile that is **in use can't be deleted**. On **Operations → Access Profiles** its Delete button is muted; pressing it opens **Can't Delete Profile** with the list of uses. Remove the profile from each of them first. The server checks again at delete time and answers `409 PROFILE_IN_USE` with the same reasons.
+A profile that is **in use can't be deleted**. On **Operations → Access Profiles** its row menu shows **Delete (In Use)**; choosing it opens **Can't Delete Profile** with the list of uses. Remove the profile from each of them first. The server checks again at delete time and answers `409 PROFILE_IN_USE` with the same reasons.
 
 A profile is in use when any of these is true. Each one is read fresh when you delete, never from a cache:
 

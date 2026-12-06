@@ -44,7 +44,6 @@ export function GlobalSearch() {
   // Match on e.code ('KeyK' - the PHYSICAL key), NOT e.key: on a non-Latin layout (e.g.
   // Hebrew) Ctrl+K yields e.key='ל', so an e.key==='k' check misses and the BROWSER's Ctrl+K
   // fires instead. Registered in the CAPTURE phase so we preventDefault before the browser.
-  // The TopBar search button dispatches `app:search` to open it by click.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {

@@ -12,6 +12,7 @@ const http = require('http');
 const { AsyncLocalStorage } = require('async_hooks');
 const { pool, setSetting } = require('./core');
 const { noteNetbirdOk, httpJson } = require('./http');
+const { nbListBody } = require('./pure');
 
 // ─── MSP tenant context ───
 // A request handled inside runWithTenant() transparently targets that tenant: the three low-level
@@ -35,27 +36,35 @@ const _tenantTokens = new Map(); // tenant/account id → PAT
 const _mspProv = { token: '' };
 function getMspProvisioningToken() { return _mspProv.token; }
 function setMspProvisioningTokenInMemory(token) { _mspProv.token = String(token || ''); }
+const _tenantTokenOwners = new Map();
 async function loadTenantTokens({ strict = false } = {}) {
     try {
         const r = await pool.query(`SELECT key, value FROM app_settings WHERE key LIKE 'msp_tenant_token:%' OR key = 'msp_provisioning_token'`);
         _tenantTokens.clear();
+        _tenantTokenOwners.clear();
         _mspProv.token = '';
         for (const row of r.rows) {
             if (row.key === 'msp_provisioning_token') { _mspProv.token = row.value || ''; continue; }
             const id = row.key.slice('msp_tenant_token:'.length);
-            if (id && row.value) _tenantTokens.set(id, row.value);
+            if (id && row.value) { _tenantTokens.set(id, row.value); _tenantTokenOwners.set(id, id); }
         }
     } catch (e) {
         if (strict && !(e instanceof SyntaxError)) throw e;
         console.error('[MSP] tenant token load error:', e.message);
     }
 }
-// Register/unregister in memory under one or more ids (record id + switcher/account ids,
-// so the token resolves no matter which id form the switch context carries).
-function setTenantTokenInMemory(ids, token) {
-    for (const id of ids) {
+function setTenantTokenInMemory([recordId, ...aliases], token) {
+    for (const id of [recordId, ...aliases]) {
         if (!id) continue;
-        if (token) _tenantTokens.set(id, token); else _tenantTokens.delete(id);
+        if (token) { _tenantTokens.set(id, token); _tenantTokenOwners.set(id, recordId); }
+        else { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
+    }
+}
+function forgetTenantToken(recordId) {
+    _tenantTokens.delete(recordId);
+    _tenantTokenOwners.delete(recordId);
+    for (const [id, owner] of _tenantTokenOwners) {
+        if (owner === recordId) { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
     }
 }
 function hasTenantToken(id) { return _tenantTokens.has(String(id)); }
@@ -104,8 +113,8 @@ async function checkTenantAccount(cred) {
 }
 function refusalOf(cred) {
     if (cred.switched) return "NetBird did not confirm that the MSP Provisioning Token works in this tenant, so nothing was sent. Its user must be in one of the tenant's permission groups.";
-    if (!cred.token) return 'This tenant has no API token, so nothing was sent. An administrator can create one on the Tenants page (the key icon).';
-    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can replace the token on the Tenants page (the key icon).';
+    if (!cred.token) return 'This tenant has no API token, so nothing was sent. An administrator can create one in Tenant API Access on the Tenants page.';
+    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can replace the token in Tenant API Access on the Tenants page.';
 }
 function sendChecked(cred, method, label, attempt, from429, refused) {
     const checked = async () => {
@@ -325,7 +334,7 @@ async function withNbRateLimitRetry(label, maxWaitMs, attempt, from429) {
 }
 const nbWaitFor = (method) => (String(method).toUpperCase() === 'GET' ? NB_429_READ_WAIT_MS : NB_429_WRITE_WAIT_MS);
 const writeFrom429 = (a) => ({ status: 429, body: a.body, raw: a.raw });
-const refusedWrite = (error) => ({ status: 502, error, raw: error });
+const refusedWrite = (error) => ({ status: 502, error, raw: error, refused: true });
 
 
 // Generic authenticated GET to the NetBird API → parsed JSON (array/object) or null
@@ -634,12 +643,9 @@ function nbDirectGet(apiPath, { auth = false, timeoutMs = 4000 } = {}) {
     });
 }
 
-// ─── Reverse proxy (NetBird Cloud ingress) status ───
-// Cloud-only endpoints - the same ones the official dashboard uses. On self-hosted deployments
-// they don't exist, so `available: false` and the UI simply hides the card. Cached ~60s.
+const RPROXY_TTL_MS = 60_000;
+const RPROXY_READ_ERROR_TTL_MS = 15_000;
 let _rproxy = { at: 0, data: null };
-// Creating/changing services must invalidate the 60s status cache immediately - the cache
-// of the ACTIVE context (tenant slot in tenant mode, else the main cache).
 function bustReverseProxyCache() {
     if (currentTenantAccount()) {
         const s = tenantSlot();
@@ -648,101 +654,16 @@ function bustReverseProxyCache() {
     }
     _rproxy = { at: 0, data: null };
 }
-async function getReverseProxyStatus() {
-    if (!netbirdApiConfigured()) return { available: false, clusters: [], services: [] };
-    // Tenant context: per-tenant slot - the main cache must NEVER answer for a tenant
-    // (each tenant has its own Cloud ingress; serving main data here was a real bug).
-    const tenantCtx = !!currentTenantAccount();
-    if (tenantCtx) {
-        const s = tenantSlot();
-        if (s.rproxy && Date.now() - (s.rproxyAt || 0) < TENANT_TTL_MS) return s.rproxy;
-    } else if (_rproxy.data && Date.now() - _rproxy.at < 60_000) {
-        return _rproxy.data;
-    }
-    const [clusters, services] = await Promise.all([
-        netbirdGet('/api/reverse-proxies/clusters'),
-        netbirdGet('/api/reverse-proxies/services'),
-    ]);
-    const available = Array.isArray(clusters);
-    const svc = Array.isArray(services) ? services : [];
-    // Name lookups for targets (a target usually points at a network resource) and for the
-    // auth hover cards (distribution / access group names). Cached upstream, cheap here.
-    const gmap = available ? await getGroupRefMap().catch(() => ({})) : {};
-    const usage = available ? await getUsageData().catch(() => ({ resources: [] })) : { resources: [] };
-    const resById = new Map((usage.resources || []).map(r => [r.id, r]));
-    const gname = id => (gmap[id] && gmap[id].name) || id;
-    const data = {
-        available,
-        clusters: (Array.isArray(clusters) ? clusters : []).map(c => ({
-            id: c.id || c.address,
-            address: c.address || '',
-            type: c.type || '',
-            online: !!c.online,
-            connectedProxies: c.connected_proxies || 0,
-            private: !!c.private,
-            services: svc.filter(s => s.proxy_cluster === c.address).length,
-        })),
-        services: svc.map(s => {
-            const auth = s.auth || {};
-            const ar = s.access_restrictions || {};
-            const targets = Array.isArray(s.targets) ? s.targets : [];
-            // The Auth & Access hover cards mirror the official dashboard's contents.
-            const authMethods = [];
-            if (s.private) authMethods.push({ kind: 'netbird', label: 'NetBird-Only Access', groups: (Array.isArray(s.access_groups) ? s.access_groups : []).map(gname) });
-            if (auth.bearer_auth && auth.bearer_auth.enabled) authMethods.push({ kind: 'sso', label: 'SSO (Single Sign On)', groups: (Array.isArray(auth.bearer_auth.distribution_groups) ? auth.bearer_auth.distribution_groups : []).map(gname) });
-            if (auth.password_auth && auth.password_auth.enabled) authMethods.push({ kind: 'password', label: 'Password' });
-            if (auth.pin_auth && auth.pin_auth.enabled) authMethods.push({ kind: 'pin', label: 'PIN Code' });
-            if (auth.link_auth && auth.link_auth.enabled) authMethods.push({ kind: 'link', label: 'Magic Link' });
-            const headerCount = (Array.isArray(auth.header_auths) ? auth.header_auths : []).filter(h => h && h.enabled).length;
-            if (headerCount) authMethods.push({ kind: 'headers', label: 'HTTP Headers', headers: headerCount });
-            const aclRules = [];
-            const stripHost = a => String(a).replace(/\/32$/, '');
-            const cidrLabel = (arr, prefix) => {
-                const hosts = arr.filter(a => /\/32$/.test(a)), cidrs = arr.filter(a => !/\/32$/.test(a));
-                if (hosts.length) aclRules.push({ label: `${prefix} IP${hosts.length === 1 ? '' : 's'}`, allow: prefix === 'Allowed', value: hosts.map(stripHost).join(', ') });
-                if (cidrs.length) aclRules.push({ label: `${prefix} CIDR${cidrs.length === 1 ? '' : 's'}`, allow: prefix === 'Allowed', value: cidrs.join(', ') });
-            };
-            if (Array.isArray(ar.allowed_countries) && ar.allowed_countries.length) aclRules.push({ label: 'Allowed Countries', allow: true, value: ar.allowed_countries.join(', ') });
-            if (Array.isArray(ar.blocked_countries) && ar.blocked_countries.length) aclRules.push({ label: 'Blocked Countries', allow: false, value: ar.blocked_countries.join(', ') });
-            cidrLabel(Array.isArray(ar.allowed_cidrs) ? ar.allowed_cidrs : [], 'Allowed');
-            cidrLabel(Array.isArray(ar.blocked_cidrs) ? ar.blocked_cidrs : [], 'Blocked');
-            if (ar.crowdsec_mode && ar.crowdsec_mode !== 'off') aclRules.push({ label: 'CrowdSec', allow: true, value: ar.crowdsec_mode === 'enforce' ? 'Enforce' : 'Observe' });
-            return {
-                id: s.id, name: s.name || s.domain || s.id,
-                domain: s.domain || '',
-                enabled: s.enabled !== false,
-                status: (s.meta && s.meta.status) || '',
-                cluster: s.proxy_cluster || '',
-                mode: s.mode || '',
-                listenPort: s.listen_port || 0,
-                targets: targets.length,
-                // Full target rows for the expandable Targets sub-table (official dashboard
-                // layout: Resource / Location / Destination / Active). target_id → resource name.
-                targetsDetail: targets.map(t => {
-                    if (!t) return null;
-                    const res = t.target_id ? resById.get(t.target_id) : null;
-                    const port = Number(t.port) || 0;
-                    const proto = String(t.protocol || 'http').toLowerCase();
-                    const dest = t.destination || `${proto}://${t.host || ''}${port && port !== 80 && port !== 443 ? ':' + port : ''}`;
-                    return {
-                        name: (res && res.name) || t.host || dest,
-                        sub: (res && res.address) || '',
-                        path: t.path || '/',
-                        destination: dest,
-                        enabled: t.enabled !== false,
-                        // Per-path access override (NetBird v0.81+); absent = the service's auth.
-                        ...(t.access_action && t.access_action !== 'inherit' ? { accessAction: t.access_action } : {}),
-                    };
-                }).filter(Boolean),
-                targetList: targets.map(t => t && (t.destination || [t.host, t.port].filter(Boolean).join(':'))).filter(Boolean),
-                authMethods, aclRules,
-                authCount: authMethods.length,
-                aclCount: ['allowed_cidrs', 'blocked_cidrs', 'allowed_countries', 'blocked_countries'].reduce((n, k) => n + (Array.isArray(ar[k]) ? ar[k].length : 0), 0)
-                    + ((ar.crowdsec_mode && ar.crowdsec_mode !== 'off') ? 1 : 0),
-            };
-        }),
-    };
-    if (tenantCtx) {
+function cachedReverseProxyStatus() {
+    const slot = currentTenantAccount() ? tenantSlot() : null;
+    const data = slot ? slot.rproxy : _rproxy.data;
+    const at = slot ? slot.rproxyAt || 0 : _rproxy.at;
+    if (!data) return null;
+    const ttl = data.readError ? RPROXY_READ_ERROR_TTL_MS : slot ? TENANT_TTL_MS : RPROXY_TTL_MS;
+    return Date.now() - at < ttl ? data : null;
+}
+function storeReverseProxyStatus(data) {
+    if (currentTenantAccount()) {
         const s = tenantSlot();
         s.rproxy = data; s.rproxyAt = Date.now();
     } else {
@@ -750,22 +671,119 @@ async function getReverseProxyStatus() {
     }
     return data;
 }
+const isSingleAddressCidr = (a) => /^[^:/]+\/32$/.test(a) || /^[^/]*:[^/]*\/128$/.test(a);
+const clustersUnsupported = (r) => !!r && (r.status === 404 || (r.body === null && nbListBody(r) !== null));
+const confirmedClusters = (r) => (r && r.status >= 200 && r.status < 300 && Array.isArray(r.body) ? r.body : null);
+const confirmedServices = (r) => (r && r.status === 404 ? [] : nbListBody(r));
 
-// ─── MSP (Managed Service Provider) status ───
-// Cloud-only: GET /api/integrations/msp answers with the MSP object when the MAIN account
-// is an activated MSP parent (non-empty activated_at). Self-hosted / non-MSP accounts get
-// an error body → { available: false } and the whole Tenants feature stays hidden.
-// Cached 5 minutes; always about the main account (never called in tenant context).
+function shapeProxyService(s, gname, resById) {
+    const auth = s.auth || {};
+    const ar = s.access_restrictions || {};
+    const targets = Array.isArray(s.targets) ? s.targets : [];
+    const authMethods = [];
+    if (s.private) authMethods.push({ kind: 'netbird', label: 'NetBird-Only Access', groups: (Array.isArray(s.access_groups) ? s.access_groups : []).map(gname) });
+    if (auth.bearer_auth && auth.bearer_auth.enabled) authMethods.push({ kind: 'sso', label: 'SSO (Single Sign On)', groups: (Array.isArray(auth.bearer_auth.distribution_groups) ? auth.bearer_auth.distribution_groups : []).map(gname) });
+    if (auth.password_auth && auth.password_auth.enabled) authMethods.push({ kind: 'password', label: 'Password' });
+    if (auth.pin_auth && auth.pin_auth.enabled) authMethods.push({ kind: 'pin', label: 'PIN Code' });
+    if (auth.link_auth && auth.link_auth.enabled) authMethods.push({ kind: 'link', label: 'Magic Link' });
+    const headerCount = (Array.isArray(auth.header_auths) ? auth.header_auths : []).filter(h => h && h.enabled).length;
+    if (headerCount) authMethods.push({ kind: 'headers', label: 'HTTP Headers', headers: headerCount });
+    const aclRules = [];
+    const cidrLabel = (arr, prefix) => {
+        const hosts = arr.filter(isSingleAddressCidr), cidrs = arr.filter(a => !isSingleAddressCidr(a));
+        if (hosts.length) aclRules.push({ label: `${prefix} IP${hosts.length === 1 ? '' : 's'}`, allow: prefix === 'Allowed', value: hosts.map(a => String(a).replace(/\/(32|128)$/, '')).join(', ') });
+        if (cidrs.length) aclRules.push({ label: `${prefix} CIDR${cidrs.length === 1 ? '' : 's'}`, allow: prefix === 'Allowed', value: cidrs.join(', ') });
+    };
+    if (Array.isArray(ar.allowed_countries) && ar.allowed_countries.length) aclRules.push({ label: 'Allowed Countries', allow: true, value: ar.allowed_countries.join(', ') });
+    if (Array.isArray(ar.blocked_countries) && ar.blocked_countries.length) aclRules.push({ label: 'Blocked Countries', allow: false, value: ar.blocked_countries.join(', ') });
+    cidrLabel(Array.isArray(ar.allowed_cidrs) ? ar.allowed_cidrs : [], 'Allowed');
+    cidrLabel(Array.isArray(ar.blocked_cidrs) ? ar.blocked_cidrs : [], 'Blocked');
+    if (ar.crowdsec_mode && ar.crowdsec_mode !== 'off') aclRules.push({ label: 'CrowdSec', allow: true, value: ar.crowdsec_mode === 'enforce' ? 'Enforce' : 'Observe' });
+    return {
+        id: s.id, name: s.name || s.domain || s.id,
+        domain: s.domain || '',
+        enabled: s.enabled !== false,
+        status: (s.meta && s.meta.status) || '',
+        cluster: s.proxy_cluster || '',
+        mode: s.mode || '',
+        listenPort: s.listen_port || 0,
+        targets: targets.length,
+        targetsDetail: targets.map(t => {
+            if (!t) return null;
+            const res = t.target_id ? resById.get(t.target_id) : null;
+            const port = Number(t.port) || 0;
+            const proto = String(t.protocol || 'http').toLowerCase();
+            const dest = t.destination || `${proto}://${t.host || ''}${port && port !== 80 && port !== 443 ? ':' + port : ''}`;
+            return {
+                name: (res && res.name) || t.host || dest,
+                sub: (res && res.address) || '',
+                path: t.path || '/',
+                destination: dest,
+                enabled: t.enabled !== false,
+                ...(t.access_action && t.access_action !== 'inherit' ? { accessAction: t.access_action } : {}),
+            };
+        }).filter(Boolean),
+        targetList: targets.map(t => t && (t.destination || [t.host, t.port].filter(Boolean).join(':'))).filter(Boolean),
+        authMethods, aclRules,
+        authCount: authMethods.length,
+        aclCount: ['allowed_cidrs', 'blocked_cidrs', 'allowed_countries', 'blocked_countries'].reduce((n, k) => n + (Array.isArray(ar[k]) ? ar[k].length : 0), 0)
+            + ((ar.crowdsec_mode && ar.crowdsec_mode !== 'off') ? 1 : 0),
+    };
+}
+
+async function getReverseProxyStatus() {
+    if (!netbirdApiConfigured()) return { available: false, clusters: [], services: [] };
+    const cached = cachedReverseProxyStatus();
+    if (cached) return cached;
+    const [clustersAnswer, servicesAnswer] = await Promise.all([
+        netbirdReq('GET', '/api/reverse-proxies/clusters'),
+        netbirdReq('GET', '/api/reverse-proxies/services'),
+    ]);
+    if (clustersUnsupported(clustersAnswer)) return storeReverseProxyStatus({ available: false, clusters: [], services: [] });
+    const clusters = confirmedClusters(clustersAnswer);
+    const services = confirmedServices(servicesAnswer);
+    const data = { available: true, ...(clusters && services ? {} : { readError: true }), clusters: [], services: [] };
+    if (services && services.length) {
+        const gmap = await getGroupRefMap().catch(() => ({}));
+        const usage = await getUsageData().catch(() => ({ resources: [] }));
+        const resById = new Map((usage.resources || []).map(r => [r.id, r]));
+        const gname = id => (gmap[id] && gmap[id].name) || id;
+        data.services = services.filter(Boolean).map(s => shapeProxyService(s, gname, resById));
+    }
+    if (clusters && services) {
+        data.clusters = clusters.map(c => ({
+            id: c.id || c.address,
+            address: c.address || '',
+            type: c.type || '',
+            online: !!c.online,
+            connectedProxies: c.connected_proxies || 0,
+            private: !!c.private,
+            supportsCustomPorts: !!c.supports_custom_ports,
+            requireSubdomain: !!c.require_subdomain,
+            supportsCrowdsec: !!c.supports_crowdsec,
+            services: services.filter(s => s && s.proxy_cluster === c.address).length,
+        }));
+    }
+    return storeReverseProxyStatus(data);
+}
+
 let _msp = { at: 0, data: null };
 function bustMspCache() { _msp = { at: 0, data: null }; }
+function mspStatusOf(r) {
+    const status = (r && r.status) || 0;
+    const raw = r && r.body;
+    if (status >= 200 && status < 300 && raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        return raw.activated_at
+            ? { available: true, name: raw.name || '', domain: raw.domain || '', status: raw.status || '' }
+            : { available: false };
+    }
+    if (status === 403 || status === 404) return { available: false };
+    throw new Error(`NetBird did not answer the MSP status (HTTP ${status})`);
+}
 async function getMspStatus() {
     if (!netbirdApiConfigured()) return { available: false };
     if (_msp.data && Date.now() - _msp.at < 5 * 60_000) return _msp.data;
-    const raw = await netbirdGet('/api/integrations/msp');
-    const active = !!(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.activated_at);
-    const data = active
-        ? { available: true, name: raw.name || '', domain: raw.domain || '', status: raw.status || '' }
-        : { available: false };
+    const data = mspStatusOf(await netbirdReq('GET', '/api/integrations/msp'));
     _msp = { at: Date.now(), data };
     return data;
 }
@@ -798,6 +816,6 @@ module.exports = {
     getGroupRefMap, getUsageData, invalidateUsage, nbDirectGet, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 };

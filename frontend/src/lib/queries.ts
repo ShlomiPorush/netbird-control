@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CaCertInfo } from './types';
 import { api, getTenantMode } from './api';
+import { proxyLogParams, type ProxyLogFilters } from './proxyPages';
 import type {
   Viewer, LogsResponse, AdminLogsResponse, AuditResponse, IpHistoryResponse, TrafficSummaryResponse, ReverseProxyStatus, ProxyLogsResponse, ProxyLogsSummaryResponse, ProxyServiceStats, ProxyDomain, EditableProxyService, ProxyTargetOptions, NbUser, Peer, PeerDetail, NbGroup, GroupDetail, UserDetail,
-  Network, NetworkDetail, Policy, PolicyOptions, TemplatesResponse, GroupRef, FilterRulesResponse, AppConfig, NetbirdApiConfig, WebhookConfig, NetbirdWebhookStatus, TelegramConfig, SmtpConfig, ApproverConfig, AutoApprovalConfig, FeaturePermsConfig, RecurringAccessRule, SecurityConfig, EdrAutoBypassConfig, RetentionStatus, SearchResult, AccessProfile, AccessProfileUsage, NetworkDefaultProfiles, PostureCheck, Country, CityRef, Automation, AutomationRun, AutomationManaged, BlocklistEntry, TemporaryAccessGrant, AccessRequest, RequestTargetResult, SystemHealth, Recertification, RecertRoundSummary, RecertRoundDetail, ResourceConflict, OutboundEntry, OutboundBody, CleanupReport, DiagnosticsInfo, NbNotice, MspStatus, MspTenant, MspBillingPlans, TenantOverview, MspSwitcherItem, TenantDrift, TenantDefaultsResponse, NetbirdSettingsResponse, FleetReport, MspDigestConfig, InternalBackupStatus, InviteDefaultGroups, TrafficPullStatus, AuditPullStatus,
+  Network, NetworkDetail, Policy, PolicyOptions, GroupRef, FilterRulesResponse, AppConfig, NetbirdApiConfig, WebhookConfig, NetbirdWebhookStatus, TelegramConfig, SmtpConfig, ApproverConfig, AutoApprovalConfig, FeaturePermsConfig, RecurringAccessRule, SecurityConfig, EdrAutoBypassConfig, RetentionStatus, SearchResult, AccessProfile, AccessProfileUsage, NetworkDefaultProfiles, PostureCheck, Country, CityRef, Automation, AutomationRun, AutomationManaged, BlocklistEntry, TemporaryAccessGrant, AccessRequest, RequestTargetResult, SystemHealth, IngestionHealth, Recertification, RecertRoundSummary, RecertRoundDetail, ResourceConflict, OutboundEntry, OutboundBody, CleanupReport, DiagnosticsInfo, NbNotice, MspStatus, MspTenant, MspBillingPlans, TenantOverview, MspSwitcherItem, TenantDrift, TenantDefaultsResponse, NetbirdSettingsResponse, FleetReport, MspDigestConfig, InternalBackupStatus, InviteDefaultGroups, TrafficPullStatus, AuditPullStatus,
   AccessCheckOptions, UserAccessResult, WhoHasAccessResult, NetbirdCloudStatus,
 } from './types';
 
@@ -21,6 +22,9 @@ export type LogParams = {
   category?: string;
   sort?: string;
   dir?: string;
+  pair_source?: string;
+  pair_destination?: string;
+  summary_scope?: string;
 };
 
 const REFRESH_MS = 10_000;
@@ -110,10 +114,6 @@ export function useEdrAutoBypass(enabled = true) {
 // Admin only. Tenant-aware - works in tenant mode too, where the rest of security-config stays main-only.
 export function useRetention(enabled = true) {
   return useQuery({ queryKey: ['data-retention'], queryFn: () => api.get<RetentionStatus>('/api/data-retention'), enabled });
-}
-
-export function usePeerTags(enabled = true) {
-  return useQuery({ queryKey: ['peer-tags'], queryFn: () => api.get<string[]>('/api/peer-tags'), enabled });
 }
 
 // Admin only.
@@ -226,28 +226,10 @@ export function useLogSummary(params: LogParams, enabled = true) {
   });
 }
 
-// Reverse-proxy access logs (which host/path each request hit). Paging + search are
-// server-side - NetBird's search covers request id, host, path, source IP and user.
-export interface ProxyLogFilters {
-  status: string; method: string; userId: string; location: string; from?: string; to?: string;
-  /** Pair drill-down (summary row expansion): exact service, and optionally anonymous-only. */
-  serviceId?: string; userEmpty?: boolean;
-}
 export function useProxyAccessLogs(page: number, perPage: number, search: string, f: ProxyLogFilters, enabled = true) {
   return useQuery({
     queryKey: ['reverse-proxy-logs', page, perPage, search, f],
-    queryFn: () => api.get<ProxyLogsResponse>('/api/reverse-proxy-logs', {
-      page: String(page), per_page: String(perPage),
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(f.status !== 'all' ? { status: f.status } : {}),
-      ...(f.method !== 'all' ? { method: f.method } : {}),
-      ...(f.userId ? { user_id: f.userId } : {}),
-      ...(f.userEmpty ? { user_empty: '1' } : {}),
-      ...(f.serviceId ? { service_id: f.serviceId } : {}),
-      ...(f.location.trim() ? { location: f.location.trim() } : {}),
-      ...(f.from ? { from: f.from } : {}),
-      ...(f.to ? { to: f.to } : {}),
-    }),
+    queryFn: () => api.get<ProxyLogsResponse>('/api/reverse-proxy-logs', { page: String(page), per_page: String(perPage), ...proxyLogParams(search, f) }),
     enabled,
     placeholderData: (prev) => prev,
     refetchInterval: 60_000,
@@ -257,17 +239,7 @@ export function useProxyAccessLogs(page: number, perPage: number, search: string
 export function useProxyLogsSummary(search: string, f: ProxyLogFilters, enabled = true) {
   return useQuery({
     queryKey: ['reverse-proxy-logs-summary', search, f],
-    queryFn: () => api.get<ProxyLogsSummaryResponse>('/api/reverse-proxy-logs/summary', {
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(f.status !== 'all' ? { status: f.status } : {}),
-      ...(f.method !== 'all' ? { method: f.method } : {}),
-      ...(f.userId ? { user_id: f.userId } : {}),
-      ...(f.userEmpty ? { user_empty: '1' } : {}),
-      ...(f.serviceId ? { service_id: f.serviceId } : {}),
-      ...(f.location.trim() ? { location: f.location.trim() } : {}),
-      ...(f.from ? { from: f.from } : {}),
-      ...(f.to ? { to: f.to } : {}),
-    }),
+    queryFn: () => api.get<ProxyLogsSummaryResponse>('/api/reverse-proxy-logs/summary', proxyLogParams(search, f)),
     enabled,
     placeholderData: (prev) => prev,
     refetchInterval: 60_000,
@@ -280,6 +252,7 @@ export function useProxyServiceDetail(id: string | undefined) {
     queryKey: ['reverse-proxy-service', id],
     queryFn: () => api.get<EditableProxyService>(`/api/reverse-proxy-services/${encodeURIComponent(id!)}`),
     enabled: !!id,
+    refetchOnMount: 'always',
   });
 }
 
@@ -479,6 +452,19 @@ export function useTenantOverview(id: string | undefined) {
   });
 }
 
+export function useIngestionHealth(enabled = true) {
+  return useQuery({
+    queryKey: ['ingestion-health'],
+    queryFn: async () => {
+      const data = await api.get<IngestionHealth | null>('/api/ingestion-health');
+      if (!data || !data.webhook || !Array.isArray(data.problems)) throw new Error('Ingestion status is unavailable');
+      return data;
+    },
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
 // Known-issue notices from NetBird's notification webhook (routing peers down;
 // integration problems for admins). Shown on Troubleshoot and the dashboard.
 export function useDiagNotices() {
@@ -563,15 +549,16 @@ export function useUserDetail(id: string | undefined) {
   });
 }
 
-export function useNetworks() {
-  return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks') });
+export function useNetworks(enabled = true) {
+  return useQuery({ queryKey: ['networks'], queryFn: () => api.get<Network[]>('/api/networks'), enabled });
 }
 
-export function useNetworkDetail(id: string | undefined) {
+export function useNetworkDetail(id: string | undefined, { fresh = false } = {}) {
   return useQuery({
     queryKey: ['network-detail', id],
     queryFn: () => api.get<NetworkDetail>(`/api/networks/${encodeURIComponent(id!)}/detail`),
     enabled: !!id,
+    ...(fresh ? { staleTime: 0, refetchOnMount: 'always' as const } : {}),
   });
 }
 
@@ -586,10 +573,6 @@ export function usePolicyOptions(id: string | undefined, enabled = true) {
 // Admin only.
 export function usePolicies(enabled = true) {
   return useQuery({ queryKey: ['policies'], queryFn: () => api.get<Policy[]>('/api/policies'), enabled });
-}
-
-export function useTemplates(enabled = true) {
-  return useQuery({ queryKey: ['templates'], queryFn: () => api.get<TemplatesResponse>('/api/templates'), enabled });
 }
 
 export function useAdGroups(enabled = true) {

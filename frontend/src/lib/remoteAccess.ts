@@ -39,6 +39,7 @@ export interface BrowserConfig {
   transfer: boolean;
   filesLimitGb: number;
   language: string;
+  searchEngine: string;
 }
 
 export interface BrowserFile {
@@ -399,3 +400,14 @@ export const GUAC = {
 
 // Codes whose message comes from NetBird Control itself (clear text, shown as is).
 export const PORTAL_MESSAGE_CODES = new Set<number>([GUAC.CLIENT_FORBIDDEN, GUAC.UPSTREAM_UNAVAILABLE, GUAC.SESSION_TIMEOUT, GUAC.CLIENT_TIMEOUT, GUAC.RESOURCE_CONFLICT]);
+
+export function gatewaysSummary(st: RemoteAccessStatus): { ok: boolean | null; warn: boolean; label: string } {
+  const problems = !!(st.reachError || st.domainRoutes.length || st.extraReach.length || st.names.reachError || st.names.extraReach.length
+    || st.conflicts.length || st.membership?.removed.length || st.membership?.error || st.error || st.lastApply.error
+    || (st.browser?.enabled && !st.browser.ready));
+  if (!st.gateway.enrolled) return { ok: false, warn: true, label: 'Gateway Not Enrolled' };
+  const ipOk = st.gateway.online && !!st.guacdReachable;
+  const namesOk = !st.names.gateway.enrolled || (st.names.gateway.online && !!st.names.guacdReachable);
+  if (ipOk && namesOk && !problems) return { ok: true, warn: false, label: 'Gateways Online' };
+  return { ok: false, warn: ipOk, label: ipOk ? 'Needs Attention' : 'Gateway Offline' };
+}

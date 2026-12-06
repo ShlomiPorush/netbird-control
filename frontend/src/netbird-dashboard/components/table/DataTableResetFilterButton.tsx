@@ -1,0 +1,62 @@
+// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+import Button from "@nb/components/Button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@nb/components/Tooltip";
+import { Table } from "@tanstack/react-table";
+import { FilterX } from "lucide-react";
+import { useState } from "react";
+
+interface Props<TData> {
+  table: Table<TData>;
+  onClick: () => void;
+  hasServerSideFilters?: boolean;
+}
+
+export default function DataTableResetFilterButton<TData>({
+  table,
+  onClick,
+  hasServerSideFilters = undefined,
+}: Props<TData>) {
+  const [hovered, setHovered] = useState(false);
+
+  const hasClientSideFilters =
+    table.getState().globalFilter !== "" ||
+    table.getState().columnFilters.length > 0;
+
+  const showButton = hasServerSideFilters ?? hasClientSideFilters;
+
+  return (
+    showButton && (
+      <Tooltip delayDuration={1}>
+        <TooltipTrigger
+          asChild={true}
+          onMouseOver={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          onClick={(e) => {
+            e.preventDefault();
+          }}
+        >
+          <Button
+            className={"h-[42px]"}
+            variant={"secondary"}
+            onClick={onClick}
+            data-testid={"reset-filters-and-search"}
+          >
+            <FilterX size={16} />
+          </Button>
+        </TooltipTrigger>
+
+        <TooltipContent
+          sideOffset={10}
+          className={"px-3 py-2"}
+          onPointerDownOutside={(event) => {
+            if (hovered) event.preventDefault();
+          }}
+        >
+          <span className={"text-xs text-nb-gray-300 dark:text-neutral-300"}>
+            Reset Filters & Search
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    )
+  );
+}

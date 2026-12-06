@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { PolicyInput, PolicyEditInput, Template, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, ExposeDockerInput, UpdateProxyServiceInput, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus } from './types';
+import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -56,7 +56,7 @@ export function useDeleteResource(networkId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (rid: string) => api.del(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(rid)}`),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
       qc.invalidateQueries({ queryKey: ['access-profiles'] });
@@ -112,14 +112,16 @@ export function useMergeResources(networkId: string) {
 export function useCreateNetwork() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { name: string; description?: string }) => api.post<{ id: string }>('/api/networks', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['networks'] }),
+    networkMode: 'always',
+    mutationFn: (payload: { name: string; description?: string }) => api.post<{ id?: string }>('/api/networks', payload),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['networks'] }),
   });
 }
 
 export function useUpdateNetwork() {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: 'always',
     mutationFn: ({ id, ...payload }: { id: string; name?: string; description?: string; allowDuplicates?: boolean }) =>
       api.put(`/api/networks/${encodeURIComponent(id)}`, payload),
     onSuccess: (_r, v) => {
@@ -143,9 +145,10 @@ export function useDeleteNetwork() {
 export function useCreateRouter(networkId: string) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: 'always',
     mutationFn: (payload: { peer?: string; peerGroups?: string[]; metric: number; masquerade: boolean; enabled: boolean }) =>
       api.post(`/api/networks/${encodeURIComponent(networkId)}/routers`, payload),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
     },
@@ -156,7 +159,7 @@ export function useDeleteRouter(networkId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (rid: string) => api.del(`/api/networks/${encodeURIComponent(networkId)}/routers/${encodeURIComponent(rid)}`),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
     },
@@ -168,7 +171,10 @@ export function useSaveGrants() {
   return useMutation({
     mutationFn: ({ networkId, grants }: { networkId: string; grants: { id: string; access: 'edit' | 'view' | 'source'; policySource?: boolean }[] }) =>
       api.put(`/api/networks/${encodeURIComponent(networkId)}/grants`, { grants }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['networks'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['networks'] });
+      qc.invalidateQueries({ queryKey: ['policy-options'] });
+    },
   });
 }
 
@@ -181,25 +187,6 @@ export function useSaveNetworkDefaultProfiles() {
       qc.invalidateQueries({ queryKey: ['network-default-profiles'] });
       qc.invalidateQueries({ queryKey: ['policy-options'] });
     },
-  });
-}
-
-export interface TemplatePayload { name: string; protocol: string; ports: string[]; description?: string }
-
-export function useSaveTemplate() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, payload }: { id?: Template['id']; payload: TemplatePayload }) =>
-      id ? api.put(`/api/templates/${id}`, payload) : api.post('/api/templates', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['templates'] }),
-  });
-}
-
-export function useDeleteTemplate() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: Template['id']) => api.del(`/api/templates/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['templates'] }),
   });
 }
 
@@ -265,6 +252,7 @@ export function useRunAutomation() {
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: ['automations'] });
       qc.invalidateQueries({ queryKey: ['automation-runs', id] });
+      qc.invalidateQueries({ queryKey: ['automation-managed', id] });
       qc.invalidateQueries({ queryKey: ['network-detail'] });
     },
   });
@@ -281,6 +269,7 @@ export function useRepairAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<{ removed: number }>(`/api/automations/${id}/repair`),
+    networkMode: 'always',
     onSuccess: (_d, id) => qc.invalidateQueries({ queryKey: ['automation-managed', id] }),
   });
 }
@@ -289,6 +278,7 @@ export function useForgetAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<{ forgotten: number }>(`/api/automations/${id}/forget`),
+    networkMode: 'always',
     onSuccess: (_d, id) => qc.invalidateQueries({ queryKey: ['automation-managed', id] }),
   });
 }
@@ -328,21 +318,27 @@ export function usePropagateFilterRules() {
   });
 }
 
-// ── Reverse-proxy service creation ──
+function invalidateProxyServiceLinks(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-service-stats'] });
+  qc.invalidateQueries({ queryKey: ['reverse-proxy-target-options'] });
+  qc.invalidateQueries({ queryKey: ['networks'] });
+  qc.invalidateQueries({ queryKey: ['network-detail'] });
+}
 export function useCreateProxyService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: CreateProxyServiceInput) => api.post<{ id: string; domain: string }>('/api/reverse-proxy-services', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    mutationFn: (payload: CreateProxyServiceInput) => api.post<{ id: string; domain: string }>('/api/reverse-proxy-services/create', payload),
+    onSettled: () => invalidateProxyServiceLinks(qc),
   });
 }
 export function useUpdateProxyService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateProxyServiceInput }) =>
-      api.put(`/api/reverse-proxy-services/${encodeURIComponent(id)}`, patch),
-    onSuccess: (_d, v) => {
-      qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
+      api.put<UpdateProxyServiceResult>(`/api/reverse-proxy-services/${encodeURIComponent(id)}`, patch),
+    onSettled: (_d, _e, v) => {
+      invalidateProxyServiceLinks(qc);
       qc.invalidateQueries({ queryKey: ['reverse-proxy-service', v.id] });
     },
   });
@@ -350,18 +346,16 @@ export function useUpdateProxyService() {
 export function useDeleteProxyService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.del(`/api/reverse-proxy-services/${encodeURIComponent(id)}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] }),
+    mutationFn: (id: string) => api.del<DeleteProxyServiceResult>(`/api/reverse-proxy-services/${encodeURIComponent(id)}`),
+    onSettled: () => invalidateProxyServiceLinks(qc),
   });
 }
 export function useExposeDocker() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: ExposeDockerInput) => api.post<{ service: { id: string; domain: string } }>('/api/reverse-proxy-services/expose-docker', payload),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['reverse-proxy-status'] });
-      qc.invalidateQueries({ queryKey: ['networks'] });
-      qc.invalidateQueries({ queryKey: ['network-detail'] });
+    mutationFn: (payload: ExposeDockerInput) => api.post<{ service: { id: string; domain: string } }>('/api/reverse-proxy-services/expose-container', payload),
+    onSettled: () => {
+      invalidateProxyServiceLinks(qc);
     },
   });
 }
@@ -537,36 +531,39 @@ export function useDryRunAutomation() {
   });
 }
 
-// Admin only.
 export function useSavePeerMeta() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, note, tags }: { id: string; note: string; tags: string[] }) =>
-      api.put(`/api/peers/${encodeURIComponent(id)}/meta`, { note, tags }),
-    onSuccess: (_r, vars) => {
+    mutationFn: ({ id, note, tags }: { id: string; note?: string; tags?: string[] }) =>
+      api.put<{ note: string; tags: string[] }>(`/api/peers/${encodeURIComponent(id)}/meta`, { note, tags }),
+    onSuccess: (saved, vars) => {
+      qc.setQueryData<PeerDetail>(['peer-detail', vars.id], (old) => (old ? { ...old, note: saved.note, tags: saved.tags } : old));
       qc.invalidateQueries({ queryKey: ['peers'] });
       qc.invalidateQueries({ queryKey: ['peer-detail', vars.id] });
-      qc.invalidateQueries({ queryKey: ['peer-tags'] });
     },
   });
 }
 
-// Merges: existing tags and notes stay.
 export function useBulkTagPeers() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ ids, tags }: { ids: string[]; tags: string[] }) =>
       api.post<{ updated: number }>('/api/peers/bulk-tags', { ids, tags }),
-    onSuccess: () => {
+    onSuccess: (_r, vars) => {
       qc.invalidateQueries({ queryKey: ['peers'] });
-      qc.invalidateQueries({ queryKey: ['peer-tags'] });
+      vars.ids.forEach((id) => qc.invalidateQueries({ queryKey: ['peer-detail', id] }));
     },
   });
 }
 
+export const RECERT_DECIDE_KEY = ['recert-decide'];
+export const RECERT_CANCEL_KEY = ['recert-cancel'];
+export const RECERT_START_KEY = ['recert-start'];
+
 export function useStartRecert() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_START_KEY,
     mutationFn: () => api.post('/api/recertification/start', {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['recertification'] }),
   });
@@ -574,18 +571,23 @@ export function useStartRecert() {
 export function useCancelRecert() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_CANCEL_KEY,
     mutationFn: () => api.post('/api/recertification/cancel', {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['recertification'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['recert-rounds'] });
+      return qc.invalidateQueries({ queryKey: ['recertification'] });
+    },
   });
 }
 export function useDecideRecertItem() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: RECERT_DECIDE_KEY,
     mutationFn: ({ id, decision }: { id: number; decision: 'keep' | 'revoke' }) =>
       api.post(`/api/recertification/items/${id}/${decision}`, {}),
     onSuccess: (_r, vars) => {
       qc.invalidateQueries({ queryKey: ['recertification'] });
-      // A revoke performs the actual removal, so the affected caches are invalidated too.
+      qc.invalidateQueries({ queryKey: ['recert-rounds'] });
       if (vars.decision === 'revoke') {
         qc.invalidateQueries({ queryKey: ['peers'] });
         qc.invalidateQueries({ queryKey: ['feature-permissions'] });
@@ -636,16 +638,14 @@ export function useDenyRequest() {
   });
 }
 
-// ── Access-control policies (admin overview page) ──
 export function useSavePolicy() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id?: string; payload: PolicyEditInput }) =>
+    mutationFn: ({ id, payload }: { id?: string; payload: PolicySaveInput }) =>
       id ? api.put(`/api/policies/${encodeURIComponent(id)}`, payload) : api.post('/api/policies', payload),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['policies'] });
       qc.invalidateQueries({ queryKey: ['groups'] });
-      // A policy sourced from a group changes that group's policy count / list (group detail).
       qc.invalidateQueries({ queryKey: ['group-detail'] });
     },
   });
@@ -667,7 +667,10 @@ export function useDeletePeer() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del(`/api/peers/${encodeURIComponent(id)}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['peers'] }),
+    onSuccess: (_r, id) => {
+      qc.invalidateQueries({ queryKey: ['peers'] });
+      qc.invalidateQueries({ queryKey: ['peer-detail', id] });
+    },
   });
 }
 
@@ -687,7 +690,10 @@ export function useBulkDeletePeers() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => api.post<BulkDeleteResult>('/api/peers/bulk-delete', { ids }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['peers'] }),
+    onSuccess: (_r, ids) => {
+      qc.invalidateQueries({ queryKey: ['peers'] });
+      ids.forEach((id) => qc.invalidateQueries({ queryKey: ['peer-detail', id] }));
+    },
   });
 }
 
@@ -715,22 +721,20 @@ export function useBulkDeleteGroups() {
   });
 }
 
-// `peers` is the FULL desired peer id list: the server PUTs it to NetBird, which replaces the set.
 export function useSetGroupPeers() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: ['set-group-peers'],
     mutationFn: ({ id, peers }: { id: string; peers: string[] }) =>
       api.post<{ ok: boolean; name: string; count: number }>(`/api/groups/${encodeURIComponent(id)}/peers`, { peers }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['group-detail'] });
       qc.invalidateQueries({ queryKey: ['groups'] });
       qc.invalidateQueries({ queryKey: ['peers'] });
+      return qc.invalidateQueries({ queryKey: ['group-detail'] });
     },
   });
 }
 
-// Group membership for users lives in each user's auto_groups, so the server does one PUT per user
-// (best-effort).
 export interface AssignGroupUsersResult {
   ok: boolean;
   added: number;
@@ -743,9 +747,10 @@ export function useAssignGroupUsers() {
     mutationFn: ({ id, add, remove }: { id: string; add?: string[]; remove?: string[] }) =>
       api.post<AssignGroupUsersResult>(`/api/groups/${encodeURIComponent(id)}/users`, { add: add || [], remove: remove || [] }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['group-detail'] });
       qc.invalidateQueries({ queryKey: ['groups'] });
       qc.invalidateQueries({ queryKey: ['users'] });
+      qc.invalidateQueries({ queryKey: ['user-detail'] });
+      return qc.invalidateQueries({ queryKey: ['group-detail'] });
     },
   });
 }
@@ -894,13 +899,29 @@ export function useSaveWebhook() {
   });
 }
 
+export function useSaveWebhookSilence() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (silenceHours: number) => api.put<{ silenceHours: number }>('/api/integrations/webhook/silence-hours', { silenceHours }),
+    onSuccess: (saved) => {
+      qc.setQueryData<WebhookConfig>(['webhook-config'], (old) => (old ? { ...old, silenceHours: saved.silenceHours } : old));
+      qc.invalidateQueries({ queryKey: ['webhook-config'] });
+      qc.invalidateQueries({ queryKey: ['webhook-nb-status'] });
+      qc.invalidateQueries({ queryKey: ['ingestion-health'] });
+    },
+  });
+}
+
 // ── Traffic Events API pull (opt-in polling; the alternative to webhook event streaming) ──
 // Enabling also kicks one immediate server-side pull, so the status line fills in shortly after.
 export function useSetTrafficPull() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (enabled: boolean) => api.put<TrafficPullStatus>('/api/traffic-pull', { enabled }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['traffic-pull'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['traffic-pull'] });
+      qc.invalidateQueries({ queryKey: ['ingestion-health'] });
+    },
   });
 }
 
@@ -910,7 +931,10 @@ export function useSetAuditPull() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (enabled: boolean) => api.put<AuditPullStatus>('/api/audit-pull', { enabled }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['audit-pull'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['audit-pull'] });
+      qc.invalidateQueries({ queryKey: ['ingestion-health'] });
+    },
   });
 }
 
@@ -991,14 +1015,9 @@ export function useSetCleanupIgnore() {
   });
 }
 
-// ─── MSP tenants ───
 export function useSaveTenant() {
   const qc = useQueryClient();
   return useMutation({
-    // Create returns { id, status, dnsChallenge, setup } - the caller opens the TXT modal when
-    // a challenge comes back and warns when a requested setup step failed. Update returns { ok }
-    // (id/dnsChallenge/setup absent). `payload.setup` (create only) toggles the initial-setup steps;
-    // response `setup` reports each: null = skipped/not requested, true/false = attempted result.
     mutationFn: ({ id, payload }: { id?: string; payload: { name: string; domain?: string; groups: { id: string; role: string }[]; setup?: { seed: boolean; provision: boolean; notifications: boolean; events: boolean } } }): Promise<{ ok?: boolean; id?: string; status?: string; dnsChallenge?: string; setup?: { provisioned: boolean | null; seeded: boolean | null; notifications: boolean | null; events: boolean | null } }> =>
       id
         ? api.put(`/api/msp/tenants/${encodeURIComponent(id)}`, payload)
@@ -1021,15 +1040,13 @@ export function useSetProvisioningToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-status'] }),
   });
 }
-// Provision (or rotate) a tenant's managed service user + token.
 export function useProvisionTenant() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post<{ serviceUser: string; expiresAt: string }>(`/api/msp/tenants/${encodeURIComponent(id)}/provision`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// Write-only; an empty string clears it.
 export function useSetTenantToken() {
   const qc = useQueryClient();
   return useMutation({
@@ -1038,18 +1055,23 @@ export function useSetTenantToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// REAL BILLING ACTION: subscribe a tenant to a paid plan, billed to the MSP account. The server
-// picks POST (free/trial) or PUT (already paying) against NetBird itself.
-export function useChangeTenantPlan() {
+export const tenantPlanMutationKey = (tenantId: string) => ['tenant-plan', tenantId];
+
+export function useChangeTenantPlan(tenantId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, priceId }: { id: string; priceId: string }) =>
-      api.post(`/api/msp/tenants/${encodeURIComponent(id)}/subscription`, { priceId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
+    mutationKey: tenantPlanMutationKey(tenantId),
+    mutationFn: (plan: MspBillingPlan) =>
+      api.post(`/api/msp/tenants/${encodeURIComponent(tenantId)}/subscription`, { priceId: plan.priceId }),
+    onSuccess: async (_data, plan) => {
+      await qc.cancelQueries({ queryKey: ['msp-tenants'] });
+      qc.setQueryData<MspTenant[]>(['msp-tenants'], (rows) =>
+        rows?.map((t) => (t.id === tenantId ? { ...t, plan: { tier: plan.tier, remainingTrialDays: null } } : t)),
+      );
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['msp-tenants'] }),
   });
 }
-// Settings Sync: REPLACE this tenant's Event Filtering + Blocklist + Data Retention with main's
-// current config (webhook tokens are NOT touched). The caller refetches the drift afterwards.
 export function useApplyTenantDefaults() {
   const qc = useQueryClient();
   return useMutation({
@@ -1076,15 +1098,16 @@ export function useSaveNetbirdSettings() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['netbird-settings'] }),
   });
 }
-// ── Weekly MSP digest (admin, main only) ──
 export function useSaveMspDigest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: MspDigestConfig) => api.put('/api/msp-digest', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['msp-digest'] }),
+    mutationFn: (payload: MspDigestConfig) => api.put<MspDigestConfig>('/api/msp-digest', payload),
+    onSuccess: async (cfg) => {
+      await qc.cancelQueries({ queryKey: ['msp-digest'] });
+      qc.setQueryData(['msp-digest'], cfg);
+    },
   });
 }
-// Skips the schedule.
 export function useSendMspDigest() {
   return useMutation({
     mutationFn: () => api.post<MspDigestSendResult>('/api/msp-digest/send', {}),

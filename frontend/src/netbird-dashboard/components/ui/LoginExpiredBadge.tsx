@@ -1,0 +1,26 @@
+// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+import Badge from "@nb/components/Badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@nb/components/Tooltip";
+import { Clock } from "lucide-react";
+
+type Props = {
+  loginExpired: boolean;
+};
+export default function LoginExpiredBadge({ loginExpired }: Props) {
+  return loginExpired ? (
+    <Tooltip delayDuration={1}>
+      <TooltipTrigger>
+        <Badge variant={"yellow"} className={"px-2"}>
+          <Clock size={12} />
+          Login Required
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>
+        <div className={"text-nb-gray-300 dark:text-neutral-300 text-xs"}>
+          This peer is offline and needs to be <br />
+          re-authenticated because its login has expired.
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  ) : null;
+}

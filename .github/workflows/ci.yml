@@ -1,6 +1,6 @@
 name: CI
 
-# Runs the backend tests, the frontend type check and build, a build of the production image,
+# Runs the backend tests, the frontend type check, build and unit tests, a build of the production image,
 # and the remote browser's supervisor tests and image build on every pull request, whatever its
 # base branch, and on every push to main.
 # A pull request also runs when it is edited, so a pull request moved to a new base (as when the
@@ -62,6 +62,10 @@ jobs:
       - name: Type-check and build the frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Run the frontend unit tests
+        working-directory: frontend
+        run: npm test
 
   # The production image, built on Alpine like a release but never pushed. Uses the same
   # Buildx, metadata and build-push actions (and pins) and the same image labels as release.yml,
