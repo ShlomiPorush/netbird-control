@@ -17,6 +17,7 @@ RUN apt-get update \
       ulogd2-json \
       iproute2 \
  && rm -rf /var/lib/apt/lists/* \
+ && ln -s /usr/lib/*-linux-gnu/ulogd /usr/lib/ulogd \
  && find /usr/lib/chromium/locales -type f \
       ! -name en-US.pak ! -name en-US.pak.info \
       ! -name he.pak ! -name he.pak.info \
