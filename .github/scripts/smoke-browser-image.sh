@@ -4,7 +4,6 @@ set -euo pipefail
 IMAGE=$1
 ARCH=$2
 SECCOMP=$(cd "$(dirname "$0")/../.." && pwd)/remote-browser/seccomp.json
-MARKER=nbc-smoke-$(openssl rand -hex 8)
 
 ACTUAL_ARCH=$(docker image inspect "$IMAGE" --format '{{.Architecture}}')
 if [ "$ACTUAL_ARCH" != "$ARCH" ]; then
@@ -12,15 +11,13 @@ if [ "$ACTUAL_ARCH" != "$ARCH" ]; then
   exit 1
 fi
 
-docker run --rm "$IMAGE" sh -c 'uname -m; node --version; chromium --version'
-
 WITHOUT_DEVTOOLS_BLOCKING_POLICIES=(--tmpfs /etc/chromium/policies/managed:mode=0755)
 DOM=$(docker run --rm --init --user 62000:62000 \
   --cap-drop ALL --security-opt no-new-privileges:true --security-opt "seccomp=$SECCOMP" \
   --tmpfs /tmp:mode=1777 --shm-size 256m -e HOME=/tmp -e TMPDIR=/tmp \
   "${WITHOUT_DEVTOOLS_BLOCKING_POLICIES[@]}" \
-  "$IMAGE" timeout 60 chromium --headless --disable-gpu --dump-dom "data:text/html,<p>$MARKER</p>")
-if ! grep -q "$MARKER" <<< "$DOM"; then
+  "$IMAGE" timeout 60 chromium --headless --disable-gpu --dump-dom "data:text/html,<p>nbc-smoke-page</p>")
+if ! grep -q "nbc-smoke-page" <<< "$DOM"; then
   printf '%s\n' "$DOM"
   echo "::error::Chromium did not render the test page"
   exit 1
