@@ -141,6 +141,7 @@ jobs:
 
       # Starts the image with an empty PostgreSQL and a password made for this run, and waits for its health check.
       - name: Smoke-run the production image
+        timeout-minutes: 10
         run: .github/scripts/smoke-app-image.sh nbcontrol-ci:ci amd64
 
   docker-build-arm64:
@@ -164,6 +165,7 @@ jobs:
           tags: nbcontrol-ci:arm64
 
       - name: Smoke-run the production image
+        timeout-minutes: 10
         run: .github/scripts/smoke-app-image.sh nbcontrol-ci:arm64 arm64
 
   # The remote browser (Compose profile "remote-browser"): the supervisor's unit tests, then its
@@ -198,8 +200,10 @@ jobs:
           tags: nbcontrol-browser-ci:ci
 
       # Renders a page in Chromium as a session user, without capabilities and under remote-browser/seccomp.json,
-      # then runs ulogd's stack against a socket like the collector's.
+      # with the managed policies left out, since DeveloperToolsAvailability turns off the DevTools that
+      # --dump-dom needs, then runs ulogd's stack against a socket like the collector's.
       - name: Smoke-run the remote browser image
+        timeout-minutes: 10
         run: .github/scripts/smoke-browser-image.sh nbcontrol-browser-ci:ci amd64
 
   remote-browser-arm64:
@@ -223,4 +227,5 @@ jobs:
           tags: nbcontrol-browser-ci:arm64
 
       - name: Smoke-run the remote browser image
+        timeout-minutes: 10
         run: .github/scripts/smoke-browser-image.sh nbcontrol-browser-ci:arm64 arm64

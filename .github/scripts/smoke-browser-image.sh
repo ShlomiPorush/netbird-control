@@ -14,10 +14,12 @@ fi
 
 docker run --rm "$IMAGE" sh -c 'uname -m; node --version; chromium --version'
 
-DOM=$(docker run --rm --user 62000:62000 \
+WITHOUT_DEVTOOLS_BLOCKING_POLICIES=(--tmpfs /etc/chromium/policies/managed:mode=0755)
+DOM=$(docker run --rm --init --user 62000:62000 \
   --cap-drop ALL --security-opt no-new-privileges:true --security-opt "seccomp=$SECCOMP" \
   --tmpfs /tmp:mode=1777 --shm-size 256m -e HOME=/tmp -e TMPDIR=/tmp \
-  "$IMAGE" chromium --headless --disable-gpu --dump-dom "data:text/html,<p>$MARKER</p>")
+  "${WITHOUT_DEVTOOLS_BLOCKING_POLICIES[@]}" \
+  "$IMAGE" timeout 60 chromium --headless --disable-gpu --dump-dom "data:text/html,<p>$MARKER</p>")
 if ! grep -q "$MARKER" <<< "$DOM"; then
   printf '%s\n' "$DOM"
   echo "::error::Chromium did not render the test page"
