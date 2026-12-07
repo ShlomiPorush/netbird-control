@@ -16,9 +16,13 @@ Every release is published as `ghcr.io/shlomiporush/nbcontrol`:
 
 The repository has the git tag `vX.Y.Z` for each release, on the commit the image was built from.
 
+From the release after 1.12.0, both images (`nbcontrol` and the remote browser's `nbcontrol-browser`) are published for
+`linux/amd64` and `linux/arm64` under the same tag, and Docker pulls the one that matches the host. Releases up to
+1.12.0 are `linux/amd64` only.
+
 A release is published only by `.github/workflows/release.yml`, when a release pull request made by
 `scripts/release.sh` is merged into `main`. The branch protection of `main` requires the checks `release-check`,
-`backend-tests`, `frontend-build` and `docker-build`, requires the branch to be up to date, and applies to admins too.
+`backend-tests`, `frontend-build`, `docker-build`, `docker-build-arm64` and `remote-browser-arm64`, requires the branch to be up to date, and applies to admins too.
 So the merged commit is the tested one, and the image is built from it after those checks passed. The workflow has no
 manual trigger. A re-run of a failed run never builds `X.Y.Z` again when it exists. When a published release's image was
 deleted, the run stops and asks you to restore the deleted package version, so the tag never points to another image.

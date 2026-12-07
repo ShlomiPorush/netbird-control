@@ -10,6 +10,11 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Images for Arm servers.** The app and remote browser images are now published for `linux/arm64` as
+  well as `linux/amd64`, so NetBird Control runs on Arm hosts such as Ampere servers. Docker pulls the
+  right one for the host by itself.
+
 ---
 
 ## [1.12.0] - 2026-12-06
