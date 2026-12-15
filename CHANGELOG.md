@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.14.0] - 2026-12-15
+
 ### Changed
 - **Emails are readable on a phone.** Every email now fits the width of the screen at full text size
   instead of being shrunk, with a larger heading, the details in their own panel and one clear
