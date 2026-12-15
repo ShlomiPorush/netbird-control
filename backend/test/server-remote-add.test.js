@@ -77,9 +77,9 @@ test('add-networks: the open networks the user may edit, ids and names only', as
     assert.deepEqual(r.json, { networks: [] }, 'no network open to Remote Access');
 });
 
-test('add-networks and health need Remote Access permission', async () => {
+test('add-networks, health and bookmarks need Remote Access permission', async () => {
     remoteConfig();
-    for (const path of ['/api/remote-access/add-networks', '/api/remote-access/health']) {
+    for (const path of ['/api/remote-access/add-networks', '/api/remote-access/health', '/api/remote-access/bookmarks']) {
         const r = await h.call('plain', 'GET', path);
         assert.equal(r.status, 403, path);
         assert.equal(r.json.code, 'FORBIDDEN', path);

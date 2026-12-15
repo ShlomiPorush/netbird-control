@@ -233,19 +233,20 @@ test('Remote Access sends launch link settings only when they changed', () => {
 });
 
 test('connection settings: a saved server opens as it was saved, and only valid ones are sent', () => {
-  assert.deepEqual(connectionPayload(connectionDraft()), { previous: '', server: '', screen: null, userName: 'ask', customUserName: '', domain: '' });
+  assert.deepEqual(connectionPayload(connectionDraft()), { previous: '', server: '', screen: null, userName: 'ask', customUserName: '', domain: '', bookmark: null });
   assert.equal(connectionValid(connectionDraft()), false);
-  const saved = { screen: { width: 1920, height: 1080 }, userName: 'signedIn' as const, customUserName: '', domain: 'CORP' };
+  const saved = { screen: { width: 1920, height: 1080 }, userName: 'signedIn' as const, customUserName: '', domain: 'CORP', bookmark: { name: 'CRM', protocol: 'ssh' as const, port: 2222 } };
   const draft = connectionDraft('10.0.0.5', saved);
   assert.equal(draft.size, '1920x1080');
   assert.deepEqual(connectionPayload(draft), { previous: '10.0.0.5', server: '10.0.0.5', ...saved });
   const odd = connectionDraft('10.0.0.5', { ...saved, screen: { width: 1500, height: 900 } });
   assert.equal(odd.size, 'custom');
   assert.deepEqual(connectionPayload(odd).screen, { width: 1500, height: 900 });
-  for (const bad of [{ width: '1502' }, { height: '901' }, { width: '600' }, { height: '5000' }, { width: '' }, { userName: 'custom' as const }, { server: ' ' }]) {
+  for (const bad of [{ width: '1502' }, { height: '901' }, { width: '600' }, { height: '5000' }, { width: '' }, { userName: 'custom' as const }, { server: ' ' }, { bookmarkName: ' ' }, { port: '0' }, { port: '65536' }]) {
     assert.equal(connectionValid({ ...odd, ...bad }), false, JSON.stringify(bad));
   }
   assert.equal(connectionPayload({ ...odd, customUserName: 'left over' }).customUserName, '');
+  assert.equal(connectionPayload({ ...odd, bookmark: false }).bookmark, null);
   assert.equal(screenText(null), 'Automatic');
 });
 

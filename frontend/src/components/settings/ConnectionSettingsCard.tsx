@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { MonitorCog, MoreHorizontal, Plus } from 'lucide-react';
+import { Bookmark, MonitorCog, MoreHorizontal, Plus } from 'lucide-react';
 import Button from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@nb/components/DropdownMenu';
 import { Input } from '@nb/components/Input';
 import { SelectDropdown, type SelectOption } from '@nb/components/select/SelectDropdown';
+import { ToggleSwitch } from '@nb/components/ToggleSwitch';
 import { FormField } from '@/components/access/AccessFormParts';
-import { apiText, cleanAddressInput, remoteApi, type ConnectionSettings, type RemoteAccessConfig, type SavedConnections, type UserNameMode } from '@/lib/remoteAccess';
-import { SCREEN_SIZES, connectionDraft, connectionPayload, connectionValid, screenText, validHeight, validWidth, type ConnectionDraft } from '@/lib/settingsView';
+import { DEFAULT_PORT, apiText, cleanAddressInput, remoteApi, type ConnectionSettings, type RemoteAccessConfig, type SavedConnections, type TargetProtocol, type UserNameMode } from '@/lib/remoteAccess';
+import { SCREEN_SIZES, connectionDraft, connectionPayload, connectionValid, screenText, validBookmarkPort, validHeight, validWidth, type ConnectionDraft } from '@/lib/settingsView';
 import { featureCard } from './LaunchNetworkPanel';
 import { SettingsModal } from './SettingsParts';
 
@@ -18,6 +19,7 @@ const SIZE_OPTIONS: SelectOption[] = [
   ...SCREEN_SIZES.map((size) => ({ value: size, label: size.replace('x', ' × ') })),
   { value: 'custom', label: 'Custom' },
 ];
+const PROTOCOL_OPTIONS: SelectOption[] = [{ value: 'rdp', label: 'RDP' }, { value: 'ssh', label: 'SSH' }];
 const USER_NAME_LABELS: Record<UserNameMode, string> = { ask: 'Ask The User', signedIn: 'Signed-In User', custom: 'Custom' };
 const USER_NAME_HELP: Record<UserNameMode, string> = {
   ask: 'The user types it at every sign-in.',
@@ -33,7 +35,10 @@ function ConnectionRow({ server, settings, busy, onEdit, onDelete }: {
 }) {
   return (
     <tr className="border-t border-nb-gray-900 text-nb-gray-200">
-      <td className={`${cell} break-all font-medium text-nb-gray-100`}>{server}</td>
+      <td className={cell}>
+        <span className="break-all font-medium text-nb-gray-100">{server}</span>
+        {settings.bookmark && <span className="mt-0.5 flex items-center gap-1 break-words text-xs text-nb-gray-400"><Bookmark size={12} className="shrink-0" aria-label="Bookmark" /> {settings.bookmark.name}</span>}
+      </td>
       <td className={`${cell} whitespace-nowrap`}>{screenText(settings.screen)}</td>
       <td className={`${cell} break-words`}>{settings.userName === 'custom' ? settings.customUserName : USER_NAME_LABELS[settings.userName]}</td>
       <td className={`${cell} break-words`}>{settings.domain || <span className="text-nb-gray-400">Not Set</span>}</td>
@@ -90,7 +95,7 @@ export function ConnectionSettingsCard({ connections }: { connections: Record<st
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-netbird/10 text-netbird"><MonitorCog size={20} /></div>
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold text-nb-gray-100">Connection Settings</h3>
-          <p className="mt-0.5 text-[0.82rem] text-nb-gray-400">Screen size and sign-in details for specific servers.</p>
+          <p className="mt-0.5 text-[0.82rem] text-nb-gray-400">Bookmark, screen size and sign-in details for specific servers.</p>
         </div>
         <Button variant="primary" size="xs" onClick={() => openEditor(connectionDraft())}><Plus size={14} /> Add Server</Button>
       </div>
@@ -126,6 +131,23 @@ export function ConnectionSettingsCard({ connections }: { connections: Record<st
             <FormField label="Server" help="The IP address or host name, as users type it.">
               <Input aria-label="Server" placeholder="10.0.0.5 or server.example.com" value={draft.server} onChange={(e) => patch({ server: e.target.value })} />
             </FormField>
+            <div className="flex items-start justify-between gap-4">
+              <FormField label="Show As Bookmark" help="A shortcut on the Remote Access page. Only users who can reach the server see it.">{null}</FormField>
+              <ToggleSwitch size="small" checked={draft.bookmark} onCheckedChange={(bookmark) => patch({ bookmark })} aria-label="Show As Bookmark" />
+            </div>
+            {draft.bookmark && (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <FormField label="Name"><Input aria-label="Bookmark Name" placeholder="CRM" maxLength={64} value={draft.bookmarkName} onChange={(e) => patch({ bookmarkName: e.target.value })} /></FormField>
+                </div>
+                <FormField label="Protocol">
+                  <SelectDropdown options={PROTOCOL_OPTIONS} value={draft.protocol} onChange={(v) => patch({ protocol: v as TargetProtocol, port: String(DEFAULT_PORT[v as TargetProtocol]) })} />
+                </FormField>
+                <FormField label="Port">
+                  <Input aria-label="Bookmark Port" inputMode="numeric" value={draft.port} aria-invalid={(!!draft.port && !validBookmarkPort(draft.port)) || undefined} onChange={(e) => patch({ port: digitsOnly(e.target.value) })} />
+                </FormField>
+              </div>
+            )}
             <FormField label="RDP Resolution" help="Automatic follows the user's window. A fixed size is scaled to fit it. Phones always use their own size.">
               <SelectDropdown options={SIZE_OPTIONS} value={draft.size} onChange={(size) => patch({ size })} />
             </FormField>
