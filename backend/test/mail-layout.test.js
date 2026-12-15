@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { mailLayout, mailRows, mailStrong, logoAttachments, withEmbeddedLogo } = require('../lib/mail-layout');
+const { mailLayout, mailRows, mailStrong } = require('../lib/mail-layout');
 
 const withBaseUrl = (value, fn) => {
     const before = process.env.BASE_URL;
@@ -37,6 +37,7 @@ test('links a mail client adds to dates and addresses take the text colour', () 
 
 test('the app button keeps its own colour against the inherit rule, and is left out when the app has no address', () => {
     const html = withBaseUrl('https://control.example.com', signIn);
+    assert.match(html, /<a href="https:\/\/control\.example\.com" style="color:inherit;[^"]*">NetBird Control<\/a>/);
     assert.match(html, /<a href="https:\/\/control\.example\.com" style="[^"]*color:#1a1a1a !important;text-decoration:none !important;">Open NetBird Control<\/a>/);
     assert.doesNotMatch(withBaseUrl(undefined, signIn), /<a /);
 });
@@ -63,15 +64,4 @@ test('a short value sits beside its label, a long one goes below it, and an empt
 test('names and values are escaped', () => {
     assert.match(mailStrong('<img>'), /&lt;img&gt;/);
     assert.match(mailRows([['Note', '<script>']]), /&lt;script&gt;/);
-});
-
-test('the logo travels inside the email, and the saved copy holds it in place', () => {
-    const html = signIn();
-    const [logo] = logoAttachments(html);
-    assert.match(html, new RegExp(`src="cid:${logo.cid}"`));
-    assert.equal(logo.contentDisposition, 'inline');
-    assert.equal(logo.content.subarray(1, 4).toString(), 'PNG');
-    assert.deepEqual(logoAttachments('<p>Plain</p>'), []);
-    assert.doesNotMatch(withEmbeddedLogo(html), /cid:/);
-    assert.match(withEmbeddedLogo(html), /src="data:image\/png;base64,/);
 });

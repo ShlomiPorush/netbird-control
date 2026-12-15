@@ -1,12 +1,6 @@
-// SMTP transport layer, extracted verbatim from db.js. Owns the SMTP config state, the
-// nodemailer transport and the low-level send. The domain notify*Email helpers stay in db.js.
-//
-// Dependency direction is one-way (db.js -> lib/mail.js, never the reverse). The settings accessors
-// come straight from lib/core.js (mail -> core, also one-way), so there is no injection to wire up.
-
 const nodemailer = require('nodemailer');
 const { getSetting, setSetting } = require('./core');
-const { logoAttachments, withEmbeddedLogo, mailLayout } = require('./mail-layout');
+const { mailLayout } = require('./mail-layout');
 
 // ─── SMTP email notifications ─────────────────────────────────────────────────────────────
 // So a requester learns their access was approved/denied/ended - Telegram only reaches approvers.
@@ -114,14 +108,12 @@ async function sendMail({ to, subject, html, text, tag }) {
     try {
         const t = getMailer();
         if (!t) return { ok: false, error: 'SMTP is not configured' };
-        await t.sendMail({ from, to, subject, html, text: text || undefined, attachments: logoAttachments(html) });
-        // Pass the rendered html + plain text so the outbound log can preview what went out.
-        try { _onSend && _onSend({ to, subject, tag, ok: true, html: withEmbeddedLogo(html), text }); } catch { /* observer must never break sends */ }
+        await t.sendMail({ from, to, subject, html, text: text || undefined, attachDataUrls: true });
+        try { _onSend && _onSend({ to, subject, tag, ok: true, html, text }); } catch { }
         return { ok: true };
     } catch (err) {
         console.error('[SMTP] send error:', err.message);
-        // Carry the body on the failure path too, so a failed send still previews what would have gone out.
-        try { _onSend && _onSend({ to, subject, tag, ok: false, error: err.message, html: withEmbeddedLogo(html), text }); } catch { /* ditto */ }
+        try { _onSend && _onSend({ to, subject, tag, ok: false, error: err.message, html, text }); } catch { }
         return { ok: false, error: err.message };
     }
 }

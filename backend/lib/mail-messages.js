@@ -1,4 +1,4 @@
-const { htmlEsc, mailStrong, mailLayout, mailNote, mailAlertTag, mailMuted, mailPanel, mailRows, mailList, detailRow, statsRow } = require('./mail-layout');
+const { htmlEsc, mailStrong, mailLayout, mailAlertTag, mailMuted, mailPanel, mailRows, mailList, detailRow, statsRow } = require('./mail-layout');
 
 const greeting = (name) => `Hi ${htmlEsc(name || 'there')}, `;
 const namedTargets = (preposition, targets) => (targets ? ` ${preposition} ${mailStrong(targets)}` : '');
@@ -26,7 +26,7 @@ function deviceApprovedMail({ name, device, approvedFor, until, tempDevice }) {
         lead: `${greeting(name)}your device ${mailStrong(device)} has been approved. It can now connect to the network.`,
         blocks: [
             mailRows([['Device', device], ['Approved For', approvedFor], ['Until', until]]),
-            tempDevice && mailNote('<b>Temporary device:</b> when the approved period ends, this device is <b>deleted automatically</b>. It must be re-enrolled to connect again.'),
+            tempDevice && '<b>Temporary device:</b> when the approved period ends, this device is <b>deleted automatically</b>. It must be re-enrolled to connect again.',
         ],
     });
 }
@@ -42,7 +42,7 @@ function deviceBlockedMail({ name, device, reason }) {
                 ['Request a bypass', 'Ask an admin to approve this device. Once approved, it connects immediately.'],
                 ['Temporary device?', 'If this is a loaner or short-lived machine, tick "Temporary device" in the request. It gets approved for a limited time and is removed automatically when the period ends.'],
             ]),
-            mailNote('Both options are on the Request Access page. Your request goes straight to an admin for review.'),
+            'Both options are on the Request Access page. Your request goes straight to an admin for review.',
         ],
         action: { label: 'Open Request Access', url: appUrl && `${appUrl}/request-access` },
     });
@@ -54,7 +54,7 @@ function signInMail({ name, device, os, location, ip, when }) {
         lead: `${greeting(name)}your account just signed in on ${mailStrong(device)}.`,
         blocks: [
             mailRows([['Device', device], ['Operating System', os], ['Location', location], ['IP Address', ip], ['Time', when]]),
-            mailNote("If this was you, there is nothing to do. If you don't recognize this sign-in, contact your IT team right away."),
+            "If this was you, there is nothing to do. If you don't recognize this sign-in, contact your IT team right away.",
         ],
     });
 }
@@ -132,7 +132,7 @@ function accessReviewMail({ grants, bypasses, overview, week, hygiene }) {
             mailRows(overview, 'Overview'),
             mailRows(week, 'This Week'),
             mailRows(hygiene, 'Hygiene'),
-            mailNote('Details are under Operations &rsaquo; Cleanup in the app.'),
+            'Details are under Operations &rsaquo; Cleanup in the app.',
         ],
     });
 }

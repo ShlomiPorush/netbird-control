@@ -44,6 +44,12 @@ test('the fleet digest keeps every figure of every tenant without a wide table',
     assert.equal(widestRow, 3);
 });
 
+test('a digest of 30 tenants stays under the 102 KB at which Gmail cuts an email', () => {
+    const tenant = { name: 'Example Retail Group', plan: 'Free Trial (6 days left)', users: '119/119', billed: '119', peers: 1042, online: 940, offline30d: 12, outdated: 31, issues: 12, missing: ['service-user', 'events-webhook', 'telegram'] };
+    const html = messages.mspDigestMail({ generatedAt: '13/12/2026, 08:00', totals: { activeUsers: 1, billedUsers: 1, peers: 1, issues: 1 }, tenants: Array(30).fill(tenant) });
+    assert.ok(Buffer.byteLength(html) < 102_000, `${Buffer.byteLength(html)} bytes`);
+});
+
 test('the access review lists open access, and says None when there is none', () => {
     const base = { overview: [['Pending Requests', 0]], week: [['Billed Users', '']], hygiene: [['Open Address Conflicts', 2]] };
     const open = readable(messages.accessReviewMail({ ...base, grants: [['Dana', 'Server 1, Server 2']], bypasses: [['PC-1', 'dana@example.com - unlimited']] }));
@@ -55,5 +61,6 @@ test('the access review lists open access, and says None when there is none', ()
 
 test('the cloud incident email opens the incident itself', () => {
     const html = messages.cloudIncidentMail({ heading: 'NetBird Cloud Incident', started: true, rows: [['Incident', 'Signal'], undefined, false], url: 'https://status.netbird.io/incidents/i1' });
+    assert.match(html, /<a href="https:\/\/control\.example\.com"/);
     assert.match(html, /<a href="https:\/\/status\.netbird\.io\/incidents\/i1"[^>]*>Open the Incident<\/a>/);
 });

@@ -49,9 +49,6 @@ const {
 // "Is this address part of NetBird at all?" (Troubleshoot's Add As Resource), shared with Remote Access.
 const { ipUncovered: coverageIpUncovered, nameUncovered: coverageNameUncovered, nameCovered: coverageNameCovered } = require('./lib/coverage');
 const { normalizeTarget: normalizeRemoteTarget } = require('./lib/remote-access-auth');
-// SMTP transport layer lives in lib/mail.js (one-way dependency: db.js -> lib/mail.js). It pulls
-// getSetting/setSetting straight from lib/core.js, so there is nothing to inject. The domain
-// notify*Email helpers stay in db.js; lib/mail-messages.js builds what each email says.
 const { loadSmtp, getSmtpConfig, setSmtpConfig, smtpTest, sendMail, setMailObserver } = require('./lib/mail');
 const mailMessages = require('./lib/mail-messages');
 // Shared low-level HTTP helper lives in lib/http.js (one-way dependency: db.js -> lib/http.js). It
@@ -628,10 +625,6 @@ const {
     _security, RETENTION_WARN_DAYS,
     loadSecurityConfig, normSecurityConfig, getSecurityConfig, setSecurityConfig,
 } = require('./lib/security');
-
-// The SMTP transport layer (getSmtpConfig/setSmtpConfig/smtpTest/loadSmtp/sendMail) lives in
-// lib/mail.js, the email design in lib/mail-layout.js and the content of each email in
-// lib/mail-messages.js. The domain notify*Email helpers below decide when and to whom to send.
 
 // Fire-and-forget notification emails (each no-ops when SMTP is off or there's no recipient).
 async function notifyGrantEmail({ to, name, targets, expiresAt, note }) {
@@ -13084,7 +13077,7 @@ async function sendAccessReviewDigest({ force = false } = {}) {
             week: [
                 ['New Devices', countWithNames(newPeers, 8, ownedPeer)],
                 ['Access Requests', `${rqTotal}${rqBreakdown ? ` (${rqBreakdown})` : ''}`],
-                ['Non-Compliant Devices', countWithNames(nonCompliant, 5, p => p.name)],
+                ['Non-Compliant Right Now', countWithNames(nonCompliant, 5, p => p.name)],
                 ['NetBird Alerts', nfLine],
                 ['Billed Users', billedLine],
             ],
