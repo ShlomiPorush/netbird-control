@@ -392,10 +392,8 @@ export default function RemoteAccess() {
         const key = targetKey(target, targetPort);
         const name = r.signIn?.username || '';
         const last = sshPrefill.current;
-        if (last.key !== key) {
-          setSshUser((typed) => (name || typed === last.name ? name : typed));
-          sshPrefill.current = { key, name };
-        }
+        setSshUser((typed) => (typed === last.name || (name && last.key !== key) ? name : typed));
+        sshPrefill.current = { key, name };
         setPhase('ssh-creds');
         return;
       }
