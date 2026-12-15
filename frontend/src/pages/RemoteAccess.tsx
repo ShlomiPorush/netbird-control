@@ -80,7 +80,7 @@ export default function RemoteAccess() {
     staleTime: Infinity, refetchOnMount: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
   });
   const bookmarks = useQuery({
-    queryKey: ['remote-access-bookmarks'], queryFn: ({ signal }) => remoteApi.bookmarks(signal), enabled: canUse, refetchOnMount: 'always',
+    queryKey: ['remote-access-bookmarks'], queryFn: ({ signal }) => remoteApi.bookmarks(signal), enabled: canUse, gcTime: 0,
     retry: (failed, e) => failed < READY_WAIT_MS / READY_RETRY_MS && e instanceof ApiError && e.status === 503, retryDelay: READY_RETRY_MS,
   }).data?.bookmarks || [];
   const healthHidden = health.error instanceof ApiError && health.error.status === 403;
