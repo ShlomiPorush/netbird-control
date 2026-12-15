@@ -3502,6 +3502,11 @@ app.post('/api/remote-access/check', requireRemoteUser, async (req, res) => {
     }
     catch (e) { sendRemoteError(res, e); }
 });
+app.get('/api/remote-access/bookmarks', requireRemoteUser, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json({ bookmarks: await remoteAccessLib.listBookmarks(req.remoteViewer) }); }
+    catch (e) { sendRemoteError(res, e); }
+});
 // Where "Add As Resource" may add a missing server: the networks open to Remote Access (Settings >
 // Remote Access) that this user may edit. Ids and names only. Empty on a read-only instance. The
 // add itself is the ordinary POST /api/networks/:id/resources, with all of its checks.

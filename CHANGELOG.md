@@ -11,6 +11,9 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 ## [Unreleased]
 
 ### Added
+- **Bookmarks in Remote Access.** An admin can show a server as a bookmark, so users open it with one
+  click instead of typing its address. Each user sees only the servers they can reach. See Settings →
+  Remote Access → Connection Settings.
 - **Settings for a specific server in Remote Access.** An admin can give a server a fixed RDP
   resolution, and have its sign-in form filled with the signed-in user's name (or the same name for
   everyone) and an RDP domain, so users type only their password. See Settings → Remote Access →

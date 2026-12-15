@@ -170,11 +170,18 @@ function fixedScreen(v) {
 
 const signInText = (v) => (typeof v === 'string' && v.length <= 256 && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : '');
 
+function normBookmark(v) {
+    const x = v && typeof v === 'object' ? v : {};
+    const name = signInText(x.name);
+    const ok = name && name.length <= 64 && (x.protocol === 'rdp' || x.protocol === 'ssh') && Number.isInteger(x.port) && x.port >= 1 && x.port <= 65535;
+    return ok ? { name, protocol: x.protocol, port: x.port } : null;
+}
+
 function normConnection(v) {
     const x = v && typeof v === 'object' ? v : {};
     const customUserName = x.userName === 'custom' ? signInText(x.customUserName) : '';
     const userName = USER_NAME_MODES.includes(x.userName) && (x.userName !== 'custom' || customUserName) ? x.userName : 'ask';
-    return { screen: fixedScreen(x.screen), userName, customUserName, domain: signInText(x.domain) };
+    return { screen: fixedScreen(x.screen), userName, customUserName, domain: signInText(x.domain), bookmark: normBookmark(x.bookmark) };
 }
 
 const targetKey = (address) => {
@@ -303,6 +310,7 @@ function checkedConnection(x) {
     if (!USER_NAME_MODES.includes(x.userName)) refuse('Choose how the user name is filled in.');
     if (next.userName !== x.userName) refuse('Enter the user name, up to 256 characters.');
     if (x.domain && !next.domain) refuse('Enter a domain of up to 256 characters.');
+    if (x.bookmark && !next.bookmark) refuse('Enter a bookmark name of up to 64 characters, RDP or SSH, and a port from 1 to 65535.');
     return next;
 }
 
@@ -1429,6 +1437,19 @@ async function resolveTarget(snap, userId, address, port, opts = {}) {
     }
     if (canAdd && unknownEverywhere && nameUncovered(snap, t.name, list)) first.add = { suggest: namesReady ? t.name : list[0], name: t.name, ips: list };
     return first;
+}
+
+async function listBookmarks(viewer) {
+    const marked = Object.entries(_cfg.connections).filter(([, c]) => c.bookmark);
+    if (!marked.length) return [];
+    if (await settlingNow()) throw httpError(503, 'TARGETS_SETTLING');
+    let snap;
+    try { snap = await freshSnapshot(CHECK_SNAPSHOT_TTL_MS); } catch { throw httpError(503, 'SNAPSHOT_FAILED'); }
+    const found = await Promise.all(marked.map(async ([address, { bookmark }]) => {
+        const { ok } = await resolveTarget(snap, viewer.user_id, address, bookmark.port);
+        return ok ? [{ address, ...bookmark }] : [];
+    }));
+    return found.flat().sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const SESSION_TARGET_CHANGED = "Your session ended because this resource changed in NetBird. Connect again.";
@@ -3172,7 +3193,7 @@ module.exports = {
     isRemoteAccessManagedPolicy, isRemoteAccessManagedGroup, withManagedTargets,
     withTargetLock, sendTargetWrite, noteUncertainTargetWrite, beginStartupSettling: noteUncertainTargetWrite, noteTargetsChanged, ROUTE_SETTLE_MS, followSharedSettling, enforceManagedMembership,
     remoteAccessAvailable, reconcileRemoteAccess, createGatewaySetupKey,
-    checkAccess, createSession, renewLease, isSettling: settlingNow, endSession, takeToken, attachTunnel,
+    checkAccess, listBookmarks, createSession, renewLease, isSettling: settlingNow, endSession, takeToken, attachTunnel,
     recheckSessions, sweepSessions, closeOrphanSessions, closeAllSessions, shutdownSessions, getRemoteAccessStatus, getRemoteAccessStatusLite,
     getServiceHealth, invalidateSnapshot,
     RECHECK_INTERVAL_MS, WS_MAX_PAYLOAD,

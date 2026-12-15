@@ -42,6 +42,7 @@ const outsider = { ...viewer, user_id: 'u2' };
 const rdp = { protocol: 'rdp', address: '10.0.0.5', port: 3389, width: 1500, height: 800, dpi: 144, fixedScreen: true };
 const ssh = { protocol: 'ssh', address: '10.0.0.5', port: 22 };
 const base = { server: '10.0.0.5', previous: '', screen: { width: 1920, height: 1080 }, userName: 'signedIn', customUserName: '', domain: 'CORP' };
+const crm = { name: 'CRM', protocol: 'rdp', port: 3389 };
 const refused = (body, code = 'INVALID_SETTINGS') => assert.rejects(ra.saveConnection(body), (e) => e.code === code, JSON.stringify(body));
 
 test.beforeEach(async () => {
@@ -85,8 +86,9 @@ test('wrong values are refused on save and dropped from an imported file', async
     await refused({ ...base, userName: 'other' });
     await refused({ ...base, userName: 'custom', customUserName: ' ' });
     await refused({ ...base, domain: 'x'.repeat(257) });
+    for (const bad of [{ name: ' ' }, { name: 'x'.repeat(65) }, { protocol: 'web' }, { port: 0 }, { port: '3389' }]) await refused({ ...base, bookmark: { ...crm, ...bad } });
     const { connections } = normConfig({ connections: { '10.0.0.5': { screen: { width: 1 }, userName: 'custom', domain: 7 }, 'bad address': base } });
-    assert.deepEqual(connections, { '10.0.0.5': { screen: null, userName: 'ask', customUserName: '', domain: '' } });
+    assert.deepEqual(connections, { '10.0.0.5': { screen: null, userName: 'ask', customUserName: '', domain: '', bookmark: null } });
 });
 
 const ARG_NAMES = ['resize-method', 'dpi', 'username', 'password', 'domain'];
@@ -162,4 +164,18 @@ test('a user without access to the server learns nothing about its settings', as
     const r = await ra.checkAccess(outsider, rdp);
     assert.notEqual(r.ok, true);
     assert.equal('signIn' in r, false);
+});
+
+test('a user sees only the bookmarks of servers they can reach on that port, by name', async () => {
+    await ra.saveConnection({ ...base, bookmark: crm });
+    await ra.saveConnection({ ...base, server: 'backup.example.com', bookmark: { name: 'Backup', protocol: 'ssh', port: 22 } });
+    await ra.saveConnection({ ...base, server: 'closed-port.example.com', bookmark: { name: 'Closed', protocol: 'rdp', port: 3390 } });
+    await ra.saveConnection({ ...base, server: 'unknown.example.com', bookmark: { name: 'Unknown', protocol: 'rdp', port: 3389 } });
+    await ra.saveConnection({ ...base, server: 'plain.example.com', bookmark: null });
+    ra.setRemoteAccessDeps({ resolve4: async (name) => { if (name.startsWith('unknown')) throw Object.assign(new Error('no'), { code: 'ENOTFOUND' }); return ['10.0.0.5']; } });
+    assert.deepEqual(await ra.listBookmarks(viewer), [
+        { address: 'backup.example.com', name: 'Backup', protocol: 'ssh', port: 22 },
+        { address: '10.0.0.5', ...crm },
+    ]);
+    assert.deepEqual(await ra.listBookmarks(outsider), []);
 });

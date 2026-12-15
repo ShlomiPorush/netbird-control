@@ -2,7 +2,7 @@ import type {
   AppConfig, ApproverConfigInput, ApproverDelegate, EdrAutoBypassRule, EdrBypassOs, FeaturePermsConfig, FeaturePermUser,
   InternalBackupRestoreResult, NetbirdNbSettings, SmtpConfigInput, TelegramApprover, TelegramCategory, TelegramInput,
 } from './types';
-import type { ApiKey, BrowserStatus, ConnectionSettings, CreatedResource, CreateResourcesConfig, RemoteAccessConfig, UserNameMode } from './remoteAccess';
+import type { ApiKey, BrowserStatus, ConnectionSettings, CreatedResource, CreateResourcesConfig, RemoteAccessConfig, TargetProtocol, UserNameMode } from './remoteAccess';
 
 export type SettingsSection =
   | 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'approver' | 'permissions'
@@ -339,6 +339,10 @@ export interface ConnectionDraft {
   userName: UserNameMode;
   customUserName: string;
   domain: string;
+  bookmark: boolean;
+  bookmarkName: string;
+  protocol: TargetProtocol;
+  port: string;
 }
 
 export function connectionDraft(server = '', c?: ConnectionSettings): ConnectionDraft {
@@ -347,15 +351,19 @@ export function connectionDraft(server = '', c?: ConnectionSettings): Connection
     previous: server, server, size: size === 'auto' || SCREEN_SIZES.includes(size) ? size : 'custom',
     width: c?.screen ? String(c.screen.width) : '', height: c?.screen ? String(c.screen.height) : '',
     userName: c?.userName ?? 'ask', customUserName: c?.customUserName ?? '', domain: c?.domain ?? '',
+    bookmark: !!c?.bookmark, bookmarkName: c?.bookmark?.name ?? '', protocol: c?.bookmark?.protocol ?? 'rdp', port: String(c?.bookmark?.port ?? 3389),
   };
 }
 
 export const validWidth = (value: string) => inRange(value, FIXED_WIDTH) && Number(value) % 4 === 0;
 export const validHeight = (value: string) => inRange(value, FIXED_HEIGHT) && Number(value) % 2 === 0;
 
+export const validBookmarkPort = (value: string) => inRange(value, { min: 1, max: 65535 });
+
 export function connectionValid(d: ConnectionDraft): boolean {
   return !!d.server.trim() && (d.size !== 'custom' || (validWidth(d.width) && validHeight(d.height)))
-    && (d.userName !== 'custom' || !!d.customUserName.trim());
+    && (d.userName !== 'custom' || !!d.customUserName.trim())
+    && (!d.bookmark || (!!d.bookmarkName.trim() && validBookmarkPort(d.port)));
 }
 
 export function connectionPayload(d: ConnectionDraft) {
@@ -363,6 +371,7 @@ export function connectionPayload(d: ConnectionDraft) {
   return {
     previous: d.previous, server: d.server.trim(), screen: d.size === 'auto' ? null : { width, height },
     userName: d.userName, customUserName: d.userName === 'custom' ? d.customUserName.trim() : '', domain: d.domain.trim(),
+    bookmark: d.bookmark ? { name: d.bookmarkName.trim(), protocol: d.protocol, port: Number(d.port) } : null,
   };
 }
 

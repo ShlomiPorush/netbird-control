@@ -4,6 +4,7 @@
 import { api, ApiError } from '@/lib/api';
 
 export type TargetProtocol = 'rdp' | 'ssh';
+export const DEFAULT_PORT: Record<TargetProtocol, number> = { rdp: 3389, ssh: 22 };
 export type RemoteProtocol = TargetProtocol | 'web';
 
 export const WEB_SCREEN_LIMIT = { width: 1920, height: 1080 };
@@ -119,6 +120,9 @@ export interface RemoteSession {
   fixedScreen?: boolean;
 }
 
+export interface Bookmark { name: string; protocol: TargetProtocol; port: number }
+export interface ServerBookmark extends Bookmark { address: string }
+
 export type UserNameMode = 'ask' | 'signedIn' | 'custom';
 
 export interface ConnectionSettings {
@@ -126,6 +130,7 @@ export interface ConnectionSettings {
   userName: UserNameMode;
   customUserName: string;
   domain: string;
+  bookmark: Bookmark | null;
 }
 
 export interface RdpDisplay {
@@ -271,6 +276,7 @@ export const apiText = (err: unknown, fallback: string) =>
 export const remoteApi = {
   info: (signal?: AbortSignal) => api.get<RemoteInfo>('/api/remote-access/info', undefined, signal),
   check: (body: { protocol: TargetProtocol; address: string; port: number } | { protocol: 'web' }) => api.post<RemoteCheck>('/api/remote-access/check', body),
+  bookmarks: (signal?: AbortSignal) => api.get<{ bookmarks: ServerBookmark[] }>('/api/remote-access/bookmarks', undefined, signal),
   addNetworks: () => api.get<{ networks: RemoteAddNetwork[] }>('/api/remote-access/add-networks'),
   health: (signal?: AbortSignal) => api.get<RemoteHealth>('/api/remote-access/health', undefined, signal),
   createSession: (body: Record<string, unknown>) => api.post<RemoteSession>('/api/remote-access/sessions', body),

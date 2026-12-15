@@ -970,6 +970,7 @@ runs this version: an older instance that saves the Remote Access settings remov
 
 | Setting | What it does |
 |---|---|
+| Show As Bookmark | Shows the server as a button with this name at the top of the Remote Access page. One click connects with the protocol and port set here. Only users whose NetBird access reaches the server on that port see it: a bookmark gives no access. A host name that can't be looked up at that moment is left out. |
 | RDP Resolution | **Automatic** follows the user's window. A fixed size (640 x 480 to 7680 x 4320, the width a multiple of 4 and the height even) runs at 100% scaling, stays the same when the window changes, and is scaled to fit it. Phones always use their own size. |
 | User Name | **Ask The User**, **Signed-In User** or **Custom** (the same name for everyone). **Signed-In User** is the `preferred_username` claim of the sign-in, or the email address when the claim is missing, without `@` and what follows it. It plays the part of `${GUAC_USERNAME}` in the Guacamole web application. Applies to RDP and SSH. |
 | RDP Domain | The Windows domain, such as `CORP`. |
