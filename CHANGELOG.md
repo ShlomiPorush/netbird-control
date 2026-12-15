@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.15.0] - 2026-12-15
+
 ### Added
 - **Bookmarks in Remote Access.** An admin can show a server as a bookmark, so users open it with one
   click instead of typing its address. Each user sees only the servers they can reach. See Settings →
