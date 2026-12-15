@@ -960,6 +960,7 @@ async function getViewer(req, { refresh = true } = {}) {
         user_id: v ? v.user_id : null,
         name: (v && v.name) || claims.name || email,
         email: (v && v.email) || email,
+        signInName: String(claims.preferred_username || (v && v.email) || email).split('@')[0],
         groups,
         adGroups,
         netbirdGroups,
@@ -3578,7 +3579,7 @@ app.post('/api/remote-access/launch/redeem', requireRemoteUser, async (req, res)
     try {
         const b = req.body || {};
         res.json(await remoteAccessLib.redeemLaunch(req.remoteViewer, {
-            ticket: b.ticket, width: b.width, height: b.height, dpi: b.dpi, rdp: b.rdp, timezone: b.timezone,
+            ticket: b.ticket, width: b.width, height: b.height, dpi: b.dpi, rdp: b.rdp, fixedScreen: b.fixedScreen, timezone: b.timezone,
         }, req.ip));
     } catch (e) { sendRemoteError(res, e); }
 });
@@ -3648,6 +3649,22 @@ app.put('/api/remote-access/config', requireAdmin, async (req, res) => {
         }
         res.status(502).json({ error: e.message || 'Could not update NetBird', config: after });
     }
+});
+app.put('/api/remote-access/connections', requireAdmin, async (req, res) => {
+    if (currentTenantAccount()) return res.status(404).json({ error: 'Main account only' });
+    try {
+        const out = await remoteAccessLib.saveConnection(req.body);
+        audit(await getViewer(req), 'settings.remote_connection', out.server, out.connections[out.server]);
+        res.json(out);
+    } catch (e) { sendRemoteError(res, e); }
+});
+app.delete('/api/remote-access/connections/:server', requireAdmin, async (req, res) => {
+    if (currentTenantAccount()) return res.status(404).json({ error: 'Main account only' });
+    try {
+        const out = await remoteAccessLib.deleteConnection(req.params.server);
+        audit(await getViewer(req), 'settings.remote_connection_delete', out.server);
+        res.json(out);
+    } catch (e) { sendRemoteError(res, e); }
 });
 app.get('/api/remote-access/status', requireAdmin, async (req, res) => {
     if (currentTenantAccount()) return res.status(404).json({ error: 'Main account only' });

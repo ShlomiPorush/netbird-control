@@ -16,6 +16,7 @@ import { useAccessProfiles, useNetworks } from '@/lib/queries';
 import { OPS_PATHS } from '@/lib/operationsPages';
 import { gatewaysSummary, remoteApi, type CreateResourcesConfig, type LaunchNetworkResult, type RdpDisplay, type RemoteAccessConfig, type SshTerminal } from '@/lib/remoteAccess';
 import { CREATE_DEFAULTS, crInUse, crStatus, digits, remoteSaveError, remoteSavedText, remoteSavePayload } from '@/lib/settingsView';
+import { ConnectionSettingsCard } from './ConnectionSettingsCard';
 import { FeatureHeader, LaunchNetworkRow, StepRow, featureCard } from './LaunchNetworkPanel';
 import { RemoteBrowserCard } from './RemoteBrowserCard';
 import { CheckRow, Feedback, Intro, PanelTitle, SettingsLoading, SettingsPanel, ShownOnceValue, ToggleRow } from './SettingsParts';
@@ -362,6 +363,8 @@ export function RemoteAccessSettings() {
         <Button variant="primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving...' : 'Save'}</Button>
         <Feedback saved={!!saved} savedText={saved} error={error} />
       </div>
+
+      <ConnectionSettingsCard connections={cfgQ.data?.connections || {}} />
 
       <RemoteBrowserCard config={cfgQ.data?.browser} status={st?.browser} statusLoading={statusQ.isLoading}
         readonly={!!form.readonly} managedGroupIds={managedIds} />

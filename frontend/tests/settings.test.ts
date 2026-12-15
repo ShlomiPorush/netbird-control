@@ -9,6 +9,7 @@ import {
   browserFilesPatch, browserSaveError, CREATE_DEFAULTS, crChanged, crInUse, crStatus, deviceCount, digits, expiryToSend, exportResultText,
   fmtBytes, gatewayState, hostKeysPayload, importConfirmText, importResultText, inRange, keyStatus, passphraseError, passphraseResultText,
   remoteSaveError, remoteSavedText, remoteSavePayload, replaceDraft, restoreResultText, validStartPage,
+  connectionDraft, connectionPayload, connectionValid, screenText,
 } from '../src/lib/settingsView.ts';
 import type { AppConfig, FeaturePermUser } from '../src/lib/types.ts';
 import type { ApiKey, BrowserStatus, RemoteAccessConfig } from '../src/lib/remoteAccess.ts';
@@ -229,6 +230,23 @@ test('Remote Access sends launch link settings only when they changed', () => {
   assert.deepEqual(body.createResources, { enabled: true, profileId: 3, max: 50 });
   assert.equal(body.guacdPort, 4822);
   assert.deepEqual(body.networks, ['n1']);
+});
+
+test('connection settings: a saved server opens as it was saved, and only valid ones are sent', () => {
+  assert.deepEqual(connectionPayload(connectionDraft()), { previous: '', server: '', screen: null, userName: 'ask', customUserName: '', domain: '' });
+  assert.equal(connectionValid(connectionDraft()), false);
+  const saved = { screen: { width: 1920, height: 1080 }, userName: 'signedIn' as const, customUserName: '', domain: 'CORP' };
+  const draft = connectionDraft('10.0.0.5', saved);
+  assert.equal(draft.size, '1920x1080');
+  assert.deepEqual(connectionPayload(draft), { previous: '10.0.0.5', server: '10.0.0.5', ...saved });
+  const odd = connectionDraft('10.0.0.5', { ...saved, screen: { width: 1500, height: 900 } });
+  assert.equal(odd.size, 'custom');
+  assert.deepEqual(connectionPayload(odd).screen, { width: 1500, height: 900 });
+  for (const bad of [{ width: '1502' }, { height: '901' }, { width: '600' }, { height: '5000' }, { width: '' }, { userName: 'custom' as const }, { server: ' ' }]) {
+    assert.equal(connectionValid({ ...odd, ...bad }), false, JSON.stringify(bad));
+  }
+  assert.equal(connectionPayload({ ...odd, customUserName: 'left over' }).customUserName, '');
+  assert.equal(screenText(null), 'Automatic');
 });
 
 test('SSH host keys drop blank rows and trim the rest', () => {
