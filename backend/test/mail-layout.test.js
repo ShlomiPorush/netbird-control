@@ -21,8 +21,8 @@ test('the email declares left-to-right on html, body and both outer tables, so a
 test('no table has a fixed pixel width, so a phone shows the email at full text size instead of shrinking it', () => {
     const html = outsideOutlookForWindows(signIn());
     assert.doesNotMatch(html, /<t(?:able|d)[^>]*\swidth="\d+"/);
-    assert.doesNotMatch(html, /[^-]width:\d+px/);
-    assert.match(html, /max-width:560px/);
+    assert.doesNotMatch(html, /[^-]width:\s*\d+px/);
+    assert.match(html, /<table[^>]*width="100%"[^>]*style="max-width:560px;/);
 });
 
 test('Outlook for Windows, which ignores max-width, gets its own fixed width', () => {
