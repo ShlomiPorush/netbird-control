@@ -10,6 +10,12 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Changed
+- **Emails are readable on a phone.** Every email now fits the width of the screen at full text size
+  instead of being shrunk, with a larger heading, the details in their own panel and one clear
+  button. Emails have a dark version for mail apps in dark mode. The MSP Weekly Digest shows a block for each
+  tenant instead of a ten-column table.
+
 ---
 
 ## [1.13.0] - 2026-12-07

@@ -49,10 +49,8 @@ const {
 // "Is this address part of NetBird at all?" (Troubleshoot's Add As Resource), shared with Remote Access.
 const { ipUncovered: coverageIpUncovered, nameUncovered: coverageNameUncovered, nameCovered: coverageNameCovered } = require('./lib/coverage');
 const { normalizeTarget: normalizeRemoteTarget } = require('./lib/remote-access-auth');
-// SMTP transport layer lives in lib/mail.js (one-way dependency: db.js -> lib/mail.js). It pulls
-// getSetting/setSetting straight from lib/core.js, so there is nothing to inject. The domain
-// notify*Email helpers stay in db.js and use the imported sendMail/mailLayout/mailRows/htmlEsc.
-const { loadSmtp, getSmtpConfig, setSmtpConfig, smtpTest, sendMail, setMailObserver, htmlEsc, mailLayout, mailRows } = require('./lib/mail');
+const { loadSmtp, getSmtpConfig, setSmtpConfig, smtpTest, sendMail, setMailObserver } = require('./lib/mail');
+const mailMessages = require('./lib/mail-messages');
 // Shared low-level HTTP helper lives in lib/http.js (one-way dependency: db.js -> lib/http.js). It
 // owns httpJson (used by the automations pollers below) plus the NetBird "last contact" timestamp,
 // read here via getNetbirdLastOk for the System Health page. (The NetBird raw callers in
@@ -628,27 +626,15 @@ const {
     loadSecurityConfig, normSecurityConfig, getSecurityConfig, setSecurityConfig,
 } = require('./lib/security');
 
-// The SMTP transport layer (config state, nodemailer transport, sendMail, and the shared mail
-// HTML shell: getSmtpConfig/setSmtpConfig/smtpTest/loadSmtp/sendMail/htmlEsc/mailLayout/mailRows)
-// now lives in lib/mail.js (imported at the top). The domain notify*Email helpers below stay
-// here and call those imported transport helpers.
-
 // Fire-and-forget notification emails (each no-ops when SMTP is off or there's no recipient).
 async function notifyGrantEmail({ to, name, targets, expiresAt, note }) {
     if (!getSmtpConfig().enabled || !to) return;
     const until = await formatConfiguredDate(expiresAt).catch(() => new Date(expiresAt).toISOString());
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>You've been granted <b>temporary access</b>${targets ? ` to <b>${htmlEsc(targets)}</b>` : ''}. It is active now and will be revoked automatically when it expires.</p>`
-        + mailRows([['Access to', targets], ['Expires', until], note ? ['Note', note] : null]);
-    sendMail({ to, subject: `Access granted${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailLayout('Access Granted', body), tag: 'access-granted' }).catch(() => { });
+    sendMail({ to, subject: `Access granted${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailMessages.accessGrantedMail({ name, targets, until, note }), tag: 'access-granted' }).catch(() => { });
 }
 async function notifyGrantEndedEmail({ to, name, targets, trigger }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const word = trigger === 'expiry' ? 'expired' : 'been revoked';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your <b>temporary access</b>${targets ? ` to <b>${htmlEsc(targets)}</b>` : ''} has ${word}. If you still need it, submit a new request.</p>`
-        + mailRows([['Access to', targets]]);
-    sendMail({ to, subject: `Temporary access ended${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailLayout('Temporary Access Ended', body), tag: 'access-ended' }).catch(() => { });
+    sendMail({ to, subject: `Temporary access ended${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailMessages.accessEndedMail({ name, targets, expired: trigger === 'expiry' }), tag: 'access-ended' }).catch(() => { });
 }
 async function notifyBypassApprovedEmail({ to, name, device, minutes, tempDevice }) {
     if (!getSmtpConfig().enabled || !to) return;
@@ -656,74 +642,32 @@ async function notifyBypassApprovedEmail({ to, name, device, minutes, tempDevice
     // show the concrete end time, formatted with the app's configured time zone.
     const timed = Number(minutes) > 0;
     const until = timed ? await tgFmtTime(new Date(Date.now() + Number(minutes) * 60000).toISOString()).catch(() => '') : '';
-    const tempNote = tempDevice
-        ? `<p style="margin:14px 0 0;"><b>Temporary device:</b> when the approved period ends, this device is <b>deleted automatically</b> - it must be re-enrolled to ever connect again.</p>`
-        : '';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your device <b>${htmlEsc(device)}</b> has been <b>approved</b> - it can now connect to the network.</p>`
-        + mailRows([
-            ['Device', device],
-            ['Approved For', timed ? humanDuration(Number(minutes)) : 'Unlimited'],
-            timed && until ? ['Until', until] : null,
-        ])
-        + tempNote;
-    sendMail({ to, subject: `Device approved: ${device}`, html: mailLayout('Device Approved', body), tag: 'device-approved' }).catch(() => { });
+    const html = mailMessages.deviceApprovedMail({ name, device, approvedFor: timed ? humanDuration(Number(minutes)) : 'Unlimited', until, tempDevice });
+    sendMail({ to, subject: `Device approved: ${device}`, html, tag: 'device-approved' }).catch(() => { });
 }
 
 // A device failed compliance on a login happening right now → tell its owner exactly what
 // happened and what the two ways forward are, with a button straight to the request page.
 async function notifyComplianceBlockedEmail({ to, name, device, reason }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const appUrl = process.env.BASE_URL || '';
-    const font = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-    const btn = appUrl
-        ? `<p style="margin:18px 0 0;"><a href="${htmlEsc(appUrl)}/request-access" style="display:inline-block;background-color:#f68330;color:#ffffff !important;font-family:${font};font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:8px;">Open Request Access</a></p>`
-        : '';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your device <b>${htmlEsc(device)}</b> just tried to connect to the network and was <b>blocked</b> - it does not pass the compliance checks, so it has no network access right now.</p>`
-        + mailRows([['Device', device], reason ? ['Blocked because', reason] : null])
-        + `<p style="margin:16px 0 6px;"><b>What you can do:</b></p>`
-        + `<ul style="margin:0;padding-left:20px;">`
-        + `<li style="margin:0 0 8px;"><b>Request a bypass</b> - ask an admin to approve this device. Once approved, it connects immediately.</li>`
-        + `<li style="margin:0;"><b>Temporary device?</b> If this is a loaner or short-lived machine, tick <b>"Temporary device"</b> in the request - it gets approved for a limited time and is removed automatically when the period ends.</li>`
-        + `</ul>`
-        + `<p style="margin:14px 0 0;">Both options are on the Request Access page - your request goes straight to an admin for review:</p>`
-        + btn;
-    return sendMail({ to, subject: `Device blocked by compliance: ${device}`, html: mailLayout('Device Blocked', body), tag: 'compliance-blocked' });
+    return sendMail({ to, subject: `Device blocked by compliance: ${device}`, html: mailMessages.deviceBlockedMail({ name, device, reason }), tag: 'compliance-blocked' });
 }
 
 async function notifySignInEmail({ to, name, device, os, location, ip, at }) {
     if (!getSmtpConfig().enabled || !to) return;
     const when = new Date(at).getTime() > 0 ? await tgFmtTime(at) : '';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your account signed in to NetBird on <b>${htmlEsc(device)}</b>.</p>`
-        + mailRows([
-            ['Device', device],
-            os ? ['Operating System', os] : null,
-            location ? ['Location', location] : null,
-            ip ? ['IP Address', ip] : null,
-            when ? ['Time', when] : null,
-        ])
-        + `<p style="margin:16px 0 0;">If this was you, there is nothing to do. If you don't recognize this sign-in, contact your IT team right away.</p>`;
-    return sendMail({ to, subject: `New sign-in to NetBird: ${device}`, html: mailLayout('New Sign-In', body), tag: 'sign-in' });
+    return sendMail({ to, subject: `New sign-in to NetBird: ${device}`, html: mailMessages.signInMail({ name, device, os, location, ip, when }), tag: 'sign-in' });
 }
 
 async function notifyBypassEndedEmail({ to, name, device, why }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const line = why === 'deleted'
-        ? `The approved period for your temporary device <b>${htmlEsc(device)}</b> has ended and the device has been <b>deleted</b> - re-enroll it if you need it again.`
-        : `The compliance bypass on your device <b>${htmlEsc(device)}</b> has ${why === 'expired' ? '<b>expired</b>' : 'been <b>removed</b>'} - it is blocked again until it passes the compliance checks.`;
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p><p>${line}</p>` + mailRows([['Device', device]]);
     const subject = why === 'deleted' ? `Temporary device deleted: ${device}` : `Device bypass ${why === 'expired' ? 'expired' : 'removed'}: ${device}`;
-    sendMail({ to, subject, html: mailLayout(why === 'deleted' ? 'Temporary Device Deleted' : 'Device Bypass Ended', body), tag: 'bypass-ended' }).catch(() => { });
+    sendMail({ to, subject, html: mailMessages.bypassEndedMail({ name, device, why }), tag: 'bypass-ended' }).catch(() => { });
 }
 
 async function notifyRequestDeniedEmail({ to, name, targets, reason }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your access request${targets ? ` for <b>${htmlEsc(targets)}</b>` : ''} was <b>denied</b>.</p>`
-        + mailRows([['Requested', targets], reason ? ['Reason', reason] : null]);
-    sendMail({ to, subject: `Access request denied${targets ? `: ${targets}` : ''}`, html: mailLayout('Access Request Denied', body), tag: 'request-denied' }).catch(() => { });
+    sendMail({ to, subject: `Access request denied${targets ? `: ${targets}` : ''}`, html: mailMessages.requestDeniedMail({ name, targets, reason }), tag: 'request-denied' }).catch(() => { });
 }
 
 // ─── Access-request approvals: who may approve, in-app (Entra groups) and via Telegram ───
@@ -2503,24 +2447,18 @@ async function sendMspDigest({ force = false } = {}) {
     if (!tenants.length) html += `\n\n• none`;
     const tgSent = telegramOn ? await sendTelegram('alerts', html).catch(() => null) : null;
 
-    // Email (simple HTML table, via the existing mailer + its outbound logging).
     let emailsSent = 0;
     if (emailOn) {
-        const esc = htmlEsc;
-        let body = `<p>${tenants.length} tenant(s) · generated ${esc(genLabel)}</p>`;
-        body += `<p><b>Fleet totals:</b> ${totActiveUsers} active users · ${totBilledUsers} billed users · ${totPeers} peers · ${totIssues} known issue(s)</p>`;
-        body += `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse">`;
-        body += `<tr><th>Tenant</th><th>Plan</th><th>Users</th><th>Billed</th><th>Peers</th><th>Online</th><th>Offline 30d+</th><th>Outdated</th><th>Issues</th><th>Missing</th></tr>`;
-        for (const t of tenants) {
-            const miss = missingOf(t);
-            body += `<tr><td>${esc(t.name || t.id)}</td><td>${esc(planLabel(t))}</td><td>${esc(usersLabel(t))}</td><td>${esc(billedLabel(t))}</td>`
-                + `<td>${t.peers.total}</td><td>${t.peers.online}</td>`
-                + `<td>${t.peers.offline30d}</td><td>${t.versions.outdated}</td><td>${t.knownIssues}</td>`
-                + `<td>${miss.length ? esc(miss.join(', ')) : '-'}</td></tr>`;
-        }
-        if (!tenants.length) body += `<tr><td colspan="10">none</td></tr>`;
-        body += `</table>`;
-        const sent = await Promise.all(cfg.emails.map(to => sendMail({ to, subject: 'MSP Weekly Digest', html: mailLayout('MSP Weekly Digest', body), tag: 'msp-digest' }).catch(() => null)));
+        const mailHtml = mailMessages.mspDigestMail({
+            generatedAt: genLabel,
+            totals: { activeUsers: totActiveUsers, billedUsers: totBilledUsers, peers: totPeers, issues: totIssues },
+            tenants: tenants.map(t => ({
+                name: t.name || t.id, plan: planLabel(t), users: usersLabel(t), billed: billedLabel(t),
+                peers: t.peers.total, online: t.peers.online, offline30d: t.peers.offline30d,
+                outdated: t.versions.outdated, issues: t.knownIssues, missing: missingOf(t),
+            })),
+        });
+        const sent = await Promise.all(cfg.emails.map(to => sendMail({ to, subject: 'MSP Weekly Digest', html: mailHtml, tag: 'msp-digest' }).catch(() => null)));
         emailsSent = sent.filter(r => r && r.ok).length;
     }
     if (!tgSent && !emailsSent) {
@@ -11911,10 +11849,7 @@ async function notifyAutoApprovedTelegram(req, grantedMinutes) {
 // Both are configured in-app (Settings → Security).
 async function notifyRequestExpiredEmail({ to, name, targets }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your access request${targets ? ` for <b>${htmlEsc(targets)}</b>` : ''} <b>expired</b> without a decision. If you still need the access, please submit it again.</p>`
-        + mailRows([['Requested', targets]]);
-    sendMail({ to, subject: `Access request expired${targets ? `: ${targets}` : ''}`, html: mailLayout('Access Request Expired', body), tag: 'request-expired' }).catch(() => { });
+    sendMail({ to, subject: `Access request expired${targets ? `: ${targets}` : ''}`, html: mailMessages.requestExpiredMail({ name, targets }), tag: 'request-expired' }).catch(() => { });
 }
 
 async function escalatePendingRequests() {
@@ -13126,32 +13061,29 @@ async function sendAccessReviewDigest({ force = false } = {}) {
     const REVIEW_EMAILS = _security.reviewEmails || [];
     let emailsSent = 0;
     if (REVIEW_EMAILS.length && getSmtpConfig().enabled) {
-        const esc = htmlEsc;
-        let mail = `<p>Weekly summary of currently open access - review anything that shouldn't still be open.</p>`;
-        mail += `<h3>Active Temporary Grants (${active.length})</h3><ul>` + (active.map(g =>
-            `<li>${esc(g.userLabel)} → ${esc((g.targets || []).map(x => x.name || x.id).join(', '))}</li>`).join('') || '<li>none</li>') + '</ul>';
-        mail += `<h3>Active Device Bypasses (${bypassed.length})</h3><ul>` + (bypassed.map(p =>
-            `<li>${esc(p.name || p.id)}${p.owner_email ? ` (${esc(p.owner_email)})` : ''}${p.bypass_expires_at ? '' : ' - unlimited'}</li>`).join('') || '<li>none</li>') + '</ul>';
-        mail += `<p><b>Auto-approval:</b> ${esc(autoBits.join(', ') || 'none configured')}<br/><b>Pending requests:</b> ${pending}</p>`;
-        mail += `<h3>This Week</h3><ul>`
-            + `<li><b>New devices:</b> ${newPeers.length}${newPeers.length ? ' - ' + esc(newPeers.slice(0, 8).map(p => `${p.name}${p.owner_name || p.owner_email ? ` (${p.owner_name || p.owner_email})` : ''}`).join(', ')) + (newPeers.length > 8 ? '…' : '') : ''}</li>`
-            + `<li><b>Access requests:</b> ${rqTotal}${rqBreakdown ? ` (${esc(rqBreakdown)})` : ''}</li>`
-            + `<li><b>Non-compliant devices right now:</b> ${nonCompliant.length}${nonCompliant.length ? ' - ' + esc(nonCompliant.slice(0, 5).map(p => p.name).join(', ')) + (nonCompliant.length > 5 ? '…' : '') : ''}</li>`
-            + (nfLine ? `<li><b>NetBird alerts:</b> ${esc(nfLine)}</li>` : '')
-            + (billedLine ? `<li><b>Billed users:</b> ${esc(billedLine)}</li>` : '')
-            + `</ul>`;
-        mail += `<h3>Hygiene</h3><ul>`
-            + (cleanup
-                ? `<li><b>Policies:</b> ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective</li>`
-                + (cleanup.proxyUnread
-                    ? `<li>${esc(CLEANUP_PROXY_UNREAD)}</li>`
-                    : `<li><b>Unused groups:</b> ${cleanup.emptyGroups.length}</li>`
-                    + `<li><b>Unreachable resources:</b> ${cleanup.unreachableResources.length}</li>`)
-                + `<li><b>Devices offline 30d+:</b> ${cleanup.stalePeers.length}</li>`
-                : '')
-            + `<li><b>Open address conflicts:</b> ${conflictCount}</li>`
-            + `</ul><p>Details live under Operations &rsaquo; Cleanup in the app.</p>`;
-        const sent = await Promise.all(REVIEW_EMAILS.map(to => sendMail({ to, subject: 'Weekly Access Review', html: mailLayout('Weekly Access Review', mail), tag: 'access-review' }).catch(() => null)));
+        const ownedPeer = (p) => `${p.name}${p.owner_name || p.owner_email ? ` (${p.owner_name || p.owner_email})` : ''}`;
+        const countWithNames = (peers, max, label) => `${peers.length}${peers.length ? ` - ${peers.slice(0, max).map(label).join(', ')}${peers.length > max ? '…' : ''}` : ''}`;
+        const cleanupRows = cleanup ? [
+            ['Policies', `${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective`],
+            ...(cleanup.proxyUnread
+                ? [['Groups and Resources', CLEANUP_PROXY_UNREAD]]
+                : [['Unused Groups', cleanup.emptyGroups.length], ['Unreachable Resources', cleanup.unreachableResources.length]]),
+            ['Devices Offline 30d+', cleanup.stalePeers.length],
+        ] : [];
+        const mailHtml = mailMessages.accessReviewMail({
+            grants: active.map(g => [g.userLabel, (g.targets || []).map(x => x.name || x.id).join(', ')]),
+            bypasses: bypassed.map(p => [p.name || p.id, [p.owner_email, p.bypass_expires_at ? '' : 'unlimited'].filter(Boolean).join(' - ')]),
+            overview: [['Auto-Approval', autoBits.join(', ') || 'none configured'], ['Pending Requests', pending]],
+            week: [
+                ['New Devices', countWithNames(newPeers, 8, ownedPeer)],
+                ['Access Requests', `${rqTotal}${rqBreakdown ? ` (${rqBreakdown})` : ''}`],
+                ['Non-Compliant Right Now', countWithNames(nonCompliant, 5, p => p.name)],
+                ['NetBird Alerts', nfLine],
+                ['Billed Users', billedLine],
+            ],
+            hygiene: [...cleanupRows, ['Open Address Conflicts', conflictCount]],
+        });
+        const sent = await Promise.all(REVIEW_EMAILS.map(to => sendMail({ to, subject: 'Weekly Access Review', html: mailHtml, tag: 'access-review' }).catch(() => null)));
         emailsSent = sent.filter(r => r && r.ok).length;
     }
     if (!tgSent && !emailsSent && (getTelegramConfig().enabled || (REVIEW_EMAILS.length && getSmtpConfig().enabled))) throw new Error('The weekly access review reached no recipient. Check the Telegram and SMTP settings.');
