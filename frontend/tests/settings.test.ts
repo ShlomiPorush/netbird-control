@@ -242,7 +242,7 @@ test('connection settings: a saved server opens as it was saved, and only valid 
   const odd = connectionDraft('10.0.0.5', { ...saved, screen: { width: 1500, height: 900 } });
   assert.equal(odd.size, 'custom');
   assert.deepEqual(connectionPayload(odd).screen, { width: 1500, height: 900 });
-  for (const bad of [{ width: '1501' }, { width: '600' }, { height: '5000' }, { width: '' }, { userName: 'custom' as const }, { server: ' ' }]) {
+  for (const bad of [{ width: '1502' }, { height: '901' }, { width: '600' }, { height: '5000' }, { width: '' }, { userName: 'custom' as const }, { server: ' ' }]) {
     assert.equal(connectionValid({ ...odd, ...bad }), false, JSON.stringify(bad));
   }
   assert.equal(connectionPayload({ ...odd, customUserName: 'left over' }).customUserName, '');

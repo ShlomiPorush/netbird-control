@@ -72,6 +72,7 @@ export function ConnectionSettingsCard({ connections }: { connections: Record<st
       setDraft(null);
     } catch (err) {
       setModalError(apiText(err, "The settings couldn't be saved. Try again."));
+      void qc.invalidateQueries({ queryKey: ['remote-access-config'] });
     } finally {
       setBusy(false);
     }
@@ -130,10 +131,10 @@ export function ConnectionSettingsCard({ connections }: { connections: Record<st
             </FormField>
             {draft.size === 'custom' && (
               <div className="grid grid-cols-2 gap-4">
-                <FormField label="Width" help="Even, 640 to 7680.">
+                <FormField label="Width" help="640 to 7680, a multiple of 4.">
                   <Input aria-label="Width" inputMode="numeric" value={draft.width} aria-invalid={(!!draft.width && !validWidth(draft.width)) || undefined} onChange={(e) => patch({ width: digitsOnly(e.target.value) })} />
                 </FormField>
-                <FormField label="Height" help="Even, 480 to 4320.">
+                <FormField label="Height" help="480 to 4320, an even number.">
                   <Input aria-label="Height" inputMode="numeric" value={draft.height} aria-invalid={(!!draft.height && !validHeight(draft.height)) || undefined} onChange={(e) => patch({ height: digitsOnly(e.target.value) })} />
                 </FormField>
               </div>

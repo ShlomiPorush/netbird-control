@@ -289,7 +289,7 @@ export const remoteApi = {
   setUpNetwork: (body: { peers: string[]; peerGroups: string[] } | { networkId: string }) =>
     api.post<LaunchNetworkResult>('/api/remote-access/create-resources/network', body),
   setupKey: (kind: GatewayKind) => api.post<{ key: string; expires: string; name: string }>('/api/remote-access/setup-key', { kind }),
-  redeemLaunch: (body: { ticket: string; width: number; height: number; dpi: number; rdp?: { width: number; height: number; dpi: number }; timezone: string }) =>
+  redeemLaunch: (body: { ticket: string; width: number; height: number; dpi: number; rdp?: { width: number; height: number; dpi: number }; fixedScreen: boolean; timezone: string }) =>
     api.post<LaunchSession>('/api/remote-access/launch/redeem', body),
   browserFiles: (id: string) => api.get<BrowserFiles>(`${webFilesBase(id)}/files`),
   deleteBrowserFile: (id: string, name: string) => api.del<{ ok: boolean; size: number }>(browserFileUrl(id, name)),
@@ -297,7 +297,7 @@ export const remoteApi = {
   cancelUpload: (id: string, uploadId: string) => api.del<{ ok: boolean }>(`${webFilesBase(id)}/uploads/${encodeURIComponent(uploadId)}`),
 };
 
-export interface SavedConnections { server: string; connections: Record<string, ConnectionSettings> }
+export interface SavedConnections { connections: Record<string, ConnectionSettings> }
 
 const webFilesBase = (id: string) => `/api/remote-access/sessions/${encodeURIComponent(id)}`;
 export const browserFileUrl = (id: string, name: string) => `${webFilesBase(id)}/files/${encodeURIComponent(name)}`;

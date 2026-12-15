@@ -163,7 +163,7 @@ function normConfig(c) {
 
 function fixedScreen(v) {
     const width = Number(v && v.width), height = Number(v && v.height);
-    const fits = Number.isInteger(width) && Number.isInteger(height) && width % 2 === 0 && height % 2 === 0
+    const fits = Number.isInteger(width) && Number.isInteger(height) && width % 4 === 0 && height % 2 === 0
         && width >= MIN_FIXED_WIDTH && width <= MAX_WIDTH && height >= MIN_FIXED_HEIGHT && height <= MAX_HEIGHT;
     return fits ? { width, height } : null;
 }
@@ -299,7 +299,7 @@ async function updateStoredConfig(change, { asGiven = false } = {}) {
 function checkedConnection(x) {
     const refuse = (message) => { throw httpError(400, 'INVALID_SETTINGS', message); };
     const next = normConnection(x);
-    if (x.screen && !next.screen) refuse(`Enter an even width from ${MIN_FIXED_WIDTH} to ${MAX_WIDTH} and an even height from ${MIN_FIXED_HEIGHT} to ${MAX_HEIGHT}.`);
+    if (x.screen && !next.screen) refuse(`Enter a width from ${MIN_FIXED_WIDTH} to ${MAX_WIDTH} that is a multiple of 4, and an even height from ${MIN_FIXED_HEIGHT} to ${MAX_HEIGHT}.`);
     if (!USER_NAME_MODES.includes(x.userName)) refuse('Choose how the user name is filled in.');
     if (next.userName !== x.userName) refuse('Enter the user name, up to 256 characters.');
     if (x.domain && !next.domain) refuse('Enter a domain of up to 256 characters.');
@@ -313,6 +313,7 @@ async function saveConnection(input) {
     const previous = targetKey(x.previous);
     const connection = checkedConnection(x);
     const next = await updateStoredConfig((fresh) => {
+        if (previous && !fresh.connections[previous]) throw httpError(409, 'CONNECTION_GONE', `The settings for ${previous} were deleted or moved to another server. Close this window and check the list.`);
         if (server !== previous && Object.hasOwn(fresh.connections, server)) throw httpError(409, 'CONNECTION_EXISTS', `${server} already has settings. Edit them in the list.`);
         const { [previous]: _replaced, ...others } = fresh.connections;
         return { ...fresh, connections: { ...others, [server]: connection } };
@@ -329,7 +330,7 @@ async function deleteConnection(address) {
     return { server, connections: next.connections };
 }
 
-const connectionFor = (name, address) => [name, address].filter((k) => k && Object.hasOwn(_cfg.connections, k)).map((k) => _cfg.connections[k])[0] || null;
+const connectionFor = (name, address) => _cfg.connections[name] || _cfg.connections[address] || null;
 
 function signInFor(connection, viewer, protocol) {
     if (!connection) return {};
@@ -1530,10 +1531,9 @@ async function createSession(viewer, body, clientIp, opts = {}) {
 
     const targetName = rt.name || (rt.gateway === 'ip' && opts.targetName) || '';
     const connection = connectionFor(targetName, rt.address);
-    const fixed = protocol === 'rdp' && body.phone !== true && connection ? connection.screen : null;
+    const fixed = protocol === 'rdp' && body.fixedScreen === true && connection ? connection.screen : null;
     const width = fixed ? fixed.width : clampInt(body.width, 320, MAX_WIDTH, 1280);
     const height = fixed ? fixed.height : clampInt(body.height, 240, MAX_HEIGHT, 720);
-    // Up to Windows' largest scaling (500%).
     const dpi = fixed ? 96 : clampInt(body.dpi, 72, 480, 96);
     const timezone = /^[A-Za-z0-9_+\-/]{1,64}$/.test(String(body.timezone || '')) ? String(body.timezone) : '';
     let creds = {};
@@ -2737,7 +2737,7 @@ function launchUser(snap, email) {
 function launchScreen(protocol, body) {
     const rdp = body.rdp;
     const size = protocol === 'rdp' && rdp && typeof rdp === 'object' && ['width', 'height', 'dpi'].every((k) => Number.isFinite(rdp[k])) ? rdp : body;
-    return { width: size.width, height: size.height, dpi: size.dpi, ...(size === body ? {} : { phone: true }) };
+    return { width: size.width, height: size.height, dpi: size.dpi };
 }
 
 // Open a launch link: the signed-in viewer gets the session. The ticket is used up on the first
@@ -2766,7 +2766,7 @@ async function redeemLaunch(viewer, body, clientIp) {
         console.error('[remote-access] launch audit failed:', e.message);
         throw httpError(503, 'AUDIT_FAILED', "The connection couldn't be recorded, so it was not opened. Open it again from the system that sent you here.");
     }
-    const display = { protocol: entry.protocol, address: entry.address, port: entry.port, ...launchScreen(entry.protocol, body), timezone: body.timezone };
+    const display = { protocol: entry.protocol, address: entry.address, port: entry.port, ...launchScreen(entry.protocol, body), fixedScreen: body.fixedScreen, timezone: body.timezone };
     const out = await createSession(viewer, display, clientIp, { presetCreds: entry.creds, targetName: entry.targetName || '' });
     return { ...out, protocol: entry.protocol, port: entry.port, serverCredentials: true };
 }

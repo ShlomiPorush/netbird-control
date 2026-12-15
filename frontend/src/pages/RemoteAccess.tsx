@@ -102,7 +102,7 @@ export default function RemoteAccess() {
 
   // SSH credentials (asked after the checks pass, sent with the session request).
   const [sshUser, setSshUser] = useState('');
-  const sshUserTarget = useRef('');
+  const sshPrefill = useRef({ key: '', name: '' });
   const [sshPass, setSshPass] = useState('');
   const [sshKey, setSshKey] = useState('');
   const [sshPassphrase, setSshPassphrase] = useState('');
@@ -201,7 +201,7 @@ export default function RemoteAccess() {
           title: sessionTitle(s, s.port) || `${s.address}:${s.port}`,
           clipboard: ready.clipboard,
           steps: handoffSteps(),
-          dwell: pickDwell(), target: { address: s.address || '', port: s.port }, serverCredentials: true, signIn: s.signIn, fixedScreen: s.fixedScreen,
+          dwell: pickDwell(), target: { address: s.name || s.address || '', port: s.port }, serverCredentials: true, signIn: s.signIn, fixedScreen: s.fixedScreen,
         });
       } catch (err) {
         // 401: refused before the link was looked at; after the sign-in the page loads it again.
@@ -390,8 +390,12 @@ export default function RemoteAccess() {
       if (checkOnly) { setPhase('checked'); return; }
       if (protocol === 'ssh') {
         const key = targetKey(target, targetPort);
-        if (r.signIn?.username && sshUserTarget.current !== key) setSshUser(r.signIn.username);
-        sshUserTarget.current = key;
+        const name = r.signIn?.username || '';
+        const last = sshPrefill.current;
+        if (last.key !== key) {
+          setSshUser((typed) => (name || typed === last.name ? name : typed));
+          sshPrefill.current = { key, name };
+        }
         setPhase('ssh-creds');
         return;
       }

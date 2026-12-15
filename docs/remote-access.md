@@ -965,11 +965,12 @@ export.
 **Connection Settings** holds settings for one server, by its IPv4 address or host name. The address
 must be the one that users type: settings for `10.0.0.5` also apply to a host name that the app looks
 up to that address, but settings for a host name do not apply to a user who types the address.
-Settings for the host name win over settings for the address.
+Settings for the host name win over settings for the address. Add servers here only after every instance
+runs this version: an older instance that saves the Remote Access settings removes them.
 
 | Setting | What it does |
 |---|---|
-| RDP Resolution | **Automatic** follows the user's window. A fixed size (640 x 480 to 7680 x 4320, even numbers) runs at 100% scaling, stays the same when the window changes, and is scaled to fit it. Phones always use their own size. |
+| RDP Resolution | **Automatic** follows the user's window. A fixed size (640 x 480 to 7680 x 4320, the width a multiple of 4 and the height even) runs at 100% scaling, stays the same when the window changes, and is scaled to fit it. Phones always use their own size. |
 | User Name | **Ask The User**, **Signed-In User** or **Custom** (the same name for everyone). **Signed-In User** is the `preferred_username` claim of the sign-in, or the email address when the claim is missing, without `@` and what follows it. It plays the part of `${GUAC_USERNAME}` in the Guacamole web application. Applies to RDP and SSH. |
 | RDP Domain | The Windows domain, such as `CORP`. |
 

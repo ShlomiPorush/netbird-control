@@ -152,7 +152,7 @@ test('a link takes the separate RDP screen only for an RDP link, and only when i
     const { launchScreen } = ra._internal;
     const general = { width: 1236, height: 2745, dpi: 252 };
     const phone = { width: 720, height: 1600, dpi: 96 };
-    assert.deepEqual(launchScreen('rdp', { ...general, rdp: phone }), { ...phone, phone: true });
+    assert.deepEqual(launchScreen('rdp', { ...general, rdp: phone }), phone);
     assert.deepEqual(launchScreen('rdp', general), general, 'a browser that sends no RDP screen');
     assert.deepEqual(launchScreen('ssh', { ...general, rdp: phone }), general, 'an SSH link keeps the general screen');
     for (const rdp of [null, 'x', 7, [], { width: 720, height: 1600 }, { width: '720', height: '1600', dpi: '96' }, { width: 720, height: 1600, dpi: null }]) {

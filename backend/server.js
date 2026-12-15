@@ -3579,7 +3579,7 @@ app.post('/api/remote-access/launch/redeem', requireRemoteUser, async (req, res)
     try {
         const b = req.body || {};
         res.json(await remoteAccessLib.redeemLaunch(req.remoteViewer, {
-            ticket: b.ticket, width: b.width, height: b.height, dpi: b.dpi, rdp: b.rdp, timezone: b.timezone,
+            ticket: b.ticket, width: b.width, height: b.height, dpi: b.dpi, rdp: b.rdp, fixedScreen: b.fixedScreen, timezone: b.timezone,
         }, req.ip));
     } catch (e) { sendRemoteError(res, e); }
 });

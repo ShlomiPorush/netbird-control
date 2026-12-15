@@ -39,7 +39,7 @@ const { encodeInstruction, GuacParser, normConfig } = ra._internal;
 
 const viewer = { user_id: 'u1', email: 'dana.levi@example.test', signInName: 'dana', name: 'Dana', oid: 'oid-1', authEnabled: true };
 const outsider = { ...viewer, user_id: 'u2' };
-const rdp = { protocol: 'rdp', address: '10.0.0.5', port: 3389, width: 1500, height: 800, dpi: 144 };
+const rdp = { protocol: 'rdp', address: '10.0.0.5', port: 3389, width: 1500, height: 800, dpi: 144, fixedScreen: true };
 const ssh = { protocol: 'ssh', address: '10.0.0.5', port: 22 };
 const base = { server: '10.0.0.5', previous: '', screen: { width: 1920, height: 1080 }, userName: 'signedIn', customUserName: '', domain: 'CORP' };
 const refused = (body, code = 'INVALID_SETTINGS') => assert.rejects(ra.saveConnection(body), (e) => e.code === code, JSON.stringify(body));
@@ -63,6 +63,14 @@ test('settings for a server are saved, renamed and deleted alone, without a NetB
     assert.deepEqual(netbirdWrites, []);
 });
 
+test('an edit of settings that another admin deleted or moved does not bring them back', async () => {
+    await ra.saveConnection(base);
+    await ra.saveConnection({ ...base, previous: base.server, server: '10.0.0.6' });
+    await refused({ ...base, previous: base.server }, 'CONNECTION_GONE');
+    await refused({ ...base, previous: base.server, server: '10.0.0.7' }, 'CONNECTION_GONE');
+    assert.deepEqual(Object.keys(JSON.parse(settings.remote_access_config).connections), ['10.0.0.6']);
+});
+
 test('saving the other Remote Access settings keeps the servers', async () => {
     await ra.saveConnection(base);
     await ra.setRemoteAccessConfig({ idleTimeoutMin: 50 }).catch(() => { });
@@ -73,7 +81,7 @@ test('saving the other Remote Access settings keeps the servers', async () => {
 
 test('wrong values are refused on save and dropped from an imported file', async () => {
     await refused({ ...base, server: 'not an address' }, 'INVALID_ADDRESS');
-    for (const screen of [{ width: 100, height: 1080 }, { width: 1921, height: 1080 }, { width: 1920 }, { width: 9000, height: 1080 }]) await refused({ ...base, screen });
+    for (const screen of [{ width: 100, height: 1080 }, { width: 1366, height: 768 }, { width: 1920, height: 1081 }, { width: 1920 }, { width: 9000, height: 1080 }]) await refused({ ...base, screen });
     await refused({ ...base, userName: 'other' });
     await refused({ ...base, userName: 'custom', customUserName: ' ' });
     await refused({ ...base, domain: 'x'.repeat(257) });
@@ -128,10 +136,11 @@ test('without a fixed screen the remote follows the window', async () => {
     assert.equal(args['resize-method'], 'display-update');
 });
 
-test('a phone, SSH and a server without settings keep the size of the device', async () => {
+test('a phone, a tab from an older version, SSH and a server without settings keep the size of the device', async () => {
     await ra.saveConnection(base);
-    assert.equal((await ra.createSession(viewer, { ...rdp, phone: true }, '')).fixedScreen, false);
-    assert.equal((await ra.createSession(viewer, { ...ssh, username: 'dana' }, '')).fixedScreen, false);
+    assert.equal((await ra.createSession(viewer, { ...rdp, fixedScreen: false }, '')).fixedScreen, false);
+    assert.equal((await ra.createSession(viewer, { ...rdp, fixedScreen: undefined }, '')).fixedScreen, false);
+    assert.equal((await ra.createSession(viewer, { ...ssh, username: 'dana', fixedScreen: true }, '')).fixedScreen, false);
     await ra.deleteConnection('10.0.0.5');
     const plain = await ra.createSession(viewer, rdp, '');
     assert.equal(plain.fixedScreen, false);

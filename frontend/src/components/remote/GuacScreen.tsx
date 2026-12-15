@@ -126,11 +126,6 @@ function clipboardAutoRead(): Promise<boolean> {
   return canAutoRead;
 }
 
-/**
- * One remote session: the official Guacamole client over the app's tunnel
- * (/api/remote-access/tunnel?token=…), drawn into the parent's box. The keyboard and the clipboard
- * sync follow `active` - only the visible session gets keys and clipboard text.
- */
 export function GuacScreen({ sessionId, token, attachment, protocol, fixedScreen = false, pointer, active, clipboard, fontSize, onFontSize, onEvent, onRemoteClipboard, onLatchChange, onTouchTap, apiRef }: {
   sessionId: string;
   token: string;
@@ -482,8 +477,6 @@ export function GuacScreen({ sessionId, token, attachment, protocol, fixedScreen
       const refit = () => {
         window.clearTimeout(resizeTimer);
         resizeTimer = window.setTimeout(() => {
-          // Only a real change, and only once connected (before that the tunnel drops it): an
-          // unchanged size still makes the remote redraw the whole screen.
           if (!fixedScreen && connected && host.clientWidth && host.clientHeight) {
             const s = remoteScreen(protocol, { width: host.clientWidth, height: host.clientHeight }, scaling);
             const key = `${s.width}x${s.height}`;

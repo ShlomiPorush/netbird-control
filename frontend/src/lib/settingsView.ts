@@ -350,9 +350,8 @@ export function connectionDraft(server = '', c?: ConnectionSettings): Connection
   };
 }
 
-const evenInRange = (value: string, r: { min: number; max: number }) => inRange(value, r) && Number(value) % 2 === 0;
-export const validWidth = (value: string) => evenInRange(value, FIXED_WIDTH);
-export const validHeight = (value: string) => evenInRange(value, FIXED_HEIGHT);
+export const validWidth = (value: string) => inRange(value, FIXED_WIDTH) && Number(value) % 4 === 0;
+export const validHeight = (value: string) => inRange(value, FIXED_HEIGHT) && Number(value) % 2 === 0;
 
 export function connectionValid(d: ConnectionDraft): boolean {
   return !!d.server.trim() && (d.size !== 'custom' || (validWidth(d.width) && validHeight(d.height)))
