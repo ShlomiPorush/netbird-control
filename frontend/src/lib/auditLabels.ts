@@ -109,6 +109,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   'automation.repair': 'Repaired an automation',
   'automation.forget': 'Reset an automation’s managed resources',
   'settings.security': 'Updated security settings',
+  'settings.remote_connection': 'Saved the Remote Access settings of a server',
+  'settings.remote_connection_delete': 'Deleted the Remote Access settings of a server',
   'settings.invite_defaults': 'Updated the default invitation groups',
   'user.invite': 'Invited a user',
   'user.invite.resend': 'Re-sent a user invitation',

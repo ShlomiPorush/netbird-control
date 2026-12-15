@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api';
 import { AlertCircle, Camera, ChevronDown, ClipboardPaste, Command, Expand, FolderOpen, Globe, Hand, Keyboard, Loader2, Lock, Maximize2, Minus, MonitorPlay, MoreHorizontal, MousePointer2, Pin, PinOff, Plus, Power, Smartphone, Terminal, Unplug, X, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useScrollLock } from '@/lib/useScrollLock';
-import { apiText, remoteApi, GUAC, PORTAL_MESSAGE_CODES, type GuacStatus, type RemoteProtocol, type WebSessionInfo } from '@/lib/remoteAccess';
+import { apiText, remoteApi, GUAC, PORTAL_MESSAGE_CODES, type GuacStatus, type RemoteProtocol, type SignIn, type WebSessionInfo } from '@/lib/remoteAccess';
 import Button from '@nb/components/Button';
 import { Input } from '@nb/components/Input';
 import { Textarea } from '@nb/components/Textarea';
@@ -32,8 +32,8 @@ export interface SessionEntry {
   dwell: number;
   /** Where the session goes: a failed sign-in is tried again there, in the same tab. */
   target: { address: string; port: number };
-  /** SSH: the user name typed on the Remote Access page. */
-  user?: string;
+  signIn?: SignIn;
+  fixedScreen?: boolean;
   /** Opened from a launch link: the first attempt signs in with credentials the server sent. */
   serverCredentials?: boolean;
 }
@@ -91,7 +91,7 @@ const KEYBOARD_MIN_HEIGHT = 150;
 /** The size a new session asks for: the session box in device pixels, and the screen's DPI. The
  * session always has the whole window: the bar floats over it, also when pinned. */
 export function sessionScreenSize(protocol: RemoteProtocol) {
-  return remoteScreen(protocol, { width: window.innerWidth, height: window.innerHeight });
+  return { ...remoteScreen(protocol, { width: window.innerWidth, height: window.innerHeight }), ...(protocol === 'rdp' && isPhone() ? { phone: true } : {}) };
 }
 
 export function launchScreenSize() {
@@ -680,7 +680,7 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
 }) {
   const ssh = entry.protocol === 'ssh';
   const web = entry.protocol === 'web';
-  const [conn, setConn] = useState<{ sessionId: string; token: string; attachment?: string }>({ sessionId: entry.sessionId, token: entry.token, attachment: entry.attachment });
+  const [conn, setConn] = useState<{ sessionId: string; token: string; attachment?: string; fixedScreen?: boolean }>({ sessionId: entry.sessionId, token: entry.token, attachment: entry.attachment, fixedScreen: entry.fixedScreen });
   const connRef = useRef(conn);
   connRef.current = conn;
   const [webEnd, setWebEnd] = useState<WebEnd | null>(null);
@@ -706,7 +706,7 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
   const sentCreds = useRef(!!entry.serverCredentials);
   // RDP: what guacd asked for, and the user name and domain to keep for a retry.
   const askedFor = useRef<string[]>([]);
-  const kept = useRef<Record<string, string>>({ username: entry.user || '' });
+  const kept = useRef<Record<string, string>>({ ...entry.signIn });
   // RDP: what was typed in the retry form, sent when the new session asks for it. Cleared on
   // every way the attempt ends.
   const pending = useRef<Record<string, string> | null>(null);
@@ -896,7 +896,7 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
       setFailure(null);
       setEnded('');
       setPhase('connecting');
-      setConn({ sessionId: s.sessionId, token: s.token });
+      setConn({ sessionId: s.sessionId, token: s.token, fixedScreen: s.fixedScreen });
     } catch (err) {
       // No session was opened (network, limit, access): the form stays, with the reason, so the
       // user can try again or cancel. The password is typed again.
@@ -1038,7 +1038,7 @@ function SessionPane({ entry, active, pointer, onLatchChange, onTouchTap, apiRef
 
   return (
     <>
-      <GuacScreen sessionId={conn.sessionId} token={conn.token} attachment={conn.attachment} protocol={entry.protocol} pointer={pointer} active={active && !overlay} clipboard={entry.clipboard}
+      <GuacScreen sessionId={conn.sessionId} token={conn.token} attachment={conn.attachment} protocol={entry.protocol} fixedScreen={conn.fixedScreen} pointer={pointer} active={active && !overlay} clipboard={entry.clipboard}
         onLatchChange={onLatchChange} onTouchTap={onTouchTap}
         fontSize={fontSize} onFontSize={ssh ? onFontSize : undefined}
         onEvent={onEvent} onRemoteClipboard={onRemoteClipboard} apiRef={apiRef} />

@@ -131,11 +131,12 @@ function clipboardAutoRead(): Promise<boolean> {
  * (/api/remote-access/tunnel?token=…), drawn into the parent's box. The keyboard and the clipboard
  * sync follow `active` - only the visible session gets keys and clipboard text.
  */
-export function GuacScreen({ sessionId, token, attachment, protocol, pointer, active, clipboard, fontSize, onFontSize, onEvent, onRemoteClipboard, onLatchChange, onTouchTap, apiRef }: {
+export function GuacScreen({ sessionId, token, attachment, protocol, fixedScreen = false, pointer, active, clipboard, fontSize, onFontSize, onEvent, onRemoteClipboard, onLatchChange, onTouchTap, apiRef }: {
   sessionId: string;
   token: string;
   attachment?: string;
   protocol: RemoteProtocol;
+  fixedScreen?: boolean;
   pointer: PointerMode;
   active: boolean;
   clipboard: boolean;
@@ -444,11 +445,11 @@ export function GuacScreen({ sessionId, token, attachment, protocol, pointer, ac
         if (!dw || !dh) return 0;
         if (touchDesktop) {
           const w = window.innerWidth, h = window.innerHeight;
-          const sharpest = isPhone() ? Infinity : w / deviceSize(w, h, scaling, limit).width;
+          const sharpest = fixedScreen || isPhone() ? Infinity : w / deviceSize(w, h, scaling, limit).width;
           return Math.min(w / dw, h / dh, sharpest);
         }
         const w = host.clientWidth, h = host.clientHeight;
-        return w && h ? Math.min(w / dw, h / dh, w / deviceSize(w, h, scaling, limit).width) : 0;
+        return w && h ? Math.min(w / dw, h / dh, fixedScreen ? Infinity : w / deviceSize(w, h, scaling, limit).width) : 0;
       };
       const zoomLimit = (fitted: number) => Math.max(1, MAX_ZOOM_SCALE / fitted);
       const followCursor = () => {
@@ -483,7 +484,7 @@ export function GuacScreen({ sessionId, token, attachment, protocol, pointer, ac
         resizeTimer = window.setTimeout(() => {
           // Only a real change, and only once connected (before that the tunnel drops it): an
           // unchanged size still makes the remote redraw the whole screen.
-          if (connected && host.clientWidth && host.clientHeight) {
+          if (!fixedScreen && connected && host.clientWidth && host.clientHeight) {
             const s = remoteScreen(protocol, { width: host.clientWidth, height: host.clientHeight }, scaling);
             const key = `${s.width}x${s.height}`;
             if (key !== sentSize) { sentSize = key; c.sendSize(s.width, s.height); }
@@ -530,7 +531,7 @@ export function GuacScreen({ sessionId, token, attachment, protocol, pointer, ac
       hooks.current = null;
       if (host) host.replaceChildren();
     };
-  }, [sessionId, token, attachment, apiRef]);
+  }, [sessionId, token, attachment, fixedScreen, apiRef]);
 
   // Coming to the front: fit the screen and offer the local clipboard. Going to the back: let go
   // of every held key.

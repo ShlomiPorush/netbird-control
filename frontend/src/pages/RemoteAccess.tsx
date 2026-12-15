@@ -102,6 +102,7 @@ export default function RemoteAccess() {
 
   // SSH credentials (asked after the checks pass, sent with the session request).
   const [sshUser, setSshUser] = useState('');
+  const sshUserTarget = useRef('');
   const [sshPass, setSshPass] = useState('');
   const [sshKey, setSshKey] = useState('');
   const [sshPassphrase, setSshPassphrase] = useState('');
@@ -200,7 +201,7 @@ export default function RemoteAccess() {
           title: sessionTitle(s, s.port) || `${s.address}:${s.port}`,
           clipboard: ready.clipboard,
           steps: handoffSteps(),
-          dwell: pickDwell(), target: { address: s.address || '', port: s.port }, serverCredentials: true,
+          dwell: pickDwell(), target: { address: s.address || '', port: s.port }, serverCredentials: true, signIn: s.signIn, fixedScreen: s.fixedScreen,
         });
       } catch (err) {
         // 401: refused before the link was looked at; after the sign-in the page loads it again.
@@ -387,7 +388,13 @@ export default function RemoteAccess() {
       setStep('path', 'pass', path.detail);
       checked.current.path = path.detail;
       if (checkOnly) { setPhase('checked'); return; }
-      if (protocol === 'ssh') { setPhase('ssh-creds'); return; }
+      if (protocol === 'ssh') {
+        const key = targetKey(target, targetPort);
+        if (r.signIn?.username && sshUserTarget.current !== key) setSshUser(r.signIn.username);
+        sshUserTarget.current = key;
+        setPhase('ssh-creds');
+        return;
+      }
       await openSession();
     } catch (err) {
       if (attempt.current !== mine) return;
@@ -418,7 +425,7 @@ export default function RemoteAccess() {
         sessionId: s.sessionId, token: s.token, attachment: s.attachment, protocol,
         title: web ? WEB_TITLE : sessionTitle(s, targetRef.current.port) || c.label || `${targetRef.current.address}:${targetRef.current.port}`,
         clipboard: !!info.data?.clipboard, steps: handoff, dwell,
-        target: { ...targetRef.current }, user: creds?.username,
+        target: { ...targetRef.current }, signIn: creds ? { username: creds.username } : s.signIn, fixedScreen: s.fixedScreen,
       });
       reset();
     } catch (err) {
@@ -615,9 +622,9 @@ export default function RemoteAccess() {
               <FlowHeader icon={<Lock size={19} />} title="Sign In To The Server" />
               <p className="-mt-1 text-[0.82rem] text-nb-gray-500 dark:text-nb-gray-400">Your password or key goes to the server only and is never stored.</p>
             </div>
-            <FlowField label="User Name"><Input value={sshUser} onChange={(e) => setSshUser(e.target.value)} autoComplete="username" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} autoFocus required /></FlowField>
+            <FlowField label="User Name"><Input value={sshUser} onChange={(e) => setSshUser(e.target.value)} autoComplete="username" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} autoFocus={!sshUser} required /></FlowField>
             <FlowField label="Password" hint="Leave empty to use a private key, or to type the password in the terminal.">
-              <Input type="password" showPasswordToggle value={sshPass} onChange={(e) => setSshPass(e.target.value)} autoComplete="current-password" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} />
+              <Input type="password" showPasswordToggle value={sshPass} onChange={(e) => setSshPass(e.target.value)} autoFocus={!!sshUser} autoComplete="current-password" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} />
             </FlowField>
             <FlowField label="Private Key (Optional)"><Textarea value={sshKey} onChange={(e) => setSshKey(e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" rows={3} className={FLOW_TEXTAREA} /></FlowField>
             {sshKey.trim() && <FlowField label="Key Passphrase (Optional)"><Input type="password" showPasswordToggle value={sshPassphrase} onChange={(e) => setSshPassphrase(e.target.value)} autoComplete="off" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} /></FlowField>}

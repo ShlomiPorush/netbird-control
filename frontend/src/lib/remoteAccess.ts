@@ -89,9 +89,12 @@ export type ServiceState = 'up' | 'down' | 'unknown';
 /** The service status line; namesGateway only when that gateway is set up. */
 export interface RemoteHealth { netbird: ServiceState; gateway: ServiceState; namesGateway?: ServiceState; browserGateway?: ServiceState }
 
+export interface SignIn { username?: string; domain?: string }
+
 export interface RemoteCheck {
   steps: RemoteStep[];
   ok?: boolean;
+  signIn?: SignIn;
   target?: {
     protocol: TargetProtocol; address: string; port: number;
     /** The host name the user typed (normalized), when they typed one. */
@@ -112,6 +115,17 @@ export interface RemoteSession {
   address?: string;
   name?: string;
   gateway?: 'ip' | 'names';
+  signIn?: SignIn;
+  fixedScreen?: boolean;
+}
+
+export type UserNameMode = 'ask' | 'signedIn' | 'custom';
+
+export interface ConnectionSettings {
+  screen: { width: number; height: number } | null;
+  userName: UserNameMode;
+  customUserName: string;
+  domain: string;
 }
 
 export interface RdpDisplay {
@@ -146,6 +160,7 @@ export interface RemoteAccessConfig {
   holdHours: number;
   clipboard: boolean;
   sshHostKeys: Record<string, string>;
+  connections: Record<string, ConnectionSettings>;
   rdp: RdpDisplay;
   ssh: SshTerminal;
   /** What guacd accepts, for the settings form. */
@@ -266,6 +281,8 @@ export const remoteApi = {
     api.post<RemoteSession>(`/api/remote-access/sessions/${encodeURIComponent(id)}/resume`, body),
   config: () => api.get<RemoteAccessConfig>('/api/remote-access/config'),
   saveConfig: (cfg: Omit<Partial<RemoteAccessConfig>, 'createResources'> & { createResources?: Partial<Pick<CreateResourcesConfig, 'enabled' | 'profileId' | 'max'>> }) => api.put<{ config: RemoteAccessConfig; sync: { removed: number } | null }>('/api/remote-access/config', cfg),
+  saveConnection: (body: ConnectionSettings & { server: string; previous: string }) => api.put<SavedConnections>('/api/remote-access/connections', body),
+  deleteConnection: (server: string) => api.del<SavedConnections>(`/api/remote-access/connections/${encodeURIComponent(server)}`),
   status: () => api.get<RemoteAccessStatus>('/api/remote-access/status'),
   createdResources: () => api.get<CreatedResources>('/api/remote-access/created-resources'),
   releaseNetwork: () => api.del<Pick<LaunchNetworkResult, 'config'>>('/api/remote-access/create-resources/network'),
@@ -279,6 +296,8 @@ export const remoteApi = {
   startUpload: (id: string, body: { name: string; size: number }) => api.post<{ id: string; received: number }>(`${webFilesBase(id)}/uploads`, body),
   cancelUpload: (id: string, uploadId: string) => api.del<{ ok: boolean }>(`${webFilesBase(id)}/uploads/${encodeURIComponent(uploadId)}`),
 };
+
+export interface SavedConnections { server: string; connections: Record<string, ConnectionSettings> }
 
 const webFilesBase = (id: string) => `/api/remote-access/sessions/${encodeURIComponent(id)}`;
 export const browserFileUrl = (id: string, name: string) => `${webFilesBase(id)}/files/${encodeURIComponent(name)}`;

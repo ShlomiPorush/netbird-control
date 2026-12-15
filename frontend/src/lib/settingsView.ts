@@ -2,7 +2,7 @@ import type {
   AppConfig, ApproverConfigInput, ApproverDelegate, EdrAutoBypassRule, EdrBypassOs, FeaturePermsConfig, FeaturePermUser,
   InternalBackupRestoreResult, NetbirdNbSettings, SmtpConfigInput, TelegramApprover, TelegramCategory, TelegramInput,
 } from './types';
-import type { ApiKey, BrowserStatus, CreatedResource, CreateResourcesConfig, RemoteAccessConfig } from './remoteAccess';
+import type { ApiKey, BrowserStatus, ConnectionSettings, CreatedResource, CreateResourcesConfig, RemoteAccessConfig, UserNameMode } from './remoteAccess';
 
 export type SettingsSection =
   | 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'approver' | 'permissions'
@@ -325,6 +325,49 @@ export function remoteSavePayload(form: RemoteAccessConfig, keys: { address: str
     ...(crChanged(cr, savedCr) ? { createResources: { enabled: cr.enabled, profileId: Number(cr.profileId) || 0, max: Number(cr.max) } } : {}),
   };
 }
+
+export const SCREEN_SIZES = ['1280x720', '1280x1024', '1600x900', '1920x1080', '1920x1200', '2560x1440', '3840x2160'];
+const FIXED_WIDTH = { min: 640, max: 7680 };
+const FIXED_HEIGHT = { min: 480, max: 4320 };
+
+export interface ConnectionDraft {
+  previous: string;
+  server: string;
+  size: string;
+  width: string;
+  height: string;
+  userName: UserNameMode;
+  customUserName: string;
+  domain: string;
+}
+
+export function connectionDraft(server = '', c?: ConnectionSettings): ConnectionDraft {
+  const size = c?.screen ? `${c.screen.width}x${c.screen.height}` : 'auto';
+  return {
+    previous: server, server, size: size === 'auto' || SCREEN_SIZES.includes(size) ? size : 'custom',
+    width: c?.screen ? String(c.screen.width) : '', height: c?.screen ? String(c.screen.height) : '',
+    userName: c?.userName ?? 'ask', customUserName: c?.customUserName ?? '', domain: c?.domain ?? '',
+  };
+}
+
+const evenInRange = (value: string, r: { min: number; max: number }) => inRange(value, r) && Number(value) % 2 === 0;
+export const validWidth = (value: string) => evenInRange(value, FIXED_WIDTH);
+export const validHeight = (value: string) => evenInRange(value, FIXED_HEIGHT);
+
+export function connectionValid(d: ConnectionDraft): boolean {
+  return !!d.server.trim() && (d.size !== 'custom' || (validWidth(d.width) && validHeight(d.height)))
+    && (d.userName !== 'custom' || !!d.customUserName.trim());
+}
+
+export function connectionPayload(d: ConnectionDraft) {
+  const [width, height] = (d.size === 'custom' ? [d.width, d.height] : d.size.split('x')).map(Number);
+  return {
+    previous: d.previous, server: d.server.trim(), screen: d.size === 'auto' ? null : { width, height },
+    userName: d.userName, customUserName: d.userName === 'custom' ? d.customUserName.trim() : '', domain: d.domain.trim(),
+  };
+}
+
+export const screenText = (screen: ConnectionSettings['screen']) => (screen ? `${screen.width} × ${screen.height}` : 'Automatic');
 
 export function remoteSavedText(removed: number | undefined): string {
   return removed ? `Saved. NetBird updated: ${removed} server(s) taken off the gateways.` : 'Saved.';
