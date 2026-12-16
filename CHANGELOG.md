@@ -10,6 +10,12 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Fixed
+- **System Health reads NetBird Cloud status again when nothing is wrong.** status.netbird.io leaves
+  the incidents list out of its answer when no incident is open, and the page showed Status Unknown.
+  Such an answer now reads as no open incidents. An answer without the list while the page reports a
+  problem still reads as unknown, so it never sends a false "resolved" alert.
+
 ---
 
 ## [1.15.0] - 2026-12-15
