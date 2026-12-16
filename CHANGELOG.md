@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.15.1] - 2026-12-16
+
 ### Fixed
 - **System Health reads NetBird Cloud status again when nothing is wrong.** status.netbird.io leaves
   the incidents list out of its answer when no incident is open, and the page showed Status Unknown.
