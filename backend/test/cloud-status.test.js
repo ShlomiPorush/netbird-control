@@ -68,6 +68,19 @@ test('an answer the parser cannot read in full is refused, never read as fewer i
     assert.throws(() => parseSummary(summaryBody({ incidents: [incident(['ok-1'], 'Array id')] })));
 });
 
+test('a calm page that leaves out the incidents list reads as no open incidents', () => {
+    const { incidents, ...calm } = summaryBody();
+    assert.deepEqual(parseSummary(calm).incidents, []);
+    assert.deepEqual(parseSummary({ ...calm, status: { indicator: 'maintenance' } }).incidents, []);
+});
+
+test('a troubled page that leaves out the incidents list is refused, never read as all incidents resolved', () => {
+    const { incidents, ...noList } = summaryBody();
+    for (const indicator of ['minor', 'major', 'critical', 'on_fire', undefined]) {
+        assert.throws(() => parseSummary({ ...noList, status: { indicator } }));
+    }
+});
+
 test('an unknown overall state reads as unknown, and an incident without a name keeps its place', () => {
     const body = summaryBody({ incidents: [incident('i1', '')] });
     body.status.indicator = 'on_fire';
