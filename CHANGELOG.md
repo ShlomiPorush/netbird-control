@@ -10,6 +10,19 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Column settings in the NetBird tables.** Peers, Users, Groups, Policies, Networks, network
+  resources, routing peers, posture checks and MSP tenants have a column settings button that shows, hides
+  and reorders columns. Each table keeps its own choice, and Reset brings back the default columns.
+  The rows per page menu stays as it was.
+- **Newer systems in the OS posture check.** The operating system check offers iOS 26 and 27,
+  macOS Tahoe 26 and Golden Gate 27, and Android 17.
+
+### Changed
+- **Table columns fit their content.** Columns take the width their content needs, and long names
+  are shortened to the column. A group cell shows the groups that fit, then "+N", or "N Groups" when
+  none fit. On phones, a list of several groups shows as "N Groups".
+
 ---
 
 ## [1.15.1] - 2026-12-16
