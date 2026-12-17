@@ -10,7 +10,6 @@ import type { Resource } from "@/lib/types";
 type Props = {
   resource: Resource;
   onEdit?: () => void;
-  fluid?: boolean;
 };
 
 export function ResourceTypeIcon({ type }: { type?: string }) {
@@ -22,13 +21,11 @@ export function ResourceTypeIcon({ type }: { type?: string }) {
 export default function ResourceNameCell({
   resource,
   onEdit,
-  fluid = false,
 }: Readonly<Props>) {
   return (
     <button
       className={cn(
         "flex gap-4 items-center group text-left",
-        fluid && "min-w-0 max-w-full",
         !onEdit && "cursor-default",
       )}
       onClick={(e) => {
@@ -49,7 +46,6 @@ export default function ResourceNameCell({
       <div
         className={cn(
           "flex flex-col gap-0 text-nb-gray-300 dark:text-neutral-300  font-light truncate",
-          fluid && "min-w-0",
           onEdit &&
             "group-hover:text-nb-gray-100 dark:group-hover:text-neutral-100",
         )}
@@ -57,12 +53,10 @@ export default function ResourceNameCell({
         <TextWithTooltip
           text={resource.name || resource.id}
           maxChars={25}
-          fluid={fluid}
           className={"font-normal"}
         />
         <DescriptionWithTooltip
           maxChars={25}
-          fluid={fluid}
           className={cn("font-normal")}
           text={resource.description}
         />

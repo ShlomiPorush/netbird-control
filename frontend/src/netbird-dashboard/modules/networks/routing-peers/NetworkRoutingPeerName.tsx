@@ -1,6 +1,7 @@
 // Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import GroupBadge from "@nb/components/ui/GroupBadge";
 import PeerCountBadge from "@nb/components/ui/PeerCountBadge";
+import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { cn } from "@nb/utils/helpers";
 import { ArrowRightIcon } from "lucide-react";
 import type { Group } from "@nb/interfaces/Group";
@@ -50,8 +51,13 @@ export const NetworkRoutingPeerName = ({
 
   if (router.peer) {
     return (
-      <div className={"py-2 px-3 text-sm text-nb-gray-300 dark:text-neutral-300"}>
-        {router.peer}
+      <div
+        className={cn(
+          "flex py-2 px-3 text-sm text-nb-gray-300 dark:text-neutral-300",
+          fluid && "min-w-0 max-w-full",
+        )}
+      >
+        <TextWithTooltip text={router.peer} fluid={fluid} />
       </div>
     );
   }

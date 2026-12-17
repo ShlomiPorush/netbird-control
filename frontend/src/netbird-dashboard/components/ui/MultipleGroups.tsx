@@ -227,12 +227,12 @@ export default function MultipleGroups({
   const card = (
     <>
       {fits ? (
-        <Trigger {...triggerEvents}>
-          <div
-            className={cn("inline-flex items-center gap-1 z-0", className)}
-            data-testid={"multiple-groups"}
-            onClick={onClick}
-          >
+        <div
+          className={cn("inline-flex items-center gap-1 z-0", className)}
+          data-testid={"multiple-groups"}
+          onClick={onClick}
+        >
+          <Trigger {...triggerEvents}>
             {outsideCell && orderedGroups.length > 1 ? (
               <Badge
                 variant={"gray-ghost"}
@@ -244,9 +244,9 @@ export default function MultipleGroups({
             ) : (
               <div className={"inline-flex items-center gap-2"}>{badges}</div>
             )}
-            {trailing}
-          </div>
-        </Trigger>
+          </Trigger>
+          {trailing}
+        </div>
       ) : (
         <div
           ref={rootRef}
@@ -262,14 +262,14 @@ export default function MultipleGroups({
             </Badge>
             {trailing}
           </div>
-          <Trigger asChild={true} {...triggerEvents}>
-            <div
-              className={
-                "absolute left-0 inset-y-0 w-max inline-flex items-center gap-1"
-              }
-              data-testid={"multiple-groups"}
-              onClick={onClick}
-            >
+          <div
+            className={
+              "absolute left-0 inset-y-0 w-max inline-flex items-center gap-1"
+            }
+            data-testid={"multiple-groups"}
+            onClick={onClick}
+          >
+            <Trigger asChild={true} {...triggerEvents}>
               <div className={"inline-flex items-center gap-2"}>
                 <div
                   className={cn(
@@ -323,25 +323,25 @@ export default function MultipleGroups({
                   )
                 )}
               </div>
-              {trailing && (
-                <div ref={setTrailingBox} className={"inline-flex"}>
-                  {trailing}
-                </div>
-              )}
-              <span
-                ref={setOverflowBadge}
-                className={"absolute invisible"}
-                aria-hidden={true}
+            </Trigger>
+            {trailing && (
+              <div ref={setTrailingBox} className={"inline-flex"}>
+                {trailing}
+              </div>
+            )}
+            <span
+              ref={setOverflowBadge}
+              className={"absolute invisible"}
+              aria-hidden={true}
+            >
+              <Badge
+                variant={"gray-ghost"}
+                className={overflowBadgeClassName}
               >
-                <Badge
-                  variant={"gray-ghost"}
-                  className={overflowBadgeClassName}
-                >
-                  + {orderedGroups.length - 1}
-                </Badge>
-              </span>
-            </div>
-          </Trigger>
+                + {orderedGroups.length - 1}
+              </Badge>
+            </span>
+          </div>
         </div>
       )}
       {orderedGroups && orderedGroups.length > 0 && (
