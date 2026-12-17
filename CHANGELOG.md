@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.16.0] - 2026-12-17
+
 ### Added
 - **Column settings in the NetBird tables.** Peers, Users, Groups, Policies, Networks, network
   resources, routing peers, posture checks and MSP tenants have a column settings button that shows, hides
