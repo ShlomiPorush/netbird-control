@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Badge from "@nb/components/Badge";
 import Button from "@nb/components/Button";
 import { Callout } from "@nb/components/Callout";
@@ -499,8 +499,6 @@ function SourcesCell({
     <MultipleGroups
       groups={ids.map((id) => ({ id, name: name(id) }))}
       disableRedirect={true}
-      countOnly={true}
-      countThreshold={2}
     />
   );
 }

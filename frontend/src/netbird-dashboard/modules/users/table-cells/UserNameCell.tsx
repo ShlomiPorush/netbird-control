@@ -1,16 +1,22 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromUser } from "@nb/utils/helpers";
 import { Ban, Clock, Cog } from "lucide-react";
+import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { userStatus } from "@/components/users/userRules";
 import type { NbUser } from "@/lib/types";
 
 type Props = {
   user: NbUser;
   isCurrent?: boolean;
+  fluid?: boolean;
 };
 
-export default function UserNameCell({ user, isCurrent }: Readonly<Props>) {
+export default function UserNameCell({
+  user,
+  isCurrent,
+  fluid = false,
+}: Readonly<Props>) {
   const status = userStatus(user).key;
 
   const getStatusIcon = () => {
@@ -36,7 +42,10 @@ export default function UserNameCell({ user, isCurrent }: Readonly<Props>) {
 
   return (
     <div
-      className={cn("flex gap-4 px-2 py-1 items-center min-w-0 max-w-[300px]")}
+      className={cn(
+        "flex gap-4 px-2 py-1 items-center min-w-0",
+        !fluid && "max-w-[300px]",
+      )}
       data-testid={"user-name-cell"}
     >
       <div
@@ -60,7 +69,11 @@ export default function UserNameCell({ user, isCurrent }: Readonly<Props>) {
       </div>
       <div className={"flex flex-col justify-center min-w-0"}>
         <span className={cn("text-base font-medium flex items-center gap-3 min-w-0")}>
-          <span className={"truncate"}>{user.name || user.email || user.id}</span>
+          {fluid ? (
+            <TextWithTooltip text={user.name || user.email || user.id} fluid={true} />
+          ) : (
+            <span className={"truncate"}>{user.name || user.email || user.id}</span>
+          )}
           {isCurrent && (
             <span
               className={
@@ -71,9 +84,19 @@ export default function UserNameCell({ user, isCurrent }: Readonly<Props>) {
             </span>
           )}
         </span>
-        {user.name && user.email && (
-          <span className={cn("text-sm text-nb-gray-400 truncate")}>{user.email}</span>
-        )}
+        {user.name &&
+          user.email &&
+          (fluid ? (
+            <TextWithTooltip
+              text={user.email}
+              className={"text-sm text-nb-gray-400"}
+              fluid={true}
+            />
+          ) : (
+            <span className={"text-sm text-nb-gray-400 truncate"}>
+              {user.email}
+            </span>
+          ))}
       </div>
     </div>
   );

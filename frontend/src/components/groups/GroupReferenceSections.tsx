@@ -157,7 +157,7 @@ function GroupList({ items, tab }: { items: PolicyGroupRef[]; tab: 'peers' | 're
   if (!items.length) return <span className="text-xs italic text-nb-gray-400">All</span>;
   return (
     <span onClick={stop}>
-      <MultipleGroups groups={items} redirectGroupTab={tab} countOnly />
+      <MultipleGroups groups={items} redirectGroupTab={tab} />
     </span>
   );
 }

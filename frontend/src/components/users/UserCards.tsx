@@ -57,7 +57,7 @@ function UserCard({ user }: { user: UserRow }) {
         <UserStatusCell user={user} />
         {user.group_badges.length > 0 && (
           <span onClick={stop}>
-            <MultipleGroups groups={user.group_badges} label="Auto-assigned Groups" countOnly />
+            <MultipleGroups groups={user.group_badges} label="Auto-assigned Groups" />
           </span>
         )}
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">

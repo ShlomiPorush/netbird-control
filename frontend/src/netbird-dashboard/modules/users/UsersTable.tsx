@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import InlineLink from "@nb/components/InlineLink";
 import SquareIcon from "@nb/components/SquareIcon";
@@ -70,8 +70,13 @@ export const UsersTableColumns: ColumnDef<UserRow>[] = [
     },
     accessorFn: (row) => row.name || row.email || "",
     sortingFn: "text",
+    meta: { minWidth: 260 },
     cell: ({ row }) => (
-      <UserNameCell user={row.original} isCurrent={row.original.is_current} />
+      <UserNameCell
+        user={row.original}
+        isCurrent={row.original.is_current}
+        fluid={true}
+      />
     ),
   },
   {
@@ -109,7 +114,6 @@ export const UsersTableColumns: ColumnDef<UserRow>[] = [
       <MultipleGroups
         groups={row.original.group_badges}
         label={"Auto-assigned Groups"}
-        countOnly={true}
       />
     ),
   },
@@ -135,6 +139,7 @@ export const UsersTableColumns: ColumnDef<UserRow>[] = [
     accessorKey: "id",
     header: "",
     sortingFn: "text",
+    meta: { fit: true },
     cell: ({ row }) => (
       <UserActionCell
         user={row.original}
@@ -185,7 +190,8 @@ export default function UsersTable({
   const rows = useMemo<UserRow[] | undefined>(() => {
     if (!users) return undefined;
     const groupById = new Map((groups ?? []).map((g) => [g.id, g]));
-    return users.map((user) => {
+    const stable = [...users].sort((a, b) => a.id.localeCompare(b.id));
+    return stable.map((user) => {
       const current = isViewerUser(user, viewer);
       return {
         ...user,
@@ -239,6 +245,8 @@ export default function UsersTable({
 
   return (
       <DataTable
+        id="users"
+        showColumnSettings
         key={tab}
         uniqueKey={tab}
         headingTarget={headingTarget}

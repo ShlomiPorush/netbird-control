@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import InlineLink from "@nb/components/InlineLink";
 import SquareIcon from "@nb/components/SquareIcon";
@@ -76,10 +76,12 @@ export const NetworkTableColumns = (
       <DataTableHeader column={column}>Network</DataTableHeader>
     ),
     sortingFn: "text",
+    meta: { minWidth: 220, className: "group/name-cell" },
     cell: ({ row }) => (
       <NetworkNameCell
         network={row.original}
         conflicts={actions.conflicts.get(row.original.id) || 0}
+        fluid={true}
       />
     ),
   },
@@ -254,6 +256,8 @@ export default function NetworksTable({
         network={editing ?? undefined}
       />
       <DataTable
+        id="networks"
+        showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
         keepFiltersInLocalStorage={false}

@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import InlineLink from "@nb/components/InlineLink";
 import SquareIcon from "@nb/components/SquareIcon";
@@ -416,6 +416,8 @@ export default function AccessControlTable({
         />
       )}
       <DataTable
+        id="access-control"
+        showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
         inset={false}

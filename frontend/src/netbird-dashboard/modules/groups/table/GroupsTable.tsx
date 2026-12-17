@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import { Checkbox } from "@nb/components/Checkbox";
 import FullTooltip from "@nb/components/FullTooltip";
@@ -74,6 +74,7 @@ const searchFilter: FilterFn<NbGroup> = (row, _columnId, value) => {
 
 const countColumns: ColumnDef<NbGroup>[] = GROUP_TABS.map((tab) => ({
   accessorKey: tab.countKey,
+  meta: { label: COUNT_TOOLTIPS[tab.key] },
   header: ({ column }) => {
     return (
       <DataTableHeader
@@ -109,6 +110,7 @@ export const GroupsTableColumns = (
 ): ColumnDef<NbGroup>[] => [
   {
     id: "select",
+    meta: { fit: true },
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
@@ -154,6 +156,7 @@ export const GroupsTableColumns = (
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
+    meta: { minWidth: 240 },
     cell: ({ row }) => {
       const in_use = !!row.getValue("in_use");
       return (
@@ -182,6 +185,7 @@ export const GroupsTableColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) => (
       <GroupsActionCell group={row.original} canDelete={canDelete} />
     ),
@@ -273,6 +277,8 @@ export default function GroupsTable({
 
   return (
     <DataTable
+      id="groups"
+      showColumnSettings
       headingTarget={headingTarget}
       rowSelection={selectedRows}
       setRowSelection={setSelectedRows}
