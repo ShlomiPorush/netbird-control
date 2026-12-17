@@ -31,15 +31,12 @@ export const ResourceGroupCell = ({ resource, canOpenGroup, onEdit }: Props) => 
       }}
     >
       {groups.length ? (
-        <>
-          <MultipleGroups
-            groups={groups}
-            redirectGroupTab={"resources"}
-            disableRedirect={!canOpenGroup}
-            countOnly={true}
-          />
-          {onEdit && <TransparentEditIconButton />}
-        </>
+        <MultipleGroups
+          groups={groups}
+          redirectGroupTab={"resources"}
+          disableRedirect={!canOpenGroup}
+          trailing={onEdit && <TransparentEditIconButton />}
+        />
       ) : (
         <Badge variant={"gray"} useHover={true}>
           <IconCirclePlus size={14} />

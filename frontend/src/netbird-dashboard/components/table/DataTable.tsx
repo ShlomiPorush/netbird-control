@@ -239,6 +239,9 @@ interface DataTableProps<TData, TValue> {
   mobileRows?: (table: TanStackTable<TData>) => React.ReactNode;
 }
 
+export const stopRowClick = (event: React.SyntheticEvent) =>
+  event.stopPropagation();
+
 export function DataTable<TData, TValue>({
   columns,
   data,

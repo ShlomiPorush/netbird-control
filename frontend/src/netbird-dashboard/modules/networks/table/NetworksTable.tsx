@@ -76,10 +76,12 @@ export const NetworkTableColumns = (
       <DataTableHeader column={column}>Network</DataTableHeader>
     ),
     sortingFn: "text",
+    meta: { minWidth: 220, className: "group/name-cell" },
     cell: ({ row }) => (
       <NetworkNameCell
         network={row.original}
         conflicts={actions.conflicts.get(row.original.id) || 0}
+        fluid={true}
       />
     ),
   },

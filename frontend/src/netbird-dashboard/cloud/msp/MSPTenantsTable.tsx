@@ -71,6 +71,7 @@ const tenantsTableColumns = (
     header: ({ column }) => (
       <DataTableHeader column={column}>Tenant</DataTableHeader>
     ),
+    meta: { minWidth: 240 },
     cell: ({ row }) => <TenantNameCell tenant={row.original} />,
   },
   {
@@ -175,6 +176,7 @@ const tenantsTableColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) => <TenantActionCell tenant={row.original} />,
   },
 ];

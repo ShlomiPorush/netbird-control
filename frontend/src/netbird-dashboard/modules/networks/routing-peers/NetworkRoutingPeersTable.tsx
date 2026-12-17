@@ -76,13 +76,19 @@ const routerColumns = (
       return <DataTableHeader column={column}>Peer</DataTableHeader>;
     },
     sortingFn: "text",
+    meta: { minWidth: 280, className: "group/name-cell" },
     cell: ({ row }) => (
-      <NetworkRoutingPeerName router={row.original} lookups={actions.lookups} />
+      <NetworkRoutingPeerName
+        router={row.original}
+        lookups={actions.lookups}
+        fluid={true}
+      />
     ),
   },
   {
     id: ENABLED_COLUMN_ID,
     accessorFn: (router) => router.enabled !== false,
+    meta: { fit: true },
     header: ({ column }) => {
       return <DataTableHeader column={column}>Active</DataTableHeader>;
     },
@@ -115,6 +121,7 @@ const routerColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) =>
       actions.onRemove && row.original.id ? (
         <RoutingPeersActionCell

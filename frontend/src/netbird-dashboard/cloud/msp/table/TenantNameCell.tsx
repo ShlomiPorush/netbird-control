@@ -1,4 +1,5 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
+import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromString } from "@nb/utils/helpers";
 import type { MspTenant } from "@/lib/types";
@@ -25,16 +26,16 @@ export const TenantNameCell = ({ tenant }: Props) => {
           "flex flex-col items-start justify-center text-xs pr-1 pl-1 relative mt-1 whitespace-nowrap min-w-0"
         }
       >
-        <span
-          className={
-            "text-[0.95rem] text-nb-gray-100 font-medium mb-0.5 max-w-full truncate"
-          }
-        >
-          {name}
-        </span>
-        <span className={"text-sm text-nb-gray-400 max-w-full truncate"}>
-          {tenant.domain}
-        </span>
+        <TextWithTooltip
+          text={name}
+          className={"text-[0.95rem] text-nb-gray-100 font-medium mb-0.5"}
+          fluid={true}
+        />
+        <TextWithTooltip
+          text={tenant.domain}
+          className={"text-sm text-nb-gray-400"}
+          fluid={true}
+        />
       </div>
     </div>
   );

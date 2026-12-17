@@ -43,10 +43,9 @@ export default function AccessControlDestinationsCell({
       <MultipleGroups
         groups={row.destinations}
         redirectGroupTab={"resources"}
-        countOnly
         linkSingleGroup
+        trailing={!hideEdit && <TransparentEditIconButton />}
       />
-      {!hideEdit && <TransparentEditIconButton />}
     </div>
   );
 }

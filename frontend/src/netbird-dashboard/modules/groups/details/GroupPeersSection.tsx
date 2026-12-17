@@ -51,6 +51,7 @@ const GroupPeersTableColumns = (
 ): ColumnDef<DetailPeer>[] => [
   {
     id: "select",
+    meta: { fit: true },
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
@@ -78,7 +79,7 @@ const GroupPeersTableColumns = (
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
-    meta: { minWidth: 200 },
+    meta: { minWidth: 200, className: "group/name-cell" },
     sortingFn: "text",
     cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
   },
@@ -144,6 +145,7 @@ const GroupPeersTableColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) => (
       <GroupDetailsRemoveCell
         disabled={removing}

@@ -67,8 +67,13 @@ const Columns = (
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
+    meta: { minWidth: 240 },
     cell: ({ row }) => (
-      <PostureCheckNameCell check={row.original} active={row.original.active} />
+      <PostureCheckNameCell
+        check={row.original}
+        active={row.original.active}
+        fluid={true}
+      />
     ),
   },
   {

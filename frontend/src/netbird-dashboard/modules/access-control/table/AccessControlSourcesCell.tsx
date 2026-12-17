@@ -24,10 +24,9 @@ export default function AccessControlSourcesCell({
       <MultipleGroups
         groups={row.sources}
         redirectGroupTab={"peers"}
-        countOnly
         linkSingleGroup
+        trailing={!hideEdit && <TransparentEditIconButton />}
       />
-      {!hideEdit && <TransparentEditIconButton />}
     </div>
   );
 }

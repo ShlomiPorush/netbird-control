@@ -1,6 +1,7 @@
 // Modified by netbird-control on 2026-12-02. See NOTICE.md.
 import GroupBadge from "@nb/components/ui/GroupBadge";
 import PeerCountBadge from "@nb/components/ui/PeerCountBadge";
+import { cn } from "@nb/utils/helpers";
 import { ArrowRightIcon } from "lucide-react";
 import type { Group } from "@nb/interfaces/Group";
 import PeerNameCell from "@nb/modules/peers/PeerNameCell";
@@ -28,12 +29,23 @@ export const routerTarget = (router: Router) =>
 type Props = {
   router: Router;
   lookups: RouterLookups;
+  fluid?: boolean;
 };
-export const NetworkRoutingPeerName = ({ router, lookups }: Props) => {
+export const NetworkRoutingPeerName = ({
+  router,
+  lookups,
+  fluid = false,
+}: Props) => {
   const peer = router.peerId ? lookups.peers.get(router.peerId) : undefined;
 
   if (peer) {
-    return <PeerNameCell peer={peer} linkToPeer={lookups.canOpenPeer} />;
+    return (
+      <PeerNameCell
+        peer={peer}
+        linkToPeer={lookups.canOpenPeer}
+        fluid={fluid}
+      />
+    );
   }
 
   if (router.peer) {
@@ -59,12 +71,16 @@ export const NetworkRoutingPeerName = ({ router, lookups }: Props) => {
         return (
           <div
             key={ref.id || ref.name}
-            className={"flex items-center gap-2 max-w-[295px] min-w-0"}
+            className={cn(
+              "flex items-center gap-2 min-w-0",
+              !fluid && "max-w-[295px]",
+            )}
           >
             <GroupBadge
               group={group}
               redirectToGroupPage={lookups.canOpenGroup}
               redirectGroupTab={"peers"}
+              className={cn(fluid && "min-w-0")}
             />
             {known && (
               <>
@@ -72,6 +88,7 @@ export const NetworkRoutingPeerName = ({ router, lookups }: Props) => {
                 <PeerCountBadge
                   group={group}
                   disableRedirect={!lookups.canOpenGroup}
+                  className={"shrink-0"}
                 />
               </>
             )}

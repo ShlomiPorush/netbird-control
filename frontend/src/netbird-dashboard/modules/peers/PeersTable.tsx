@@ -127,7 +127,6 @@ function PeerGroupsCell({ peer }: { peer: Peer }) {
     >
       <MultipleGroups
         groups={assignedGroups(peer.groupRefs)}
-        countOnly={true}
         disableRedirect={!linkGroups}
       />
     </div>
@@ -178,7 +177,7 @@ const PeersTableColumns: ColumnDef<Peer>[] = [
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
     sortingFn: "text",
-    meta: { minWidth: 280 },
+    meta: { minWidth: 280, className: "group/name-cell" },
     cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
   },
   {

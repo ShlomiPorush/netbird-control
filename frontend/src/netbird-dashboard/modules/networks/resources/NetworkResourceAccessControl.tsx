@@ -499,8 +499,6 @@ function SourcesCell({
     <MultipleGroups
       groups={ids.map((id) => ({ id, name: name(id) }))}
       disableRedirect={true}
-      countOnly={true}
-      countThreshold={2}
     />
   );
 }

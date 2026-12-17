@@ -109,6 +109,7 @@ export const GroupsTableColumns = (
 ): ColumnDef<NbGroup>[] => [
   {
     id: "select",
+    meta: { fit: true },
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
@@ -154,6 +155,7 @@ export const GroupsTableColumns = (
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
+    meta: { minWidth: 240 },
     cell: ({ row }) => {
       const in_use = !!row.getValue("in_use");
       return (
@@ -182,6 +184,7 @@ export const GroupsTableColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) => (
       <GroupsActionCell group={row.original} canDelete={canDelete} />
     ),

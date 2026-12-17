@@ -7,14 +7,26 @@ type Props = {
   check: PostureCheck;
   small?: boolean;
   active?: boolean;
+  fluid?: boolean;
 };
-export const PostureCheckNameCell = ({ check, small, active = false }: Props) => {
+export const PostureCheckNameCell = ({
+  check,
+  small,
+  active = false,
+  fluid = false,
+}: Props) => {
   return !small ? (
-    <ActiveInactiveRow active={active} inactiveDot={"gray"} text={check.name}>
+    <ActiveInactiveRow
+      active={active}
+      inactiveDot={"gray"}
+      text={check.name}
+      fluid={fluid}
+    >
       <DescriptionWithTooltip
         className={"mt-1"}
         text={check.description}
         maxChars={30}
+        fluid={fluid}
       />
     </ActiveInactiveRow>
   ) : (
