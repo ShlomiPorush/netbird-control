@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
 import { TagIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";

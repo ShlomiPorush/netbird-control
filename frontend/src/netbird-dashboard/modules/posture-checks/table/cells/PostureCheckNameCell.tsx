@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import DescriptionWithTooltip from "@nb/components/ui/DescriptionWithTooltip";
 import ActiveInactiveRow from "@nb/modules/common-table-rows/ActiveInactiveRow";
 import type { PostureCheck } from "@/lib/types";

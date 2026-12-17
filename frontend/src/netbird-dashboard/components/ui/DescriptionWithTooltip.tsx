@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { cn } from "@nb/utils/helpers";
 

@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import ButtonGroup from "@nb/components/ButtonGroup";
 import { Checkbox } from "@nb/components/Checkbox";

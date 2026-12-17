@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import { useLayoutEffect } from "react";
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);

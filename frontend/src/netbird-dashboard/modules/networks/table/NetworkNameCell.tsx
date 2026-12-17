@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import { stopRowClick } from "@nb/components/table/DataTable";
 import { cn } from "@nb/utils/helpers";
 import { useNavigate } from "react-router-dom";

@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import GroupBadge from "@nb/components/ui/GroupBadge";
 import PeerCountBadge from "@nb/components/ui/PeerCountBadge";
 import { cn } from "@nb/utils/helpers";

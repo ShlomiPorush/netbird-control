@@ -32,17 +32,40 @@ const NOTICE_SYNTAX = {
   '.css': BLOCK_COMMENT,
 };
 
-const readBlob = (file) =>
-  execFileSync('git', ['-C', clone, 'show', `${sha}:${file}`], { maxBuffer: 256 * 1024 * 1024 });
+const showBlob = (rev, file) =>
+  execFileSync('git', ['-C', clone, 'show', `${rev}:${file}`], {
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+const existsAt = (rev, file) => {
+  try {
+    execFileSync('git', ['-C', clone, 'cat-file', '-e', `${rev}:${file}`], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const sourceOf = (file) => {
+  if (existsAt(sha, file)) return sha;
+  return manifest.addedIn?.[file];
+};
 
 const rewriteAliases = (text) => text.replace(SPECIFIER, (_, lead, quote, alias) => lead + quote + ALIASES[alias]);
 
 const files = Object.keys(manifest.files).sort();
+const missing = [];
 for (const file of files) {
   if (!file.startsWith('src/')) throw new Error(`${file}: manifest paths start with src/`);
   const date = manifest.files[file];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`${file}: date must be YYYY-MM-DD`);
-  const blob = readBlob(file);
+  const source = sourceOf(file);
+  if (!source) {
+    missing.push(file);
+    continue;
+  }
+  const blob = showBlob(source, file);
   const notice = NOTICE_SYNTAX[path.extname(file)];
   const content = notice
     ? `${notice(`Modified by netbird-control on ${date}. See NOTICE.md.`)}\n${rewriteAliases(blob.toString('utf8'))}`
@@ -51,5 +74,6 @@ for (const file of files) {
   mkdirSync(path.dirname(target), { recursive: true });
   writeFileSync(target, content);
 }
-writeFileSync(path.join(outDir, 'LICENSE'), readBlob('LICENSE'));
-console.log(`Imported ${files.length} files from ${sha} into ${outDir}`);
+writeFileSync(path.join(outDir, 'LICENSE'), showBlob(sha, 'LICENSE'));
+console.log(`Imported ${files.length - missing.length} files from ${sha} into ${outDir}`);
+if (missing.length) console.log(`Not in ${sha}, skipped:\n${missing.map((file) => `  ${file}`).join('\n')}`);

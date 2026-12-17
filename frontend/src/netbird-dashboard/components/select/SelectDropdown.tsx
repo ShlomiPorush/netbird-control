@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-04. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button, { ButtonVariants } from "@nb/components/Button";
 import { CommandItem } from "@nb/components/Command";
 import Paragraph from "@nb/components/Paragraph";

@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 "use client";
 import { TableContentSkeleton } from "@nb/components/skeletons/SkeletonTable";
 import { DataTableColumnSettings } from "@nb/components/table/DataTableColumnSettings";

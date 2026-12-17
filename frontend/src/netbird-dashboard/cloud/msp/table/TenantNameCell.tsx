@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-03. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
 import { getAvatarStyle } from "@nb/utils/avatar";
 import { cn, generateColorFromString } from "@nb/utils/helpers";

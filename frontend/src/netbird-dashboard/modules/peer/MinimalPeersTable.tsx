@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import ButtonGroup from "@nb/components/ButtonGroup";
 import Card from "@nb/components/Card";
 import { DataTable } from "@nb/components/table/DataTable";

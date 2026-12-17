@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import FancyToggleSwitch from "@nb/components/FancyToggleSwitch";
 import HelpText from "@nb/components/HelpText";
