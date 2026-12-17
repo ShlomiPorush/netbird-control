@@ -116,6 +116,8 @@ export default function MinimalPeersTable({
 
   return (
     <DataTable
+      id="user-peers"
+      showColumnSettings
       wrapperComponent={Card}
       wrapperProps={{ className: "mt-6 w-full max-md:border-0 max-md:bg-transparent" }}
       headingTarget={headingTarget}

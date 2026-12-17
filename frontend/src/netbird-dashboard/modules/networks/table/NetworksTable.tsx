@@ -256,6 +256,8 @@ export default function NetworksTable({
         network={editing ?? undefined}
       />
       <DataTable
+        id="networks"
+        showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
         keepFiltersInLocalStorage={false}

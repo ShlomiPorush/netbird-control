@@ -245,6 +245,8 @@ export default function UsersTable({
 
   return (
       <DataTable
+        id="users"
+        showColumnSettings
         key={tab}
         uniqueKey={tab}
         headingTarget={headingTarget}

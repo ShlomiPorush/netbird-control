@@ -194,6 +194,8 @@ export default function PostureCheckTable({
       />
 
       <DataTable
+        id="posture-checks"
+        showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
         inset={false}

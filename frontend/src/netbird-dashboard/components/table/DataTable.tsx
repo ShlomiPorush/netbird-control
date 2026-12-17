@@ -1,6 +1,7 @@
 // Modified by netbird-control on 2026-12-03. See NOTICE.md.
 "use client";
 import { TableContentSkeleton } from "@nb/components/skeletons/SkeletonTable";
+import { DataTableColumnSettings } from "@nb/components/table/DataTableColumnSettings";
 import { DataTableInstanceProvider } from "@nb/components/table/DataTableContext";
 import DataTableGlobalSearch from "@nb/components/table/DataTableGlobalSearch";
 import { DataTableHeadingPortal } from "@nb/components/table/DataTableHeadingPortal";
@@ -43,7 +44,9 @@ import { isEqual, trim } from "lodash";
 import { useLocation } from "react-router-dom";
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
+import { useColumnLayout } from "@nb/hooks/useColumnLayout";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
+import { useTableSettings } from "@nb/hooks/useTableSettings";
 
 declare module "@tanstack/table-core" {
   interface FilterFns {
@@ -57,6 +60,12 @@ declare module "@tanstack/table-core" {
     datetime: SortingFn<unknown>;
   }
   interface ColumnMeta<TData extends RowData, TValue> {
+    /**
+     * The column's name in the table settings.
+     * Read from the header by default; set it when the header has no text
+     * or needs its context to render.
+     */
+    label?: string;
     /** Classes applied to both the header and body cells of the column. */
     className?: string;
     /**
@@ -237,6 +246,8 @@ interface DataTableProps<TData, TValue> {
   noResultsTitle?: string;
   noResultsDescription?: string;
   mobileRows?: (table: TanStackTable<TData>) => React.ReactNode;
+  id?: string;
+  showColumnSettings?: boolean;
 }
 
 export const stopRowClick = (event: React.SyntheticEvent) =>
@@ -314,6 +325,8 @@ export function DataTable<TData, TValue>({
   noResultsTitle,
   noResultsDescription,
   mobileRows,
+  id,
+  showColumnSettings = false,
 }: Readonly<DataTableProps<TData, TValue>>) {
   const path = useLocation().pathname;
   const [tableElement, setTableElement] = useState<HTMLTableElement | null>(
@@ -359,6 +372,15 @@ export function DataTable<TData, TValue>({
       keepStateInLocalStorage && !manualPagination,
     );
 
+  const [tableSettings, updateTableSettings] = useTableSettings(id);
+  const columnLayout = useColumnLayout(
+    columns,
+    columnVisibility,
+    showColumnSettings,
+    tableSettings,
+    updateTableSettings,
+  );
+
   const hasInitialData = !!(data && data.length > 0);
 
   // The pagination prop is undefined while server data is loading,
@@ -390,7 +412,8 @@ export function DataTable<TData, TValue>({
       columnFilters: manualColumnFiltering
         ? externalColumnFilters || []
         : localColumnFilters,
-      columnVisibility: columnVisibility,
+      columnVisibility: columnLayout.columnVisibility,
+      columnOrder: columnLayout.columnOrder,
       globalFilter: manualFiltering ? globalFilter : localGlobalSearch,
       pagination: manualPagination ? manualPaginationState : paginationState,
     },
@@ -542,6 +565,9 @@ export function DataTable<TData, TValue>({
       .some(({ columnDef: { meta } }) => meta?.fit || meta?.minWidth),
   );
 
+  const resetSettings = () =>
+    updateTableSettings({ order: undefined, hidden: undefined });
+
   const content = (
     <div className={cn("relative table-fixed-scroll", className)}>
       {showSearchAndFilters && (
@@ -633,10 +659,20 @@ export function DataTable<TData, TValue>({
                 <TableHeaderComponent minimal={minimal}>
                   {table.getHeaderGroups().map((headerGroup) => (
                     <TableRowComponent key={headerGroup.id} minimal={minimal}>
-                      {headerGroup.headers.map((header) => {
+                      {headerGroup.headers.map((header, index, headers) => {
+                        const content = header.isPlaceholder
+                          ? null
+                          : flexRender(
+                              header.column.columnDef.header,
+                              header.getContext(),
+                            );
+                        const withSettings =
+                          showColumnSettings && index === headers.length - 1;
                         return (
                           <TableHead
-                            key={header.id}
+                            // The settings cell keeps one key, so reordering
+                            // columns from its popover doesn't remount it mid-drag.
+                            key={withSettings ? "column-settings" : header.id}
                             minimal={minimal}
                             inset={inset}
                             className={cn(
@@ -650,12 +686,17 @@ export function DataTable<TData, TValue>({
                               header.column.columnDef.meta?.minWidth
                             }
                           >
-                            {header.isPlaceholder
-                              ? null
-                              : flexRender(
-                                  header.column.columnDef.header,
-                                  header.getContext(),
-                                )}
+                            {withSettings ? (
+                              <div className={"flex items-center gap-2"}>
+                                <div className={"grow min-w-0"}>{content}</div>
+                                <DataTableColumnSettings
+                                  state={columnLayout}
+                                  onReset={resetSettings}
+                                />
+                              </div>
+                            ) : (
+                              content
+                            )}
                           </TableHead>
                         );
                       })}

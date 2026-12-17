@@ -217,6 +217,8 @@ export default function MSPTenantsTable({
 
   return (
     <DataTable
+      id="msp-tenants"
+      showColumnSettings
       headingTarget={headingTarget}
       text={"Tenants"}
       sorting={sorting}

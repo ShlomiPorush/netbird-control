@@ -646,6 +646,8 @@ export default function PeersTable({
       )}
       <PeerRowContext.Provider value={{ linkGroups, actionsFor }}>
       <DataTable
+        id="peers"
+        showColumnSettings
         rowSelection={selectedRows}
         setRowSelection={setSelectedRows}
         resetRowSelectionOnFilter={true}

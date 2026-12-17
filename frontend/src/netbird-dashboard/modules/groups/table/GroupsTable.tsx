@@ -74,6 +74,7 @@ const searchFilter: FilterFn<NbGroup> = (row, _columnId, value) => {
 
 const countColumns: ColumnDef<NbGroup>[] = GROUP_TABS.map((tab) => ({
   accessorKey: tab.countKey,
+  meta: { label: COUNT_TOOLTIPS[tab.key] },
   header: ({ column }) => {
     return (
       <DataTableHeader
@@ -276,6 +277,8 @@ export default function GroupsTable({
 
   return (
     <DataTable
+      id="groups"
+      showColumnSettings
       headingTarget={headingTarget}
       rowSelection={selectedRows}
       setRowSelection={setSelectedRows}

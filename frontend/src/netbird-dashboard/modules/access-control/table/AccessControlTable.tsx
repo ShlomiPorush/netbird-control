@@ -416,6 +416,8 @@ export default function AccessControlTable({
         />
       )}
       <DataTable
+        id="access-control"
+        showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
         inset={false}
