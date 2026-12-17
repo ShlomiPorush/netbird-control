@@ -38,17 +38,15 @@ const showBlob = (rev, file) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-const existsAt = (rev, file) => {
-  try {
-    execFileSync('git', ['-C', clone, 'cat-file', '-e', `${rev}:${file}`], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-};
+const filesAtSha = new Set(
+  execFileSync('git', ['-C', clone, 'ls-tree', '-r', '--name-only', sha], {
+    maxBuffer: 256 * 1024 * 1024,
+    encoding: 'utf8',
+  }).split('\n'),
+);
 
 const sourceOf = (file) => {
-  if (existsAt(sha, file)) return sha;
+  if (filesAtSha.has(file)) return sha;
   return manifest.addedIn?.[file];
 };
 

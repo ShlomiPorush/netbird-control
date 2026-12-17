@@ -55,7 +55,6 @@ type Props = {
   className?: string;
   redirectGroupTab?: string;
   disableRedirect?: boolean;
-  countOnly?: boolean;
   linkSingleGroup?: boolean;
   trailing?: React.ReactNode;
 };
@@ -67,7 +66,6 @@ export default function MultipleGroups({
   className,
   redirectGroupTab,
   disableRedirect = false,
-  countOnly = false,
   linkSingleGroup = false,
   trailing,
 }: Readonly<Props>) {
@@ -189,16 +187,15 @@ export default function MultipleGroups({
     orderedGroups[0].id
   ) {
     return (
-      <div
-        className={"inline-flex items-center gap-1"}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <GroupBadge
-          group={orderedGroups[0]}
-          showNewBadge={true}
-          redirectToGroupPage={true}
-          redirectGroupTab={redirectGroupTab}
-        />
+      <div className={"inline-flex items-center gap-1"}>
+        <div className={"flex"} onClick={(e) => e.stopPropagation()}>
+          <GroupBadge
+            group={orderedGroups[0]}
+            showNewBadge={true}
+            redirectToGroupPage={true}
+            redirectGroupTab={redirectGroupTab}
+          />
+        </div>
         {trailing}
       </div>
     );
@@ -236,7 +233,7 @@ export default function MultipleGroups({
             data-testid={"multiple-groups"}
             onClick={onClick}
           >
-            {countOnly && outsideCell && orderedGroups.length > 1 ? (
+            {outsideCell && orderedGroups.length > 1 ? (
               <Badge
                 variant={"gray-ghost"}
                 useHover={true}
