@@ -1097,8 +1097,8 @@ export function useSaveEmailNotifications() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: EmailNotificationsInput) => api.put<EmailNotifications>('/api/email-notifications', payload),
-    onSuccess: (data) => {
-      qc.setQueryData(['email-notifications'], data);
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['email-notifications'] });
       qc.invalidateQueries({ queryKey: ['security-config'] });
       qc.invalidateQueries({ queryKey: ['msp-digest'] });
     },

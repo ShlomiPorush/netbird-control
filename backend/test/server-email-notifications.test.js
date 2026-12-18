@@ -5,9 +5,11 @@ const { ssoServer } = require('./helpers/sso-server');
 const h = ssoServer();
 const audits = [];
 const settings = new Map();
+let failReadOf = '';
 
 function settingsQuery(sql, params = []) {
     if (/^SELECT value FROM app_settings WHERE key = \$1/.test(sql)) {
+        if (params[0] === failReadOf) throw new Error('connection terminated unexpectedly');
         return settings.has(params[0]) ? { rows: [{ value: settings.get(params[0]) }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (/^INSERT INTO app_settings[\s\S]*DO NOTHING/.test(sql)) {
@@ -45,6 +47,7 @@ test('every email setting reads from one place, with the compliance email on and
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.json, {
         smtpEnabled: false,
+        netbirdCloud: false,
         complianceBlockedEmail: true,
         signInEmail: false,
         reviewEmails: [],
@@ -75,6 +78,15 @@ test('an invalid address refuses the whole save', async () => {
     assert.deepEqual((await admin('GET', '/api/email-notifications')).json, before);
 });
 
+test('a switch that is not true or false is refused', async () => {
+    const before = (await admin('GET', '/api/email-notifications')).json;
+    for (const value of ['false', 1, {}, null]) {
+        const r = await admin('PUT', '/api/email-notifications', { signInEmail: value });
+        assert.equal(r.status, 400, `${JSON.stringify(value)}: ${r.text}`);
+    }
+    assert.deepEqual((await admin('GET', '/api/email-notifications')).json, before);
+});
+
 test('saving Security without recipients keeps the recipients set on the email page', async () => {
     await admin('PUT', '/api/email-notifications', { cloudStatusEmails: ['noc@example.com'] });
     const r = await admin('PUT', '/api/security-config', { anomalyEnabled: false });
@@ -90,6 +102,22 @@ test('saving the digest schedule keeps the digest recipients set on the email pa
     const r = await admin('PUT', '/api/msp-digest', { enabled: true, day: 2, hour: 9, telegram: false });
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.json, { enabled: true, day: 2, hour: 9, telegram: false, emails: ['msp@example.com'] });
+    await admin('PUT', '/api/email-notifications', { mspDigestEmails: ['ops@example.com', 'msp@example.com'] });
+    assert.deepEqual((await admin('GET', '/api/msp-digest')).json, { enabled: true, day: 2, hour: 9, telegram: false, emails: ['ops@example.com', 'msp@example.com'] });
+});
+
+test('a failed read of the digest settings saves nothing instead of resetting them', async () => {
+    const stored = settings.get('msp_digest');
+    failReadOf = 'msp_digest';
+    try {
+        const recipients = await admin('PUT', '/api/email-notifications', { mspDigestEmails: ['other@example.com'] });
+        assert.equal(recipients.status, 500, recipients.text);
+        const schedule = await admin('PUT', '/api/msp-digest', { enabled: false, day: 0, hour: 0, telegram: true });
+        assert.notEqual(schedule.status, 200, schedule.text);
+    } finally {
+        failReadOf = '';
+    }
+    assert.equal(settings.get('msp_digest'), stored);
 });
 
 test('the SMTP connection no longer carries or changes the email switches', async () => {

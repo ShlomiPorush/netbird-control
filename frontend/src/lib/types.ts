@@ -546,6 +546,7 @@ export interface SmtpConfigInput {
 
 export interface EmailNotifications {
   smtpEnabled: boolean;
+  netbirdCloud: boolean;
   complianceBlockedEmail: boolean;
   signInEmail: boolean;
   reviewEmails: string[];
@@ -554,7 +555,7 @@ export interface EmailNotifications {
   mspDigestEmails: string[];
 }
 export type EmailRecipientList = 'reviewEmails' | 'cloudStatusEmails' | 'overlapEmails' | 'mspDigestEmails';
-export type EmailNotificationsInput = Partial<Omit<EmailNotifications, 'smtpEnabled'>>;
+export type EmailNotificationsInput = Partial<Omit<EmailNotifications, 'smtpEnabled' | 'netbirdCloud'>>;
 
 // One Telegram approver: a Telegram user id mapped to a system user, so a Telegram approval is
 // attributed to the real person. name/email are a snapshot of the chosen user (for display/audit).

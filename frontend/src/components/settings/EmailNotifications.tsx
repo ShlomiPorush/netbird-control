@@ -159,7 +159,7 @@ function RecipientsModal({ email, initial, onClose }: { email: AdminEmail; initi
   );
 }
 
-function adminEmails(isMsp: boolean, security: ReturnType<typeof useSecurityConfig>['data'], digest: ReturnType<typeof useMspDigest>['data']): AdminEmail[] {
+function adminEmails(isMsp: boolean, netbirdCloud: boolean, security: ReturnType<typeof useSecurityConfig>['data'], digest: ReturnType<typeof useMspDigest>['data']): AdminEmail[] {
   const toSecurity = { featureTo: '/settings?tab=security', featurePage: 'Security' };
   const list: AdminEmail[] = [
     {
@@ -172,8 +172,8 @@ function adminEmails(isMsp: boolean, security: ReturnType<typeof useSecurityConf
     {
       key: 'cloudStatusEmails',
       name: 'NetBird Cloud Incidents',
-      when: 'An incident on status.netbird.io opens or closes',
-      off: security?.cloudStatusEnabled === false || security?.cloudStatusAlerts === false,
+      when: netbirdCloud ? 'An incident on status.netbird.io opens or closes' : 'Only for accounts on NetBird Cloud',
+      off: !netbirdCloud || security?.cloudStatusEnabled === false || security?.cloudStatusAlerts === false,
       ...toSecurity,
     },
     {
@@ -267,7 +267,7 @@ export function EmailNotifications() {
 
       <NotificationGroup icon={<ShieldCheck size={18} />} title="Emails To Admins"
         description="Sent to the addresses you list. Whether and when an alert runs stays with its feature.">
-        {adminEmails(isMsp, security.data, digest.data).map((item) => {
+        {adminEmails(isMsp, data.netbirdCloud, security.data, digest.data).map((item) => {
           const recipients = data[item.key];
           return (
             <NotificationRow

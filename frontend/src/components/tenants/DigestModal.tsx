@@ -141,7 +141,7 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
               <div data-testid="msp-digest-emails">
                 <Label>Emails</Label>
                 <HelpText>
-                  {recipientsText(form.emails)}{form.emails.length ? `: ${form.emails.join(', ')}` : ''}. Recipients are set in{' '}
+                  {recipientsText(latest?.emails ?? [])}{latest?.emails.length ? `: ${latest.emails.join(', ')}` : ''}. Recipients are set in{' '}
                   <Link to="/settings?tab=email-notifications" className="text-netbird hover:underline">Settings → Email Notifications</Link>.
                 </HelpText>
               </div>
