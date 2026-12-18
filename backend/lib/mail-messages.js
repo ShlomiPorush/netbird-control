@@ -95,6 +95,24 @@ function cloudIncidentMail({ heading, started, rows, url }) {
     });
 }
 
+const OVERLAPS_LISTED = 50;
+function addressOverlapMail({ pairs, account }) {
+    const side = (r) => `${r.networkName || r.networkId}: ${r.name || r.id} (${r.address})`;
+    const how = { address: 'Same or overlapping address as', dns: 'Resolves to the same address as' };
+    const more = pairs.length - OVERLAPS_LISTED;
+    const appUrl = process.env.BASE_URL;
+    return mailLayout({
+        heading: 'Address Overlap Between Networks',
+        lead: `${plural(pairs.length, 'new overlap')} found${account ? ` in ${mailStrong(account)}` : ''}. Someone who can edit one of these networks may reach the other network's address through it.`,
+        blocks: [
+            mailList('New Overlaps', pairs.slice(0, OVERLAPS_LISTED).map(p => [side(p.a), `${how[p.kind]} ${side(p.b)}`])),
+            more > 0 && `${plural(more, 'more overlap')} not listed here.`,
+            account && `Switch to ${mailStrong(account)} in NetBird Control to see these networks.`,
+        ],
+        ...(account ? {} : { action: { label: 'Open Networks', url: appUrl && `${appUrl}/networks` } }),
+    });
+}
+
 function tenantPanel(t) {
     return mailPanel({
         title: t.name,
@@ -139,5 +157,5 @@ function accessReviewMail({ grants, bypasses, overview, week, hygiene }) {
 
 module.exports = {
     accessGrantedMail, accessEndedMail, deviceApprovedMail, deviceBlockedMail, signInMail, bypassEndedMail,
-    requestDeniedMail, requestExpiredMail, cloudIncidentMail, mspDigestMail, accessReviewMail,
+    requestDeniedMail, requestExpiredMail, cloudIncidentMail, addressOverlapMail, mspDigestMail, accessReviewMail,
 };

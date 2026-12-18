@@ -35,6 +35,8 @@ export interface SecurityConfig {
   cloudStatusEnabled: boolean;
   cloudStatusAlerts: boolean;
   cloudStatusEmails: string[];
+  overlapAlerts: boolean;
+  overlapEmails: string[];
   workDays: number[]; // 0=Sunday … 6=Saturday
   workStart: number;
   workEnd: number;
