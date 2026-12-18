@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { DnsNameserverGroup, DnsNameserverInput, DnsRecord, DnsRecordInput, DnsSettings, DnsZone, DnsZoneInput, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { DnsNameserverGroup, DnsNameserverInput, DnsRecord, DnsRecordInput, DnsSettings, DnsZone, DnsZoneInput, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, EmailNotifications, EmailNotificationsInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -1082,12 +1082,25 @@ export function useTestTelegram() {
   return useMutation({ mutationFn: () => api.post<{ ok: boolean; error?: string }>('/api/integrations/telegram/test') });
 }
 
-// ── SMTP email config (write-only password) + a "send test email" action ──
 export function useSaveSmtp() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: SmtpConfigInput) => api.put('/api/integrations/smtp', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['smtp'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['smtp'] });
+      qc.invalidateQueries({ queryKey: ['email-notifications'] });
+    },
+  });
+}
+export function useSaveEmailNotifications() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: EmailNotificationsInput) => api.put<EmailNotifications>('/api/email-notifications', payload),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['email-notifications'] }),
+      qc.invalidateQueries({ queryKey: ['security-config'] }),
+      qc.invalidateQueries({ queryKey: ['msp-digest'] }),
+    ]),
   });
 }
 export function useTestSmtp() {
@@ -1203,7 +1216,7 @@ export function useSaveNetbirdSettings() {
 export function useSaveMspDigest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: MspDigestConfig) => api.put<MspDigestConfig>('/api/msp-digest', payload),
+    mutationFn: (payload: Omit<MspDigestConfig, 'emails'>) => api.put<MspDigestConfig>('/api/msp-digest', payload),
     onSuccess: async (cfg) => {
       await qc.cancelQueries({ queryKey: ['msp-digest'] });
       qc.setQueryData(['msp-digest'], cfg);

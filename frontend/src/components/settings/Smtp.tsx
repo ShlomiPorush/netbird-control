@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Send } from 'lucide-react';
 import Button from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
@@ -23,8 +24,6 @@ export function Smtp() {
   const [pass, setPass] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [from, setFrom] = useState('');
-  const [complianceEmail, setComplianceEmail] = useState(true);
-  const [signInEmail, setSignInEmail] = useState(false);
   const [testTo, setTestTo] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -38,13 +37,11 @@ export function Smtp() {
       setSecure(!!data.secure);
       setUser(data.user || '');
       setFrom(data.from || '');
-      setComplianceEmail(data.complianceBlockedEmail !== false);
-      setSignInEmail(data.signInEmail === true);
     }
   }, [data]);
 
   const envManaged = !!data?.envManaged;
-  const payload = () => smtpPayload({ enabled, host, port, secure, user, from, pass, complianceBlockedEmail: complianceEmail, signInEmail });
+  const payload = () => smtpPayload({ enabled, host, port, secure, user, from, pass });
   const onSave = async () => {
     setError(''); setTestMsg('');
     try { await save.mutateAsync(payload()); setPass(''); setShowPass(false); setSaved(true); setTimeout(() => setSaved(false), 2000); }
@@ -63,13 +60,13 @@ export function Smtp() {
   return (
     <div className="max-w-xl">
       <Intro>
-        Send email to users - so a requester learns when their access is <b>approved</b>, <b>denied</b>, or <b>ends</b>, and anyone
-        given temporary access gets a heads-up. The password is stored on the server and never shown again.
+        The mail server the app sends through. The password is stored on the server and never shown again.
+        Choose which emails are sent, and to whom, in <Link to="/settings?tab=email-notifications" className="text-netbird hover:underline">Email Notifications</Link>.
       </Intro>
       {envManaged && <Callout className="mb-4">{SMTP_ENV_HINT}</Callout>}
       <SettingsPanel className="flex flex-col gap-5 p-5 sm:p-6">
         <CheckRow boxed checked={enabled} disabled={envManaged} onChange={setEnabled}
-          title="Enable Email Notifications" help="Master switch - when off, no emails are sent." />
+          title="Enable Email Sending" help="When off, the app sends no email at all." />
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="sm:col-span-2">
@@ -103,14 +100,6 @@ export function Smtp() {
         <FormField label="From Address" help="The sender shown to recipients. Defaults to the username. e.g. NetBird Control <notifier@example.com>">
           <Input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="NetBird Control <notifier@example.com>" disabled={envManaged} />
         </FormField>
-
-        <CheckRow checked={complianceEmail} onChange={setComplianceEmail}
-          title="Email Owners When A Device Is Blocked By Compliance"
-          help="Sent only when a login happens right now (a new login or a new device enrolling) and gets blocked - never for devices that were already blocked. Includes the reason and a Request Access link." />
-
-        <CheckRow checked={signInEmail} onChange={setSignInEmail}
-          title="Email Users When They Sign In To NetBird"
-          help="Sent when a user signs in on a device or adds a new one - not when a device reconnects. Shows the device, location, IP address and time, so a user can spot a sign-in that wasn't theirs." />
 
         <div className="rounded-md border border-dashed border-nb-gray-800 px-3.5 py-3 flex flex-col gap-3">
           <FormField label="Send a Test Email" help="Leave blank to send it to your own address.">
