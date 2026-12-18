@@ -86,6 +86,8 @@ function applyWrite(method, p, body) {
     return { status: 200, body: { id: 'ok' } };
 }
 nb.netbirdReq = async (method, p, body) => {
+    if (method === 'GET' && p === '/api/networks') return { status: 200, body: clone(state.networks) };
+    if (method === 'GET' && p === '/api/networks/resources') return { status: 200, body: clone(state.resources) };
     if (method === 'GET') {
         const res = resourceOf(p);
         return res ? { status: 200, body: clone(res) } : { status: 404, body: null };

@@ -122,7 +122,7 @@ export function useUpdateNetwork() {
   const qc = useQueryClient();
   return useMutation({
     networkMode: 'always',
-    mutationFn: ({ id, ...payload }: { id: string; name?: string; description?: string; allowDuplicates?: boolean }) =>
+    mutationFn: ({ id, ...payload }: { id: string; name?: string; description?: string; allowDuplicates?: boolean; allowCrossNetwork?: boolean }) =>
       api.put(`/api/networks/${encodeURIComponent(id)}`, payload),
     onSuccess: (_r, v) => {
       qc.invalidateQueries({ queryKey: ['networks'] });

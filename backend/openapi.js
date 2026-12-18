@@ -125,7 +125,7 @@ const META = {
 
     'GET /api/networks': 'List networks (with canEdit / canView per viewer)',
     'POST /api/networks': 'Create a network',
-    'PUT /api/networks/:id': 'Update a network - name/description, and allowDuplicates (per-network opt-out of the duplicate-address guard)',
+    'PUT /api/networks/:id': 'Update a network - name/description, allowDuplicates (per-network opt-out of the duplicate-address guard) and allowCrossNetwork (per-network opt-out of the guard against addresses used in other networks)',
     'DELETE /api/networks/:id': 'Delete a network (cascades its resources + routers)',
     'GET /api/networks/:id/detail': 'Full network detail - resources, routers, policies',
     'GET /api/networks/:id/policy-options': 'Source-group options for the resource policy editor',

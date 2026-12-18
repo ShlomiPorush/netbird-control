@@ -27,7 +27,7 @@ import type { Network } from "@/lib/types";
 
 type EditedNetwork = Pick<
   Network,
-  "id" | "name" | "description" | "allowDuplicates"
+  "id" | "name" | "description" | "allowDuplicates" | "allowCrossNetwork"
 >;
 
 type Props = {
@@ -90,12 +90,16 @@ export const NetworkModalContent = ({
   const [allowDuplicates, setAllowDuplicates] = useState(
     !!network?.allowDuplicates,
   );
+  const [allowCrossNetwork, setAllowCrossNetwork] = useState(
+    !!network?.allowCrossNetwork,
+  );
   const [error, setError] = useState("");
   const [unconfirmed, setUnconfirmed] = useState(false);
   const submitting = useRef(false);
   const create = useCreateNetwork();
   const update = useUpdateNetwork();
   const allowDuplicatesId = useId();
+  const allowCrossNetworkId = useId();
 
   const updateNetwork = async (id: string, trimmed: string) => {
     try {
@@ -104,6 +108,7 @@ export const NetworkModalContent = ({
         name: trimmed,
         description: description.trim(),
         allowDuplicates,
+        allowCrossNetwork,
       });
       onClose();
     } catch (e) {
@@ -134,11 +139,11 @@ export const NetworkModalContent = ({
       return;
     }
     let notice: string | undefined;
-    if (allowDuplicates) {
+    if (allowDuplicates || allowCrossNetwork) {
       try {
-        await update.mutateAsync({ id, allowDuplicates: true });
+        await update.mutateAsync({ id, allowDuplicates, allowCrossNetwork });
       } catch (e) {
-        notice = `The network was created, but Allow Duplicate Addresses wasn't confirmed saved: ${(e as Error).message}. Check it in Edit Network.`;
+        notice = `The network was created, but its address settings weren't confirmed saved: ${(e as Error).message}. Check them in Edit Network.`;
       }
     }
     setBusy(false);
@@ -219,6 +224,25 @@ export const NetworkModalContent = ({
               this network - for setups that intentionally reuse the same
               addresses (e.g. identical private ranges behind different routing
               peers).
+            </HelpText>
+          </div>
+        </div>
+        <div className={"flex items-start gap-3"}>
+          <Checkbox
+            id={allowCrossNetworkId}
+            className={"mt-0.5"}
+            checked={allowCrossNetwork}
+            onCheckedChange={(value) => setAllowCrossNetwork(value === true)}
+            data-testid="network-allow-cross-network"
+          />
+          <div>
+            <Label htmlFor={allowCrossNetworkId} className={"cursor-pointer"}>
+              Allow Addresses From Other Networks
+            </Label>
+            <HelpText className={"mb-0"}>
+              Let this network add an address that is already used in another
+              network, or overlaps one. Leave it off so people who edit this
+              network can't reach other networks' addresses through it.
             </HelpText>
           </div>
         </div>

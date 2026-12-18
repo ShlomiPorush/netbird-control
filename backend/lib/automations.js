@@ -25,9 +25,9 @@ const tnt = () => currentTenantAccount() || '';
 // Domain functions that stay in db.js (they call setResourceEnabled/deleteResource/getNetworkDetail
 // /createClientResource/addResourceGroups/listAccessProfiles/recordAudit, which are domain-coupled).
 // db.js injects them once via initAutomations; the sync engine references them by these bindings.
-let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
+let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
-    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
+    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
 }
 
 // Its imports would all be refused in the network Remote Access launch links use.
@@ -391,6 +391,9 @@ async function dryRunAutomation(id) {
     const blocklist = await getBlocklist();
     // Networks that opted into duplicate addresses skip the overlap guard - mirror that.
     const dupAllowed = (await getDupAllowedNetworkIds().catch(() => [])).includes(String(networkId));
+    const otherNetworks = (await getCrossAllowedNetworkIds()).includes(String(networkId))
+        ? []
+        : (await readResourceInventory()).filter(r => r.networkId !== String(networkId));
     const detail = await getNetworkDetail(networkId).catch(() => null);
     if (!detail || detail.resourcesListed === false) throw new Error('could not read existing network resources');
     const existing = Array.isArray(detail.resources) ? detail.resources : [];
@@ -467,6 +470,11 @@ async function dryRunAutomation(id) {
             const overlapping = !dupAllowed && [...existingByAddr.values()].find(r => r && r.address && addressesOverlap(m.address, String(r.address)));
             if (overlapping) {
                 add('overlap', m, `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address}) - a real run fails on this item`, snap(overlapping));
+                continue;
+            }
+            const elsewhere = otherNetworks.find(r => r.address && addressesOverlap(m.address, String(r.address)));
+            if (elsewhere) {
+                add('overlap', m, `address overlaps "${elsewhere.name || elsewhere.address}" (${elsewhere.address}) in another network - a real run fails on this item`);
                 continue;
             }
             add('create', m, '');
@@ -658,6 +666,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     counts.created++;
                 }
             } catch (e) {
+                if (e && e.code === 'ADDRESS_TAKEN') await dropPendingCreate(id, m.key).catch(() => { });
                 counts.failed++;
                 if (itemErrors.length < 10) itemErrors.push(`"${m.name || m.address || m.key}": ${e.message}`);
                 console.error('[automation %s] item "%s" failed:', id, m.key, e.message);

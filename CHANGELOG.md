@@ -10,6 +10,22 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Addresses from other networks are blocked.** A network refuses a resource whose address another
+  network already uses, or overlaps one there, so a network editor can't reach another network's hosts
+  through their own network. This covers adding, editing an address, moving, automations, Expose Docker
+  Container and launch links, and applies to admins too. Resources that already overlap stay, and can
+  be edited while their address stays the same. An admin can allow it for one network with **Allow
+  Addresses From Other Networks** in Edit Network. The automation dry run lists such items as overlaps.
+
+### Changed
+- **The address check refuses the write when NetBird can't list the resources.** Before, a failed read
+  skipped the duplicate check and let the resource through.
+
+### Fixed
+- **An automation item the address check refuses no longer stays pending.** Before, the next sync could
+  adopt a matching resource for an item that had already left the source.
+
 ---
 
 ## [1.16.0] - 2026-12-17
