@@ -31,6 +31,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   when it resolves into another network's address, or to the same address as a domain there. An IP or
   range that another network's domain resolves to is refused too. When DNS doesn't answer for the new
   domain, nothing is saved. A domain that doesn't exist yet is allowed.
+- **Email alerts for addresses used in more than one network.** Every 15 minutes, the app looks for
+  resources in different networks that share an address, overlap, or resolve to the same address. It
+  emails each new overlap once to the recipients in **Settings → Security → Address Overlap Alerts**,
+  for the main account and every MSP tenant. The first scan only records the overlaps that already exist.
 - **Only admins and Manage All Networks holders can add a wildcard address.** A network editor sees
   why in the address field. Automations may still add wildcards, and an existing wildcard resource can
   still be edited while its address stays the same.

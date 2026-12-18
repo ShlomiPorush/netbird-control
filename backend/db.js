@@ -5965,15 +5965,18 @@ function fetchNetworksFromApi() {
 
 const dupKey = () => tnt() ? `network_allow_duplicates:${tnt()}` : 'network_allow_duplicates';
 const crossKey = () => tnt() ? `network_allow_cross_network:${tnt()}` : 'network_allow_cross_network';
+const strictNetworkIds = (v) => {
+    const a = v ? JSON.parse(v) : [];
+    if (!Array.isArray(a)) throw new Error('The saved list of networks is not a list.');
+    return a.map(String);
+};
 const parseNetworkIds = (v) => {
-    try {
-        const a = v ? JSON.parse(v) : [];
-        return Array.isArray(a) ? a.map(String) : [];
-    } catch { return []; }
+    try { return strictNetworkIds(v); } catch { return []; }
 };
 const listedNetworkIds = (key) => getSetting(key).then(parseNetworkIds, () => []);
 const getDupAllowedNetworkIds = () => listedNetworkIds(dupKey());
 const getCrossAllowedNetworkIds = () => listedNetworkIds(crossKey());
+const readCrossAllowedNetworkIds = async () => strictNetworkIds(await getSetting(crossKey()));
 async function setNetworkIdListed(key, networkId, listed) {
     await updateSetting(key, (current) => {
         const ids = new Set(parseNetworkIds(current));
@@ -7322,9 +7325,12 @@ async function readResourceInventory() {
     }
     const networkOf = new Map();
     for (const n of nets.body) {
-        for (const ref of (n && Array.isArray(n.resources) ? n.resources : [])) networkOf.set(String((ref && ref.id) || ref), String(n.id));
+        for (const ref of (n && Array.isArray(n.resources) ? n.resources : [])) networkOf.set(String((ref && ref.id) || ref), n);
     }
-    return resources.body.filter(r => r && r.id).map(r => ({ ...r, networkId: networkOf.get(String(r.id)) || null }));
+    return resources.body.filter(r => r && r.id).map(r => {
+        const n = networkOf.get(String(r.id));
+        return { ...r, networkId: n ? String(n.id) : null, networkName: (n && n.name) || '' };
+    });
 }
 
 function wildcardRefused() {
@@ -7364,6 +7370,20 @@ async function assertAddressAllowed(networkId, address, { movedId = null, edited
     if (checkOtherNetworks && !addressUnchanged && await otherNetworkConflict(cand, candidates.filter(r => r.networkId !== net), lookup)) {
         throw addressRefused("This address is already used in another network, or overlaps or resolves to one used there. An admin can allow this in the network's settings.");
     }
+}
+
+async function checkAddressOverlaps() {
+    if (!netbirdApiConfigured()) return;
+    const seenKey = tntKey('address_overlaps_seen');
+    return checkOverlapsFor({
+        settings: getSecurityConfig(),
+        readInventory: readResourceInventory,
+        readAllowedNetworkIds: readCrossAllowedNetworkIds,
+        store: { get: () => getSetting(seenKey), set: (v) => setSetting(seenKey, v) },
+        send: sendMail,
+        smtpEnabled: getSmtpConfig().enabled,
+        account: tnt() ? tenantNameOf(tnt()) : '',
+    });
 }
 
 // A create whose outcome is only partly known. Both keep the resource that may exist:
@@ -10287,6 +10307,7 @@ const {
     addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, addrRange4,
 } = require('./lib/blocklist');
 const { domainLookup, otherNetworkConflict, isWildcardAddress } = require('./lib/address-dns');
+const { checkAddressOverlaps: checkOverlapsFor } = require('./lib/address-overlaps');
 
 // ─── Blocklist enforcement on EXISTING resources ───
 // Scan every network's resources for addresses matching a blocklist entry whose `enforce`
@@ -12047,7 +12068,7 @@ async function getRetentionStatus() {
 // take effect immediately, no restart needed.
 const SETTINGS_EXPORT_EXCLUDE = new Set([
     'netbird_api_token', 'webhook_auth_token', 'webhook_notif_token', 'telegram_bot_token', 'smtp_pass', // secrets - never leave the server
-    'access_review_last', 'retention_purge_last', 'internal_backup_last', 'traffic_pull_last', 'netbird_cloud_incidents', // transient scheduler markers
+    'access_review_last', 'retention_purge_last', 'internal_backup_last', 'traffic_pull_last', 'netbird_cloud_incidents', 'address_overlaps_seen', // transient scheduler markers
     // Envelope-backup keypair: backup_private_key_enc is passphrase-encrypted ciphertext and
     // backup_public_key is harmless on its own, but BOTH are kept out of the PLAINTEXT export -
     // defense in depth, and they are meaningless outside the internal-backup file that carries them.
@@ -12059,7 +12080,7 @@ const SETTINGS_EXPORT_EXCLUDE = new Set([
 // install-specific and meaningless in another deployment). Plus the provisioning token.
 // traffic_pull_last:<tenant> is the per-tenant API-pull CURSOR - a scheduler marker, not config
 // (traffic_pull[:tenant], the opt-in itself, IS exported like every other per-account setting).
-const SETTINGS_EXPORT_EXCLUDE_PREFIXES = ['msp_tenant_token:', 'msp_tenant_su:', 'webhook_token:', 'webhook_auth_token:', 'webhook_notif_token:', 'telegram_bot_token:', 'traffic_pull_last:'];
+const SETTINGS_EXPORT_EXCLUDE_PREFIXES = ['msp_tenant_token:', 'msp_tenant_su:', 'webhook_token:', 'webhook_auth_token:', 'webhook_notif_token:', 'telegram_bot_token:', 'traffic_pull_last:', 'address_overlaps_seen:'];
 // telegram_config[:tenant] is EXPORTED but with the embedded callback webhookSecret stripped -
 // the non-secret Telegram settings (chat, topics, categories) must survive a backup/restore.
 const isTelegramConfigKey = (k) => k === 'telegram_config' || String(k).startsWith('telegram_config:');
@@ -13259,7 +13280,7 @@ module.exports = {
     addResourceGroups, removeResourceGroups, fetchUserGroupsFresh, // used by browser remote access (server.js)
     pool, initializeDatabase, createBaselineSchema, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats,
     syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions,
-    getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, setGroupPeers, setUserGroups, refuseManagedGroupEdit, removeUserManagedGroups, addUsersToGroup, removeUsersFromGroup, getUserDetail, deleteUser, setUserBlocked, resetUserMfa, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, setNetworkAllowCrossNetwork, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork,
+    checkAddressOverlaps, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, setGroupPeers, setUserGroups, refuseManagedGroupEdit, removeUserManagedGroups, addUsersToGroup, removeUsersFromGroup, getUserDetail, deleteUser, setUserBlocked, resetUserMfa, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, setNetworkAllowCrossNetwork, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork,
     loadAccessCheckSnapshot, loadAccessCheckRouters,
     getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, getResourceInNetwork, mergeResources, moveResources, scanResourceConflicts, scanCleanup, setCleanupIgnore, setResourceEnabled,
     setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups,

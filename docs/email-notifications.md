@@ -13,6 +13,7 @@ Telegram reaches the **approvers**. Email closes the loop with the **user**: it 
 | Temporary access **ends** (expiry **or** manual revoke) | the user who had access | `Temporary access ended: <targets>` |
 | Device **blocked by compliance** on a login attempt | the device's owner | `Device blocked by compliance: <device>` |
 | User **signs in to NetBird** on a device (off by default) | the device's owner | `New sign-in to NetBird: <device>` |
+| A **new address overlap** between two networks | the recipients in **Settings → Security → Address Overlap Alerts** | `New address overlap between networks [<tenant>]` |
 
 The compliance email includes the block reason, both ways forward (**request a bypass**, or tick **Temporary device** for a loaner that auto-removes when its period ends) and a button to the Request Access page. It fires **only on a login observed right now** - a transition between two peer syncs: an existing device whose `last_login` just changed, or a brand-new device enrolling. Pure state ("this device is blocked") never emails, so deploys/restarts can never mass-mail the backlog. Kill switch: **Settings → Email → Email Owners When A Device Is Blocked By Compliance**.
 

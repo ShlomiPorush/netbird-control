@@ -164,6 +164,7 @@ export function Security() {
   const [cfg, setCfg] = useState<SecurityConfig | null>(null);
   const [emails, setEmails] = useState('');
   const [cloudEmails, setCloudEmails] = useState('');
+  const [overlapEmails, setOverlapEmails] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const sendDigest = useSendReviewDigest();
@@ -181,6 +182,7 @@ export function Security() {
       setCfg(data);
       setEmails((data.reviewEmails || []).join(', '));
       setCloudEmails((data.cloudStatusEmails || []).join(', '));
+      setOverlapEmails((data.overlapEmails || []).join(', '));
     }
   }, [data]);
 
@@ -190,7 +192,7 @@ export function Security() {
     if (!cfg) return;
     setError('');
     try {
-      await save.mutateAsync({ ...cfg, reviewEmails: emailList(emails), cloudStatusEmails: emailList(cloudEmails) });
+      await save.mutateAsync({ ...cfg, reviewEmails: emailList(emails), cloudStatusEmails: emailList(cloudEmails), overlapEmails: emailList(overlapEmails) });
       setSaved(true); setTimeout(() => setSaved(false), 2000);
     } catch (e) { setError((e as Error).message || 'Failed to save'); }
   };
@@ -308,6 +310,21 @@ export function Security() {
                   <Input value={cloudEmails} onChange={(e) => setCloudEmails(e.target.value)} placeholder="ops@example.com" />
                 </FormField>
               )}
+            </div>
+          )}
+        </SettingsPanel>
+
+        <SettingsPanel>
+          <CardHeader title="Address Overlap Alerts" enabled={cfg.overlapAlerts !== false} onEnabledChange={(v) => patch({ overlapAlerts: v })} />
+          <CardText>
+            Every 15 minutes, finds addresses used in more than one network, including domains that resolve to the
+            same address, and emails each new overlap once. Covers every account, MSP tenants included.
+          </CardText>
+          {cfg.overlapAlerts !== false && (
+            <div className="mt-3">
+              <FormField label="Email Recipients" help="Comma-separated; requires SMTP. With no recipients, nothing is sent.">
+                <Input value={overlapEmails} onChange={(e) => setOverlapEmails(e.target.value)} placeholder="security@example.com" />
+              </FormField>
             </div>
           )}
         </SettingsPanel>
