@@ -7327,20 +7327,31 @@ async function readResourceInventory() {
     return resources.body.filter(r => r && r.id).map(r => ({ ...r, networkId: networkOf.get(String(r.id)) || null }));
 }
 
-async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null } = {}) {
+function wildcardRefused() {
+    const e = new Error('Only an admin or a user who manages all networks can add a wildcard address.');
+    e.code = 'WILDCARD_NOT_ALLOWED'; e.status = 403;
+    return e;
+}
+
+async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null, wildcardAllowed = false, lookup = domainLookup() } = {}) {
     const cand = String(address || '').trim();
     if (!cand) return;
+    let inventory = null;
+    const readInventory = async () => inventory ??= await readResourceInventory();
+    const editedNow = async () => editedId ? (await readInventory()).find(r => String(r.id) === String(editedId)) : null;
+    if (isWildcardAddress(cand) && !wildcardAllowed) {
+        const edited = await editedNow();
+        if (!edited || !addressesEquivalent(edited.address, cand)) throw wildcardRefused();
+    }
     const net = String(networkId);
     const [dupOk, crossOk] = await Promise.all([getDupAllowedNetworkIds(), getCrossAllowedNetworkIds()]);
     const checkInNetwork = !dupOk.includes(net);
     const checkOtherNetworks = !crossOk.includes(net);
     if (!checkInNetwork && !checkOtherNetworks) return;
-    const inventory = await readResourceInventory();
     const skip = new Set([movedId, editedId].filter(Boolean).map(String));
-    const edited = editedId ? inventory.find(r => String(r.id) === String(editedId)) : null;
-    const overlapping = inventory.filter(r => !skip.has(String(r.id)) && addressesOverlap(cand, r.address));
+    const candidates = (await readInventory()).filter(r => !skip.has(String(r.id)));
     if (checkInNetwork) {
-        const dup = overlapping.find(r => r.networkId === net);
+        const dup = candidates.find(r => r.networkId === net && addressesOverlap(cand, r.address));
         if (dup) {
             const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
             throw addressRefused(exact
@@ -7348,9 +7359,10 @@ async function assertAddressAllowed(networkId, address, { movedId = null, edited
                 : `This address overlaps an existing resource in this network: "${dup.name || dup.id}" (${dup.address})`);
         }
     }
+    const edited = await editedNow();
     const addressUnchanged = !!edited && addressesEquivalent(edited.address, cand);
-    if (checkOtherNetworks && !addressUnchanged && overlapping.some(r => r.networkId !== net)) {
-        throw addressRefused("This address is already used in another network, or overlaps one used there. An admin can allow this in the network's settings.");
+    if (checkOtherNetworks && !addressUnchanged && await otherNetworkConflict(cand, candidates.filter(r => r.networkId !== net), lookup)) {
+        throw addressRefused("This address is already used in another network, or overlaps or resolves to one used there. An admin can allow this in the network's settings.");
     }
 }
 
@@ -7371,7 +7383,7 @@ function createOutcomeError(code, message, cause, resource) {
 // Create a resource: a NetBird group + a network resource in that group + one access
 // policy per provided entry (its source groups → the resource, with protocol/ports).
 // A resource with no policies is reachable by no one (NetBird's model).
-async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null } = {}) {
+async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup } = {}) {
     let groupIds = Array.isArray(groups) ? groups.filter(Boolean) : [];
     // The managed Browser Gateway groups are never the caller's to set: dropped here, and the
     // target group is set by the rule (open network, address type) under the target lock.
@@ -7387,7 +7399,7 @@ async function createClientResource(networkId, { name, address, description, gro
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressAllowed(networkId, address);
+    await assertAddressAllowed(networkId, address, { wildcardAllowed, lookup });
 
     // Network resource - groups are optional (a management convenience). NetBird
     // derives host/subnet/domain from the address.
@@ -7666,7 +7678,7 @@ async function moveResourcesLocked(sourceNetworkId, resourceIds, targetNetworkId
             if (inTempGroup) throw new Error('attached to an active temporary grant - wait for it to end or revoke it first');
             const blk = addressBlockedForNetwork(String(r.address || '').trim(), target, await getBlocklist());
             if (blk) throw new Error(`address is blocked in the target network (matches "${blk}")`);
-            await assertAddressAllowed(target, r.address, { movedId: rid });
+            await assertAddressAllowed(target, r.address, { movedId: rid, wildcardAllowed: true });
 
             // NetBird resource names are unique ACCOUNT-WIDE, and the original still exists
             // at this point - so create under a temporary name and rename back at the end,
@@ -8898,13 +8910,13 @@ async function resolveGrantGroups(adGroupIds) {
 
 
 // Update a resource's name/address/description (groups optional)
-async function editResource(networkId, resourceId, { name, address, description, groups, enabled, allowBlocked }) {
+async function editResource(networkId, resourceId, { name, address, description, groups, enabled, allowBlocked, wildcardAllowed = false }) {
     // allowBlocked = an ADMIN acting deliberately (the route audits the override).
     if (!allowBlocked) {
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressAllowed(networkId, address, { editedId: resourceId });
+    await assertAddressAllowed(networkId, address, { editedId: resourceId, wildcardAllowed });
     // Preserve the enabled flag when the caller sends it - editing must not silently re-enable
     // a disabled resource. Callers that omit it keep the legacy always-on behavior.
     const body = { name, address, description: description || '', enabled: enabled === undefined ? true : !!enabled };
@@ -10274,6 +10286,7 @@ const {
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork,
     addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, addrRange4,
 } = require('./lib/blocklist');
+const { domainLookup, otherNetworkConflict, isWildcardAddress } = require('./lib/address-dns');
 
 // ─── Blocklist enforcement on EXISTING resources ───
 // Scan every network's resources for addresses matching a blocklist entry whose `enforce`

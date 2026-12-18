@@ -45,12 +45,26 @@ nb.netbirdPost = async (p, body) => {
     return { status: 200, body: { id: `new-${writes.length}`, type: 'host' } };
 };
 
+const addressDns = require('../lib/address-dns');
+let dnsAnswers = {};
+const dnsAsked = [];
+const dnsFailure = (code) => Object.assign(new Error(code), { code });
+addressDns.resolve4 = async (name) => {
+    dnsAsked.push(name);
+    const answer = dnsAnswers[name];
+    if (answer instanceof Error) throw answer;
+    if (!answer) throw dnsFailure('ENOTFOUND');
+    return answer;
+};
+
 const db = require('../db');
 
 const TENANT = 't1';
 const inTenant = (fn) => runWithTenant(TENANT, fn);
 function reset(over = {}) {
     writes.length = 0;
+    dnsAnswers = {};
+    dnsAsked.length = 0;
     for (const k of Object.keys(settings)) delete settings[k];
     state = {
         networks: [
@@ -175,4 +189,129 @@ test('the pending-write step runs only after the address checks pass, just befor
     await allowed.run;
     assert.deepEqual(allowed.seen, [0]);
     assert.equal(resourcePosts().length, 1);
+});
+
+const addTo = (networkId, resource) => {
+    state.networks.find(n => n.id === networkId).resources.push(resource.id);
+    state.resources.push({ enabled: true, groups: [], ...resource });
+};
+
+test('a name that resolves into another network\'s address is refused', async () => {
+    reset();
+    dnsAnswers['files.example.test'] = ['10.1.0.40'];
+    await assert.rejects(create('lab', 'files.example.test'), takenElsewhere);
+    assert.deepEqual(resourcePosts(), []);
+});
+
+test('an address that a name in another network resolves to is refused', async () => {
+    reset();
+    addTo('office', { id: 'r-wiki', name: 'wiki', address: 'wiki.example.test' });
+    dnsAnswers['wiki.example.test'] = ['172.20.0.9'];
+    await assert.rejects(create('lab', '172.20.0.9'), takenElsewhere);
+    await assert.rejects(create('lab', '172.20.0.0/24'), takenElsewhere);
+    assert.deepEqual(resourcePosts(), []);
+});
+
+test('two names that resolve to the same address in different networks are refused', async () => {
+    reset();
+    addTo('office', { id: 'r-wiki', name: 'wiki', address: 'wiki.example.test' });
+    dnsAnswers['wiki.example.test'] = ['172.20.0.9', '172.20.0.10'];
+    dnsAnswers['docs.example.test'] = ['172.20.0.10'];
+    await assert.rejects(create('lab', 'docs.example.test'), takenElsewhere);
+    assert.deepEqual(resourcePosts(), []);
+});
+
+test('a name that resolves elsewhere is added', async () => {
+    reset();
+    addTo('office', { id: 'r-wiki', name: 'wiki', address: 'wiki.example.test' });
+    dnsAnswers['wiki.example.test'] = ['172.20.0.9'];
+    dnsAnswers['docs.example.test'] = ['172.20.0.11'];
+    await create('lab', 'docs.example.test');
+    assert.equal(resourcePosts().length, 1);
+});
+
+test('when DNS does not answer for the new name, nothing is written', async () => {
+    reset();
+    dnsAnswers['files.example.test'] = dnsFailure('ETIMEOUT');
+    await assert.rejects(create('lab', 'files.example.test'), (e) => e.code === 'ADDRESS_DNS_UNAVAILABLE' && e.status === 502);
+    dnsAnswers['files.example.test'] = dnsFailure('ESERVFAIL');
+    await assert.rejects(create('lab', 'files.example.test'), (e) => e.code === 'ADDRESS_DNS_UNAVAILABLE');
+    assert.deepEqual(resourcePosts(), []);
+});
+
+test('a new name that does not exist yet is added', async () => {
+    reset();
+    dnsAnswers['later.example.test'] = dnsFailure('ENODATA');
+    await create('lab', 'later.example.test');
+    await create('lab', 'missing.example.test');
+    assert.equal(resourcePosts().length, 2);
+});
+
+test('a name in another network that DNS cannot answer for does not block the write', async () => {
+    reset();
+    addTo('office', { id: 'r-wiki', name: 'wiki', address: 'wiki.example.test' });
+    dnsAnswers['wiki.example.test'] = dnsFailure('ETIMEOUT');
+    await create('lab', '172.20.0.9');
+    assert.equal(resourcePosts().length, 1);
+});
+
+test('a network that allows addresses from other networks does not look up names', async () => {
+    reset();
+    addTo('office', { id: 'r-wiki', name: 'wiki', address: 'wiki.example.test' });
+    dnsAnswers['wiki.example.test'] = ['172.20.0.9'];
+    await inTenant(() => db.setNetworkAllowCrossNetwork('lab', true));
+    await create('lab', '172.20.0.9');
+    assert.deepEqual(dnsAsked, []);
+    assert.equal(resourcePosts().length, 1);
+});
+
+test('the same name is looked up once per check', async () => {
+    reset();
+    addTo('office', { id: 'r-wiki', name: 'wiki', address: 'wiki.example.test' });
+    addTo('office', { id: 'r-wiki2', name: 'wiki again', address: 'WIKI.example.test' });
+    dnsAnswers['wiki.example.test'] = ['172.20.0.9'];
+    await create('lab', '172.20.0.50');
+    assert.deepEqual(dnsAsked, ['wiki.example.test']);
+});
+
+test('a moved name is not refused because of its own original', async () => {
+    reset();
+    addTo('office', { id: 'r-wiki', name: 'wiki', address: 'wiki.example.test' });
+    dnsAnswers['wiki.example.test'] = ['172.20.0.9'];
+    await inTenant(() => db.moveResources('office', ['r-wiki'], 'lab'));
+    assert.equal(resourcePosts().length, 1);
+});
+
+const wildcardRefused = (e) => e.code === 'WILDCARD_NOT_ALLOWED' && e.status === 403;
+
+test('a wildcard address is refused unless the caller may manage all networks', async () => {
+    reset();
+    await assert.rejects(create('lab', '*.example.test'), wildcardRefused);
+    await inTenant(() => db.createClientResource('lab', { name: 'all', address: '*.example.test', groups: [], policies: [] }, { wildcardAllowed: true }));
+    assert.equal(resourcePosts().length, 1);
+    assert.deepEqual(dnsAsked, []);
+});
+
+test('the wildcard rule holds in a network that allows every kind of duplicate', async () => {
+    reset();
+    await inTenant(() => db.setNetworkAllowDuplicates('lab', true));
+    await inTenant(() => db.setNetworkAllowCrossNetwork('lab', true));
+    await assert.rejects(create('lab', '*.example.test'), wildcardRefused);
+    await assert.rejects(inTenant(() => db.editResource('lab', 'r-lab', { name: 'lab host', address: '*.example.test', groups: [] })), wildcardRefused);
+    assert.deepEqual(resourcePosts(), []);
+    assert.equal(writes.filter(([m]) => m === 'PUT').length, 0);
+});
+
+test('an existing wildcard resource can still be edited while its address stays the same', async () => {
+    reset();
+    addTo('lab', { id: 'r-all', name: 'all', address: '*.example.test' });
+    await inTenant(() => db.editResource('lab', 'r-all', { name: 'renamed', address: '*.EXAMPLE.test', groups: [] }));
+    assert.equal(writes.filter(([m]) => m === 'PUT').length, 1);
+    await assert.rejects(inTenant(() => db.editResource('lab', 'r-all', { name: 'renamed', address: '*.other.test', groups: [] })), wildcardRefused);
+});
+
+test('a wildcard in another network still covers a name under it', async () => {
+    reset();
+    addTo('office', { id: 'r-all', name: 'all', address: '*.example.test' });
+    await assert.rejects(create('lab', 'files.example.test'), takenElsewhere);
 });

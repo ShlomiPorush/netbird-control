@@ -166,7 +166,7 @@ test('an edit can neither add nor drop a managed group; an address change drops 
     assert.deepEqual(lastBody('PUT', /r1$/).groups, ['g-own', 'g-gwt'], 'the same address written without /32 keeps it');
     await edit({ address: 'srv.example.com', groups: ['g-own', 'g-gwt'] });
     assert.deepEqual(lastBody('PUT', /r1$/).groups, ['g-own'], 'a new address is not what the hold is for: no target group, and never the names one');
-    await edit({ address: '*.example.com', groups: ['g-own'] });
+    await db.editResource('n1', 'r1', { name: 'srv', address: '*.example.com', description: '', groups: ['g-own'], wildcardAllowed: true });
     assert.deepEqual(lastBody('PUT', /r1$/).groups, ['g-own'], 'a wildcard gets no target group');
 });
 

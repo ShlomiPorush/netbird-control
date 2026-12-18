@@ -25,7 +25,7 @@ Connect an **external HTTP source** that returns IP addresses and **auto-provisi
    - **New key, address already exists (not ours)** → **adopt** it into management (from now on its lifecycle is managed). A resource that is already disabled stays disabled until someone enables it in NetBird; after that, it is managed like any other.
    - **New key, new address** → **create** the resource (joined to the profile groups).
    - **On the blocklist** for the target network → **skip** (counted `blocked`).
-   - **New address that another network already uses**, or that overlaps one there → **skip** (counted `blocked`), unless the target network has **Allow Addresses From Other Networks** on. The dry run lists it as an overlap.
+   - **New address that another network already uses**, that overlaps one there, or that resolves to one there by DNS → **skip** (counted `blocked`), unless the target network has **Allow Addresses From Other Networks** on. The dry run lists it as an overlap. When DNS doesn't answer for a new domain, the item fails for this run.
    - **Name already taken** by a different resource → **conflict**, skipped.
    - **Ours, not seen this run** → apply the **removal mode**. With `delete`, the ledger row goes only after the delete succeeded or NetBird confirmed the resource is gone (a 404 in the network the row recorded, which may differ from the automation's current target). A refused or unanswered delete keeps the row, counts as failed, and the next run tries again.
 4. Write an `automation_runs` row (created/adopted/updated/disabled/skipped/conflicts/blocked/failed) + audit `automation.run` (→ Telegram).

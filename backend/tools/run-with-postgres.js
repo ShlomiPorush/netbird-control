@@ -44,7 +44,7 @@ async function main() {
             ...process.env,
             TEST_DB_HOST: '127.0.0.1', TEST_DB_PORT: String(port), TEST_DB_USER: 'postgres', TEST_DB_PASSWORD: password,
         };
-        const args = ['--test', '--require', './test/helpers/in-process-locks.js', ...process.argv.slice(2)];
+        const args = ['--test', '--require', './test/helpers/in-process-locks.js', '--require', './test/helpers/offline-dns.js', ...process.argv.slice(2)];
         code = await new Promise((resolve) => {
             const child = spawn(process.execPath, args, { cwd: path.join(__dirname, '..'), env, stdio: 'inherit' });
             child.on('exit', (c) => resolve(c === null ? 1 : c));
