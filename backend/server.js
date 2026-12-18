@@ -15,7 +15,7 @@ const { Client: PgClient } = require('pg');
 const { createLeader } = require('./lib/leader');
 const { settleTelegramQueue } = require('./lib/telegram');
 const { createCloudStatus, usesNetbirdCloud } = require('./lib/cloud-status');
-const { initializeDatabase, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats, syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, getUserDetail, deleteUser, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork, getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, mergeResources, moveResources, scanResourceConflicts, setResourceEnabled, setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups, getTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, getFilterConfig, getFilterRules, createFilterRule, updateFilterRule, deleteFilterRule, scanEvents, deleteEventsByIds, getSetting, setSetting, getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, getIngestionHealth, noteWebhookDelivery, setWebhookSilenceHours, setWebhookConfig, getWebhookToken, getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback, getSmtpConfig, setSmtpConfig, smtpTest, getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms, getAutoApprovalConfig, setAutoApprovalConfig, getApproverConfig, setApproverConfig, getApproverGroupIds, searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests, approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations, recordAudit, getAuditLog, listAccessProfiles, createAccessProfile, updateAccessProfile, deleteAccessProfile, getAccessProfileUsage, getNetworkDefaultProfiles, getAllNetworkDefaultProfiles, setNetworkDefaultProfiles, listPostureChecks, createPostureCheck, updatePostureCheck, deletePostureCheck, getCountries, getCities, listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, getAutomationRuns, runAutomation, testAutomation, runDueAutomations, getAutomationManaged, repairAutomation, forgetAutomation, getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork, scanBlockedResources, enforceBlockedResources, listTemporaryAccessGrants, createTemporaryAccessGrant, revokeTemporaryAccessGrant, extendTemporaryAccessGrant, deleteTemporaryAccessGrant, revokeExpiredGrants, reconcileActiveGrants, resetAllStuckRuns, reloadConfigCaches, ensureSettingsCurrent, cleanupStuckCreatingGrants, revokeExpiredBypasses, escalatePendingRequests, sendAccessReviewDigest, checkTrafficAnomalies, purgeOldEvents, getRetentionStatus, getSystemStats, exportAppSettings, importAppSettings, getInternalBackupStatus, setBackupPassphrase, getInternalBackupConfig, setInternalBackupConfig, runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, internalBackupTick, BACKUP_DIR, runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound, isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess, getSecurityConfig, setSecurityConfig, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, ensurePeersFresh, ensureUsersFresh, resetNbCaches, resolveViewer, getUserPeerGroupIds, netbirdApiConfigured, fetchUserGroups, graphGroupDiag, NETBIRD_READONLY } = require('./db');
+const { initializeDatabase, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats, syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, getUserDetail, deleteUser, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, setNetworkAllowCrossNetwork, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork, getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, mergeResources, moveResources, scanResourceConflicts, setResourceEnabled, setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups, getTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, getFilterConfig, getFilterRules, createFilterRule, updateFilterRule, deleteFilterRule, scanEvents, deleteEventsByIds, getSetting, setSetting, getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, getIngestionHealth, noteWebhookDelivery, setWebhookSilenceHours, setWebhookConfig, getWebhookToken, getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback, getSmtpConfig, setSmtpConfig, smtpTest, getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms, getAutoApprovalConfig, setAutoApprovalConfig, getApproverConfig, setApproverConfig, getApproverGroupIds, searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests, approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations, recordAudit, getAuditLog, listAccessProfiles, createAccessProfile, updateAccessProfile, deleteAccessProfile, getAccessProfileUsage, getNetworkDefaultProfiles, getAllNetworkDefaultProfiles, setNetworkDefaultProfiles, listPostureChecks, createPostureCheck, updatePostureCheck, deletePostureCheck, getCountries, getCities, listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, getAutomationRuns, runAutomation, testAutomation, runDueAutomations, getAutomationManaged, repairAutomation, forgetAutomation, getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork, scanBlockedResources, enforceBlockedResources, listTemporaryAccessGrants, createTemporaryAccessGrant, revokeTemporaryAccessGrant, extendTemporaryAccessGrant, deleteTemporaryAccessGrant, revokeExpiredGrants, reconcileActiveGrants, resetAllStuckRuns, reloadConfigCaches, ensureSettingsCurrent, cleanupStuckCreatingGrants, revokeExpiredBypasses, escalatePendingRequests, sendAccessReviewDigest, checkTrafficAnomalies, purgeOldEvents, getRetentionStatus, getSystemStats, exportAppSettings, importAppSettings, getInternalBackupStatus, setBackupPassphrase, getInternalBackupConfig, setInternalBackupConfig, runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, internalBackupTick, BACKUP_DIR, runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound, isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess, getSecurityConfig, setSecurityConfig, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, ensurePeersFresh, ensureUsersFresh, resetNbCaches, resolveViewer, getUserPeerGroupIds, netbirdApiConfigured, fetchUserGroups, graphGroupDiag, NETBIRD_READONLY } = require('./db');
 
 // Later additions to db.js's API - kept as a separate require so the huge destructure
 // above stays untouched (require() returns the same cached module instance).
@@ -4249,19 +4249,25 @@ app.post('/api/networks', requirePerm('networks.manage'), async (req, res) => {
     }
 });
 
-// Update a network (admin only): name/description go to NetBird; allowDuplicates is the
-// app-side per-network opt-out of the duplicate/overlapping-address guard.
 app.put('/api/networks/:id', requirePerm('networks.manage'), async (req, res) => {
     try {
-        const { name, description, allowDuplicates } = req.body || {};
+        const { name, description, allowDuplicates, allowCrossNetwork } = req.body || {};
+        if ([allowDuplicates, allowCrossNetwork].some(v => v !== undefined && typeof v !== 'boolean')) {
+            return res.status(400).json({ error: 'allowDuplicates and allowCrossNetwork must be true or false' });
+        }
         let out = null;
         if (name !== undefined || description !== undefined) {
             if (!name || !String(name).trim()) return res.status(400).json({ error: 'name is required' });
             out = await updateNetwork(req.params.id, { name: String(name).trim(), description: description || '' }, { linkWrite: !!(await getViewer(req)).isAdmin });
         }
-        if (allowDuplicates !== undefined) await setNetworkAllowDuplicates(req.params.id, !!allowDuplicates);
+        if (allowDuplicates !== undefined) await setNetworkAllowDuplicates(req.params.id, allowDuplicates);
+        if (allowCrossNetwork !== undefined) await setNetworkAllowCrossNetwork(req.params.id, allowCrossNetwork);
+        const toggles = {
+            ...(allowDuplicates !== undefined ? { allowDuplicates } : {}),
+            ...(allowCrossNetwork !== undefined ? { allowCrossNetwork } : {}),
+        };
         audit(await getViewer(req), 'network.update', (name && String(name).trim()) || req.params.id,
-            allowDuplicates !== undefined ? { allowDuplicates: !!allowDuplicates } : undefined);
+            Object.keys(toggles).length ? toggles : undefined);
         res.json(out || { ok: true });
     } catch (err) {
         console.error('Error updating network:', err.message);
@@ -4707,7 +4713,7 @@ app.post('/api/networks/:id/resources', async (req, res) => {
         const finalPolicies = await resolvePolicySources(viewer, req.params.id, grants, policies);
         let result;
         try {
-            result = await createClientResource(req.params.id, { name, address, description, groups, policies: finalPolicies, allowBlocked: viewer.isAdmin });
+            result = await createClientResource(req.params.id, { name, address, description, groups, policies: finalPolicies, allowBlocked: viewer.isAdmin }, { wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
         } catch (err) {
             // The resource exists, but not all of its access policies: audited as a create, and the
             // answer names the resource so the user can finish it on the network page.
@@ -4732,8 +4738,7 @@ app.post('/api/networks/:id/resources', async (req, res) => {
         res.json({ status: 'ok', ...result });
     } catch (err) {
         console.error('Error creating resource:', err.message);
-        // Refused before any write, or by NetBird (4xx): nothing was created.
-        res.status(err.status === 400 ? 400 : 502).json({ error: err.message || 'Failed to create resource', code: 'RESOURCE_CREATE_FAILED' });
+        res.status([400, 403].includes(err.status) ? err.status : 502).json({ error: err.message || 'Failed to create resource', code: 'RESOURCE_CREATE_FAILED' });
     }
 });
 
@@ -4754,7 +4759,7 @@ app.put('/api/networks/:id/resources/:rid', async (req, res) => {
         // The policy replacement below must not change access it can't reproduce - check it BEFORE
         // saving anything, so a refusal leaves the resource and its policies untouched.
         if (policies !== undefined) await checkResourcePolicySync(req.params.rid, policies, { isAdmin: !!viewer.isAdmin, resourceName: name });
-        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, enabled, allowBlocked: viewer.isAdmin });
+        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, enabled, allowBlocked: viewer.isAdmin, wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
         // Replace the resource's access policies (source groups / protocol / ports) if provided
         let policyError = null;
         if (policies !== undefined) {

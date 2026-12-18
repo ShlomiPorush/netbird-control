@@ -31,6 +31,7 @@ const peerOwners = [];
 const routersCreated = [];
 const resourcesCreated = [];
 const exposed = [];
+const toggles = [];
 
 before(async () => {
     await h.start({
@@ -63,8 +64,14 @@ before(async () => {
                 getNetbirdGroups: async () => NB_GROUPS.map((g) => ({ ...g })),
                 getNetworkDefaultProfiles: async () => [],
                 getBlocklist: async () => [],
-                createClientResource: async (networkId, body) => { resourcesCreated.push({ networkId, ...body }); return { resource: { id: 'r-new' } }; },
+                createClientResource: async (networkId, body, options = {}) => {
+                    if (body.address.startsWith('*.') && !options.wildcardAllowed) throw Object.assign(new Error('wildcard refused'), { status: 403 });
+                    resourcesCreated.push({ networkId, ...body });
+                    return { resource: { id: 'r-new' } };
+                },
                 recordAudit: async () => { },
+                setNetworkAllowDuplicates: async (id, allowed) => { toggles.push(['allowDuplicates', id, allowed]); },
+                setNetworkAllowCrossNetwork: async (id, allowed) => { toggles.push(['allowCrossNetwork', id, allowed]); },
                 exposeDockerService: async (cfg) => { exposed.push(cfg.routerPeerId || ''); return { service: { protection: [] }, resourceId: 'r-new', routerId: cfg.routerPeerId ? 'rt-new' : null }; },
             });
         },
@@ -230,4 +237,30 @@ test('Expose Docker Container takes any routing peer under Manage Reverse Proxy'
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(exposed, ['p-other']);
     assert.deepEqual(peerOwners, []);
+});
+
+test('only network managers change the address settings, and only with true or false', async () => {
+    toggles.length = 0;
+    const put = (who, body) => h.call(who, 'PUT', '/api/networks/n1', body);
+    assert.equal((await put('editor', { allowCrossNetwork: true })).status, 403);
+    for (const value of ['false', 0, null]) {
+        assert.equal((await put('manager', { allowCrossNetwork: value })).status, 400, JSON.stringify(value));
+    }
+    assert.deepEqual(toggles, []);
+    assert.equal((await put('manager', { allowCrossNetwork: false })).status, 200);
+    assert.deepEqual(toggles, [['allowCrossNetwork', 'n1', false]]);
+});
+
+test('only admins, network managers and Tenant Support in a tenant may add a wildcard address', async () => {
+    const add = (who, headers) => h.call(who, 'POST', '/api/networks/n1/resources', { name: 'All', address: '*.example.test' }, headers);
+    resourcesCreated.length = 0;
+    const editor = await add('editor');
+    assert.equal(editor.status, 403, editor.text);
+    assert.equal(editor.json.error, 'wildcard refused');
+    assert.deepEqual(resourcesCreated, []);
+    for (const [who, headers] of [['admin'], ['manager'], ['support', inTenant]]) {
+        const r = await add(who, headers);
+        assert.equal(r.status, 200, `${who}: ${r.text}`);
+    }
+    assert.equal(resourcesCreated.length, 3);
 });
