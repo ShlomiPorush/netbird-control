@@ -1,0 +1,183 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { checkAddressOverlaps } = require('../lib/address-overlaps');
+const { domainLookup } = require('../lib/address-dns');
+const addressDns = require('../lib/address-dns');
+
+let dnsAnswers = {};
+addressDns.resolve4 = async (name) => {
+    const answer = dnsAnswers[name];
+    if (answer instanceof Error) throw answer;
+    if (!answer) throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' });
+    return answer;
+};
+
+const res = (id, networkId, address) => ({ id, name: id, address, networkId, networkName: networkId.toUpperCase() });
+let inventory;
+let allowed;
+let stored;
+let sent;
+let sendResult;
+
+function reset() {
+    inventory = [res('db', 'office', '10.0.0.5/32'), res('lab-host', 'lab', '192.168.50.7/32')];
+    allowed = [];
+    stored = null;
+    sent = [];
+    sendResult = { ok: true };
+    dnsAnswers = {};
+}
+
+const run = (settings = {}, extra = {}) => checkAddressOverlaps({
+    settings: { overlapAlerts: true, overlapEmails: ['sec@example.test'], ...settings },
+    readInventory: async () => {
+        if (inventory instanceof Error) throw inventory;
+        return inventory.map(r => ({ ...r }));
+    },
+    readAllowedNetworkIds: async () => allowed,
+    store: { get: async () => stored, set: async (v) => { stored = v; } },
+    send: async (mail) => { sent.push(mail); return sendResult; },
+    smtpEnabled: true,
+    lookup: domainLookup(),
+    ...extra,
+});
+const seen = () => JSON.parse(stored);
+
+test('the first run records what already overlaps and sends nothing', async () => {
+    reset();
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    await run();
+    assert.deepEqual(seen(), ['copy|db']);
+    assert.deepEqual(sent, []);
+});
+
+test('a new overlap is emailed once, to every recipient, and not again', async () => {
+    reset();
+    await run({ overlapEmails: ['a@example.test', 'b@example.test'] });
+    inventory.push(res('copy', 'lab', '10.0.0.0/24'));
+    await run({ overlapEmails: ['a@example.test', 'b@example.test'] });
+    assert.deepEqual(sent.map(m => m.to), ['a@example.test', 'b@example.test']);
+    assert.equal(sent[0].tag, 'address-overlap');
+    assert.match(sent[0].subject, /^New address overlap between networks$/);
+    assert.match(sent[0].html, /OFFICE: db \(10\.0\.0\.5\/32\)/);
+    assert.match(sent[0].html, /LAB: copy \(10\.0\.0\.0\/24\)/);
+    await run({ overlapEmails: ['a@example.test', 'b@example.test'] });
+    assert.equal(sent.length, 2);
+});
+
+test('domains are compared by what they resolve to', async () => {
+    reset();
+    await run();
+    inventory.push(res('files', 'lab', 'files.example.test'), res('wiki', 'dmz', 'wiki.example.test'), res('docs', 'office', 'docs.example.test'));
+    dnsAnswers['files.example.test'] = ['10.0.0.5'];
+    dnsAnswers['wiki.example.test'] = ['172.20.0.9'];
+    dnsAnswers['docs.example.test'] = ['172.20.0.9'];
+    await run();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, /^2 new address overlaps/);
+    assert.deepEqual(seen(), ['db|files', 'docs|wiki']);
+    assert.match(sent[0].html, /Resolves to the same address as/);
+});
+
+test('overlaps inside one network, resources without a network, and networks that allow them are left out', async () => {
+    reset();
+    await run();
+    inventory.push(res('same-net', 'office', '10.0.0.5'), { id: 'loose', name: 'loose', address: '10.0.0.5', networkId: null }, res('open', 'open-net', '10.0.0.5'));
+    allowed = ['open-net'];
+    await run();
+    assert.deepEqual(sent, []);
+    assert.deepEqual(seen(), []);
+});
+
+test('an overlap whose email was not delivered is sent again on the next run', async () => {
+    reset();
+    await run();
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    sendResult = { ok: false, error: 'smtp down' };
+    await run();
+    assert.deepEqual(seen(), []);
+    sendResult = { ok: true };
+    await run();
+    assert.equal(sent.length, 2);
+    assert.deepEqual(seen(), ['copy|db']);
+});
+
+test('with no recipients or no SMTP, new overlaps are recorded without an email', async () => {
+    reset();
+    await run();
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    await run({ overlapEmails: [] });
+    assert.deepEqual(seen(), ['copy|db']);
+    inventory.push(res('copy2', 'dmz', '192.168.50.7'));
+    await run({}, { smtpEnabled: false });
+    assert.deepEqual(sent, []);
+    assert.deepEqual(seen(), ['copy2|lab-host', 'copy|db']);
+});
+
+test('turning the alerts off forgets what was seen, so turning them on again starts silently', async () => {
+    reset();
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    await run();
+    await run({ overlapAlerts: false });
+    assert.equal(stored, '');
+    inventory.push(res('copy2', 'dmz', '192.168.50.7'));
+    await run();
+    assert.deepEqual(sent, []);
+    assert.deepEqual(seen(), ['copy2|lab-host', 'copy|db']);
+});
+
+test('a domain DNS cannot answer for keeps its known overlaps, so they are not sent again', async () => {
+    reset();
+    inventory.push(res('files', 'lab', 'files.example.test'));
+    dnsAnswers['files.example.test'] = ['10.0.0.5'];
+    await run();
+    assert.deepEqual(seen(), ['db|files']);
+    dnsAnswers['files.example.test'] = Object.assign(new Error('timeout'), { code: 'ETIMEOUT' });
+    await run();
+    assert.deepEqual(seen(), ['db|files']);
+    dnsAnswers['files.example.test'] = ['10.0.0.5'];
+    await run();
+    assert.deepEqual(sent, []);
+});
+
+test('an overlap that went away and comes back is sent again', async () => {
+    reset();
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    await run();
+    inventory = inventory.filter(r => r.id !== 'copy');
+    await run();
+    assert.deepEqual(seen(), []);
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    await run();
+    assert.equal(sent.length, 1);
+});
+
+test('when NetBird cannot list the resources, the run fails and what was seen stays', async () => {
+    reset();
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    await run();
+    const before = stored;
+    inventory = new Error('NetBird unavailable');
+    await assert.rejects(run(), /NetBird unavailable/);
+    assert.equal(stored, before);
+});
+
+test('a tenant overlap names the account', async () => {
+    reset();
+    await run({}, { account: 'Acme' });
+    inventory.push(res('copy', 'lab', '10.0.0.5'));
+    await run({}, { account: 'Acme' });
+    assert.match(sent[0].subject, /between networks \[Acme\]$/);
+    assert.match(sent[0].html, /Acme/);
+});
+
+test('the alerts are on by default with no recipients, and recipients are kept as a clean list', () => {
+    const { normSecurityConfig } = require('../lib/security');
+    const defaults = normSecurityConfig({});
+    assert.equal(defaults.overlapAlerts, true);
+    assert.deepEqual(defaults.overlapEmails, []);
+    const set = normSecurityConfig({ overlapAlerts: false, overlapEmails: ' A@Example.test, ,b@example.test' });
+    assert.equal(set.overlapAlerts, false);
+    assert.deepEqual(set.overlapEmails, ['a@example.test', 'b@example.test']);
+});

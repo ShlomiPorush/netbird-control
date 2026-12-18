@@ -35,6 +35,8 @@ const SECURITY_DEFAULTS = {
     cloudStatusEnabled: true,
     cloudStatusAlerts: true,
     cloudStatusEmails: [],      // optional email recipients (requires SMTP)
+    overlapAlerts: true,
+    overlapEmails: [],
     workDays: [0, 1, 2, 3, 4],  // 0=Sunday … 6=Saturday; admin actions on other days alert
     workStart: 6,               // admin actions outside [workStart, workEnd) alert
     workEnd: 22,
@@ -95,6 +97,8 @@ function normSecurityConfig(cfg) {
         cloudStatusEnabled: cfg.cloudStatusEnabled !== false,
         cloudStatusAlerts: cfg.cloudStatusAlerts !== false,
         cloudStatusEmails: emailList(cfg.cloudStatusEmails),
+        overlapAlerts: cfg.overlapAlerts !== false,
+        overlapEmails: emailList(cfg.overlapEmails),
         workDays: (() => {
             const d = [...new Set((Array.isArray(cfg.workDays) ? cfg.workDays : []).map(x => parseInt(x, 10)).filter(x => x >= 0 && x <= 6))].sort();
             return d.length ? d : [...SECURITY_DEFAULTS.workDays]; // never allow an empty week

@@ -326,3 +326,16 @@ test('a name written in another script is looked up and checked like any other',
     await assert.rejects(create('lab', '172.20.0.40'), takenElsewhere);
     assert.deepEqual(resourcePosts(), []);
 });
+
+test('the record of overlaps already seen is never exported with the settings', async () => {
+    const realQuery = core.pool.query;
+    core.pool.query = async (sql) => (/FROM app_settings/.test(sql)
+        ? { rows: [{ key: 'address_overlaps_seen', value: '[]' }, { key: 'address_overlaps_seen:t1', value: '[]' }, { key: 'network_allow_cross_network', value: '[]' }] }
+        : { rows: [] });
+    try {
+        const exported = await db.exportAppSettings();
+        assert.deepEqual(Object.keys(exported.settings), ['network_allow_cross_network']);
+    } finally {
+        core.pool.query = realQuery;
+    }
+});
