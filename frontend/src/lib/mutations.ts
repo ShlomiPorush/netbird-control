@@ -242,9 +242,9 @@ export function useSaveNameserver() {
     mutationFn: ({ id, payload }: { id?: string; payload: DnsNameserverInput }) =>
       id ? api.put<DnsNameserverGroup>(`/api/dns/nameservers/${encodeURIComponent(id)}`, payload) : api.post<DnsNameserverGroup>('/api/dns/nameservers', payload),
     onSuccess: (saved, { id }) => {
-      if (id && saved?.id === id) {
-        qc.setQueryData<DnsNameserverGroup[]>(['dns-nameservers'], (list) => list?.map((ns) => (ns.id === id ? saved : ns)));
-      }
+      if (!saved?.id || (id && saved.id !== id)) return;
+      qc.setQueryData<DnsNameserverGroup[]>(['dns-nameservers'], (list) =>
+        list && (id ? list.map((ns) => (ns.id === id ? saved : ns)) : [...list, saved]));
     },
     onSettled: () => refreshDnsGroups(qc, 'dns-nameservers'),
   });
@@ -255,6 +255,7 @@ export function useDeleteNameserver() {
   return useMutation({
     mutationKey: NAMESERVER_WRITE_KEY,
     mutationFn: (id: string) => api.del(`/api/dns/nameservers/${encodeURIComponent(id)}`),
+    onSuccess: (_, id) => qc.setQueryData<DnsNameserverGroup[]>(['dns-nameservers'], (list) => list?.filter((ns) => ns.id !== id)),
     onSettled: () => refreshDnsGroups(qc, 'dns-nameservers'),
   });
 }

@@ -8,10 +8,15 @@ import {
   DropdownMenuTrigger,
 } from "@nb/components/DropdownMenu";
 import { MoreVertical, PowerIcon, Trash2 } from "lucide-react";
+import { useIsMutating } from "@tanstack/react-query";
 import { useState } from "react";
 import { NameserverGroup } from "@nb/interfaces/Nameserver";
 import { useConfirm } from "@/contexts/ConfirmContext";
-import { useDeleteNameserver, useSaveNameserver } from "@/lib/mutations";
+import {
+  NAMESERVER_WRITE_KEY,
+  useDeleteNameserver,
+  useSaveNameserver,
+} from "@/lib/mutations";
 
 type Props = {
   ns: NameserverGroup;
@@ -21,7 +26,7 @@ export default function NameserverActionCell({ ns }: Readonly<Props>) {
   const save = useSaveNameserver();
   const remove = useDeleteNameserver();
   const [open, setOpen] = useState(false);
-  const busy = save.isPending || remove.isPending;
+  const busy = useIsMutating({ mutationKey: NAMESERVER_WRITE_KEY }) > 0;
 
   const report = (title: string, e: unknown) =>
     confirm({ title, message: (e as Error).message, confirmText: "OK", danger: false });
