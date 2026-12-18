@@ -104,10 +104,13 @@ export function DNSRecordModalContent({
   const domainError = useMemo(() => {
     if (domain == "") return "";
     if (domain === "*") return "";
-    const valid = validator.isValidDomain(domain, {
-      allowWildcard: true,
-      allowOnlyTld: true,
-    });
+    const valid =
+      !domain.includes("..") &&
+      validator.isValidDomain(domain, {
+        allowWildcard: true,
+        allowOnlyTld: true,
+        preventLeadingAndTrailingDots: true,
+      });
     if (!valid) {
       return "Please enter a valid domain, e.g. example.com or intra.example.com";
     }
@@ -216,13 +219,14 @@ export function DNSRecordModalContent({
           </div>
         </div>
         <div className={"w-full mb-3"}>
-          <Label>Hostname</Label>
+          <Label htmlFor={"dns-record-hostname"}>Hostname</Label>
           <HelpText>
             Enter a subdomain, wildcard or leave empty to use the primary
             domain.
           </HelpText>
           <div className={"flex w-full"}>
             <Input
+              id={"dns-record-hostname"}
               autoFocus={true}
               placeholder={"E.g., dev, * or leave empty for primary domain"}
               errorTooltip={true}
@@ -247,8 +251,9 @@ export function DNSRecordModalContent({
         <div className={"flex gap-4 items-start mb-3"}>
           {type === "A" && (
             <div className={"flex-1"}>
-              <Label>IPv4 Address</Label>
+              <Label htmlFor={"dns-record-content"}>IPv4 Address</Label>
               <Input
+                id={"dns-record-content"}
                 className={"mt-1.5 font-mono text-[0.82rem]"}
                 placeholder={"192.168.1.1"}
                 errorTooltip={false}
@@ -264,8 +269,9 @@ export function DNSRecordModalContent({
 
           {type === "AAAA" && (
             <div className={"flex-1"}>
-              <Label>IPv6 Address</Label>
+              <Label htmlFor={"dns-record-content"}>IPv6 Address</Label>
               <Input
+                id={"dns-record-content"}
                 className={"mt-1.5 font-mono text-[0.82rem]"}
                 placeholder={"2001:0db8:85a3::8a2e:0370:7334"}
                 errorTooltip={false}
@@ -281,8 +287,9 @@ export function DNSRecordModalContent({
 
           {type === "CNAME" && (
             <div className={"flex-1"}>
-              <Label>Target Domain</Label>
+              <Label htmlFor={"dns-record-content"}>Target Domain</Label>
               <Input
+                id={"dns-record-content"}
                 className={"mt-1.5"}
                 placeholder={"e.g., example.com or intra.example.com"}
                 errorTooltip={false}

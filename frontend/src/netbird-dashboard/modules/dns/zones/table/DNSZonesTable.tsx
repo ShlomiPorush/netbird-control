@@ -59,11 +59,12 @@ export const DNSZonesColumns: ColumnDef<DNSZone>[] = [
     accessorKey: "enabled",
   },
   {
-    accessorKey: "records",
+    id: "records",
+    accessorFn: (zone) => zone.records?.length ?? 0,
     header: ({ column }) => (
       <DataTableHeader column={column}>Records</DataTableHeader>
     ),
-    sortingFn: "text",
+    sortingFn: "basic",
     cell: ({ row }) => <DNSZonesRecordsCell zone={row.original} />,
   },
   {

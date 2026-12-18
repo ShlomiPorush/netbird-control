@@ -17,18 +17,19 @@ export const DNSZonesRecordsCell = ({ zone }: Props) => {
   return (
     <div className={"flex gap-3"}>
       {recordsCount > 0 && (
-        <Badge
-          variant={"gray"}
-          useHover={true}
-          className={"cursor-pointer"}
-          onClick={() => void 0}
+        <button
+          type={"button"}
+          aria-label={`Show or hide the ${recordsCount} records of ${zone.domain}`}
+          className={"rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nb-gray-500"}
           data-testid="dns-zone-records-count"
         >
-          <GlobeIcon size={12} />
-          <div>
-            <span className={"font-medium text-xs"}>{recordsCount}</span>
-          </div>
-        </Badge>
+          <Badge variant={"gray"} useHover={true} className={"cursor-pointer"}>
+            <GlobeIcon size={12} />
+            <div>
+              <span className={"font-medium text-xs"}>{recordsCount}</span>
+            </div>
+          </Badge>
+        </button>
       )}
 
       <Button

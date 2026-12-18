@@ -16,6 +16,7 @@ export const DNSZonesSearchDomainCell = ({ zone }: Props) => {
         disabled={busy}
         checked={zone?.enable_search_domain}
         size={"small"}
+        aria-label={`Search domain for ${zone.domain}`}
         data-testid="dns-zone-search-domain-toggle"
         onClick={(e) => {
           e.preventDefault();

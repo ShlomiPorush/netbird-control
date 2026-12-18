@@ -110,19 +110,15 @@ export function EditGroupsModal({
 }: Readonly<EditGroupsModalProps>) {
   const [groupIds, setGroupIds] = useState<string[]>(groups);
   const groupPicker = useGroupIdPicker(groupIds, setGroupIds);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const handleSave = async () => {
     if (!onSave) return;
     setError("");
-    setSaving(true);
     try {
       await onSave(groupIds);
     } catch (e) {
       setError((e as Error).message);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -162,7 +158,7 @@ export function EditGroupsModal({
           <Button
             variant={"primary"}
             onClick={handleSave}
-            disabled={disabled || saving}
+            disabled={disabled}
             data-testid="save-groups"
           >
             Save Groups

@@ -94,11 +94,13 @@ export function DNSZoneModalContent({
 
   const domainError = useMemo(() => {
     if (domain == "") return "";
-    const valid = validator.isValidDomain(domain, {
-      allowWildcard: false,
-      allowOnlyTld: true,
-      preventLeadingAndTrailingDots: true,
-    });
+    const valid =
+      !domain.includes("..") &&
+      validator.isValidDomain(domain, {
+        allowWildcard: false,
+        allowOnlyTld: true,
+        preventLeadingAndTrailingDots: true,
+      });
     if (!valid) {
       return "Please enter a valid domain, e.g. internal, company.internal or intra.example.com";
     }
@@ -142,12 +144,13 @@ export function DNSZoneModalContent({
 
       <div className={"px-8 pt-6 pb-7 flex-col flex gap-6"}>
         <div>
-          <Label>Domain</Label>
+          <Label htmlFor={"dns-zone-domain"}>Domain</Label>
           <HelpText>
             Enter a domain for this zone (e.g., company.internal,
             intra.example.com)
           </HelpText>
           <Input
+            id={"dns-zone-domain"}
             disabled={!!zone}
             readOnly={!!zone}
             placeholder={"e.g., company.internal"}
