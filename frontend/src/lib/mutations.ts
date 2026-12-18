@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { DnsNameserverGroup, DnsNameserverInput, DnsSettings, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { DnsNameserverGroup, DnsNameserverInput, DnsRecord, DnsRecordInput, DnsSettings, DnsZone, DnsZoneInput, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -257,6 +257,67 @@ export function useDeleteNameserver() {
     mutationFn: (id: string) => api.del(`/api/dns/nameservers/${encodeURIComponent(id)}`),
     onSuccess: (_, id) => qc.setQueryData<DnsNameserverGroup[]>(['dns-nameservers'], (list) => list?.filter((ns) => ns.id !== id)),
     onSettled: () => refreshDnsGroups(qc, 'dns-nameservers'),
+  });
+}
+
+export const DNS_ZONE_WRITE_KEY = ['dns-zone-write'];
+
+const zonePath = (id?: string) => `/api/dns/zones${id ? `/${encodeURIComponent(id)}` : ''}`;
+const recordPath = (zoneId: string, id?: string) => `${zonePath(zoneId)}/records${id ? `/${encodeURIComponent(id)}` : ''}`;
+
+export function useSaveDnsZone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: ({ id, payload }: { id?: string; payload: DnsZoneInput }) =>
+      id ? api.put<DnsZone>(zonePath(id), payload) : api.post<DnsZone>(zonePath(), payload),
+    onSuccess: (saved, { id }) => {
+      if (!saved?.id || (id && saved.id !== id)) return;
+      qc.setQueryData<DnsZone[]>(['dns-zones'], (list) =>
+        list && (id
+          ? list.map((z) => (z.id === id ? { ...saved, records: saved.records ?? z.records } : z))
+          : [...list, { ...saved, records: saved.records ?? [] }]));
+    },
+    onSettled: () => refreshDnsGroups(qc, 'dns-zones'),
+  });
+}
+
+export function useDeleteDnsZone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: (id: string) => api.del(zonePath(id)),
+    onSuccess: (_, id) => qc.setQueryData<DnsZone[]>(['dns-zones'], (list) => list?.filter((z) => z.id !== id)),
+    onSettled: () => refreshDnsGroups(qc, 'dns-zones'),
+  });
+}
+
+const withZoneRecords = (qc: QueryClient, zoneId: string, change: (records: DnsRecord[]) => DnsRecord[]) =>
+  qc.setQueryData<DnsZone[]>(['dns-zones'], (list) =>
+    list?.map((z) => (z.id === zoneId ? { ...z, records: change(z.records ?? []) } : z)));
+
+export function useSaveDnsRecord() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: ({ zoneId, id, payload }: { zoneId: string; id?: string; payload: DnsRecordInput }) =>
+      id ? api.put<DnsRecord>(recordPath(zoneId, id), payload) : api.post<DnsRecord>(recordPath(zoneId), payload),
+    onSuccess: (saved, { zoneId, id }) => {
+      if (!saved?.id || (id && saved.id !== id)) return;
+      withZoneRecords(qc, zoneId, (records) =>
+        id ? records.map((r) => (r.id === id ? saved : r)) : [...records, saved]);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['dns-zones'] }),
+  });
+}
+
+export function useDeleteDnsRecord() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: ({ zoneId, id }: { zoneId: string; id: string }) => api.del(recordPath(zoneId, id)),
+    onSuccess: (_, { zoneId, id }) => withZoneRecords(qc, zoneId, (records) => records.filter((r) => r.id !== id)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['dns-zones'] }),
   });
 }
 

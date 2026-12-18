@@ -28,6 +28,7 @@ const NbNetwork = lazy(() => import('@nb/app/(dashboard)/network/page'));
 const NbAccessControl = lazy(() => import('@nb/app/(dashboard)/access-control/page'));
 const NbPostureChecks = lazy(() => import('@nb/app/(dashboard)/posture-checks/page'));
 const NbDnsNameservers = lazy(() => import('@nb/app/(dashboard)/dns/nameservers/page'));
+const NbDnsZones = lazy(() => import('@nb/app/(dashboard)/dns/zones/page'));
 const NbDnsSettings = lazy(() => import('@nb/app/(dashboard)/dns/settings/page'));
 const NbProxyServices = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/services/page'));
 const NbProxyDomains = lazy(() => import('@nb/app/(dashboard)/reverse-proxy/custom-domains/page'));
@@ -170,6 +171,7 @@ export default function App() {
         <Route path="networks/:id" element={<NbNetwork />} />
         <Route path="dns" element={<Navigate to="/dns/nameservers" replace />} />
         <Route path="dns/nameservers" element={<PermRoute perm="networks.manage"><NbDnsNameservers /></PermRoute>} />
+        <Route path="dns/zones" element={<PermRoute perm="networks.manage"><NbDnsZones /></PermRoute>} />
         <Route path="dns/settings" element={<PermRoute perm="networks.manage"><NbDnsSettings /></PermRoute>} />
         <Route path="reverse-proxy" element={<PermRoute perm="proxy.manage"><ReverseProxyRedirect /></PermRoute>} />
         <Route path="reverse-proxy/services" element={<PermRoute perm="proxy.manage"><NbProxyServices /></PermRoute>} />
