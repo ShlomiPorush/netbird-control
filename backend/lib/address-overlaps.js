@@ -2,32 +2,38 @@ const { addressesOverlap, addrRange4 } = require('./blocklist');
 const { domainLookup, isDomainAddress } = require('./address-dns');
 const { addressOverlapMail } = require('./mail-messages');
 
-const pairKey = (a, b) => [String(a.id), String(b.id)].sort().join('|');
+const addressOf = (r) => String(r.address).trim().toLowerCase();
+const sideKey = (r) => `${r.id}@${addressOf(r)}`;
+const pairKey = (a, b) => [sideKey(a), sideKey(b)].sort().join('|');
+const rangesMeet = (x, y) => x.start <= y.end && y.start <= x.end;
 
 async function findOverlaps(resources, allowedNetworkIds, lookup) {
     const allowed = new Set(allowedNetworkIds.map(String));
-    const listed = resources.filter(r => r && r.id && r.address && r.networkId && !allowed.has(String(r.networkId)));
-    const domains = listed.filter(r => isDomainAddress(r.address));
-    const answers = new Map(await Promise.all(domains.map(async r => [String(r.id), await lookup(String(r.address))])));
-    const ipsOf = (r) => answers.get(String(r.id))?.ips || null;
-    const reachesRange = (ips, r) => !!ips && !!addrRange4(String(r.address)) && ips.some(ip => addressesOverlap(ip, String(r.address)));
+    const listed = resources
+        .filter(r => r && r.id && r.address && r.networkId && !allowed.has(String(r.networkId)))
+        .map(r => ({ r, net: String(r.networkId), range: addrRange4(addressOf(r)), domain: isDomainAddress(r.address) }));
+    await Promise.all(listed.filter(x => x.domain).map(async x => {
+        const answer = await lookup(String(x.r.address));
+        x.ips = new Set(answer.ips);
+        x.ipRanges = answer.ips.map(addrRange4).filter(Boolean);
+    }));
+    const reaches = (d, x) => !!d.ipRanges && !!x.range && d.ipRanges.some(ir => rangesMeet(ir, x.range));
     const kindOf = (a, b) => {
-        if (addressesOverlap(String(a.address), String(b.address))) return 'address';
-        const ia = ipsOf(a), ib = ipsOf(b);
-        if (ia && ib ? ia.some(ip => ib.includes(ip)) : reachesRange(ia, b) || reachesRange(ib, a)) return 'dns';
-        return null;
+        if (a.range && b.range) return rangesMeet(a.range, b.range) ? 'address' : null;
+        if (!a.range && !b.range && addressesOverlap(addressOf(a.r), addressOf(b.r))) return 'address';
+        if (a.ips && b.ips) return [...a.ips].some(ip => b.ips.has(ip)) ? 'dns' : null;
+        return reaches(a, b) || reaches(b, a) ? 'dns' : null;
     };
     const pairs = [];
     for (let i = 0; i < listed.length; i++) {
         for (let j = i + 1; j < listed.length; j++) {
             const a = listed[i], b = listed[j];
-            if (String(a.networkId) === String(b.networkId)) continue;
+            if (a.net === b.net) continue;
             const kind = kindOf(a, b);
-            if (kind) pairs.push({ key: pairKey(a, b), kind, a, b });
+            if (kind) pairs.push({ key: pairKey(a.r, b.r), kind, a: a.r, b: b.r });
         }
     }
-    const unchecked = new Set(domains.filter(r => answers.get(String(r.id)).failed).map(r => String(r.id)));
-    return { pairs, unchecked };
+    return pairs;
 }
 
 function readSeen(raw) {
@@ -48,21 +54,15 @@ async function sendOverlapMail(pairs, { emails, account, send }) {
 }
 
 async function checkAddressOverlaps({ settings, readInventory, readAllowedNetworkIds, store, send, smtpEnabled, account = '', lookup = domainLookup() }) {
-    if (!settings.overlapAlerts) {
-        if (await store.get()) await store.set('');
-        return;
-    }
+    if (!settings.overlapAlerts) return;
     const [resources, allowed] = await Promise.all([readInventory(), readAllowedNetworkIds()]);
-    const { pairs, unchecked } = await findOverlaps(resources, allowed, lookup);
+    const pairs = await findOverlaps(resources, allowed, lookup);
     const raw = await store.get();
     const previous = readSeen(raw);
     const current = new Set(pairs.map(p => p.key));
     if (previous) {
-        const live = new Set(resources.map(r => String(r.id)));
-        for (const key of previous) {
-            const ids = key.split('|');
-            if (ids.every(id => live.has(id)) && ids.some(id => unchecked.has(id))) current.add(key);
-        }
+        const live = new Set(resources.filter(r => r && r.id && r.address).map(sideKey));
+        for (const key of previous) if (key.split('|').every(side => live.has(side))) current.add(key);
         const fresh = pairs.filter(p => !previous.has(p.key));
         if (fresh.length && settings.overlapEmails.length && smtpEnabled) {
             const delivered = await sendOverlapMail(fresh, { emails: settings.overlapEmails, account, send });

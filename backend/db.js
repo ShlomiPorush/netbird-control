@@ -5965,16 +5965,18 @@ function fetchNetworksFromApi() {
 
 const dupKey = () => tnt() ? `network_allow_duplicates:${tnt()}` : 'network_allow_duplicates';
 const crossKey = () => tnt() ? `network_allow_cross_network:${tnt()}` : 'network_allow_cross_network';
+const strictNetworkIds = (v) => {
+    const a = v ? JSON.parse(v) : [];
+    if (!Array.isArray(a)) throw new Error('The saved list of networks is not a list.');
+    return a.map(String);
+};
 const parseNetworkIds = (v) => {
-    try {
-        const a = v ? JSON.parse(v) : [];
-        return Array.isArray(a) ? a.map(String) : [];
-    } catch { return []; }
+    try { return strictNetworkIds(v); } catch { return []; }
 };
 const listedNetworkIds = (key) => getSetting(key).then(parseNetworkIds, () => []);
 const getDupAllowedNetworkIds = () => listedNetworkIds(dupKey());
 const getCrossAllowedNetworkIds = () => listedNetworkIds(crossKey());
-const readCrossAllowedNetworkIds = async () => parseNetworkIds(await getSetting(crossKey()));
+const readCrossAllowedNetworkIds = async () => strictNetworkIds(await getSetting(crossKey()));
 async function setNetworkIdListed(key, networkId, listed) {
     await updateSetting(key, (current) => {
         const ids = new Set(parseNetworkIds(current));

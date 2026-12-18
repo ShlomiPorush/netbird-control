@@ -339,3 +339,10 @@ test('the record of overlaps already seen is never exported with the settings', 
         core.pool.query = realQuery;
     }
 });
+
+test('the overlap scan stops when the saved list of networks that allow other networks is unreadable', async () => {
+    reset();
+    settings['network_allow_cross_network:t1'] = '{"lab":true}';
+    await assert.rejects(inTenant(() => db.checkAddressOverlaps()), /not a list/);
+    assert.equal(settings['address_overlaps_seen:t1'], undefined);
+});

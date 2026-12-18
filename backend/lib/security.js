@@ -77,8 +77,8 @@ async function loadSecurityConfig({ strict = false } = {}) {
     }
 }
 function emailList(v) {
-    return (Array.isArray(v) ? v : String(v || '').split(','))
-        .map(s => String(s).trim().toLowerCase()).filter(Boolean);
+    return [...new Set((Array.isArray(v) ? v : String(v || '').split(','))
+        .map(s => String(s).trim().toLowerCase()).filter(Boolean))];
 }
 function normSecurityConfig(cfg) {
     cfg = cfg || {};
@@ -120,8 +120,9 @@ function normSecurityConfig(cfg) {
 }
 function getSecurityConfig() { return { ..._security }; }
 async function setSecurityConfig(cfg) {
-    applySecurityConfig(normSecurityConfig({ ...(_security), ...(cfg || {}) }));
-    await setSetting('security_config', JSON.stringify(_security));
+    const next = normSecurityConfig({ ...(_security), ...(cfg || {}) });
+    await setSetting('security_config', JSON.stringify(next));
+    applySecurityConfig(next);
     return getSecurityConfig();
 }
 
