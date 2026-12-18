@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { Building, Cog, HelpCircle, KeyRound, MonitorPlay, Workflow } from 'lucide-react';
 import AccessControlIcon from '@nb/assets/icons/AccessControlIcon';
+import DNSIcon from '@nb/assets/icons/DNSIcon';
 import GroupsIcon from '@nb/assets/icons/GroupsIcon';
 import type { IconProps } from '@nb/assets/icons/IconProperties';
 import NetworkRoutesIcon from '@nb/assets/icons/NetworkRoutesIcon';
@@ -24,6 +25,7 @@ const BY_PREFIX: Record<string, Glyph> = {
   resource: svg(NetworkRoutesIcon),
   router: svg(NetworkRoutesIcon),
   proxy: svg(ReverseProxyIcon),
+  dns: svg(DNSIcon),
   settings: lucide(Cog),
   filter: lucide(Cog),
   blocklist: lucide(Cog),

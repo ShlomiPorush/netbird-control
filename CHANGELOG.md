@@ -10,6 +10,18 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **DNS pages.** A DNS group under Network has the NetBird dashboard's Nameservers page and DNS
+  Settings. Add nameservers from the Google, Cloudflare or Quad9 template or as custom servers, set
+  match domains and distribution groups, and enable, disable or delete them. DNS Settings picks the
+  groups whose peers NetBird leaves out of DNS management. Admins and holders of Manage All Networks
+  use them, also while managing an MSP tenant, and every change is recorded in App Changes. When
+  NetBird does not confirm a change, the page says so and asks you to refresh before you try again.
+
+### Changed
+- **Manage All Networks covers DNS.** The permission now also manages the account's DNS:
+  nameservers, zones and records, and DNS settings.
+
 ---
 
 ## [1.16.0] - 2026-12-17

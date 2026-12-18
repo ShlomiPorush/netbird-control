@@ -137,6 +137,7 @@ app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 // TABLES (automations / blocklist could push past 1mb) and gets its own 10mb parser on the route.
 const jsonBody1mb = express.json({ limit: '1mb' });
 const browserFiles = require('./lib/remote-browser-files');
+const dns = require('./lib/dns');
 // /api/settings-import carries the config TABLES (10mb parser on the route). /api/internal-backup/upload
 // is RAW encrypted binary (express.raw on the route) - both bypass the global 1mb json wrapper.
 const BODY_PARSER_EXEMPT = new Set(['/api/settings-import', '/api/internal-backup/upload']);
@@ -786,7 +787,7 @@ const TENANT_CTX_PREFIXES = [
     // Setup-key creation is part of the Add Peer (server) flow - an MSP must be able to enroll
     // a CUSTOMER's server while managing that tenant, so it runs IN tenant context.
     '/api/setup-keys',
-    '/api/networks', '/api/policies', '/api/posture-checks',
+    '/api/networks', '/api/policies', '/api/posture-checks', '/api/dns',
     '/api/blocklist', '/api/filter-rules', '/api/system-health', '/api/ingestion-health',
     // NetBird Cloud status is the same for every account; the dashboard shows it in tenant mode too.
     '/api/netbird-cloud-status',
@@ -2606,6 +2607,59 @@ app.delete('/api/posture-checks/:id', requireAdmin, async (req, res) => {
         res.status(502).json({ error: err.message || 'Failed to delete posture check' });
     }
 });
+
+const manageDns = requirePerm('networks.manage');
+
+function dnsRoute(work) {
+    return async (req, res) => {
+        try {
+            res.json(await work(req));
+        } catch (err) {
+            if (!err.status) console.error('DNS request failed:', err.message);
+            res.status(err.status || 500).json({ error: err.status ? err.message : 'Internal server error', ...(err.code ? { code: err.code } : {}) });
+        }
+    };
+}
+
+function dnsBody(req) {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        const e = new Error('Send the DNS object as JSON.'); e.status = 400; throw e;
+    }
+    return body;
+}
+
+function dnsWrite(action, label, work) {
+    return dnsRoute(async (req) => {
+        const target = await label(req);
+        const out = await work(req);
+        audit(await getViewer(req), action, target);
+        return out === undefined || out === null ? { status: 'ok' } : out;
+    });
+}
+
+const nsName = (req) => String(dnsBody(req).name || '').trim();
+const zoneName = (req) => String(dnsBody(req).domain || dnsBody(req).name || '').trim();
+const recordName = (req) => { const b = dnsBody(req); return `${b.name || ''} ${b.type || ''}`.trim(); };
+const groupCount = (n) => `${n} group${n === 1 ? '' : 's'}`;
+
+app.get('/api/dns/nameservers', manageDns, dnsRoute(() => dns.listNameservers()));
+app.post('/api/dns/nameservers', manageDns, dnsWrite('dns.nameserver.create', nsName, (req) => dns.createNameserver(dnsBody(req))));
+app.put('/api/dns/nameservers/:id', manageDns, dnsWrite('dns.nameserver.update', nsName, (req) => dns.updateNameserver(req.params.id, dnsBody(req))));
+app.delete('/api/dns/nameservers/:id', manageDns, dnsWrite('dns.nameserver.delete', (req) => dns.nameserverLabel(req.params.id), (req) => dns.deleteNameserver(req.params.id)));
+
+app.get('/api/dns/zones', manageDns, dnsRoute(() => dns.listZones()));
+app.post('/api/dns/zones', manageDns, dnsWrite('dns.zone.create', zoneName, (req) => dns.createZone(dnsBody(req))));
+app.put('/api/dns/zones/:id', manageDns, dnsWrite('dns.zone.update', zoneName, (req) => dns.updateZone(req.params.id, dnsBody(req))));
+app.delete('/api/dns/zones/:id', manageDns, dnsWrite('dns.zone.delete', (req) => dns.zoneLabel(req.params.id), (req) => dns.deleteZone(req.params.id)));
+app.post('/api/dns/zones/:id/records', manageDns, dnsWrite('dns.record.create', recordName, (req) => dns.createRecord(req.params.id, dnsBody(req))));
+app.put('/api/dns/zones/:id/records/:rid', manageDns, dnsWrite('dns.record.update', recordName, (req) => dns.updateRecord(req.params.id, req.params.rid, dnsBody(req))));
+app.delete('/api/dns/zones/:id/records/:rid', manageDns, dnsWrite('dns.record.delete', (req) => dns.recordLabel(req.params.id, req.params.rid), (req) => dns.deleteRecord(req.params.id, req.params.rid)));
+
+app.get('/api/dns/settings', manageDns, dnsRoute(() => dns.getDnsSettings()));
+app.put('/api/dns/settings', manageDns, dnsWrite('dns.settings.update',
+    (req) => `DNS management disabled for ${groupCount((dnsBody(req).disabled_management_groups || []).length)}`,
+    (req) => dns.updateDnsSettings(dnsBody(req))));
 
 // Geo data for the geo-location posture check editor.
 app.get('/api/locations/countries', async (req, res) => {

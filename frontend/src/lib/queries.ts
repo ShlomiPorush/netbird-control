@@ -5,7 +5,7 @@ import { proxyLogParams, type ProxyLogFilters } from './proxyPages';
 import type {
   Viewer, LogsResponse, AdminLogsResponse, AuditResponse, IpHistoryResponse, TrafficSummaryResponse, ReverseProxyStatus, ProxyLogsResponse, ProxyLogsSummaryResponse, ProxyServiceStats, ProxyDomain, EditableProxyService, ProxyTargetOptions, NbUser, Peer, PeerDetail, NbGroup, GroupDetail, UserDetail,
   Network, NetworkDetail, Policy, PolicyOptions, GroupRef, FilterRulesResponse, AppConfig, NetbirdApiConfig, WebhookConfig, NetbirdWebhookStatus, TelegramConfig, SmtpConfig, ApproverConfig, AutoApprovalConfig, FeaturePermsConfig, RecurringAccessRule, SecurityConfig, EdrAutoBypassConfig, RetentionStatus, SearchResult, AccessProfile, AccessProfileUsage, NetworkDefaultProfiles, PostureCheck, Country, CityRef, Automation, AutomationRun, AutomationManaged, BlocklistEntry, TemporaryAccessGrant, AccessRequest, RequestTargetResult, SystemHealth, IngestionHealth, Recertification, RecertRoundSummary, RecertRoundDetail, ResourceConflict, OutboundEntry, OutboundBody, CleanupReport, DiagnosticsInfo, NbNotice, MspStatus, MspTenant, MspBillingPlans, TenantOverview, MspSwitcherItem, TenantDrift, TenantDefaultsResponse, NetbirdSettingsResponse, FleetReport, MspDigestConfig, InternalBackupStatus, InviteDefaultGroups, TrafficPullStatus, AuditPullStatus,
-  AccessCheckOptions, UserAccessResult, WhoHasAccessResult, NetbirdCloudStatus,
+  AccessCheckOptions, UserAccessResult, WhoHasAccessResult, NetbirdCloudStatus, DnsNameserverGroup, DnsSettings,
 } from './types';
 
 export type LogParams = {
@@ -596,6 +596,14 @@ export function useNetworkDefaultProfiles(enabled = true) {
 
 export function usePostureChecks(enabled = true) {
   return useQuery({ queryKey: ['posture-checks'], queryFn: () => api.get<PostureCheck[]>('/api/posture-checks'), enabled });
+}
+
+export function useDnsNameservers() {
+  return useQuery({ queryKey: ['dns-nameservers'], queryFn: () => api.get<DnsNameserverGroup[]>('/api/dns/nameservers') });
+}
+
+export function useDnsSettings() {
+  return useQuery({ queryKey: ['dns-settings'], queryFn: () => api.get<DnsSettings>('/api/dns/settings') });
 }
 
 export function useCountries(enabled = true) {
