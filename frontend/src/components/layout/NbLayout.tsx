@@ -5,6 +5,7 @@ import { SkeletonTheme } from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
 import AccessControlIcon from '@nb/assets/icons/AccessControlIcon';
 import ActivityIcon from '@nb/assets/icons/ActivityIcon';
+import DNSIcon from '@nb/assets/icons/DNSIcon';
 import GroupsIcon from '@nb/assets/icons/GroupsIcon';
 import type { IconProps } from '@nb/assets/icons/IconProperties';
 import MSPIcon from '@nb/assets/icons/MSPIcon';
@@ -45,6 +46,7 @@ const NETBIRD_NAV_ICONS: Record<string, ComponentType<IconProps>> = {
   '/groups': GroupsIcon,
   '/policies': AccessControlIcon,
   '/networks': NetworkRoutesIcon,
+  '/dns/nameservers': DNSIcon,
   '/reverse-proxy/services': ReverseProxyIcon,
   '/tenants': MSPIcon,
   '/settings': SettingsIcon,

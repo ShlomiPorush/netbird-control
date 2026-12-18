@@ -2057,3 +2057,27 @@ export interface AccessCheckOptions {
   resources: AccessResourceRef[];
   networks: AccessNetRef[];
 }
+
+export interface DnsNameserver {
+  ip: string;
+  ns_type: 'udp';
+  port: number;
+}
+
+export interface DnsNameserverGroup {
+  id: string;
+  name: string;
+  description: string;
+  primary: boolean;
+  domains: string[];
+  nameservers: DnsNameserver[];
+  groups: string[];
+  enabled: boolean;
+  search_domains_enabled: boolean;
+}
+
+export type DnsNameserverInput = Omit<DnsNameserverGroup, 'id'>;
+
+export interface DnsSettings {
+  disabled_management_groups: string[];
+}
