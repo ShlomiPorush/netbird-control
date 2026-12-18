@@ -93,6 +93,10 @@ export const NetworkModalContent = ({
   const [allowCrossNetwork, setAllowCrossNetwork] = useState(
     !!network?.allowCrossNetwork,
   );
+  const [opened] = useState(() => ({
+    allowDuplicates: !!network?.allowDuplicates,
+    allowCrossNetwork: !!network?.allowCrossNetwork,
+  }));
   const [error, setError] = useState("");
   const [unconfirmed, setUnconfirmed] = useState(false);
   const submitting = useRef(false);
@@ -107,8 +111,8 @@ export const NetworkModalContent = ({
         id,
         name: trimmed,
         description: description.trim(),
-        ...(allowDuplicates !== !!network?.allowDuplicates && { allowDuplicates }),
-        ...(allowCrossNetwork !== !!network?.allowCrossNetwork && {
+        ...(allowDuplicates !== opened.allowDuplicates && { allowDuplicates }),
+        ...(allowCrossNetwork !== opened.allowCrossNetwork && {
           allowCrossNetwork,
         }),
       });

@@ -88,7 +88,6 @@ initAutomations({
     },
     renameResource: async (networkId, id, name) => { resources.get(id).name = name; },
     createClientResource: async (networkId, { name, address }) => {
-        if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
         const id = `c${resources.size + 1}`;
         resources.set(id, { id, name, address, enabled: true, groups: [] });
         if (loseCreateAnswer) { loseCreateAnswer = false; throw new Error('socket hang up'); }
@@ -99,6 +98,9 @@ initAutomations({
     getDupAllowedNetworkIds: async () => [],
     getCrossAllowedNetworkIds: async () => [],
     readResourceInventory: async () => otherNetworks.map(r => ({ ...r })),
+    assertAddressAllowed: async () => {
+        if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
+    },
 });
 
 function reset(list) {
@@ -234,6 +236,7 @@ test('a create the address check refuses, or could not run, leaves no pending cr
         reset([]);
         refuseCreate = code;
         sourceText = '10.9.9.9 web';
+        failQuery = /DELETE FROM automation_pending_creates/;
         assert.equal((await runAutomation(1)).failed, 1, code);
         assert.equal(pendingCreates.size, 0, code);
         assert.equal(ledger.size, 0, code);

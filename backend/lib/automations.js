@@ -25,9 +25,9 @@ const tnt = () => currentTenantAccount() || '';
 // Domain functions that stay in db.js (they call setResourceEnabled/deleteResource/getNetworkDetail
 // /createClientResource/addResourceGroups/listAccessProfiles/recordAudit, which are domain-coupled).
 // db.js injects them once via initAutomations; the sync engine references them by these bindings.
-let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
+let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertAddressAllowed, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
-    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
+    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertAddressAllowed, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
 }
 
 // Its imports would all be refused in the network Remote Access launch links use.
@@ -501,7 +501,6 @@ async function runAutomation(id, opts = {}) {
     return out === LOCK_BUSY ? { skipped: true, reason: 'already running' } : out;
 }
 
-const ADDRESS_REFUSALS = new Set(['ADDRESS_TAKEN', 'ADDRESS_CHECK_UNAVAILABLE']);
 const dropPendingCreate = (id, key) => pool.query('DELETE FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2 AND external_key=$3', [tnt(), id, key]);
 
 async function settlePendingCreates(id, networkId, existingByAddr) {
@@ -645,6 +644,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     // won't allow a duplicate name, and we can't safely adopt. Real conflict.
                     counts.conflicts++;
                 } else {
+                    await assertAddressAllowed(networkId, m.address);
                     await pool.query(
                         `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
                          ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
@@ -666,7 +666,6 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     counts.created++;
                 }
             } catch (e) {
-                if (e && ADDRESS_REFUSALS.has(e.code)) await dropPendingCreate(id, m.key).catch(() => { });
                 counts.failed++;
                 if (itemErrors.length < 10) itemErrors.push(`"${m.name || m.address || m.key}": ${e.message}`);
                 console.error('[automation %s] item "%s" failed:', id, m.key, e.message);

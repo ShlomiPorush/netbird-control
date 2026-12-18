@@ -10346,7 +10346,7 @@ const {
     getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
     getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation,
 } = require('./lib/automations');
-initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork });
+initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertAddressAllowed, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork });
 
 
 // ─── Temporary access grants: time-boxed user→resource access, auto-revoked on expiry ───
