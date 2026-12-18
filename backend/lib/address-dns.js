@@ -61,4 +61,4 @@ async function otherNetworkConflict(address, others, lookup) {
     return domains.find((r, i) => reaches(answers[i].ips)) || null;
 }
 
-module.exports = { resolve4, domainLookup, otherNetworkConflict, isWildcardAddress, isDomainAddress };
+module.exports = { resolve4, domainLookup, otherNetworkConflict, isWildcardAddress };

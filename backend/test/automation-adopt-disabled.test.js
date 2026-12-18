@@ -324,3 +324,15 @@ test('a network that allows addresses from other networks looks up no names in t
     assert.equal(out.created, 2);
     assert.equal(out.failed, 0);
 });
+
+test('an item that overlaps both its own network and another network is blocked in the dry run, as in the sync', async () => {
+    reset([{ id: 'r-all', name: 'all', address: '*.example.test', enabled: true }]);
+    otherNetworks = [{ id: 'x1', name: 'office lan', address: '10.9.9.0/24', networkId: 'net-other' }];
+    dnsAnswers['files.example.test'] = ['10.9.9.40'];
+    sourceText = 'files.example.test files';
+    const plan = await dryRunAutomation(1);
+    assert.equal(plan.actions.find(a => a.address === 'files.example.test').action, 'blocked');
+    const out = await sync(sourceText);
+    assert.equal(out.blocked, 1);
+    assert.equal(out.failed, 0);
+});

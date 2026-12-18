@@ -465,19 +465,16 @@ async function dryRunAutomation(id) {
         } else if (existingByName.has(m.name.toLowerCase())) {
             add('conflict', m, 'name is taken by a different resource (different address)');
         } else {
-            // Mirror createClientResource's SMART overlap guard (1.2.3.4 vs 1.2.3.4/32, host
-            // inside a CIDR, wildcard domains). Without this the plan says "create" for an
-            // item the real run rejects with "address overlaps an existing resource".
-            const overlapping = !dupAllowed && [...existingByAddr.values()].find(r => r && r.address && addressesOverlap(m.address, String(r.address)));
-            if (overlapping) {
-                add('overlap', m, `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address}) - a real run fails on this item`, snap(overlapping));
-                continue;
-            }
             let elsewhere;
             try { elsewhere = otherNetworks && await otherNetworkConflict(m.address, otherNetworks, lookup); }
             catch (e) { add('overlap', m, `${e.message} - a real run fails on this item`); continue; }
             if (elsewhere) {
                 add('blocked', m, `address overlaps, or resolves to, "${elsewhere.name || elsewhere.address}" (${elsewhere.address}) in another network`);
+                continue;
+            }
+            const overlapping = !dupAllowed && [...existingByAddr.values()].find(r => r && r.address && addressesOverlap(m.address, String(r.address)));
+            if (overlapping) {
+                add('overlap', m, `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address}) - a real run fails on this item`, snap(overlapping));
                 continue;
             }
             add('create', m, '');
