@@ -18,6 +18,8 @@ import { useDnsSettings } from "@/lib/queries";
 
 export default function NameServerSettings() {
   const { data: settings, error, refetch } = useDnsSettings();
+  const save = useSaveDnsSettings();
+  const [notice, setNotice] = useState<SaveNotice>({});
 
   return (
     <div className={"p-default py-6"}>
@@ -36,6 +38,9 @@ export default function NameServerSettings() {
         <SettingDisabledManagementGroups
           key={(settings.disabled_management_groups ?? []).join(",")}
           initialGroupIds={settings.disabled_management_groups ?? []}
+          save={save}
+          notice={notice}
+          setNotice={setNotice}
         />
       ) : error ? (
         <Card className={"mt-8 max-w-xl"}>
@@ -64,30 +69,34 @@ export default function NameServerSettings() {
   );
 }
 
+type SaveNotice = { saved?: boolean; error?: string };
+
 const SettingDisabledManagementGroups = ({
   initialGroupIds,
+  save,
+  notice,
+  setNotice,
 }: {
   initialGroupIds: string[];
+  save: ReturnType<typeof useSaveDnsSettings>;
+  notice: SaveNotice;
+  setNotice: (notice: SaveNotice) => void;
 }) => {
-  const save = useSaveDnsSettings();
   const [groupIds, setGroupIds] = useState(initialGroupIds);
   const groupPicker = useGroupIdPicker(groupIds, setGroupIds);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
 
   const { hasChanges, updateRef: updateChangesRef } = useHasChanges([
     groupIds,
   ]);
 
   const saveSettings = async () => {
-    setError("");
-    setSaved(false);
+    setNotice({});
     try {
       await save.mutateAsync({ disabled_management_groups: groupIds });
       updateChangesRef([groupIds]);
-      setSaved(true);
+      setNotice({ saved: true });
     } catch (e) {
-      setError((e as Error).message);
+      setNotice({ error: (e as Error).message });
     }
   };
 
@@ -104,9 +113,9 @@ const SettingDisabledManagementGroups = ({
           onChange={groupPicker.onChange}
           values={groupPicker.values}
         />
-        {error && (
+        {notice.error && (
           <p className={"mt-3 text-sm text-red-500"} role={"alert"}>
-            {error}
+            {notice.error}
           </p>
         )}
       </div>
@@ -115,7 +124,7 @@ const SettingDisabledManagementGroups = ({
           "flex items-center justify-end gap-3 bg-nb-gray-900/20 border-t border-nb-gray-900 px-8 py-5"
         }
       >
-        {saved && !hasChanges && (
+        {notice.saved && !hasChanges && (
           <span className={"text-sm text-nb-gray-300"} role={"status"}>
             Settings saved.
           </span>

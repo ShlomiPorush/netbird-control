@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { DnsNameserverInput, DnsSettings, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { DnsNameserverGroup, DnsNameserverInput, DnsSettings, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -233,11 +233,19 @@ const refreshDnsGroups = (qc: QueryClient, key: string) => Promise.all([
   qc.invalidateQueries({ queryKey: ['group-detail'] }),
 ]);
 
+export const NAMESERVER_WRITE_KEY = ['dns-nameserver-write'];
+
 export function useSaveNameserver() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: NAMESERVER_WRITE_KEY,
     mutationFn: ({ id, payload }: { id?: string; payload: DnsNameserverInput }) =>
-      id ? api.put(`/api/dns/nameservers/${encodeURIComponent(id)}`, payload) : api.post('/api/dns/nameservers', payload),
+      id ? api.put<DnsNameserverGroup>(`/api/dns/nameservers/${encodeURIComponent(id)}`, payload) : api.post<DnsNameserverGroup>('/api/dns/nameservers', payload),
+    onSuccess: (saved, { id }) => {
+      if (id && saved?.id === id) {
+        qc.setQueryData<DnsNameserverGroup[]>(['dns-nameservers'], (list) => list?.map((ns) => (ns.id === id ? saved : ns)));
+      }
+    },
     onSettled: () => refreshDnsGroups(qc, 'dns-nameservers'),
   });
 }
@@ -245,6 +253,7 @@ export function useSaveNameserver() {
 export function useDeleteNameserver() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: NAMESERVER_WRITE_KEY,
     mutationFn: (id: string) => api.del(`/api/dns/nameservers/${encodeURIComponent(id)}`),
     onSettled: () => refreshDnsGroups(qc, 'dns-nameservers'),
   });

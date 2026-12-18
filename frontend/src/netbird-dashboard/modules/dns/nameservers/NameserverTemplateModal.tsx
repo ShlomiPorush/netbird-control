@@ -1,6 +1,6 @@
 // Modified by netbird-control on 2026-12-18. See NOTICE.md.
 import InlineLink from "@nb/components/InlineLink";
-import { Modal, ModalContent, ModalTrigger } from "@nb/components/modal/Modal";
+import { Modal, ModalContent } from "@nb/components/modal/Modal";
 import { cn } from "@nb/utils/helpers";
 import { ExternalLinkIcon, GlobeIcon } from "lucide-react";
 import React, { useState } from "react";
@@ -12,22 +12,22 @@ import { NameserverGroup, NameserverPresets } from "@nb/interfaces/Nameserver";
 import NameserverModal from "@nb/modules/dns/nameservers/NameserverModal";
 
 type Props = {
-  children: React.ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   distributionGroups?: Group[];
 };
 
 export default function NameserverTemplateModal({
-  children,
+  open,
+  onOpenChange,
   distributionGroups,
 }: Readonly<Props>) {
-  const [open, setOpen] = useState(false);
   const [presetModal, setPresetModal] = useState(false);
   const [preset, setPreset] = useState(NameserverPresets.Default);
 
   return (
     <>
-      <Modal open={open} onOpenChange={setOpen} key={open ? 1 : 0}>
-        <ModalTrigger asChild={true}>{children}</ModalTrigger>
+      <Modal open={open} onOpenChange={onOpenChange} key={open ? 1 : 0}>
         <NameserverTemplateModalContent
           onePresetSelection={(preset) => {
             setPreset(preset);
@@ -40,7 +40,7 @@ export default function NameserverTemplateModal({
           open={presetModal}
           onOpenChange={(o) => {
             setPresetModal(o);
-            if (!o) setOpen(false);
+            if (!o) onOpenChange(false);
           }}
           preset={{
             ...preset,

@@ -22,6 +22,7 @@ import {
   TableFiltersButton,
 } from "@nb/components/table/TableFilters";
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
+import { useIsMutating } from "@tanstack/react-query";
 import { ColumnDef, SortingState } from "@tanstack/react-table";
 import {
   AlertTriangle,
@@ -44,6 +45,7 @@ import NameserverMatchDomainsCell from "@nb/modules/dns/nameservers/table/Namese
 import NameserverNameCell from "@nb/modules/dns/nameservers/table/NameserverNameCell";
 import NameserverNameserversCell from "@nb/modules/dns/nameservers/table/NameserverNameserversCell";
 import { groupsForIds, useGroupOptions } from "@/components/dns/groupPicker";
+import { NAMESERVER_WRITE_KEY } from "@/lib/mutations";
 
 export const NameserverGroupTableColumns: ColumnDef<NameserverGroup>[] = [
   {
@@ -164,6 +166,8 @@ export default function NameserverGroupTable({
   const [editModal, setEditModal] = useState(false);
   const [currentRow, setCurrentRow] = useState<NameserverGroup>();
   const [currentCellClicked, setCurrentCellClicked] = useState("");
+  const [addModal, setAddModal] = useState(false);
+  const writing = useIsMutating({ mutationKey: NAMESERVER_WRITE_KEY }) > 0;
 
   const statusOptions = useMemo<RadioOption<boolean | undefined>[]>(
     () => [
@@ -209,6 +213,11 @@ export default function NameserverGroupTable({
 
   return (
     <>
+      <NameserverTemplateModal
+        open={addModal}
+        onOpenChange={setAddModal}
+        distributionGroups={distributionGroups}
+      />
       {editModal && currentRow && (
         <NameserverModal
           preset={currentRow}
@@ -246,6 +255,7 @@ export default function NameserverGroupTable({
           enabled: false,
         }}
         onRowClick={(row, cell) => {
+          if (writing) return;
           setCurrentRow(row.original);
           setEditModal(true);
           setCurrentCellClicked(cell);
@@ -263,15 +273,14 @@ export default function NameserverGroupTable({
                 "Assign this group as a distribution group in your nameservers to see them listed here."
               }
             >
-              <NameserverTemplateModal distributionGroups={distributionGroups}>
-                <Button
-                  variant={"primary"}
-                  className={"mt-4"}
-                >
-                  <PlusCircle size={16} />
-                  Add Nameserver
-                </Button>
-              </NameserverTemplateModal>
+              <Button
+                variant={"primary"}
+                className={"mt-4"}
+                onClick={() => setAddModal(true)}
+              >
+                <PlusCircle size={16} />
+                Add Nameserver
+              </Button>
             </NoResults>
           ) : (
             loadError !== undefined ? (
@@ -310,18 +319,15 @@ export default function NameserverGroupTable({
               button={
                 <div className={"flex flex-col"}>
                   <div>
-                    <NameserverTemplateModal
-                      distributionGroups={distributionGroups}
+                    <Button
+                      variant={"primary"}
+                      className={""}
+                      data-testid="open-add-nameserver"
+                      onClick={() => setAddModal(true)}
                     >
-                      <Button
-                        variant={"primary"}
-                        className={""}
-                        data-testid="open-add-nameserver"
-                      >
-                        <PlusCircle size={16} />
-                        Add Nameserver
-                      </Button>
-                    </NameserverTemplateModal>
+                      <PlusCircle size={16} />
+                      Add Nameserver
+                    </Button>
                   </div>
                 </div>
               }
@@ -346,16 +352,15 @@ export default function NameserverGroupTable({
         rightSide={() => (
           <>
             {nameserverGroups && nameserverGroups?.length > 0 && (
-              <NameserverTemplateModal distributionGroups={distributionGroups}>
-                <Button
-                  variant={"primary"}
-                  className={"ml-auto"}
-                  data-testid="open-add-nameserver"
-                >
-                  <PlusCircle size={16} />
-                  Add Nameserver
-                </Button>
-              </NameserverTemplateModal>
+              <Button
+                variant={"primary"}
+                className={"ml-auto"}
+                data-testid="open-add-nameserver"
+                onClick={() => setAddModal(true)}
+              >
+                <PlusCircle size={16} />
+                Add Nameserver
+              </Button>
             )}
           </>
         )}
