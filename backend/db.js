@@ -2383,7 +2383,7 @@ function normMspDigest(raw) {
     return { enabled: !!r.enabled, day, hour, telegram: r.telegram !== false, emails };
 }
 async function getMspDigestConfig() {
-    const raw = await getSetting('msp_digest').catch(() => null);
+    const raw = await getSetting('msp_digest');
     if (!raw) return { ...MSP_DIGEST_DEFAULT };
     try { return normMspDigest(JSON.parse(raw)); } catch { return { ...MSP_DIGEST_DEFAULT }; }
 }
@@ -2417,8 +2417,8 @@ async function getEmailNotifications() {
 }
 
 function recipientList(value) {
-    if (!Array.isArray(value)) return { error: 'Recipients must be a list of email addresses' };
-    const emails = [...new Set(value.map(e => String(e || '').trim().toLowerCase()).filter(Boolean))];
+    if (!Array.isArray(value) || value.some(e => typeof e !== 'string')) return { error: 'Recipients must be a list of email addresses' };
+    const emails = [...new Set(value.map(e => e.trim().toLowerCase()).filter(Boolean))];
     const invalid = emails.find(e => !isPlausibleEmail(e));
     return invalid ? { error: `Not a valid email address: ${invalid}` } : { emails };
 }

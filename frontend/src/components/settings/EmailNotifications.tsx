@@ -276,7 +276,7 @@ export function EmailNotifications() {
               name={item.name}
               when={(
                 <>
-                  {item.when} · <Link to={item.featureTo} className={linkClass}>{item.off ? `Turn on in ${item.featurePage}` : item.featurePage}</Link>
+                  {item.when} · <Link to={item.featureTo} className={linkClass}>{item.featurePage}</Link>
                 </>
               )}
               to={recipients.length ? <><b className="font-medium text-nb-gray-100">{recipientsText(recipients)}</b> · {recipients.join(', ')}</> : recipientsText(recipients)}

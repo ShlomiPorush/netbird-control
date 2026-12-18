@@ -1082,7 +1082,6 @@ export function useTestTelegram() {
   return useMutation({ mutationFn: () => api.post<{ ok: boolean; error?: string }>('/api/integrations/telegram/test') });
 }
 
-// ── SMTP email config (write-only password) + a "send test email" action ──
 export function useSaveSmtp() {
   const qc = useQueryClient();
   return useMutation({
@@ -1097,11 +1096,11 @@ export function useSaveEmailNotifications() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: EmailNotificationsInput) => api.put<EmailNotifications>('/api/email-notifications', payload),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['email-notifications'] });
-      qc.invalidateQueries({ queryKey: ['security-config'] });
-      qc.invalidateQueries({ queryKey: ['msp-digest'] });
-    },
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['email-notifications'] }),
+      qc.invalidateQueries({ queryKey: ['security-config'] }),
+      qc.invalidateQueries({ queryKey: ['msp-digest'] }),
+    ]),
   });
 }
 export function useTestSmtp() {

@@ -78,6 +78,16 @@ test('an invalid address refuses the whole save', async () => {
     assert.deepEqual((await admin('GET', '/api/email-notifications')).json, before);
 });
 
+test('a recipient list with anything but text is refused', async () => {
+    const before = (await admin('GET', '/api/email-notifications')).json;
+    assert.notEqual(before.reviewEmails.length, 0);
+    for (const value of [[null], [false], ['ok@example.com', 1]]) {
+        const r = await admin('PUT', '/api/email-notifications', { reviewEmails: value });
+        assert.equal(r.status, 400, `${JSON.stringify(value)}: ${r.text}`);
+    }
+    assert.deepEqual((await admin('GET', '/api/email-notifications')).json, before);
+});
+
 test('a switch that is not true or false is refused', async () => {
     const before = (await admin('GET', '/api/email-notifications')).json;
     for (const value of ['false', 1, {}, null]) {
@@ -110,6 +120,8 @@ test('a failed read of the digest settings saves nothing instead of resetting th
     const stored = settings.get('msp_digest');
     failReadOf = 'msp_digest';
     try {
+        assert.equal((await admin('GET', '/api/email-notifications')).status, 500);
+        assert.equal((await admin('GET', '/api/msp-digest')).status, 500);
         const recipients = await admin('PUT', '/api/email-notifications', { mspDigestEmails: ['other@example.com'] });
         assert.equal(recipients.status, 500, recipients.text);
         const schedule = await admin('PUT', '/api/msp-digest', { enabled: false, day: 0, hour: 0, telegram: true });

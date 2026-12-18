@@ -101,9 +101,8 @@ export function useRecurringAccess(enabled = true) {
   return useQuery({ queryKey: ['recurring-access'], queryFn: () => api.get<RecurringAccessRule[]>('/api/recurring-access'), enabled });
 }
 
-// Admin only.
-export function useEmailNotifications(enabled = true) {
-  return useQuery({ queryKey: ['email-notifications'], queryFn: () => api.get<EmailNotifications>('/api/email-notifications'), enabled });
+export function useEmailNotifications() {
+  return useQuery({ queryKey: ['email-notifications'], queryFn: () => api.get<EmailNotifications>('/api/email-notifications') });
 }
 export function useSecurityConfig(enabled = true) {
   return useQuery({ queryKey: ['security-config'], queryFn: () => api.get<SecurityConfig>('/api/security-config'), enabled });
