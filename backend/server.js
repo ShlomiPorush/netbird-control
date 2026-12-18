@@ -4713,7 +4713,7 @@ app.post('/api/networks/:id/resources', async (req, res) => {
         const finalPolicies = await resolvePolicySources(viewer, req.params.id, grants, policies);
         let result;
         try {
-            result = await createClientResource(req.params.id, { name, address, description, groups, policies: finalPolicies, allowBlocked: viewer.isAdmin });
+            result = await createClientResource(req.params.id, { name, address, description, groups, policies: finalPolicies, allowBlocked: viewer.isAdmin }, { wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
         } catch (err) {
             // The resource exists, but not all of its access policies: audited as a create, and the
             // answer names the resource so the user can finish it on the network page.
@@ -4738,8 +4738,7 @@ app.post('/api/networks/:id/resources', async (req, res) => {
         res.json({ status: 'ok', ...result });
     } catch (err) {
         console.error('Error creating resource:', err.message);
-        // Refused before any write, or by NetBird (4xx): nothing was created.
-        res.status(err.status === 400 ? 400 : 502).json({ error: err.message || 'Failed to create resource', code: 'RESOURCE_CREATE_FAILED' });
+        res.status([400, 403].includes(err.status) ? err.status : 502).json({ error: err.message || 'Failed to create resource', code: 'RESOURCE_CREATE_FAILED' });
     }
 });
 
@@ -4760,7 +4759,7 @@ app.put('/api/networks/:id/resources/:rid', async (req, res) => {
         // The policy replacement below must not change access it can't reproduce - check it BEFORE
         // saving anything, so a refusal leaves the resource and its policies untouched.
         if (policies !== undefined) await checkResourcePolicySync(req.params.rid, policies, { isAdmin: !!viewer.isAdmin, resourceName: name });
-        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, enabled, allowBlocked: viewer.isAdmin });
+        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, enabled, allowBlocked: viewer.isAdmin, wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
         // Replace the resource's access policies (source groups / protocol / ports) if provided
         let policyError = null;
         if (policies !== undefined) {

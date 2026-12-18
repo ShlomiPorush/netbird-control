@@ -14,6 +14,7 @@ const pendingCreates = new Map();
 let loseCreateAnswer = false;
 let refuseCreate = null;
 let otherNetworks = [];
+let crossAllowed = [];
 
 // Applies the automation_resources writes the engine issues; everything else is a no-op.
 function ledgerQuery(sql, params) {
@@ -77,6 +78,15 @@ stub('../lib/netbird', {
     currentTenantAccount: () => '',
 });
 
+const addressDns = require('../lib/address-dns');
+let dnsAnswers = {};
+addressDns.resolve4 = async (name) => {
+    const answer = dnsAnswers[name];
+    if (answer instanceof Error) throw answer;
+    if (!answer) throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' });
+    return answer;
+};
+const createOptions = [];
 const { initAutomations, runAutomation, dryRunAutomation, getAutomationManaged } = require('../lib/automations');
 initAutomations({
     listAccessProfiles: async () => [],
@@ -87,7 +97,8 @@ initAutomations({
         resources.get(id).enabled = enabled;
     },
     renameResource: async (networkId, id, name) => { resources.get(id).name = name; },
-    createClientResource: async (networkId, { name, address }, { beforeWrite } = {}) => {
+    createClientResource: async (networkId, { name, address }, { beforeWrite, ...options } = {}) => {
+        createOptions.push(options);
         if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
         await beforeWrite();
         const id = `c${resources.size + 1}`;
@@ -98,7 +109,7 @@ initAutomations({
     deleteResource: async (networkId, id) => { resources.delete(id); },
     recordAudit: async () => { },
     getDupAllowedNetworkIds: async () => [],
-    getCrossAllowedNetworkIds: async () => [],
+    getCrossAllowedNetworkIds: async () => crossAllowed,
     readResourceInventory: async () => otherNetworks.map(r => ({ ...r })),
 });
 
@@ -112,6 +123,9 @@ function reset(list) {
     loseCreateAnswer = false;
     refuseCreate = null;
     otherNetworks = [];
+    crossAllowed = [];
+    dnsAnswers = {};
+    createOptions.length = 0;
     for (const r of list) resources.set(r.id, { groups: [], ...r });
 }
 
@@ -242,13 +256,13 @@ test('a create the address check refuses, or could not run, leaves no pending cr
     }
 });
 
-test('the dry run reports an address another network uses as an overlap, not a create', async () => {
+test('the dry run reports an address another network uses as blocked, not a create', async () => {
     reset([]);
     otherNetworks = [{ id: 'x1', name: 'office db', address: '10.9.9.0/24', networkId: 'net-other' }];
     sourceText = '10.9.9.9 web\n10.5.5.5 api';
     const plan = await dryRunAutomation(1);
     const byAddress = Object.fromEntries(plan.actions.map(a => [a.address, a]));
-    assert.equal(byAddress['10.9.9.9'].action, 'overlap');
+    assert.equal(byAddress['10.9.9.9'].action, 'blocked');
     assert.match(byAddress['10.9.9.9'].note, /another network/);
     assert.equal(byAddress['10.5.5.5'].action, 'create');
 });
@@ -262,4 +276,63 @@ test('the sync skips an address another network uses and counts it as blocked', 
     assert.equal(out.failed, 0);
     assert.deepEqual([...resources.values()].map(r => r.address), ['10.5.5.5']);
     assert.equal(pendingCreates.size, 0);
+});
+
+test('the sync and the dry run treat a name that resolves into another network as blocked', async () => {
+    reset([]);
+    otherNetworks = [{ id: 'x1', name: 'office lan', address: '10.9.9.0/24', networkId: 'net-other' }];
+    dnsAnswers['files.example.test'] = ['10.9.9.40'];
+    sourceText = 'files.example.test files\n10.5.5.5 api';
+    const plan = await dryRunAutomation(1);
+    assert.equal(plan.actions.find(a => a.address === 'files.example.test').action, 'blocked');
+    const out = await sync(sourceText);
+    assert.equal(out.blocked, 1);
+    assert.equal(out.created, 1);
+    assert.deepEqual([...resources.values()].map(r => r.address), ['10.5.5.5']);
+});
+
+test('a name DNS cannot answer for fails without a pending create, and the dry run says so', async () => {
+    reset([]);
+    dnsAnswers['files.example.test'] = Object.assign(new Error('timeout'), { code: 'ETIMEOUT' });
+    sourceText = 'files.example.test files';
+    const plan = await dryRunAutomation(1);
+    assert.match(plan.actions[0].note, /DNS/);
+    assert.equal((await runAutomation(1)).failed, 1);
+    assert.equal(pendingCreates.size, 0);
+    assert.equal(resources.size, 0);
+});
+
+test('an automation may create a wildcard address, and its creates share the run\'s lookups', async () => {
+    reset([]);
+    const out = await sync('*.example.test all\n10.5.5.5 api');
+    assert.equal(out.created, 2);
+    assert.equal(createOptions.length, 2);
+    assert.ok(createOptions.every(o => o.wildcardAllowed === true));
+    assert.equal(typeof createOptions[0].lookup, 'function');
+    assert.equal(createOptions[0].lookup, createOptions[1].lookup);
+});
+
+test('a network that allows addresses from other networks looks up no names in the dry run or the sync', async () => {
+    reset([]);
+    crossAllowed = ['net1'];
+    otherNetworks = [{ id: 'x1', name: 'office lan', address: '10.9.9.0/24', networkId: 'net-other' }];
+    dnsAnswers['files.example.test'] = Object.assign(new Error('timeout'), { code: 'ETIMEOUT' });
+    sourceText = 'files.example.test files\n10.9.9.9 web';
+    const plan = await dryRunAutomation(1);
+    assert.deepEqual(plan.actions.map(a => a.action).sort(), ['create', 'create']);
+    const out = await sync(sourceText);
+    assert.equal(out.created, 2);
+    assert.equal(out.failed, 0);
+});
+
+test('an item that overlaps both its own network and another network is blocked in the dry run, as in the sync', async () => {
+    reset([{ id: 'r-all', name: 'all', address: '*.example.test', enabled: true }]);
+    otherNetworks = [{ id: 'x1', name: 'office lan', address: '10.9.9.0/24', networkId: 'net-other' }];
+    dnsAnswers['files.example.test'] = ['10.9.9.40'];
+    sourceText = 'files.example.test files';
+    const plan = await dryRunAutomation(1);
+    assert.equal(plan.actions.find(a => a.address === 'files.example.test').action, 'blocked');
+    const out = await sync(sourceText);
+    assert.equal(out.blocked, 1);
+    assert.equal(out.failed, 0);
 });

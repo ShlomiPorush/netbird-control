@@ -166,7 +166,7 @@ function ResourceForm({
   profiles,
 }: ContentProps & { options: PolicyOptions; profiles: AccessProfile[] }) {
   const isEdit = !!resource && !duplicate;
-  const { tenantAdmin } = useNetworkRights();
+  const { tenantAdmin, canManage } = useNetworkRights();
   const { canCheckAccess } = useViewer();
   const navigate = useNavigate();
   const appConfig = useAppConfig().data;
@@ -297,6 +297,10 @@ function ResourceForm({
     ? addressBlockedForNetwork(address.trim(), networkId, blocklist || [])
     : null;
   const blockedHard = !!blockedBy && !tenantAdmin;
+  const wildcardRefused =
+    !canManage &&
+    address.trim().startsWith("*.") &&
+    !(isEdit && address.trim().toLowerCase() === (resource?.address || "").trim().toLowerCase());
   const checkFormat = !resource || address.trim() !== (resource.address || "").trim();
   const formatError = checkFormat ? addressFormatError(address) : "";
 
@@ -306,7 +310,8 @@ function ResourceForm({
     !formatError &&
     !nameExists &&
     !addressExists &&
-    !blockedHard;
+    !blockedHard &&
+    !wildcardRefused;
 
   const addressError = addressExists && addressConflict
     ? `${
@@ -316,7 +321,9 @@ function ResourceForm({
       }: “${addressConflict.name || addressConflict.address}” (${addressConflict.address}).`
     : blockedHard
       ? `This address is blocked (matches “${blockedBy}” on the blocklist) and can’t be used.`
-      : undefined;
+      : wildcardRefused
+        ? "Only an admin or a user who manages all networks can add a wildcard address."
+        : undefined;
   const addressWarnings = [
     addressConflict && allowDuplicates
       ? `Overlaps “${addressConflict.name || addressConflict.address}” (${addressConflict.address}) - allowed, this network permits duplicate addresses.`

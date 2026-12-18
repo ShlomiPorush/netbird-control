@@ -247,7 +247,7 @@ export const NetworkModalContent = ({
             </Label>
             <HelpText className={"mb-0"}>
               Let this network add an address that is already used in another
-              network, or overlaps one. Leave it off so people who edit this
+              network, overlaps one, or resolves to one by DNS. Leave it off so people who edit this
               network can't reach other networks' addresses through it.
             </HelpText>
           </div>
