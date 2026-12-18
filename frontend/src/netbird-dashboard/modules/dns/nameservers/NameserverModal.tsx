@@ -13,15 +13,12 @@ import {
   ModalTrigger,
 } from "@nb/components/modal/Modal";
 import ModalHeader from "@nb/components/modal/ModalHeader";
-import { notify } from "@nb/components/Notification";
 import Paragraph from "@nb/components/Paragraph";
 import { PeerGroupSelector } from "@nb/components/PeerGroupSelector";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nb/components/Tabs";
 import { Textarea } from "@nb/components/Textarea";
 import InputDomain, { domainReducer } from "@nb/components/ui/InputDomain";
-import { useApiCall } from "@nb/utils/api";
 import { cn } from "@nb/utils/helpers";
-import { isValidIP } from "@nb/utils/ip";
 import { uniqueId } from "lodash";
 import {
   ExternalLinkIcon,
@@ -35,11 +32,11 @@ import {
   Text,
 } from "lucide-react";
 import React, { useEffect, useMemo, useReducer, useState } from "react";
-import { useSWRConfig } from "swr";
 import DNSIcon from "@nb/assets/icons/DNSIcon";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { Nameserver, NameserverGroup } from "@nb/interfaces/Nameserver";
-import useGroupHelper from "@nb/modules/groups/useGroupHelper";
+import { useGroupIdPicker } from "@/components/dns/groupPicker";
+import { isValidIp } from "@/lib/cidr";
+import { useSaveNameserver } from "@/lib/mutations";
 
 type Props = {
   children?: React.ReactNode;
@@ -103,47 +100,19 @@ export function NameserverModalContent({
   preset,
   cell,
 }: Readonly<ModalProps>) {
-  const { permission } = usePermissions();
-  const nsRequest = useApiCall<NameserverGroup>("/dns/nameservers", true);
-  const { mutate } = useSWRConfig();
+  const save = useSaveNameserver();
+  const [error, setError] = useState("");
 
   const isUpdate = useMemo(() => {
     return !!(preset && preset.id !== undefined);
   }, [preset]);
 
-  const update = async (groupIds: string[]) => {
-    notify({
-      title: "Update Nameserver",
-      description: "Nameserver was updated successfully.",
-      loadingMessage: "Updating your nameserver...",
-      promise: nsRequest
-        .put(
-          {
-            name: name,
-            description: description,
-            nameservers: nameservers.map(({ id, ...item }) => item),
-            enabled: enabled,
-            groups: groupIds,
-            primary: !domains.length,
-            domains: domains.map(({ id, ...item }) => item.name),
-            search_domains_enabled: !domains.length ? false : matchDomains,
-          },
-          `/${preset?.id}`,
-        )
-        .then(() => {
-          onSuccess && onSuccess();
-          mutate("/dns/nameservers");
-        }),
-    });
-  };
-
-  const create = async (groupIds: string[]) => {
-    notify({
-      title: "Create Nameserver",
-      description: "Nameserver was created successfully.",
-      loadingMessage: "Creating your nameserver...",
-      promise: nsRequest
-        .post({
+  const submit = async () => {
+    setError("");
+    try {
+      await save.mutateAsync({
+        id: isUpdate ? preset?.id : undefined,
+        payload: {
           name: name,
           description: description,
           nameservers: nameservers.map(({ id, ...item }) => item),
@@ -152,22 +121,11 @@ export function NameserverModalContent({
           primary: !domains.length,
           domains: domains.map(({ id, ...item }) => item.name),
           search_domains_enabled: !domains.length ? false : matchDomains,
-        })
-        .then(() => {
-          onSuccess && onSuccess();
-          mutate("/dns/nameservers");
-        }),
-    });
-  };
-
-  const submit = async () => {
-    const groups = await saveGroups();
-    const groupIds = groups.map((g) => g.id) as string[];
-
-    if (isUpdate) {
-      await update(groupIds);
-    } else {
-      await create(groupIds);
+        },
+      });
+      onSuccess && onSuccess();
+    } catch (e) {
+      setError((e as Error).message);
     }
   };
 
@@ -178,9 +136,8 @@ export function NameserverModalContent({
       : [],
   );
 
-  const [groups, setGroups, { save: saveGroups }] = useGroupHelper({
-    initial: preset?.groups || [],
-  });
+  const [groupIds, setGroupIds] = useState<string[]>(preset?.groups || []);
+  const groupPicker = useGroupIdPicker(groupIds, setGroupIds);
   const [enabled, setEnabled] = useState<boolean>(
     typeof preset?.enabled !== undefined && preset ? preset.enabled : true,
   );
@@ -232,9 +189,9 @@ export function NameserverModalContent({
       hasNSErrors ||
       nsError ||
       nameservers.length == 0 ||
-      groups.length == 0
+      groupIds.length == 0
     );
-  }, [hasNSErrors, nsError, nameservers.length, groups.length]);
+  }, [hasNSErrors, nsError, nameservers.length, groupIds.length]);
 
   const canContinueToGeneral = useMemo(() => {
     return !(!canContinueToDomains || domainError || hasDomainErrors);
@@ -244,14 +201,8 @@ export function NameserverModalContent({
     return !(!canContinueToGeneral || nameLengthError !== "" || name == "");
   }, [canContinueToGeneral, nameLengthError, name]);
 
-  const canAction = useMemo(() => {
-    return isUpdate
-      ? permission.nameservers.update
-      : permission.nameservers.create;
-  }, [isUpdate, permission]);
-
   return (
-    <ModalContent flow="dns_nameserver" maxWidthClass={"max-w-xl"}>
+    <ModalContent maxWidthClass={"max-w-xl"}>
       <ModalHeader
         icon={<DNSIcon className={"fill-current"} />}
         title={isUpdate ? preset?.name : "Add Nameserver"}
@@ -309,7 +260,6 @@ export function NameserverModalContent({
                         <NameserverInput
                           key={ns.id}
                           value={ns}
-                          disabled={!canAction}
                           onChange={(ns) =>
                             setNameservers({ type: "UPDATE", index: i, ns })
                           }
@@ -327,7 +277,6 @@ export function NameserverModalContent({
               )}
 
               <Button
-                disabled={!canAction}
                 variant={"dotted"}
                 className={"w-full"}
                 size={"sm"}
@@ -346,9 +295,9 @@ export function NameserverModalContent({
                 groups
               </HelpText>
               <PeerGroupSelector
-                onChange={setGroups}
-                values={groups}
-                disabled={!canAction}
+                groups={groupPicker.groups}
+                onChange={groupPicker.onChange}
+                values={groupPicker.values}
                 data-testid="nameserver-groups-selector"
               />
             </div>
@@ -364,7 +313,6 @@ export function NameserverModalContent({
                 </>
               }
               helpText={"Use this switch to enable or disable the nameserver."}
-              disabled={!canAction}
             />
           </div>
         </TabsContent>
@@ -396,8 +344,7 @@ export function NameserverModalContent({
                             onRemove={() =>
                               setDomains({ type: "REMOVE", index: i })
                             }
-                            disabled={!canAction}
-                          />
+                            />
                         );
                       })}
                     </div>
@@ -409,8 +356,7 @@ export function NameserverModalContent({
                   className={"w-full"}
                   size={"sm"}
                   onClick={() => setDomains({ type: "ADD" })}
-                  disabled={!canAction}
-                  data-testid="add-match-domain"
+                    data-testid="add-match-domain"
                 >
                   <PlusIcon size={14} />
                   Add Domain
@@ -435,7 +381,6 @@ export function NameserverModalContent({
                 helpText={
                   "E.g., 'peer.example.com' will be accessible with 'peer'"
                 }
-                disabled={!canAction}
               />
             </div>
           </div>
@@ -452,7 +397,6 @@ export function NameserverModalContent({
                 placeholder={"e.g., Public DNS"}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                disabled={!canAction}
                 data-testid="nameserver-name-input"
               />
             </div>
@@ -468,7 +412,6 @@ export function NameserverModalContent({
                 }
                 value={description}
                 rows={3}
-                disabled={!canAction}
                 onChange={(e) => setDescription(e.target.value)}
                 data-testid="nameserver-description-input"
               />
@@ -477,6 +420,11 @@ export function NameserverModalContent({
         </TabsContent>
       </Tabs>
 
+      {error && (
+        <p className={"px-8 pb-4 text-sm text-red-500"} role={"alert"}>
+          {error}
+        </p>
+      )}
       <ModalFooter className={"items-center"}>
         <div className={"w-full"}>
           <Paragraph className={"text-sm mt-auto"}>
@@ -541,7 +489,7 @@ export function NameserverModalContent({
 
                   <Button
                     variant={"primary"}
-                    disabled={!canSubmit || !canAction}
+                    disabled={!canSubmit || save.isPending}
                     onClick={submit}
                     data-testid="submit-nameserver"
                   >
@@ -558,7 +506,7 @@ export function NameserverModalContent({
               </ModalClose>
               <Button
                 variant={"primary"}
-                disabled={!canSubmit || !canAction}
+                disabled={!canSubmit || save.isPending}
                 onClick={submit}
                 data-testid="submit-nameserver"
               >
@@ -602,7 +550,7 @@ function NameserverInput({
     if (ip == "") {
       return "";
     }
-    const validCIDR = isValidIP(ip);
+    const validCIDR = isValidIp(ip);
     if (!validCIDR) {
       onError && onError(true);
       return "Please enter a valid IP, e.g., 192.168.1.0";

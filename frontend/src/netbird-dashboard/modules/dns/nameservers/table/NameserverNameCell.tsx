@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-18. See NOTICE.md.
 import DescriptionWithTooltip from "@nb/components/ui/DescriptionWithTooltip";
 import { cn } from "@nb/utils/helpers";
-import React from "react";
 import { NameserverGroup } from "@nb/interfaces/Nameserver";
 import ActiveInactiveRow from "@nb/modules/common-table-rows/ActiveInactiveRow";
 

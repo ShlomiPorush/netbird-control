@@ -7,80 +7,60 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@nb/components/DropdownMenu";
-import { notify } from "@nb/components/Notification";
-import { useApiCall } from "@nb/utils/api";
 import { MoreVertical, PowerIcon, Trash2 } from "lucide-react";
-import * as React from "react";
 import { useState } from "react";
-import { useSWRConfig } from "swr";
-import { useDialog } from "@nb/contexts/DialogProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { NameserverGroup } from "@nb/interfaces/Nameserver";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import { useDeleteNameserver, useSaveNameserver } from "@/lib/mutations";
 
 type Props = {
   ns: NameserverGroup;
 };
 export default function NameserverActionCell({ ns }: Readonly<Props>) {
-  const { confirm } = useDialog();
-  const nsRequest = useApiCall<NameserverGroup>("/dns/nameservers");
-  const { mutate } = useSWRConfig();
-  const { permission } = usePermissions();
+  const confirm = useConfirm();
+  const save = useSaveNameserver();
+  const remove = useDeleteNameserver();
   const [open, setOpen] = useState(false);
+  const busy = save.isPending || remove.isPending;
 
-  const canUpdate = permission.nameservers.update;
-  const canDelete = permission.nameservers.delete;
+  const report = (title: string, e: unknown) =>
+    confirm({ title, message: (e as Error).message, confirmText: "OK", danger: false });
 
   const handleToggle = async () => {
-    const enabled = !ns.enabled;
-    notify({
-      title: ns.name,
-      description:
-        "Nameserver was successfully" +
-        (enabled ? " enabled" : " disabled") +
-        ".",
-      loadingMessage: "Updating your nameserver...",
-      promise: nsRequest
-        .put(
-          {
-            name: ns.name,
-            description: ns.description,
-            nameservers: ns.nameservers,
-            enabled: enabled,
-            groups: ns.groups,
-            primary: ns.primary,
-            domains: ns.domains,
-            search_domains_enabled: ns.search_domains_enabled,
-          },
-          `/${ns?.id}`,
-        )
-        .then(() => {
-          mutate("/dns/nameservers");
-        }),
-    });
-  };
-
-  const deleteRule = async () => {
-    notify({
-      title: "Nameserver " + ns.name,
-      description: "The nameserver was successfully removed.",
-      promise: nsRequest.del("", `/${ns.id}`).then(() => {
-        mutate("/dns/nameservers");
-      }),
-      loadingMessage: "Deleting the nameserver...",
-    });
+    if (!ns.id) return;
+    try {
+      await save.mutateAsync({
+        id: ns.id,
+        payload: {
+          name: ns.name,
+          description: ns.description,
+          nameservers: ns.nameservers.map(({ id, ...item }) => item),
+          enabled: !ns.enabled,
+          groups: ns.groups,
+          primary: ns.primary,
+          domains: ns.domains,
+          search_domains_enabled: ns.search_domains_enabled,
+        },
+      });
+    } catch (e) {
+      await report(ns.enabled ? "Disable Failed" : "Enable Failed", e);
+    }
   };
 
   const openConfirm = async () => {
+    if (!ns.id) return;
     const choice = await confirm({
       title: `Delete '${ns.name}'?`,
-      description:
+      message:
         "Are you sure you want to delete this nameserver? This action cannot be undone.",
       confirmText: "Delete",
-      cancelText: "Cancel",
-      type: "danger",
     });
     if (!choice) return;
-    deleteRule().then();
+    try {
+      await remove.mutateAsync(ns.id);
+    } catch (e) {
+      await report("Delete Failed", e);
+    }
   };
 
   return (
@@ -106,9 +86,9 @@ export default function NameserverActionCell({ ns }: Readonly<Props>) {
           <DropdownMenuItem
             onClick={() => {
               setOpen(false);
-              handleToggle();
+              void handleToggle();
             }}
-            disabled={!canUpdate}
+            disabled={busy}
             data-testid="nameserver-active-toggle"
           >
             <div className={"flex gap-3 items-center"}>
@@ -118,8 +98,8 @@ export default function NameserverActionCell({ ns }: Readonly<Props>) {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onClick={openConfirm}
-            disabled={!canDelete}
+            onClick={() => void openConfirm()}
+            disabled={busy}
             variant={"danger"}
             data-testid="delete-nameserver"
           >

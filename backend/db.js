@@ -12621,7 +12621,7 @@ const RECERT_PERM_INFO = {
     'peers.all': { label: 'View All Peers', desc: 'can see every device in the account on the Peers page, not just their own' },
     'audit.view': { label: 'View Audit Logs', desc: 'can open the Admin page: full audit trail, NetBird admin activity and IP history' },
     'temp.manage': { label: 'Manage Temporary Access', desc: 'can create, extend and revoke temporary access grants, including recurring rules' },
-    'networks.manage': { label: 'Manage All Networks', desc: 'admin-grade access to every network: resources, routing peers, policies, create/rename/delete (implies seeing all peers)' },
+    'networks.manage': { label: 'Manage All Networks', desc: 'admin-grade access to every network: resources, routing peers, policies, create/rename/delete (implies seeing all peers), plus the account\'s DNS nameservers and DNS settings' },
     'proxy.manage': { label: 'Manage Reverse Proxy', desc: 'can open the Reverse Proxy page (services + access logs) and create new proxy services' },
     'troubleshoot.all': { label: 'Troubleshoot All Peers', desc: 'can pick ANY device on the Troubleshoot page and run diagnostics on it (support desk) - read-only, grants no management rights and not the Peers page' },
     'remote.connect': { label: 'Browser Remote Access', desc: 'can open RDP and SSH sessions from the browser - only to servers their own NetBird access already reaches' },

@@ -7,7 +7,6 @@ import {
   TooltipTrigger,
 } from "@nb/components/Tooltip";
 import { Server } from "lucide-react";
-import React from "react";
 import { NameserverGroup } from "@nb/interfaces/Nameserver";
 
 type Props = {

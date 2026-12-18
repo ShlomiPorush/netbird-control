@@ -3,7 +3,6 @@ import InlineLink from "@nb/components/InlineLink";
 import { Modal, ModalContent, ModalTrigger } from "@nb/components/modal/Modal";
 import { cn } from "@nb/utils/helpers";
 import { ExternalLinkIcon, GlobeIcon } from "lucide-react";
-import Image, { StaticImageData } from "next/image";
 import React, { useState } from "react";
 import CloudflareLogo from "@nb/assets/nameservers/cloudflare.svg";
 import GoogleLogo from "@nb/assets/nameservers/google.svg";
@@ -123,7 +122,7 @@ function NameserverTemplate({
   hrefTitle,
   "data-testid": dataTestId,
 }: Readonly<{
-  src?: StaticImageData;
+  src?: string;
   icon?: React.ReactNode;
   title: string;
   description?: string;
@@ -146,7 +145,7 @@ function NameserverTemplate({
           "bg-gradient-to-b h-full flex items-center justify-center from-nb-gray-800 to-white dark:from-white dark:to-nb-gray-200 overflow-hidden p-4 border-r border-nb-gray-800",
         )}
       >
-        {src && <Image src={src} alt={title} width={100} />}
+        {src && <img src={src} alt={title} width={100} />}
         {icon && icon}
       </div>
       <div className={"h-full flex flex-col text-left px-4 py-3 w-3/4"}>

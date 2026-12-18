@@ -7,7 +7,6 @@ import {
   TooltipTrigger,
 } from "@nb/components/Tooltip";
 import { GlobeIcon } from "lucide-react";
-import * as React from "react";
 
 type Props = {
   domains: string[];

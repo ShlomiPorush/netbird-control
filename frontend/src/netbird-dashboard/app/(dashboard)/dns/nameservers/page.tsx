@@ -3,31 +3,20 @@
 
 import InlineLink from "@nb/components/InlineLink";
 import Paragraph from "@nb/components/Paragraph";
-import SkeletonTable from "@nb/components/skeletons/SkeletonTable";
-import { RestrictedAccess } from "@nb/components/ui/RestrictedAccess";
 import { usePortalElement } from "@nb/hooks/usePortalElement";
-import useFetchApi from "@nb/utils/api";
 import { ExternalLinkIcon } from "lucide-react";
-import React, { lazy, Suspense } from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { NameserverGroup } from "@nb/interfaces/Nameserver";
-import PageContainer from "@nb/layouts/PageContainer";
-
-const NameserverGroupTable = lazy(
-  () => import("@nb/modules/dns/nameservers/table/NameserverGroupTable"),
-);
+import NameserverGroupTable from "@nb/modules/dns/nameservers/table/NameserverGroupTable";
+import { useDnsNameservers } from "@/lib/queries";
 
 export default function NameServers() {
-  const { permission } = usePermissions();
-
-  const { data: nameserverGroups, isLoading } =
-    useFetchApi<NameserverGroup[]>("/dns/nameservers");
+  const { data: nameserverGroups, isPending, error, refetch } =
+    useDnsNameservers();
 
   const { ref: headingRef, portalTarget } =
     usePortalElement<HTMLHeadingElement>();
 
   return (
-    <PageContainer>
+    <>
       <div className={"p-default py-6"}>
         <h1 ref={headingRef}>Nameservers</h1>
         <Paragraph>
@@ -42,18 +31,15 @@ export default function NameServers() {
         </Paragraph>
       </div>
 
-      <RestrictedAccess
-        page={"Nameservers"}
-        hasAccess={permission.nameservers.read}
-      >
-        <Suspense fallback={<SkeletonTable />}>
-          <NameserverGroupTable
-            nameserverGroups={nameserverGroups}
-            isLoading={isLoading}
-            headingTarget={portalTarget}
-          />
-        </Suspense>
-      </RestrictedAccess>
-    </PageContainer>
+      <NameserverGroupTable
+        nameserverGroups={nameserverGroups}
+        isLoading={isPending}
+        headingTarget={portalTarget}
+        loadError={nameserverGroups || !error ? undefined : error.message}
+        onRefresh={() => {
+          refetch().catch(() => undefined);
+        }}
+      />
+    </>
   );
 }

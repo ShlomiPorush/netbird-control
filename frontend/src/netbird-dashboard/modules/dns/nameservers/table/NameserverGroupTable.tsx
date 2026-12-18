@@ -23,14 +23,16 @@ import {
 } from "@nb/components/table/TableFilters";
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
 import { ColumnDef, SortingState } from "@tanstack/react-table";
-import { ExternalLinkIcon, PlusCircle } from "lucide-react";
-import { usePathname } from "next/navigation";
-import React, { useMemo, useState } from "react";
-import { useSWRConfig } from "swr";
+import {
+  AlertTriangle,
+  ExternalLinkIcon,
+  PlusCircle,
+  RefreshCcw,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import DNSIcon from "@nb/assets/icons/DNSIcon";
 import NoResults from "@nb/components/ui/NoResults";
-import { useGroups } from "@nb/contexts/GroupsProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
 import { Group } from "@nb/interfaces/Group";
 import { NameserverGroup } from "@nb/interfaces/Nameserver";
@@ -41,6 +43,7 @@ import NameserverDistributionGroupsCell from "@nb/modules/dns/nameservers/table/
 import NameserverMatchDomainsCell from "@nb/modules/dns/nameservers/table/NameserverMatchDomainsCell";
 import NameserverNameCell from "@nb/modules/dns/nameservers/table/NameserverNameCell";
 import NameserverNameserversCell from "@nb/modules/dns/nameservers/table/NameserverNameserversCell";
+import { groupsForIds, useGroupOptions } from "@/components/dns/groupPicker";
 
 export const NameserverGroupTableColumns: ColumnDef<NameserverGroup>[] = [
   {
@@ -113,6 +116,8 @@ type Props = {
   headingTarget?: HTMLHeadingElement | null;
   isGroupPage?: boolean;
   distributionGroups?: Group[];
+  loadError?: string;
+  onRefresh: () => void;
 };
 
 export default function NameserverGroupTable({
@@ -121,19 +126,17 @@ export default function NameserverGroupTable({
   headingTarget,
   isGroupPage,
   distributionGroups,
+  loadError,
+  onRefresh,
 }: Readonly<Props>) {
-  const { mutate } = useSWRConfig();
-  const path = usePathname();
-  const { permission } = usePermissions();
-  const { groups } = useGroups();
+  const path = useLocation().pathname;
+  const groups = useGroupOptions();
 
   const nameserverGroupsWithNames = useMemo(() => {
     if (!nameserverGroups) return [];
     return nameserverGroups.map((ns) => ({
       ...ns,
-      _group_names: (ns.groups ?? [])
-        .map((id) => groups?.find((g) => g.id === id)?.name)
-        .filter((n): n is string => !!n),
+      _group_names: groupsForIds(ns.groups ?? [], groups).map((g) => g.name),
     }));
   }, [nameserverGroups, groups]);
 
@@ -220,7 +223,7 @@ export default function NameserverGroupTable({
         showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
-        text={"Network Routes"}
+        text={"Nameservers"}
         sorting={sorting}
         setSorting={setSorting}
         wrapperComponent={isGroupPage ? Card : undefined}
@@ -265,7 +268,6 @@ export default function NameserverGroupTable({
                 <Button
                   variant={"primary"}
                   className={"mt-4"}
-                  disabled={!permission.nameservers.create}
                 >
                   <PlusCircle size={16} />
                   Add Nameserver
@@ -273,6 +275,27 @@ export default function NameserverGroupTable({
               </NameserverTemplateModal>
             </NoResults>
           ) : (
+            loadError !== undefined ? (
+            <GetStartedTest
+              icon={
+                <SquareIcon
+                  icon={
+                    <AlertTriangle size={20} className={"text-nb-gray-200"} />
+                  }
+                  color={"gray"}
+                  size={"large"}
+                />
+              }
+              title={"Couldn't Load Nameservers"}
+              description={`The nameserver list couldn't be loaded (${loadError}). Refresh to try again.`}
+              button={
+                <Button variant={"primary"} onClick={onRefresh}>
+                  <RefreshCcw size={14} />
+                  Refresh
+                </Button>
+              }
+            />
+            ) : (
             <GetStartedTest
               icon={
                 <SquareIcon
@@ -294,7 +317,6 @@ export default function NameserverGroupTable({
                       <Button
                         variant={"primary"}
                         className={""}
-                        disabled={!permission.nameservers.create}
                         data-testid="open-add-nameserver"
                       >
                         <PlusCircle size={16} />
@@ -319,6 +341,7 @@ export default function NameserverGroupTable({
                 </>
               }
             />
+            )
           )
         }
         rightSide={() => (
@@ -328,7 +351,6 @@ export default function NameserverGroupTable({
                 <Button
                   variant={"primary"}
                   className={"ml-auto"}
-                  disabled={!permission.nameservers.create}
                   data-testid="open-add-nameserver"
                 >
                   <PlusCircle size={16} />
@@ -346,12 +368,7 @@ export default function NameserverGroupTable({
               filters={filterDefs}
               disabled={nameserverGroups?.length == 0}
             />
-            <DataTableRefreshButton
-              isDisabled={nameserverGroups?.length == 0}
-              onClick={() => {
-                mutate("/dns/nameservers").then();
-              }}
-            />
+            <DataTableRefreshButton onClick={onRefresh} />
             <DataTableResetFilterButton
               table={table}
               onClick={() => {
