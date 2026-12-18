@@ -35,7 +35,7 @@ export default function NameServers() {
         nameserverGroups={nameserverGroups}
         isLoading={isPending}
         headingTarget={portalTarget}
-        loadError={nameserverGroups || !error ? undefined : error.message}
+        loadError={error?.message}
         onRefresh={() => {
           refetch().catch(() => undefined);
         }}

@@ -129,7 +129,6 @@ export function NameserverModalContent({
     }
   };
 
-  // Nameservers
   const [nameservers, setNameservers] = useReducer(nameServerReducer, [], () =>
     preset?.nameservers
       ? preset.nameservers.map((ns) => ({ id: uniqueId("ns"), ...ns }))
@@ -142,7 +141,6 @@ export function NameserverModalContent({
     typeof preset?.enabled !== undefined && preset ? preset.enabled : true,
   );
 
-  // Domains
   const [domains, setDomains] = useReducer(domainReducer, [], () => {
     if (preset?.domains?.length) {
       return preset.domains.map((d) => ({ name: d, id: uniqueId("domain") }));
@@ -155,7 +153,6 @@ export function NameserverModalContent({
       : false,
   );
 
-  // General
   const [name, setName] = useState(preset?.name || "");
   const [description, setDescription] = useState(preset?.description || "");
   const [tab, setTab] = useState(

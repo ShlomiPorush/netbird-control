@@ -227,7 +227,6 @@ export function useDeletePostureCheck() {
   });
 }
 
-// ── DNS ──
 const refreshDnsGroups = (qc: QueryClient, key: string) => Promise.all([
   qc.invalidateQueries({ queryKey: [key] }),
   qc.invalidateQueries({ queryKey: ['groups'] }),
@@ -255,7 +254,7 @@ export function useSaveDnsSettings() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: DnsSettings) => api.put('/api/dns/settings', payload),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['dns-settings'] }),
+    onSettled: () => refreshDnsGroups(qc, 'dns-settings'),
   });
 }
 

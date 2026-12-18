@@ -598,12 +598,12 @@ export function usePostureChecks(enabled = true) {
   return useQuery({ queryKey: ['posture-checks'], queryFn: () => api.get<PostureCheck[]>('/api/posture-checks'), enabled });
 }
 
-export function useDnsNameservers(enabled = true) {
-  return useQuery({ queryKey: ['dns-nameservers'], queryFn: () => api.get<DnsNameserverGroup[]>('/api/dns/nameservers'), enabled });
+export function useDnsNameservers() {
+  return useQuery({ queryKey: ['dns-nameservers'], queryFn: () => api.get<DnsNameserverGroup[]>('/api/dns/nameservers') });
 }
 
-export function useDnsSettings(enabled = true) {
-  return useQuery({ queryKey: ['dns-settings'], queryFn: () => api.get<DnsSettings>('/api/dns/settings'), enabled });
+export function useDnsSettings() {
+  return useQuery({ queryKey: ['dns-settings'], queryFn: () => api.get<DnsSettings>('/api/dns/settings') });
 }
 
 export function useCountries(enabled = true) {

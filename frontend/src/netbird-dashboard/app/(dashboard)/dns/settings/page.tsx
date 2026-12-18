@@ -34,6 +34,7 @@ export default function NameServerSettings() {
       </Paragraph>
       {settings ? (
         <SettingDisabledManagementGroups
+          key={(settings.disabled_management_groups ?? []).join(",")}
           initialGroupIds={settings.disabled_management_groups ?? []}
         />
       ) : error ? (

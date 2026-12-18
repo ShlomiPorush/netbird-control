@@ -150,7 +150,6 @@ export default function NameserverGroupTable({
     return Array.from(map.values());
   }, [nameserverGroupsWithNames]);
 
-  // Default sorting state of the table
   const [sorting, setSorting] = useLocalStorage<SortingState>(
     "netbird-table-sort" + path,
     [
