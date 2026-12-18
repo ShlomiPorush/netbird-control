@@ -1,233 +1,158 @@
 // Modified by netbird-control on 2026-12-18. See NOTICE.md.
-import { notify } from "@nb/components/Notification";
-import { useApiCall } from "@nb/utils/api";
+import { useIsMutating } from "@tanstack/react-query";
+import { GlobeIcon } from "lucide-react";
 import * as React from "react";
 import { useState } from "react";
-import { useSWRConfig } from "swr";
-import { useDialog } from "@nb/contexts/DialogProvider";
 import { DNSRecord, DNSZone } from "@nb/interfaces/DNS";
 import { Group } from "@nb/interfaces/Group";
 import DNSRecordModal from "@nb/modules/dns/zones/DNSRecordModal";
 import DNSZoneModal from "@nb/modules/dns/zones/DNSZoneModal";
+import { useConfirm } from "@/contexts/ConfirmContext";
+import {
+  DNS_ZONE_WRITE_KEY,
+  useDeleteDnsRecord,
+  useDeleteDnsZone,
+  useSaveDnsZone,
+} from "@/lib/mutations";
+import type { DnsZoneInput } from "@/lib/types";
 
 type Props = {
   children?: React.ReactNode;
 };
 
+export const zoneInput = (
+  zone: DNSZone,
+  change: Partial<DnsZoneInput> = {},
+): DnsZoneInput => ({
+  name: zone.name,
+  domain: zone.domain,
+  enabled: zone.enabled,
+  enable_search_domain: zone.enable_search_domain,
+  distribution_groups: zone.distribution_groups ?? [],
+  ...change,
+});
+
 const DNSZonesContext = React.createContext(
   {} as {
-    createZone: (zone: DNSZone) => Promise<DNSZone>;
-    updateZone: (zone: DNSZone) => Promise<DNSZone>;
-    deleteZone: (zone: DNSZone) => Promise<DNSZone>;
-    openZoneModal: (
-      zone?: DNSZone,
-      initialDistributionGroups?: Group[],
-    ) => void;
+    busy: boolean;
+    updateZone: (zone: DNSZone, change: Partial<DnsZoneInput>) => Promise<unknown>;
+    changeZone: (
+      zone: DNSZone,
+      change: Partial<DnsZoneInput>,
+      failTitle: string,
+    ) => Promise<void>;
+    deleteZone: (zone: DNSZone) => Promise<void>;
+    openZoneModal: (zone?: DNSZone, initialDistributionGroups?: Group[]) => void;
     openRecordModal: (zone: DNSZone, record?: DNSRecord) => void;
-    addRecord: (zone: DNSZone, record: DNSRecord) => Promise<DNSRecord>;
-    updateRecord: (zone: DNSZone, record: DNSRecord) => Promise<DNSRecord>;
-    deleteRecord: (zone: DNSZone, record: DNSRecord) => Promise<DNSRecord>;
-    askForRecord: (zone: DNSZone) => void;
+    deleteRecord: (zone: DNSZone, record: DNSRecord) => Promise<void>;
   },
 );
 
 export const DNSZonesProvider = ({ children }: Props) => {
-  const { mutate } = useSWRConfig();
-  const zoneRequest = useApiCall<DNSZone>("/dns/zones", true);
-  const recordRequest = useApiCall<DNSRecord>("/dns/zones", true);
+  const confirm = useConfirm();
+  const saveZone = useSaveDnsZone();
+  const removeZone = useDeleteDnsZone();
+  const removeRecord = useDeleteDnsRecord();
+  const busy = useIsMutating({ mutationKey: DNS_ZONE_WRITE_KEY }) > 0;
   const [dnsModal, setDnsModal] = useState(false);
   const [recordModal, setRecordModal] = useState(false);
   const [currentZone, setCurrentZone] = useState<DNSZone>();
   const [currentRecord, setCurrentRecord] = useState<DNSRecord>();
   const [initialDistributionGroups, setInitialDistributionGroups] =
     useState<Group[]>();
-  const { confirm } = useDialog();
 
-  const createZone = async (zone: DNSZone): Promise<DNSZone> => {
-    const promise = zoneRequest.post(zone).then((zone) => {
-      mutate("/dns/zones");
-      return Promise.resolve(zone);
-    });
+  const report = (title: string, e: unknown) =>
+    confirm({ title, message: (e as Error).message, confirmText: "OK", danger: false });
 
-    notify({
-      title: `DNS Zone '${zone.domain}'`,
-      description: `DNS Zone was added successfully.`,
-      promise: promise,
-      loadingMessage: "Adding DNS Zone...",
-    });
-
-    return promise;
+  const updateZone = (zone: DNSZone, change: Partial<DnsZoneInput>) => {
+    if (!zone.id) return Promise.reject(new Error("This zone has no ID."));
+    return saveZone.mutateAsync({ id: zone.id, payload: zoneInput(zone, change) });
   };
 
-  const updateZone = async (zone: DNSZone): Promise<DNSZone> => {
-    if (!zone?.id) return Promise.reject("Can not update DNS Zone without ID");
-    const promise = zoneRequest.put(zone, `/${zone.id}`).then((zone) => {
-      mutate("/dns/zones");
-      return Promise.resolve(zone);
-    });
-
-    notify({
-      title: `DNS Zone '${zone.domain}'`,
-      description: `DNS Zone was updated successfully.`,
-      promise: promise,
-      loadingMessage: "Updating DNS Zone...",
-    });
-
-    return promise;
+  const changeZone = async (
+    zone: DNSZone,
+    change: Partial<DnsZoneInput>,
+    failTitle: string,
+  ) => {
+    try {
+      await updateZone(zone, change);
+    } catch (e) {
+      await report(failTitle, e);
+    }
   };
 
-  const deleteZone = async (zone: DNSZone): Promise<DNSZone> => {
-    if (!zone?.id) return Promise.reject("Can not delete DNS Zone without ID");
-
+  const deleteZone = async (zone: DNSZone) => {
+    if (!zone.id) return;
     const choice = await confirm({
-      title: `Delete zone '${zone.domain}'?`,
-      description:
+      title: `Delete Zone '${zone.domain}'?`,
+      message:
         "Are you sure you want to delete this zone? This action cannot be undone.",
       confirmText: "Delete",
-      cancelText: "Cancel",
-      type: "danger",
-      maxWidthClass: "max-w-md",
     });
-    if (!choice) return Promise.resolve(zone);
-
-    const promise = zoneRequest.del({}, `/${zone.id}`).then((zone) => {
-      mutate("/dns/zones");
-      return Promise.resolve(zone);
-    });
-
-    notify({
-      title: `DNS Zone '${zone.domain}'`,
-      description: `DNS Zone was deleted successfully.`,
-      promise: promise,
-      loadingMessage: "Deleting DNS Zone...",
-    });
-
-    return promise;
+    if (!choice) return;
+    try {
+      await removeZone.mutateAsync(zone.id);
+    } catch (e) {
+      await report("Delete Failed", e);
+    }
   };
 
-  const addRecord = async (
-    zone: DNSZone,
-    record: DNSRecord,
-  ): Promise<DNSRecord> => {
-    if (!zone?.id)
-      return Promise.reject("Can not add DNS Record without DNS Zone");
-    const promise = recordRequest
-      .post(record, `/${zone.id}/records`)
-      .then((record) => {
-        mutate("/dns/zones");
-        return Promise.resolve(record);
-      });
-
-    notify({
-      title: `${record.type} Record '${record.name}'`,
-      description: `DNS Record was added successfully.`,
-      promise: promise,
-      loadingMessage: "Adding DNS Record...",
-    });
-
-    return promise;
-  };
-
-  const updateRecord = async (
-    zone: DNSZone,
-    record: DNSRecord,
-  ): Promise<DNSRecord> => {
-    if (!zone?.id)
-      return Promise.reject("Can not update DNS Record without DNS Zone");
-    if (!record?.id)
-      return Promise.reject("Can not update DNS Record without ID");
-    const promise = recordRequest
-      .put(record, `/${zone.id}/records/${record.id}`)
-      .then((record) => {
-        mutate("/dns/zones");
-        return Promise.resolve(record);
-      });
-
-    notify({
-      title: `${record.type} Record '${record.name}'`,
-      description: `DNS Record was updated successfully.`,
-      promise: promise,
-      loadingMessage: "Updating DNS Record...",
-    });
-
-    return promise;
-  };
-
-  const deleteRecord = async (
-    zone: DNSZone,
-    record: DNSRecord,
-  ): Promise<DNSRecord> => {
-    if (!zone?.id)
-      return Promise.reject("Can not delete DNS Record without DNS Zone");
-    if (!record?.id)
-      return Promise.reject("Can not delete DNS Record without ID");
-
+  const deleteRecord = async (zone: DNSZone, record: DNSRecord) => {
+    if (!zone.id || !record.id) return;
     const choice = await confirm({
-      title: `Delete record '${record.name}'?`,
-      description:
+      title: `Delete Record '${record.name}'?`,
+      message:
         "Are you sure you want to delete this record? This action cannot be undone.",
       confirmText: "Delete",
-      cancelText: "Cancel",
-      type: "danger",
-      maxWidthClass: "max-w-md",
     });
-    if (!choice) return Promise.resolve(record);
-
-    const promise = recordRequest
-      .del({}, `/${zone.id}/records/${record.id}`)
-      .then((record) => {
-        mutate("/dns/zones");
-        return Promise.resolve(record);
-      });
-
-    notify({
-      title: `${record.type} Record '${record.name}'`,
-      description: `DNS Record was deleted successfully.`,
-      promise: promise,
-      loadingMessage: "Deleting DNS Record...",
-    });
-
-    return promise;
+    if (!choice) return;
+    try {
+      await removeRecord.mutateAsync({ zoneId: zone.id, id: record.id });
+    } catch (e) {
+      await report("Delete Failed", e);
+    }
   };
 
   const openZoneModal = (zone?: DNSZone, distributionGroups?: Group[]) => {
-    if (zone) setCurrentZone(zone);
-    if (distributionGroups) setInitialDistributionGroups(distributionGroups);
+    if (zone && busy) return;
+    setCurrentZone(zone);
+    setInitialDistributionGroups(distributionGroups);
     setDnsModal(true);
   };
 
   const openRecordModal = (zone: DNSZone, record?: DNSRecord) => {
+    if (busy) return;
     setCurrentZone(zone);
-    if (record) setCurrentRecord(record);
+    setCurrentRecord(record);
     setRecordModal(true);
   };
 
   const askForRecord = async (zone: DNSZone) => {
+    if (!zone.id) return;
     const choice = await confirm({
-      title: `Add new record to '${zone.name}'?`,
-      description:
+      title: `Add a Record to '${zone.domain}'?`,
+      message:
         "Add either an A, AAAA or a CNAME record to control domain name resolution for your network.",
       confirmText: "Add Record",
-      cancelText: "Later",
-      type: "default",
-      maxWidthClass: "max-w-md",
+      danger: false,
+      icon: <GlobeIcon size={18} />,
     });
     if (!choice) return;
-    openRecordModal(zone);
+    setCurrentZone(zone);
+    setCurrentRecord(undefined);
+    setRecordModal(true);
   };
 
   return (
     <DNSZonesContext.Provider
       value={{
-        createZone,
+        busy,
         updateZone,
+        changeZone,
         deleteZone,
         openZoneModal,
         openRecordModal,
-        addRecord,
-        updateRecord,
         deleteRecord,
-        askForRecord,
       }}
     >
       {children}
@@ -240,7 +165,7 @@ export const DNSZonesProvider = ({ children }: Props) => {
             setInitialDistributionGroups(undefined);
           }
         }}
-        onSuccessAdded={(z) => askForRecord(z)}
+        onSuccessAdded={(z) => void askForRecord(z)}
         zone={currentZone}
         initialDistributionGroups={initialDistributionGroups}
       />

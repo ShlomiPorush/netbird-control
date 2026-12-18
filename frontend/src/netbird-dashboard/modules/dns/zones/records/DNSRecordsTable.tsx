@@ -2,7 +2,7 @@
 import { DataTable } from "@nb/components/table/DataTable";
 import DataTableHeader from "@nb/components/table/DataTableHeader";
 import { ColumnDef, SortingState } from "@tanstack/react-table";
-import React, { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { DNSRecord, DNSZone } from "@nb/interfaces/DNS";
 import { DNSRecordActionCell } from "@nb/modules/dns/zones/records/DNSRecordActionCell";
 import { DNSRecordContentCell } from "@nb/modules/dns/zones/records/DNSRecordContentCell";

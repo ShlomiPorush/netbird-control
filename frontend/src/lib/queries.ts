@@ -5,7 +5,7 @@ import { proxyLogParams, type ProxyLogFilters } from './proxyPages';
 import type {
   Viewer, LogsResponse, AdminLogsResponse, AuditResponse, IpHistoryResponse, TrafficSummaryResponse, ReverseProxyStatus, ProxyLogsResponse, ProxyLogsSummaryResponse, ProxyServiceStats, ProxyDomain, EditableProxyService, ProxyTargetOptions, NbUser, Peer, PeerDetail, NbGroup, GroupDetail, UserDetail,
   Network, NetworkDetail, Policy, PolicyOptions, GroupRef, FilterRulesResponse, AppConfig, NetbirdApiConfig, WebhookConfig, NetbirdWebhookStatus, TelegramConfig, SmtpConfig, ApproverConfig, AutoApprovalConfig, FeaturePermsConfig, RecurringAccessRule, SecurityConfig, EdrAutoBypassConfig, RetentionStatus, SearchResult, AccessProfile, AccessProfileUsage, NetworkDefaultProfiles, PostureCheck, Country, CityRef, Automation, AutomationRun, AutomationManaged, BlocklistEntry, TemporaryAccessGrant, AccessRequest, RequestTargetResult, SystemHealth, IngestionHealth, Recertification, RecertRoundSummary, RecertRoundDetail, ResourceConflict, OutboundEntry, OutboundBody, CleanupReport, DiagnosticsInfo, NbNotice, MspStatus, MspTenant, MspBillingPlans, TenantOverview, MspSwitcherItem, TenantDrift, TenantDefaultsResponse, NetbirdSettingsResponse, FleetReport, MspDigestConfig, InternalBackupStatus, InviteDefaultGroups, TrafficPullStatus, AuditPullStatus,
-  AccessCheckOptions, UserAccessResult, WhoHasAccessResult, NetbirdCloudStatus, DnsNameserverGroup, DnsSettings,
+  AccessCheckOptions, UserAccessResult, WhoHasAccessResult, NetbirdCloudStatus, DnsNameserverGroup, DnsSettings, DnsZone,
 } from './types';
 
 export type LogParams = {
@@ -600,6 +600,10 @@ export function usePostureChecks(enabled = true) {
 
 export function useDnsNameservers() {
   return useQuery({ queryKey: ['dns-nameservers'], queryFn: () => api.get<DnsNameserverGroup[]>('/api/dns/nameservers') });
+}
+
+export function useDnsZones() {
+  return useQuery({ queryKey: ['dns-zones'], queryFn: () => api.get<DnsZone[]>('/api/dns/zones') });
 }
 
 export function useDnsSettings() {

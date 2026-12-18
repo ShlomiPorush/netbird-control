@@ -2,8 +2,6 @@
 import Badge from "@nb/components/Badge";
 import Button from "@nb/components/Button";
 import { GlobeIcon, PlusCircle } from "lucide-react";
-import * as React from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { DNSZone } from "@nb/interfaces/DNS";
 import { useDNSZones } from "@nb/modules/dns/zones/DNSZonesProvider";
 
@@ -12,8 +10,7 @@ type Props = {
 };
 
 export const DNSZonesRecordsCell = ({ zone }: Props) => {
-  const { permission } = usePermissions();
-  const { openRecordModal } = useDNSZones();
+  const { busy, openRecordModal } = useDNSZones();
 
   const recordsCount = zone?.records?.length ?? 0;
 
@@ -39,7 +36,7 @@ export const DNSZonesRecordsCell = ({ zone }: Props) => {
         variant={"secondary"}
         className={"!px-3"}
         onClick={() => openRecordModal(zone)}
-        disabled={!permission?.dns?.create}
+        disabled={busy}
         data-testid="add-dns-record"
       >
         <PlusCircle size={12} />

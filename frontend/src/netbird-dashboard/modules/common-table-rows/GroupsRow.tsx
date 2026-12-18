@@ -18,21 +18,17 @@ import { IconCirclePlus } from "@tabler/icons-react";
 import { cn } from "@nb/utils/helpers";
 import { FolderGit2 } from "lucide-react";
 import * as React from "react";
-import { useMemo } from "react";
-import { useGroups } from "@nb/contexts/GroupsProvider";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { Group } from "@nb/interfaces/Group";
-import { Peer } from "@nb/interfaces/Peer";
-import useGroupHelper from "@nb/modules/groups/useGroupHelper";
+import { useState } from "react";
+import { groupsForIds, useGroupIdPicker, useGroupOptions } from "@/components/dns/groupPicker";
+import { useViewer } from "@/contexts/ViewerContext";
 
 type Props = {
   groups: string[];
-  onSave?: (promises: Promise<Group>[]) => Promise<void>;
+  onSave?: (groupIds: string[]) => Promise<void>;
   modal?: boolean;
   setModal?: React.Dispatch<React.SetStateAction<boolean>>;
   label?: string;
   description?: string;
-  peer?: Peer;
   showAddGroupButton?: boolean;
   hideAllGroup?: boolean;
   disabled: boolean;
@@ -45,22 +41,13 @@ export default function GroupsRow({
   setModal,
   label = "Assigned Groups",
   description = "Use groups to control what this peer can access",
-  peer,
   showAddGroupButton = false,
   hideAllGroup = false,
   disabled = false,
 }: Readonly<Props>) {
-  const { groups: allGroups } = useGroups();
-  const { permission } = usePermissions();
-
-  // Get the group by the id
-  const foundGroups = useMemo(() => {
-    return groups
-      .map((group) => {
-        return allGroups?.find((g) => g.id == group);
-      })
-      .filter((g) => g !== undefined) as Group[];
-  }, [groups, allGroups]);
+  const { tenantAdmin } = useViewer();
+  const allGroups = useGroupOptions();
+  const foundGroups = groupsForIds(groups, allGroups);
 
   return (
     <Modal open={modal} onOpenChange={setModal} key={modal ? 1 : 0}>
@@ -68,7 +55,7 @@ export default function GroupsRow({
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setModal && permission.groups.update && !disabled && setModal(true);
+          setModal && !disabled && setModal(true);
         }}
       >
         {foundGroups?.length == 0 && showAddGroupButton ? (
@@ -86,17 +73,17 @@ export default function GroupsRow({
             <MultipleGroups
               groups={foundGroups}
               label={label}
+              disableRedirect={!tenantAdmin}
               trailing={!disabled && <TransparentEditIconButton />}
             />
           </div>
         )}
       </ModalTrigger>
       <EditGroupsModal
-        groups={foundGroups}
+        groups={groups}
         onSave={onSave}
         label={label}
         description={description}
-        peer={peer}
         hideAllGroup={hideAllGroup}
         disabled={disabled}
       />
@@ -105,11 +92,10 @@ export default function GroupsRow({
 }
 
 type EditGroupsModalProps = {
-  groups: Group[];
-  onSave?: (promises: Promise<Group>[]) => Promise<void>;
+  groups: string[];
+  onSave?: (groupIds: string[]) => Promise<void>;
   label?: string;
   description?: string;
-  peer?: Peer;
   hideAllGroup?: boolean;
   disabled: boolean;
 };
@@ -119,18 +105,25 @@ export function EditGroupsModal({
   onSave,
   label,
   description,
-  peer,
   hideAllGroup = false,
   disabled,
 }: Readonly<EditGroupsModalProps>) {
-  const [selectedGroups, setSelectedGroups, { getAllGroupCalls }] =
-    useGroupHelper({
-      initial: groups,
-      peer,
-    });
+  const [groupIds, setGroupIds] = useState<string[]>(groups);
+  const groupPicker = useGroupIdPicker(groupIds, setGroupIds);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSave = async () => {
-    onSave && (await onSave(getAllGroupCalls()));
+    if (!onSave) return;
+    setError("");
+    setSaving(true);
+    try {
+      await onSave(groupIds);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -147,14 +140,19 @@ export function EditGroupsModal({
       <div className={"px-8 py-6 flex flex-col gap-8"}>
         <div>
           <PeerGroupSelector
-            onChange={setSelectedGroups}
-            values={selectedGroups}
-            peer={peer}
+            groups={groupPicker.groups}
+            onChange={groupPicker.onChange}
+            values={groupPicker.values}
             hideAllGroup={hideAllGroup}
           />
         </div>
       </div>
 
+      {error && (
+        <p className={"px-8 pb-4 text-sm text-red-500"} role={"alert"}>
+          {error}
+        </p>
+      )}
       <ModalFooter className={"items-center"}>
         <div className={"flex gap-3 w-full justify-end"}>
           <ModalClose asChild={true}>
@@ -164,7 +162,7 @@ export function EditGroupsModal({
           <Button
             variant={"primary"}
             onClick={handleSave}
-            disabled={disabled}
+            disabled={disabled || saving}
             data-testid="save-groups"
           >
             Save Groups

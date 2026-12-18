@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-18. See NOTICE.md.
 import { cn } from "@nb/utils/helpers";
 import { ChevronDown, ChevronRightIcon } from "lucide-react";
-import * as React from "react";
 import { DNSZone } from "@nb/interfaces/DNS";
 import ActiveInactiveRow from "@nb/modules/common-table-rows/ActiveInactiveRow";
 

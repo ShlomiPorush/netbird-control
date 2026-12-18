@@ -65,6 +65,7 @@ const NAV: NavSection[] = [
       { to: '/posture-checks', label: 'Posture Checks', icon: ListChecks, adminOnly: true, visibleInTenantMode: true, nbGroup: 'Access Control' },
       { to: '/networks', label: 'Networks', icon: Network, visibleInTenantMode: true },
       { to: '/dns/nameservers', label: 'Nameservers', icon: Server, adminOnly: true, perm: 'networks.manage', visibleInTenantMode: true, nbGroup: 'DNS' },
+      { to: '/dns/zones', label: 'Zones', icon: Server, adminOnly: true, perm: 'networks.manage', visibleInTenantMode: true, nbGroup: 'DNS' },
       { to: '/dns/settings', label: 'Settings', icon: Server, adminOnly: true, perm: 'networks.manage', visibleInTenantMode: true, nbGroup: 'DNS' },
       { to: '/reverse-proxy/services', label: 'Services', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, nbGroup: 'Reverse Proxy' },
       { to: '/reverse-proxy/domains', label: 'Domains', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, nbGroup: 'Reverse Proxy' },

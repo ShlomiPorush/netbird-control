@@ -2079,3 +2079,25 @@ export type DnsNameserverInput = Omit<DnsNameserverGroup, 'id'>;
 export interface DnsSettings {
   disabled_management_groups: string[];
 }
+
+export interface DnsRecord {
+  id: string;
+  name: string;
+  type: 'A' | 'AAAA' | 'CNAME';
+  content: string;
+  ttl: number;
+}
+
+export type DnsRecordInput = Omit<DnsRecord, 'id'>;
+
+export interface DnsZone {
+  id: string;
+  name: string;
+  domain: string;
+  enabled: boolean;
+  enable_search_domain: boolean;
+  distribution_groups: string[];
+  records?: DnsRecord[];
+}
+
+export type DnsZoneInput = Omit<DnsZone, 'id' | 'records'>;

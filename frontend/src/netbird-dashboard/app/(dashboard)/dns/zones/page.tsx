@@ -3,31 +3,21 @@
 
 import InlineLink from "@nb/components/InlineLink";
 import Paragraph from "@nb/components/Paragraph";
-import SkeletonTable from "@nb/components/skeletons/SkeletonTable";
-import { RestrictedAccess } from "@nb/components/ui/RestrictedAccess";
 import { usePortalElement } from "@nb/hooks/usePortalElement";
-import useFetchApi from "@nb/utils/api";
 import { ExternalLinkIcon } from "lucide-react";
-import React, { lazy, Suspense } from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
-import { DNS_ZONE_DOCS_LINK, DNSZone } from "@nb/interfaces/DNS";
-import PageContainer from "@nb/layouts/PageContainer";
+import { DNS_ZONE_DOCS_LINK } from "@nb/interfaces/DNS";
 import { DNSZonesProvider } from "@nb/modules/dns/zones/DNSZonesProvider";
-
-const DNSZonesTable = lazy(
-  () => import("@nb/modules/dns/zones/table/DNSZonesTable"),
-);
+import DNSZonesTable from "@nb/modules/dns/zones/table/DNSZonesTable";
+import { useDnsZones } from "@/lib/queries";
 
 export default function DNSZonePage() {
-  const { permission } = usePermissions();
-
-  const { data: zones, isLoading } = useFetchApi<DNSZone[]>("/dns/zones");
+  const { data: zones, isPending, error, refetch } = useDnsZones();
 
   const { ref: headingRef, portalTarget } =
     usePortalElement<HTMLHeadingElement>();
 
   return (
-    <PageContainer>
+    <>
       <div className={"p-default py-6"}>
         <h1 ref={headingRef}>Zones</h1>
         <Paragraph>
@@ -39,17 +29,17 @@ export default function DNSZonePage() {
         </Paragraph>
       </div>
 
-      <RestrictedAccess page={"DNS Zones"} hasAccess={permission?.dns?.read}>
-        <Suspense fallback={<SkeletonTable />}>
-          <DNSZonesProvider>
-            <DNSZonesTable
-              isLoading={isLoading}
-              headingTarget={portalTarget}
-              data={zones}
-            />
-          </DNSZonesProvider>
-        </Suspense>
-      </RestrictedAccess>
-    </PageContainer>
+      <DNSZonesProvider>
+        <DNSZonesTable
+          isLoading={isPending}
+          headingTarget={portalTarget}
+          data={zones}
+          loadError={error?.message}
+          onRefresh={() => {
+            refetch().catch(() => undefined);
+          }}
+        />
+      </DNSZonesProvider>
+    </>
   );
 }

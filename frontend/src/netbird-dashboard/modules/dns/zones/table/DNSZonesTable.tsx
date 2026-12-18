@@ -24,11 +24,14 @@ import {
 import GetStartedTest from "@nb/components/ui/GetStartedTest";
 import NoResults from "@nb/components/ui/NoResults";
 import { ColumnDef, SortingState } from "@tanstack/react-table";
-import { ExternalLinkIcon, PlusCircle } from "lucide-react";
-import { usePathname } from "next/navigation";
-import React, { useMemo } from "react";
-import { useSWRConfig } from "swr";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
+import {
+  AlertTriangle,
+  ExternalLinkIcon,
+  PlusCircle,
+  RefreshCcw,
+} from "lucide-react";
+import { useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import { useLocalStorage } from "@nb/hooks/useLocalStorage";
 import { DNS_ZONE_DOCS_LINK, DNSZone } from "@nb/interfaces/DNS";
 import { useDNSZones } from "@nb/modules/dns/zones/DNSZonesProvider";
@@ -40,7 +43,7 @@ import { DNSZonesRecordsCell } from "@nb/modules/dns/zones/table/DNSZonesRecords
 import { DNSZonesSearchDomainCell } from "@nb/modules/dns/zones/table/DNSZonesSearchDomainCell";
 import { Group } from "@nb/interfaces/Group";
 import DNSZoneIcon from "@nb/assets/icons/DNSZoneIcon";
-import { useGroups } from "@nb/contexts/GroupsProvider";
+import { groupsForIds, useGroupOptions } from "@/components/dns/groupPicker";
 
 export const DNSZonesColumns: ColumnDef<DNSZone>[] = [
   {
@@ -111,6 +114,8 @@ type Props = {
   headingTarget?: HTMLHeadingElement | null;
   isGroupPage?: boolean;
   distributionGroups?: Group[];
+  loadError?: string;
+  onRefresh: () => void;
 };
 
 export default function DNSZonesTable({
@@ -119,12 +124,12 @@ export default function DNSZonesTable({
   headingTarget,
   isGroupPage = false,
   distributionGroups,
+  loadError,
+  onRefresh,
 }: Props) {
-  const { mutate } = useSWRConfig();
-  const path = usePathname();
-  const { groups } = useGroups();
+  const path = useLocation().pathname;
+  const groups = useGroupOptions();
 
-  // Default sorting state of the table
   const [sorting, setSorting] = useLocalStorage<SortingState>(
     "netbird-table-sort" + path,
     [
@@ -143,9 +148,10 @@ export default function DNSZonesTable({
   const zonesWithGroups = useMemo(() => {
     return (
       data?.map((zone) => {
-        const groupNames = (zone?.distribution_groups ?? [])
-          .map((id) => groups?.find((g) => g.id === id)?.name)
-          .filter((n): n is string => !!n);
+        const groupNames = groupsForIds(
+          zone?.distribution_groups ?? [],
+          groups,
+        ).map((g) => g.name);
         return {
           ...zone,
           _group_names: groupNames,
@@ -262,6 +268,24 @@ export default function DNSZonesTable({
               <AddZoneButton distributionGroups={distributionGroups} />
             </div>
           </NoResults>
+        ) : loadError !== undefined ? (
+          <GetStartedTest
+            icon={
+              <SquareIcon
+                icon={<AlertTriangle size={20} className={"text-nb-gray-200"} />}
+                color={"gray"}
+                size={"large"}
+              />
+            }
+            title={"Couldn't Load Zones"}
+            description={`The zone list couldn't be loaded (${loadError}). Refresh to try again.`}
+            button={
+              <Button variant={"primary"} onClick={onRefresh}>
+                <RefreshCcw size={14} />
+                Refresh
+              </Button>
+            }
+          />
         ) : (
           <GetStartedTest
             icon={
@@ -311,10 +335,7 @@ export default function DNSZonesTable({
           />
           <DataTableRefreshButton
             isDisabled={data?.length == 0}
-            onClick={() => {
-              mutate("/dns/zones").then();
-              mutate("/groups").then();
-            }}
+            onClick={onRefresh}
           />
           <DataTableResetFilterButton
             table={table}
@@ -335,14 +356,12 @@ type AddZoneButtonProps = {
 };
 
 const AddZoneButton = ({ distributionGroups }: AddZoneButtonProps) => {
-  const { permission } = usePermissions();
   const { openZoneModal } = useDNSZones();
 
   return (
     <Button
       variant={"primary"}
       className={""}
-      disabled={!permission?.dns?.create}
       onClick={() => openZoneModal(undefined, distributionGroups)}
       data-testid="add-dns-zone"
     >

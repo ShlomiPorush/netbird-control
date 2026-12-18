@@ -8,9 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@nb/components/DropdownMenu";
 import { MoreVertical, PowerIcon, SquarePenIcon, Trash2 } from "lucide-react";
-import * as React from "react";
 import { useState } from "react";
-import { usePermissions } from "@nb/contexts/PermissionsProvider";
 import { DNSZone } from "@nb/interfaces/DNS";
 import { useDNSZones } from "@nb/modules/dns/zones/DNSZonesProvider";
 
@@ -19,8 +17,7 @@ type Props = {
 };
 
 export const DNSZonesActionCell = ({ zone }: Props) => {
-  const { permission } = usePermissions();
-  const { openZoneModal, deleteZone, updateZone } = useDNSZones();
+  const { busy, openZoneModal, deleteZone, changeZone } = useDNSZones();
   const [open, setOpen] = useState(false);
 
   return (
@@ -45,6 +42,7 @@ export const DNSZonesActionCell = ({ zone }: Props) => {
         <DropdownMenuContent className="w-auto" align="end">
           <DropdownMenuItem
             onClick={() => openZoneModal(zone)}
+            disabled={busy}
             data-testid="edit-dns-zone"
           >
             <div className={"flex gap-3 items-center"}>
@@ -56,9 +54,13 @@ export const DNSZonesActionCell = ({ zone }: Props) => {
           <DropdownMenuItem
             onClick={() => {
               setOpen(false);
-              updateZone({ ...zone, enabled: !zone.enabled });
+              void changeZone(
+                zone,
+                { enabled: !zone.enabled },
+                zone.enabled ? "Disable Failed" : "Enable Failed",
+              );
             }}
-            disabled={!permission?.dns?.update}
+            disabled={busy}
             data-testid="dns-zone-active-toggle"
           >
             <div className={"flex gap-3 items-center"}>
@@ -70,9 +72,9 @@ export const DNSZonesActionCell = ({ zone }: Props) => {
           <DropdownMenuSeparator />
 
           <DropdownMenuItem
-            onClick={() => deleteZone(zone)}
+            onClick={() => void deleteZone(zone)}
             variant={"danger"}
-            disabled={!permission?.dns?.delete}
+            disabled={busy}
             data-testid="delete-dns-zone"
           >
             <div className={"flex gap-3 items-center"}>

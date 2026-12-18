@@ -1,6 +1,5 @@
 // Modified by netbird-control on 2026-12-18. See NOTICE.md.
 import { ClockIcon } from "lucide-react";
-import * as React from "react";
 import { DNSRecord } from "@nb/interfaces/DNS";
 import { getTTLLabel } from "@nb/modules/dns/zones/DNSRecordModal";
 

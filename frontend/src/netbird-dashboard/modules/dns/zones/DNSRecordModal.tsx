@@ -13,28 +13,30 @@ import {
 } from "@nb/components/modal/Modal";
 import ModalHeader from "@nb/components/modal/ModalHeader";
 import Paragraph from "@nb/components/Paragraph";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nb/components/Select";
+import { SelectDropdown, SelectOption } from "@nb/components/select/SelectDropdown";
 import Separator from "@nb/components/Separator";
 import { validator } from "@nb/utils/helpers";
-import { Address4, Address6 } from "ip-address";
 import { ClockIcon, ExternalLinkIcon, GlobeIcon } from "lucide-react";
-import React, { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   DNS_RECORDS_DOCS_LINK,
   DNSRecord,
   DNSRecordType,
   DNSZone,
 } from "@nb/interfaces/DNS";
-import { useDNSZones } from "@nb/modules/dns/zones/DNSZonesProvider";
+import { isIPv6, isValidIp } from "@/lib/cidr";
+import { useSaveDnsRecord } from "@/lib/mutations";
+
+const RECORD_TYPE_OPTIONS: SelectOption[] = [
+  { value: "A", label: "A" },
+  { value: "AAAA", label: "AAAA" },
+  { value: "CNAME", label: "CNAME" },
+];
+
+const TTL_SECONDS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 43200, 86400];
 
 type Props = {
-  children?: React.ReactNode;
+  children?: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   zone: DNSZone;
@@ -87,7 +89,8 @@ export function DNSRecordModalContent({
   zone,
   record,
 }: Readonly<ModalProps>) {
-  const { addRecord, updateRecord } = useDNSZones();
+  const save = useSaveDnsRecord();
+  const [error, setError] = useState("");
 
   const getInitialDomain = () => {
     if (!record) return "";
@@ -114,7 +117,7 @@ export function DNSRecordModalContent({
 
   const ipv4Error = useMemo(() => {
     if (recordValue === "" || type !== "A") return "";
-    const valid = Address4.isValid(recordValue);
+    const valid = isValidIp(recordValue) && !isIPv6(recordValue);
     if (!valid) {
       return "Please enter a valid IPv4 address, e.g. 192.168.1.1";
     }
@@ -122,7 +125,7 @@ export function DNSRecordModalContent({
 
   const ipv6Error = useMemo(() => {
     if (recordValue === "" || type !== "AAAA") return "";
-    const valid = Address6.isValid(recordValue);
+    const valid = isIPv6(recordValue);
     if (!valid) {
       return "Please enter a valid IPv6 address, e.g. 2001:0db8:85a3::8a2e:0370:7334";
     }
@@ -139,24 +142,37 @@ export function DNSRecordModalContent({
     }
   }, [recordValue, type]);
 
-  const handleAddRecord = async () => {
-    const name = domain !== "" ? `${domain}.${zone.domain}` : zone.domain;
+  const ttlOptions = useMemo<SelectOption[]>(() => {
+    const current = parseInt(ttl);
+    const seconds = TTL_SECONDS.includes(current)
+      ? TTL_SECONDS
+      : [...TTL_SECONDS, current].sort((a, b) => a - b);
+    return seconds.map((s) => ({
+      value: s.toString(),
+      label: getTTLLabel(s),
+      icon: ClockIcon,
+    }));
+  }, [ttl]);
 
-    if (record) {
-      updateRecord(zone, {
-        id: record.id,
-        name,
-        type,
-        content: recordValue,
-        ttl: parseInt(ttl),
-      }).then(onSuccess);
-    } else {
-      addRecord(zone, {
-        name,
-        type,
-        content: recordValue,
-        ttl: parseInt(ttl),
-      }).then(onSuccessAdded);
+  const handleAddRecord = async () => {
+    if (!zone.id) return;
+    const name = domain !== "" ? `${domain}.${zone.domain}` : zone.domain;
+    setError("");
+    try {
+      await save.mutateAsync({
+        zoneId: zone.id,
+        id: record?.id,
+        payload: {
+          name,
+          type,
+          content: recordValue,
+          ttl: parseInt(ttl),
+        },
+      });
+      if (record) onSuccess?.();
+      else onSuccessAdded?.();
+    } catch (e) {
+      setError((e as Error).message);
     }
   };
 
@@ -165,10 +181,11 @@ export function DNSRecordModalContent({
     !ipv6Error &&
     !ipv4Error &&
     !domainError &&
-    recordValue !== "";
+    recordValue !== "" &&
+    !save.isPending;
 
   return (
-    <ModalContent flow="dns_record" maxWidthClass={"max-w-xl"}>
+    <ModalContent maxWidthClass={"max-w-xl"}>
       <ModalHeader
         title={record ? "Update DNS Record" : "Add DNS Record"}
         description={
@@ -188,25 +205,16 @@ export function DNSRecordModalContent({
             </HelpText>
           </div>
           <div className={"min-w-[130px]"}>
-            <Select
+            <SelectDropdown
               value={type}
-              onValueChange={(v) => {
+              onChange={(v) => {
                 setType(v as DNSRecordType);
                 setRecordValue("");
               }}
-            >
-              <SelectTrigger
-                className="w-full pl-4"
-                data-testid={"dns-record-type-select"}
-              >
-                <SelectValue placeholder="Select type..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="A">A</SelectItem>
-                <SelectItem value="AAAA">AAAA</SelectItem>
-                <SelectItem value="CNAME">CNAME</SelectItem>
-              </SelectContent>
-            </Select>
+              options={RECORD_TYPE_OPTIONS}
+              placeholder={"Select type..."}
+              data-testid={"dns-record-type-select"}
+            />
           </div>
         </div>
         <div className={"w-full mb-3"}>
@@ -293,34 +301,23 @@ export function DNSRecordModalContent({
           <div className={"min-w-[200px]"}>
             <Label>TTL (Time to Live)</Label>
             <div className={"mt-2.5"}>
-              <Select value={ttl} onValueChange={(v) => setTtl(v)}>
-                <SelectTrigger
-                  className="w-full"
-                  data-testid={"dns-record-ttl-select"}
-                >
-                  <div className={"flex items-center gap-2"}>
-                    <ClockIcon size={14} className={"text-nb-gray-300"} />
-                    <SelectValue placeholder="Select TTL..." />
-                  </div>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="60">{getTTLLabel(60)}</SelectItem>
-                  <SelectItem value="120">{getTTLLabel(120)}</SelectItem>
-                  <SelectItem value="300">{getTTLLabel(300)}</SelectItem>
-                  <SelectItem value="600">{getTTLLabel(600)}</SelectItem>
-                  <SelectItem value="900">{getTTLLabel(900)}</SelectItem>
-                  <SelectItem value="1800">{getTTLLabel(1800)}</SelectItem>
-                  <SelectItem value="3600">{getTTLLabel(3600)}</SelectItem>
-                  <SelectItem value="7200">{getTTLLabel(7200)}</SelectItem>
-                  <SelectItem value="43200">{getTTLLabel(43200)}</SelectItem>
-                  <SelectItem value="86400">{getTTLLabel(86400)}</SelectItem>
-                </SelectContent>
-              </Select>
+              <SelectDropdown
+                value={ttl}
+                onChange={setTtl}
+                options={ttlOptions}
+                placeholder={"Select TTL..."}
+                data-testid={"dns-record-ttl-select"}
+              />
             </div>
           </div>
         </div>
       </div>
 
+      {error && (
+        <p className={"px-8 pb-4 text-sm text-red-500"} role={"alert"}>
+          {error}
+        </p>
+      )}
       <ModalFooter className={"items-center"}>
         <div className={"w-full"}>
           <Paragraph className={"text-sm mt-auto"}>

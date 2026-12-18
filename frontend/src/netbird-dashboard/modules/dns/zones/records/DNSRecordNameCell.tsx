@@ -1,7 +1,6 @@
 // Modified by netbird-control on 2026-12-18. See NOTICE.md.
 import CopyToClipboardText from "@nb/components/CopyToClipboardText";
 import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
-import * as React from "react";
 import { DNSRecord } from "@nb/interfaces/DNS";
 
 type Props = {

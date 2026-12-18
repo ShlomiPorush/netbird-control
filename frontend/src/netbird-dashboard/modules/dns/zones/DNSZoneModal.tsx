@@ -18,15 +18,15 @@ import { PeerGroupSelector } from "@nb/components/PeerGroupSelector";
 import Separator from "@nb/components/Separator";
 import { validator } from "@nb/utils/helpers";
 import { ExternalLinkIcon, Power, ScanSearch } from "lucide-react";
-import React, { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { DNS_ZONE_DOCS_LINK, DNSZone } from "@nb/interfaces/DNS";
-import { useDNSZones } from "@nb/modules/dns/zones/DNSZonesProvider";
-import useGroupHelper from "@nb/modules/groups/useGroupHelper";
 import { Group } from "@nb/interfaces/Group";
 import DNSZoneIcon from "@nb/assets/icons/DNSZoneIcon";
+import { useGroupIdPicker } from "@/components/dns/groupPicker";
+import { useSaveDnsZone } from "@/lib/mutations";
 
 type Props = {
-  children?: React.ReactNode;
+  children?: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: (zone: DNSZone) => void;
@@ -78,15 +78,19 @@ export function DNSZoneModalContent({
   zone,
   initialDistributionGroups,
 }: Readonly<ModalProps>) {
-  const { createZone, updateZone } = useDNSZones();
+  const save = useSaveDnsZone();
+  const [error, setError] = useState("");
   const [domain, setDomain] = useState(zone?.domain ?? "");
   const [enabled, setEnabled] = useState<boolean>(zone?.enabled ?? true);
   const [searchDomainsEnabled, setSearchDomainsEnabled] = useState(
     zone?.enable_search_domain ?? false,
   );
-  const [groups, setGroups, { save: saveGroups }] = useGroupHelper({
-    initial: initialDistributionGroups ?? zone?.distribution_groups ?? [],
-  });
+  const [groupIds, setGroupIds] = useState<string[]>(
+    initialDistributionGroups?.flatMap((g) => (g.id ? [g.id] : [])) ??
+      zone?.distribution_groups ??
+      [],
+  );
+  const groupPicker = useGroupIdPicker(groupIds, setGroupIds);
 
   const domainError = useMemo(() => {
     if (domain == "") return "";
@@ -101,34 +105,30 @@ export function DNSZoneModalContent({
   }, [domain]);
 
   const handleOnSubmit = async () => {
-    return saveGroups().then((distributionGroups) => {
-      const groupIds = distributionGroups.map((group) => group.id as string);
-
-      if (zone) {
-        updateZone({
-          id: zone.id,
+    setError("");
+    try {
+      const saved = await save.mutateAsync({
+        id: zone?.id,
+        payload: {
           domain,
-          name: domain,
+          name: zone ? zone.name : domain,
           distribution_groups: groupIds,
           enabled,
           enable_search_domain: searchDomainsEnabled,
-        } as DNSZone).then(onSuccess);
-      } else {
-        createZone({
-          domain,
-          name: domain,
-          distribution_groups: groupIds,
-          enabled,
-          enable_search_domain: searchDomainsEnabled,
-        } as DNSZone).then(onSuccessAdded);
-      }
-    });
+        },
+      });
+      if (zone) onSuccess?.(saved);
+      else onSuccessAdded?.(saved);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
-  const canUpdateOrCreate = !domainError && groups?.length > 0 && domain !== "";
+  const canUpdateOrCreate =
+    !domainError && groupIds.length > 0 && domain !== "" && !save.isPending;
 
   return (
-    <ModalContent flow="dns_zone" maxWidthClass={"max-w-2xl"}>
+    <ModalContent maxWidthClass={"max-w-2xl"}>
       <ModalHeader
         icon={<DNSZoneIcon size={20} className={"fill-current"} />}
         title={zone ? "Update DNS Zone" : "Add DNS Zone"}
@@ -166,9 +166,9 @@ export function DNSZoneModalContent({
             following groups
           </HelpText>
           <PeerGroupSelector
-            onChange={setGroups}
-            values={groups}
-            showResources={false}
+            groups={groupPicker.groups}
+            onChange={groupPicker.onChange}
+            values={groupPicker.values}
             showResourceCounter={false}
             data-testid="dns-zone-groups-selector"
           />
@@ -177,6 +177,7 @@ export function DNSZoneModalContent({
         <FancyToggleSwitch
           value={searchDomainsEnabled}
           onChange={setSearchDomainsEnabled}
+          disabled={save.isPending}
           data-testid="dns-zone-search-domains"
           label={
             <>
@@ -192,6 +193,7 @@ export function DNSZoneModalContent({
         <FancyToggleSwitch
           value={enabled}
           onChange={setEnabled}
+          disabled={save.isPending}
           data-testid="dns-zone-enabled"
           label={
             <>
@@ -203,6 +205,11 @@ export function DNSZoneModalContent({
         />
       </div>
 
+      {error && (
+        <p className={"px-8 pb-4 text-sm text-red-500"} role={"alert"}>
+          {error}
+        </p>
+      )}
       <ModalFooter className={"items-center"}>
         <div className={"w-full"}>
           <Paragraph className={"text-sm mt-auto"}>
