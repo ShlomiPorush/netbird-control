@@ -1,4 +1,4 @@
-const { addressesOverlap, addrRange4 } = require('./blocklist');
+const { addrRange4, namesOverlap } = require('./blocklist');
 const { domainLookup, isDomainAddress } = require('./address-dns');
 const { addressOverlapMail } = require('./mail-messages');
 
@@ -20,7 +20,7 @@ async function findOverlaps(resources, allowedNetworkIds, lookup) {
     const reaches = (d, x) => !!d.ipRanges && !!x.range && d.ipRanges.some(ir => rangesMeet(ir, x.range));
     const kindOf = (a, b) => {
         if (a.range && b.range) return rangesMeet(a.range, b.range) ? 'address' : null;
-        if (!a.range && !b.range && addressesOverlap(addressOf(a.r), addressOf(b.r))) return 'address';
+        if (!a.range && !b.range && namesOverlap(addressOf(a.r), addressOf(b.r))) return 'address';
         if (a.ips && b.ips) return [...a.ips].some(ip => b.ips.has(ip)) ? 'dns' : null;
         return reaches(a, b) || reaches(b, a) ? 'dns' : null;
     };
@@ -73,4 +73,4 @@ async function checkAddressOverlaps({ settings, readInventory, readAllowedNetwor
     if (stored !== raw) await store.set(stored);
 }
 
-module.exports = { findOverlaps, checkAddressOverlaps };
+module.exports = { checkAddressOverlaps };

@@ -215,17 +215,45 @@ test('the alerts are on by default with no recipients, and recipients are kept a
     assert.deepEqual(set.overlapEmails, ['a@example.test', 'b@example.test']);
 });
 
-test('a security save that fails leaves the recipients as they were', async () => {
+function freshSecurity(updateSetting) {
     const core = require('../lib/core');
-    const realSet = core.setSetting;
-    core.setSetting = async () => { throw new Error('database down'); };
+    const real = core.updateSetting;
+    core.updateSetting = updateSetting;
     delete require.cache[require.resolve('../lib/security')];
+    const security = require('../lib/security');
+    return { security, restore: () => { core.updateSetting = real; delete require.cache[require.resolve('../lib/security')]; } };
+}
+
+test('a security save that fails leaves the recipients as they were', async () => {
+    const { security, restore } = freshSecurity(async () => { throw new Error('database down'); });
     try {
-        const security = require('../lib/security');
         await assert.rejects(security.setSecurityConfig({ overlapEmails: 'new@example.test' }), /database down/);
         assert.deepEqual(security.getSecurityConfig().overlapEmails, []);
     } finally {
-        core.setSetting = realSet;
-        delete require.cache[require.resolve('../lib/security')];
+        restore();
+    }
+});
+
+test('two security saves at the same time keep both changes', async () => {
+    let saved = null;
+    let queue = Promise.resolve();
+    const rowLocked = (key, update) => {
+        const turn = queue.then(async () => {
+            await new Promise(resolve => setImmediate(resolve));
+            saved = String(update(saved));
+            return saved;
+        });
+        queue = turn.catch(() => { });
+        return turn;
+    };
+    const { security, restore } = freshSecurity(rowLocked);
+    try {
+        await Promise.all([security.setSecurityConfig({ overlapAlerts: false }), security.setSecurityConfig({ retentionDays: 400 })]);
+        const stored = JSON.parse(saved);
+        assert.equal(stored.overlapAlerts, false);
+        assert.equal(stored.retentionDays, 400);
+        assert.equal(security.getSecurityConfig().overlapAlerts, false);
+    } finally {
+        restore();
     }
 });

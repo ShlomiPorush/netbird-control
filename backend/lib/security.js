@@ -8,7 +8,7 @@
 // reassigns it, so those reads keep working through the shared reference. Dependencies are one-way
 // (db.js -> lib/security.js -> lib/core.js; never the reverse, no cycle).
 
-const { getSetting, setSetting } = require('./core');
+const { getSetting, updateSetting } = require('./core');
 
 // ─── Security & alerts config (in-app: Settings → Security; app_settings-backed) ───
 // Session limits, access-request escalation, the weekly access review and anomaly alerts.
@@ -120,8 +120,14 @@ function normSecurityConfig(cfg) {
 }
 function getSecurityConfig() { return { ..._security }; }
 async function setSecurityConfig(cfg) {
-    const next = normSecurityConfig({ ...(_security), ...(cfg || {}) });
-    await setSetting('security_config', JSON.stringify(next));
+    let next;
+    await updateSetting('security_config', (current) => {
+        let saved = null;
+        try { saved = current ? JSON.parse(current) : null; } catch { saved = null; }
+        const base = saved && typeof saved === 'object' && !Array.isArray(saved) ? normSecurityConfig(saved) : _security;
+        next = normSecurityConfig({ ...base, ...(cfg || {}) });
+        return JSON.stringify(next);
+    });
     applySecurityConfig(next);
     return getSecurityConfig();
 }

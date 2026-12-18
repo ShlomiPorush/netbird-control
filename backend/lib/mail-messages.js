@@ -106,7 +106,7 @@ function addressOverlapMail({ pairs, account }) {
         lead: `${plural(pairs.length, 'new overlap')} found${account ? ` in ${mailStrong(account)}` : ''}. Someone who can edit one of these networks may reach the other network's address through it.`,
         blocks: [
             mailList('New Overlaps', pairs.slice(0, OVERLAPS_LISTED).map(p => [side(p.a), `${how[p.kind]} ${side(p.b)}`])),
-            more > 0 && `${plural(more, 'more overlap')} not listed here. Open the networks to see them all.`,
+            more > 0 && `${plural(more, 'more overlap')} not listed here.`,
             account && `Switch to ${mailStrong(account)} in NetBird Control to see these networks.`,
         ],
         ...(account ? {} : { action: { label: 'Open Networks', url: appUrl && `${appUrl}/networks` } }),

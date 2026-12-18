@@ -53,8 +53,12 @@ function addressesOverlap(a, b) {
     const ra = addrRange4(A), rb = addrRange4(B);
     if (ra && rb) return ra.start <= rb.end && rb.start <= ra.end;
     if (ra || rb) return false; // one is an IP/CIDR, the other a domain - distinct
+    return namesOverlap(A, B);
+}
+
+function namesOverlap(a, b) {
     const wild = (w, d) => w.startsWith('*.') && (d === w.slice(2) || d.endsWith(w.slice(1)));
-    return wild(A, B) || wild(B, A);
+    return a === b || wild(a, b) || wild(b, a);
 }
 
 // Same network location even when WRITTEN differently: 1.2.3.4 ≡ 1.2.3.4/32, identical
@@ -220,6 +224,7 @@ async function deleteBlocklistEntry(id) {
 }
 
 module.exports = {
+    namesOverlap,
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry,
     addressBlockedForNetwork,
     // Matching helpers db.js still needs: parseCidr4 (addrRange4's overlap check),
