@@ -23,7 +23,7 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   Container and launch links, and applies to admins too. Resources that already overlap stay, and can
   be edited while their address stays the same. An admin can allow it for one network with **Allow
   Addresses From Other Networks** in Edit Network. An automation sync skips such items and counts them
-  as blocked, and its dry run lists them as overlaps.
+  as blocked, and its dry run lists them as blocked.
 - **Domain names are checked against other networks too.** A domain is looked up in DNS and refused
   when it resolves into another network's address, or to the same address as a domain there. An IP or
   range that another network's domain resolves to is refused too. When DNS doesn't answer for the new

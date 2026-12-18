@@ -1,4 +1,5 @@
 const dns = require('dns');
+const { domainToASCII } = require('url');
 const { addressesOverlap, addrRange4 } = require('./blocklist');
 
 const NAME_MISSING = new Set(['ENOTFOUND', 'ENODATA']);
@@ -12,13 +13,14 @@ const isWildcardAddress = (address) => String(address || '').trim().startsWith('
 
 function isDomainAddress(address) {
     const s = String(address || '').trim();
-    return !!s && !isWildcardAddress(s) && !addrRange4(s) && !s.includes(':') && /[a-z]/i.test(s);
+    return !!s && !isWildcardAddress(s) && !addrRange4(s) && !s.includes(':') && /[^\d./]/.test(s);
 }
 
 function domainLookup() {
     const answers = new Map();
     return (name) => {
-        const key = String(name).trim().toLowerCase();
+        const typed = String(name).trim().toLowerCase();
+        const key = domainToASCII(typed) || typed;
         if (!answers.has(key)) {
             answers.set(key, module.exports.resolve4(key).then(
                 (ips) => ({ ips: (Array.isArray(ips) ? ips : []).map(String) }),

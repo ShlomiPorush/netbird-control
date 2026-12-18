@@ -315,3 +315,14 @@ test('a wildcard in another network still covers a name under it', async () => {
     addTo('office', { id: 'r-all', name: 'all', address: '*.example.test' });
     await assert.rejects(create('lab', 'files.example.test'), takenElsewhere);
 });
+
+test('a name written in another script is looked up and checked like any other', async () => {
+    reset();
+    dnsAnswers['xn--6dbbec0c.xn--4dbrk0ce'] = ['10.1.0.40'];
+    await assert.rejects(create('lab', 'דוגמה.ישראל'), takenElsewhere);
+    reset();
+    dnsAnswers['xn--6dbbec0c.xn--4dbrk0ce'] = ['172.20.0.40'];
+    addTo('office', { id: 'r-he', name: 'hebrew', address: 'דוגמה.ישראל' });
+    await assert.rejects(create('lab', '172.20.0.40'), takenElsewhere);
+    assert.deepEqual(resourcePosts(), []);
+});
