@@ -165,7 +165,7 @@ export function DNSRecordModalContent({
         payload: {
           name,
           type,
-          content: recordValue,
+          content: recordValue.trim(),
           ttl: parseInt(ttl),
         },
       });

@@ -20,7 +20,7 @@ type Props = {
   children?: React.ReactNode;
 };
 
-export const zoneInput = (
+const zoneInput = (
   zone: DNSZone,
   change: Partial<DnsZoneInput> = {},
 ): DnsZoneInput => ({
