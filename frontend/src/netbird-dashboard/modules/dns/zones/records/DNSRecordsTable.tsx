@@ -27,6 +27,7 @@ export const DNSRecordsTableColumns: ColumnDef<DNSRecord>[] = [
     header: ({ column }) => {
       return <DataTableHeader column={column}>Hostname</DataTableHeader>;
     },
+    meta: { minWidth: 200 },
     cell: ({ row }) => <DNSRecordNameCell record={row.original} />,
   },
   {
@@ -34,6 +35,7 @@ export const DNSRecordsTableColumns: ColumnDef<DNSRecord>[] = [
     header: ({ column }) => {
       return <DataTableHeader column={column}>Content</DataTableHeader>;
     },
+    meta: { minWidth: 200 },
     cell: ({ row }) => <DNSRecordContentCell record={row.original} />,
   },
   {
@@ -46,6 +48,7 @@ export const DNSRecordsTableColumns: ColumnDef<DNSRecord>[] = [
   {
     accessorKey: "id",
     header: "",
+    meta: { fit: true },
     cell: ({ row }) => <DNSRecordActionCell record={row.original} />,
   },
 ];
@@ -58,6 +61,8 @@ export default function DNSRecordsTable({ zone }: Props) {
   return (
     <ZoneContext.Provider value={zone}>
       <DataTable
+        id="dns-zone-records"
+        showColumnSettings
         uniqueKey={zone.id}
         keepStateInLocalStorage={false}
         tableClassName={"mt-0"}

@@ -36,7 +36,6 @@ type Props = {
   showAddGroupButton?: boolean;
   hideAllGroup?: boolean;
   disabled: boolean;
-  countOnly?: boolean;
 };
 
 export default function GroupsRow({
@@ -50,7 +49,6 @@ export default function GroupsRow({
   showAddGroupButton = false,
   hideAllGroup = false,
   disabled = false,
-  countOnly = false,
 }: Readonly<Props>) {
   const { groups: allGroups } = useGroups();
   const { permission } = usePermissions();
@@ -88,9 +86,8 @@ export default function GroupsRow({
             <MultipleGroups
               groups={foundGroups}
               label={label}
-              countOnly={countOnly}
+              trailing={!disabled && <TransparentEditIconButton />}
             />
-            {!disabled && <TransparentEditIconButton />}
           </div>
         )}
       </ModalTrigger>
