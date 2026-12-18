@@ -12,6 +12,8 @@ let failQuery = null;          // RegExp: the next matching query throws once
 let removalMode = 'disable';
 const pendingCreates = new Map();
 let loseCreateAnswer = false;
+let refuseCreate = null;
+let otherNetworks = [];
 
 // Applies the automation_resources writes the engine issues; everything else is a no-op.
 function ledgerQuery(sql, params) {
@@ -85,7 +87,9 @@ initAutomations({
         resources.get(id).enabled = enabled;
     },
     renameResource: async (networkId, id, name) => { resources.get(id).name = name; },
-    createClientResource: async (networkId, { name, address }) => {
+    createClientResource: async (networkId, { name, address }, { beforeWrite } = {}) => {
+        if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
+        await beforeWrite();
         const id = `c${resources.size + 1}`;
         resources.set(id, { id, name, address, enabled: true, groups: [] });
         if (loseCreateAnswer) { loseCreateAnswer = false; throw new Error('socket hang up'); }
@@ -94,6 +98,8 @@ initAutomations({
     deleteResource: async (networkId, id) => { resources.delete(id); },
     recordAudit: async () => { },
     getDupAllowedNetworkIds: async () => [],
+    getCrossAllowedNetworkIds: async () => [],
+    readResourceInventory: async () => otherNetworks.map(r => ({ ...r })),
 });
 
 function reset(list) {
@@ -104,6 +110,8 @@ function reset(list) {
     removalMode = 'disable';
     pendingCreates.clear();
     loseCreateAnswer = false;
+    refuseCreate = null;
+    otherNetworks = [];
     for (const r of list) resources.set(r.id, { groups: [], ...r });
 }
 
@@ -219,5 +227,39 @@ test('a resource whose create answer was lost is managed, and disabled once it l
     assert.equal((await sync('10.1.1.1 other')).adopted, 1);
     assert.equal(ledger.get('10.9.9.9').resource_id, lost.id);
     assert.equal(resources.get(lost.id).enabled, false);
+    assert.equal(pendingCreates.size, 0);
+});
+
+test('a create the address check refuses, or could not run, leaves no pending create behind', async () => {
+    for (const code of ['ADDRESS_TAKEN', 'ADDRESS_CHECK_UNAVAILABLE']) {
+        reset([]);
+        refuseCreate = code;
+        sourceText = '10.9.9.9 web';
+        failQuery = /DELETE FROM automation_pending_creates/;
+        assert.equal((await runAutomation(1)).failed, 1, code);
+        assert.equal(pendingCreates.size, 0, code);
+        assert.equal(ledger.size, 0, code);
+    }
+});
+
+test('the dry run reports an address another network uses as an overlap, not a create', async () => {
+    reset([]);
+    otherNetworks = [{ id: 'x1', name: 'office db', address: '10.9.9.0/24', networkId: 'net-other' }];
+    sourceText = '10.9.9.9 web\n10.5.5.5 api';
+    const plan = await dryRunAutomation(1);
+    const byAddress = Object.fromEntries(plan.actions.map(a => [a.address, a]));
+    assert.equal(byAddress['10.9.9.9'].action, 'overlap');
+    assert.match(byAddress['10.9.9.9'].note, /another network/);
+    assert.equal(byAddress['10.5.5.5'].action, 'create');
+});
+
+test('the sync skips an address another network uses and counts it as blocked', async () => {
+    reset([]);
+    otherNetworks = [{ id: 'x1', name: 'office db', address: '10.9.9.0/24', networkId: 'net-other' }];
+    const out = await sync('10.9.9.9 web\n10.5.5.5 api');
+    assert.equal(out.blocked, 1);
+    assert.equal(out.created, 1);
+    assert.equal(out.failed, 0);
+    assert.deepEqual([...resources.values()].map(r => r.address), ['10.5.5.5']);
     assert.equal(pendingCreates.size, 0);
 });

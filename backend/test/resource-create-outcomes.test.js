@@ -33,7 +33,9 @@ nb.netbirdPost = async (p, body) => {
     const a = answers.shift();
     return a !== undefined ? a : { status: 200, body: { id: `id-${posts.length}`, type: 'host' } };
 };
-nb.netbirdReq = async () => ({ status: 200, body: {} });
+nb.netbirdReq = async (method, p) => (method === 'GET' && (p === '/api/networks' || p === '/api/networks/resources')
+    ? { status: 200, body: [] }
+    : { status: 200, body: {} });
 
 const db = require('../db');
 const ra = require('../lib/remote-access');

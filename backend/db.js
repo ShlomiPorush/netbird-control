@@ -5,7 +5,7 @@ const https = require('https');
 // server.js destructures from require('./db') is unchanged.
 // cappedCount is the shared bounded row count for every paginated LOG list (exact COUNT(*) over a
 // multi-GB table was a per-page-load full scan of the filtered slice).
-const { pool, getSetting, setSetting, cappedCount } = require('./lib/core');
+const { pool, getSetting, setSetting, updateSetting, cappedCount } = require('./lib/core');
 const { withLock, tryLock, LOCK_BUSY } = require('./lib/locks');
 const { readSettingsVersion } = require('./lib/settings-version');
 const { runSchema } = require('./lib/migrations');
@@ -219,8 +219,9 @@ async function resourceReq(method, apiPath, body, { linkWrite = false } = {}) {
     await beforeResourceWrite(apiPath, linkWrite);
     return sendResourceWrite(() => netbirdReq(method, apiPath, body));
 }
-async function resourcePost(apiPath, body, { linkWrite = false } = {}) {
+async function resourcePost(apiPath, body, { linkWrite = false, beforeWrite = null } = {}) {
     await beforeResourceWrite(apiPath, linkWrite);
+    if (beforeWrite) await beforeWrite();
     return sendResourceWrite(() => netbirdPost(apiPath, body));
 }
 const sameIdSet = (a, b) => { const A = new Set(a), B = new Set(b); return A.size === B.size && [...A].every(x => B.has(x)); };
@@ -5962,24 +5963,31 @@ function fetchNetworksFromApi() {
     return netbirdGet('/api/networks').then((json) => (Array.isArray(json) ? json : null));
 }
 
-// Create a new (empty) network in NetBird.
-// Networks where duplicate/overlapping resource addresses are intentionally ALLOWED
-// (opt-in per network, e.g. NAT'd branch sites that reuse the same private ranges).
-// Stored app-side in app_settings - NetBird itself has no such guard either way.
-// Tenant isolation: each tenant gets its own settings key (network ids are account-scoped).
 const dupKey = () => tnt() ? `network_allow_duplicates:${tnt()}` : 'network_allow_duplicates';
-async function getDupAllowedNetworkIds() {
+const crossKey = () => tnt() ? `network_allow_cross_network:${tnt()}` : 'network_allow_cross_network';
+const parseNetworkIds = (v) => {
     try {
-        const v = await getSetting(dupKey());
         const a = v ? JSON.parse(v) : [];
         return Array.isArray(a) ? a.map(String) : [];
     } catch { return []; }
+};
+const listedNetworkIds = (key) => getSetting(key).then(parseNetworkIds, () => []);
+const getDupAllowedNetworkIds = () => listedNetworkIds(dupKey());
+const getCrossAllowedNetworkIds = () => listedNetworkIds(crossKey());
+async function setNetworkIdListed(key, networkId, listed) {
+    await updateSetting(key, (current) => {
+        const ids = new Set(parseNetworkIds(current));
+        if (listed) ids.add(String(networkId)); else ids.delete(String(networkId));
+        return JSON.stringify([...ids]);
+    });
 }
 async function setNetworkAllowDuplicates(networkId, allowed) {
-    const ids = new Set(await getDupAllowedNetworkIds());
-    if (allowed) ids.add(String(networkId)); else ids.delete(String(networkId));
-    await setSetting(dupKey(), JSON.stringify([...ids]));
+    await setNetworkIdListed(dupKey(), networkId, allowed);
     return { allowDuplicates: !!allowed };
+}
+async function setNetworkAllowCrossNetwork(networkId, allowed) {
+    await setNetworkIdListed(crossKey(), networkId, allowed);
+    return { allowCrossNetwork: !!allowed };
 }
 
 // Rename / re-describe a network (NetBird PUT - same call the official dashboard makes).
@@ -6203,6 +6211,7 @@ async function getNetworks() {
     const nets = await fetchNetworksFromApi();
     if (!nets) return [];
     const dupOk = new Set(await getDupAllowedNetworkIds());
+    const crossOk = new Set(await getCrossAllowedNetworkIds());
     const linkNets = await guardedLinkNetworks();
     return nets.map(n => ({
         id: n.id,
@@ -6214,6 +6223,7 @@ async function getNetworks() {
             : (Array.isArray(n.routers) ? n.routers.length : 0),
         policies: Array.isArray(n.policies) ? n.policies.length : 0,
         allowDuplicates: dupOk.has(String(n.id)),
+        allowCrossNetwork: crossOk.has(String(n.id)),
         managedByApi: linkNets.has(String(n.id)),
     })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -6351,6 +6361,7 @@ async function getNetworkDetail(id) {
         policies: policyList,
         policiesListed: !!rawPolicies,
         allowDuplicates: (await getDupAllowedNetworkIds()).includes(String(id)),
+        allowCrossNetwork: (await getCrossAllowedNetworkIds()).includes(String(id)),
         managedByApi,
     };
 }
@@ -7295,27 +7306,51 @@ async function resolveNetbirdGroupId(value) {
     return g ? g.id : null;
 }
 
-// addrRange4/addressesOverlap moved to lib/blocklist.js (imported at the top) so the
-// automations dry-run can predict this guard's verdict without a cycle.
+function addressRefused(message) {
+    const e = new Error(message);
+    e.code = 'ADDRESS_TAKEN'; e.status = 400;
+    return e;
+}
 
-// A duplicate OR overlapping address inside one network is almost always a mistake (two
-// resources fighting over the same host/subnet/domain - e.g. adding 10.0.0.5 when 10.0.0.0/24
-// already exists). Blocked on create/edit; `excludeId` skips the resource being edited.
-async function assertAddressUniqueInNetwork(networkId, address, excludeId) {
+async function readResourceInventory() {
+    const [nets, resources] = await Promise.all(['/api/networks', '/api/networks/resources'].map(p => netbirdReq('GET', p)));
+    const listed = (r) => !!r && r.status >= 200 && r.status < 300 && Array.isArray(r.body);
+    if (!listed(nets) || !listed(resources)) {
+        const e = new Error("Couldn't read the existing resources from NetBird, so the address wasn't checked and nothing was saved. Try again.");
+        e.code = 'ADDRESS_CHECK_UNAVAILABLE'; e.status = 502;
+        throw e;
+    }
+    const networkOf = new Map();
+    for (const n of nets.body) {
+        for (const ref of (n && Array.isArray(n.resources) ? n.resources : [])) networkOf.set(String((ref && ref.id) || ref), String(n.id));
+    }
+    return resources.body.filter(r => r && r.id).map(r => ({ ...r, networkId: networkOf.get(String(r.id)) || null }));
+}
+
+async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null } = {}) {
     const cand = String(address || '').trim();
     if (!cand) return;
-    // Per-network opt-out: some networks legitimately need duplicate/overlapping
-    // addresses (e.g. identical private ranges behind different routing peers).
-    const dupOk = await getDupAllowedNetworkIds();
-    if (dupOk.includes(String(networkId))) return;
-    const existing = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources`);
-    const dup = (Array.isArray(existing) ? existing : []).find(r =>
-        r && r.id !== excludeId && addressesOverlap(cand, r.address));
-    if (dup) {
-        const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
-        throw new Error(exact
-            ? `A resource with this address already exists in this network: "${dup.name || dup.id}" (${dup.address})`
-            : `This address overlaps an existing resource in this network: "${dup.name || dup.id}" (${dup.address})`);
+    const net = String(networkId);
+    const [dupOk, crossOk] = await Promise.all([getDupAllowedNetworkIds(), getCrossAllowedNetworkIds()]);
+    const checkInNetwork = !dupOk.includes(net);
+    const checkOtherNetworks = !crossOk.includes(net);
+    if (!checkInNetwork && !checkOtherNetworks) return;
+    const inventory = await readResourceInventory();
+    const skip = new Set([movedId, editedId].filter(Boolean).map(String));
+    const edited = editedId ? inventory.find(r => String(r.id) === String(editedId)) : null;
+    const overlapping = inventory.filter(r => !skip.has(String(r.id)) && addressesOverlap(cand, r.address));
+    if (checkInNetwork) {
+        const dup = overlapping.find(r => r.networkId === net);
+        if (dup) {
+            const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
+            throw addressRefused(exact
+                ? `A resource with this address already exists in this network: "${dup.name || dup.id}" (${dup.address})`
+                : `This address overlaps an existing resource in this network: "${dup.name || dup.id}" (${dup.address})`);
+        }
+    }
+    const addressUnchanged = !!edited && addressesEquivalent(edited.address, cand);
+    if (checkOtherNetworks && !addressUnchanged && overlapping.some(r => r.networkId !== net)) {
+        throw addressRefused("This address is already used in another network, or overlaps one used there. An admin can allow this in the network's settings.");
     }
 }
 
@@ -7336,7 +7371,7 @@ function createOutcomeError(code, message, cause, resource) {
 // Create a resource: a NetBird group + a network resource in that group + one access
 // policy per provided entry (its source groups → the resource, with protocol/ports).
 // A resource with no policies is reachable by no one (NetBird's model).
-async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false } = {}) {
+async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null } = {}) {
     let groupIds = Array.isArray(groups) ? groups.filter(Boolean) : [];
     // The managed Browser Gateway groups are never the caller's to set: dropped here, and the
     // target group is set by the rule (open network, address type) under the target lock.
@@ -7352,7 +7387,7 @@ async function createClientResource(networkId, { name, address, description, gro
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressUniqueInNetwork(networkId, address);
+    await assertAddressAllowed(networkId, address);
 
     // Network resource - groups are optional (a management convenience). NetBird
     // derives host/subnet/domain from the address.
@@ -7364,7 +7399,7 @@ async function createClientResource(networkId, { name, address, description, gro
             };
             // Not configured and read-only answer without sending anything.
             sent = netbirdApiConfigured() && !NETBIRD_READONLY;
-            return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite });
+            return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite, beforeWrite });
         });
         if (sent && resp && (resp.status === 0 || resp.status >= 500 || resp.answerLost === true)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
         if (!nbWriteOk(resp)) {
@@ -7629,10 +7664,9 @@ async function moveResourcesLocked(sourceNetworkId, resourceIds, targetNetworkId
             // cleanup bookkeeping points at the old network/resource id and would leak.
             const inTempGroup = (Array.isArray(r.groups) ? r.groups : []).some(g => /^Temp (access|resources) #\d+/.test((g && g.name) || ''));
             if (inTempGroup) throw new Error('attached to an active temporary grant - wait for it to end or revoke it first');
-            // The address must not be blocked for, or already present in, the target network.
             const blk = addressBlockedForNetwork(String(r.address || '').trim(), target, await getBlocklist());
             if (blk) throw new Error(`address is blocked in the target network (matches "${blk}")`);
-            await assertAddressUniqueInNetwork(target, r.address);
+            await assertAddressAllowed(target, r.address, { movedId: rid });
 
             // NetBird resource names are unique ACCOUNT-WIDE, and the original still exists
             // at this point - so create under a temporary name and rename back at the end,
@@ -8870,7 +8904,7 @@ async function editResource(networkId, resourceId, { name, address, description,
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressUniqueInNetwork(networkId, address, resourceId);
+    await assertAddressAllowed(networkId, address, { editedId: resourceId });
     // Preserve the enabled flag when the caller sends it - editing must not silently re-enable
     // a disabled resource. Callers that omit it keep the legacy always-on behavior.
     const body = { name, address, description: description || '', enabled: enabled === undefined ? true : !!enabled };
@@ -10236,15 +10270,9 @@ async function graphGroupDiag(oid) {
     return out;
 }
 
-// ─── Address blocklist (IPs / CIDRs / domains that may not be added as resources) ───
-// The blocklist CRUD (getBlocklist / add / update / delete) and the pure address/CIDR/domain
-// matching helpers now live in lib/blocklist.js (one-way dependency: db.js -> lib/blocklist.js ->
-// lib/core.js). addressesOverlap backs assertAddressUniqueInNetwork; addressMatchesValue
-// and entryAppliesToNetwork are imported for scanBlockedResources/enforceBlockedResources below,
-// which stay here because they call domain functions (getUsageData/deleteResource/setResourceEnabled).
 const {
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork,
-    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addrRange4,
+    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, addrRange4,
 } = require('./lib/blocklist');
 
 // ─── Blocklist enforcement on EXISTING resources ───
@@ -10323,7 +10351,7 @@ const {
     getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
     getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation,
 } = require('./lib/automations');
-initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork });
+initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork });
 
 
 // ─── Temporary access grants: time-boxed user→resource access, auto-revoked on expiry ───
@@ -13218,7 +13246,7 @@ module.exports = {
     addResourceGroups, removeResourceGroups, fetchUserGroupsFresh, // used by browser remote access (server.js)
     pool, initializeDatabase, createBaselineSchema, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats,
     syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions,
-    getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, setGroupPeers, setUserGroups, refuseManagedGroupEdit, removeUserManagedGroups, addUsersToGroup, removeUsersFromGroup, getUserDetail, deleteUser, setUserBlocked, resetUserMfa, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork,
+    getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, setGroupPeers, setUserGroups, refuseManagedGroupEdit, removeUserManagedGroups, addUsersToGroup, removeUsersFromGroup, getUserDetail, deleteUser, setUserBlocked, resetUserMfa, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, setNetworkAllowCrossNetwork, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork,
     loadAccessCheckSnapshot, loadAccessCheckRouters,
     getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, getResourceInNetwork, mergeResources, moveResources, scanResourceConflicts, scanCleanup, setCleanupIgnore, setResourceEnabled,
     setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups,

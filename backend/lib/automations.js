@@ -25,9 +25,9 @@ const tnt = () => currentTenantAccount() || '';
 // Domain functions that stay in db.js (they call setResourceEnabled/deleteResource/getNetworkDetail
 // /createClientResource/addResourceGroups/listAccessProfiles/recordAudit, which are domain-coupled).
 // db.js injects them once via initAutomations; the sync engine references them by these bindings.
-let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
+let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
-    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
+    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
 }
 
 // Its imports would all be refused in the network Remote Access launch links use.
@@ -389,8 +389,10 @@ async function dryRunAutomation(id) {
     if (res.error) throw new Error(res.error);
     const groups = await getProfileGroupIds(row.profile_ids);
     const blocklist = await getBlocklist();
-    // Networks that opted into duplicate addresses skip the overlap guard - mirror that.
     const dupAllowed = (await getDupAllowedNetworkIds().catch(() => [])).includes(String(networkId));
+    const otherNetworks = (await getCrossAllowedNetworkIds()).includes(String(networkId))
+        ? []
+        : (await readResourceInventory()).filter(r => r.networkId !== String(networkId));
     const detail = await getNetworkDetail(networkId).catch(() => null);
     if (!detail || detail.resourcesListed === false) throw new Error('could not read existing network resources');
     const existing = Array.isArray(detail.resources) ? detail.resources : [];
@@ -467,6 +469,11 @@ async function dryRunAutomation(id) {
             const overlapping = !dupAllowed && [...existingByAddr.values()].find(r => r && r.address && addressesOverlap(m.address, String(r.address)));
             if (overlapping) {
                 add('overlap', m, `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address}) - a real run fails on this item`, snap(overlapping));
+                continue;
+            }
+            const elsewhere = otherNetworks.find(r => r.address && addressesOverlap(m.address, String(r.address)));
+            if (elsewhere) {
+                add('overlap', m, `address overlaps "${elsewhere.name || elsewhere.address}" (${elsewhere.address}) in another network - a real run fails on this item`);
                 continue;
             }
             add('create', m, '');
@@ -549,6 +556,10 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
         const existingByAddr = new Map(existing.map(r => [String(r.address), r]));
         const existingById = new Map(existing.map(r => [r.id, r]));
         const existingByName = new Set(existing.map(r => String(r.name || '').toLowerCase()));
+        let otherNetworks = null;
+        const otherNetworkResources = async () => otherNetworks ??= (await getCrossAllowedNetworkIds()).includes(String(networkId))
+            ? []
+            : (await readResourceInventory()).filter(r => r.networkId !== String(networkId));
 
         const ensureProfile = async (resourceId, snapshot, label) => {
             if (!groups.length || resourceHasGroups(snapshot, groups)) return;
@@ -636,12 +647,14 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     // The name is taken by a different resource (different address) - NetBird
                     // won't allow a duplicate name, and we can't safely adopt. Real conflict.
                     counts.conflicts++;
+                } else if ((await otherNetworkResources()).some(r => r.address && addressesOverlap(m.address, String(r.address)))) {
+                    counts.blocked++;
                 } else {
-                    await pool.query(
+                    const recordPending = () => pool.query(
                         `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
                          ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
                         [tnt(), id, m.key, networkId, m.address, m.name]);
-                    const out = await createClientResource(networkId, { name: m.name, address: m.address, description: m.description, groups, policies: [] });
+                    const out = await createClientResource(networkId, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite: recordPending });
                     const rid = out && out.resource && out.resource.id;
                     if (!rid) throw new Error('no resource id returned');
                     await pool.query(

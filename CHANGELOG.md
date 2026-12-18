@@ -17,10 +17,25 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   groups whose peers NetBird leaves out of DNS management. Admins and holders of Manage All Networks
   use them, also while managing an MSP tenant, and every change is recorded in App Changes. When
   NetBird does not confirm a change, the page says so and asks you to refresh before you try again.
+- **Addresses from other networks are blocked.** A network refuses a resource whose address another
+  network already uses, or overlaps one there, so a network editor can't reach another network's hosts
+  through their own network. This covers adding, editing an address, moving, automations, Expose Docker
+  Container and launch links, and applies to admins too. Resources that already overlap stay, and can
+  be edited while their address stays the same. An admin can allow it for one network with **Allow
+  Addresses From Other Networks** in Edit Network. An automation sync skips such items and counts them
+  as blocked, and its dry run lists them as overlaps.
 
 ### Changed
 - **Manage All Networks covers DNS.** The permission now also manages the account's DNS:
   nameservers, zones and records, and DNS settings.
+- **The address check refuses the write when NetBird can't list the resources.** Before, a failed read
+  skipped the duplicate check and let the resource through.
+
+### Fixed
+- **An automation item the address check refuses, or can't check, no longer stays pending.** Before,
+  the next sync could adopt a matching resource for an item that had already left the source.
+- **Editing a network no longer resets an address setting another admin changed meanwhile.** Edit
+  Network sends only the settings you changed.
 
 ---
 

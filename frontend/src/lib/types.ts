@@ -1379,6 +1379,7 @@ export interface Network {
   routingPeers?: number;
   /** Per-network opt-out of the duplicate/overlapping-address guard. */
   allowDuplicates?: boolean;
+  allowCrossNetwork?: boolean;
   /** Holds the servers Remote Access launch links add. */
   managedByApi?: boolean;
 }
@@ -1514,6 +1515,7 @@ export interface NetworkDetail {
   routersListed: boolean;
   policiesListed: boolean;
   allowDuplicates?: boolean;
+  allowCrossNetwork?: boolean;
   managedByApi?: boolean;
 }
 
