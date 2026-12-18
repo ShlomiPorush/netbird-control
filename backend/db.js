@@ -2388,9 +2388,47 @@ async function getMspDigestConfig() {
     try { return normMspDigest(JSON.parse(raw)); } catch { return { ...MSP_DIGEST_DEFAULT }; }
 }
 async function setMspDigestConfig(input) {
-    const cfg = normMspDigest(input);
+    const keepEmails = !(input && Array.isArray(input.emails));
+    const cfg = normMspDigest(keepEmails ? { ...input, emails: (await getMspDigestConfig()).emails } : input);
     await setSetting('msp_digest', JSON.stringify(cfg));
     return cfg;
+}
+
+const EMAIL_SWITCH_SETTINGS = { complianceBlockedEmail: 'compliance_blocked_email', signInEmail: 'sign_in_email' };
+const SECURITY_RECIPIENT_LISTS = ['reviewEmails', 'cloudStatusEmails', 'overlapEmails'];
+
+async function getEmailNotifications() {
+    const security = getSecurityConfig();
+    return {
+        smtpEnabled: getSmtpConfig().enabled,
+        complianceBlockedEmail: (await getSetting(EMAIL_SWITCH_SETTINGS.complianceBlockedEmail)) !== 'false',
+        signInEmail: (await getSetting(EMAIL_SWITCH_SETTINGS.signInEmail)) === 'true',
+        reviewEmails: security.reviewEmails,
+        cloudStatusEmails: security.cloudStatusEmails,
+        overlapEmails: security.overlapEmails,
+        mspDigestEmails: (await getMspDigestConfig()).emails,
+    };
+}
+
+function recipientList(value) {
+    if (!Array.isArray(value)) throw new Error('Recipients must be a list of email addresses');
+    const emails = [...new Set(value.map(e => String(e || '').trim().toLowerCase()).filter(Boolean))];
+    const invalid = emails.find(e => !isPlausibleEmail(e));
+    if (invalid) throw new Error(`Not a valid email address: ${invalid}`);
+    return emails;
+}
+
+async function setEmailNotifications(input) {
+    const b = input && typeof input === 'object' ? input : {};
+    const security = {};
+    for (const key of SECURITY_RECIPIENT_LISTS) if (b[key] !== undefined) security[key] = recipientList(b[key]);
+    const digestEmails = b.mspDigestEmails !== undefined ? recipientList(b.mspDigestEmails) : null;
+    for (const [key, setting] of Object.entries(EMAIL_SWITCH_SETTINGS)) {
+        if (b[key] !== undefined) await setSetting(setting, b[key] ? 'true' : 'false');
+    }
+    if (Object.keys(security).length) await setSecurityConfig(security);
+    if (digestEmails) await setMspDigestConfig({ ...(await getMspDigestConfig()), emails: digestEmails });
+    return getEmailNotifications();
 }
 async function sendMspDigest({ force = false } = {}) {
     const cfg = await getMspDigestConfig();
@@ -13308,7 +13346,7 @@ module.exports = {
     listMspTenants, listMspSwitcher, createMspTenant, updateMspTenant, deleteMspTenant, verifyMspTenantDomain, getMspTenantOverview,
     getMspBillingPlans, setMspTenantSubscription,
     tenantAccessError, setMspTenantToken, setMspProvisioningToken, provisionTenantServiceUser, rotateTenantTokens, getMspProvisioningToken,
-    getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest,
+    getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest, getEmailNotifications, setEmailNotifications,
     listActiveTenantIds, forEachTenant, propagateFilterRules, propagateBlocklist,
     seedTenantDefaults, computeTenantDrift, autoConfigureNbNotifications, autoConfigureNbEventStreaming, tenantNameOf,
     getTenantDefaults, setTenantDefaults, effectiveTenantDefaults, deriveDefaultsFromMain, mfaSupported,

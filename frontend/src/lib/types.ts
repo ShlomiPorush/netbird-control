@@ -533,8 +533,6 @@ export interface SmtpConfig {
   from: string;
   hasPass: boolean;
   envManaged: boolean;
-  complianceBlockedEmail?: boolean;
-  signInEmail?: boolean;
 }
 export interface SmtpConfigInput {
   enabled?: boolean;
@@ -544,9 +542,19 @@ export interface SmtpConfigInput {
   user?: string;
   from?: string;
   pass?: string;
-  complianceBlockedEmail?: boolean;
-  signInEmail?: boolean;
 }
+
+export interface EmailNotifications {
+  smtpEnabled: boolean;
+  complianceBlockedEmail: boolean;
+  signInEmail: boolean;
+  reviewEmails: string[];
+  cloudStatusEmails: string[];
+  overlapEmails: string[];
+  mspDigestEmails: string[];
+}
+export type EmailRecipientList = 'reviewEmails' | 'cloudStatusEmails' | 'overlapEmails' | 'mspDigestEmails';
+export type EmailNotificationsInput = Partial<Omit<EmailNotifications, 'smtpEnabled'>>;
 
 // One Telegram approver: a Telegram user id mapped to a system user, so a Telegram approval is
 // attributed to the real person. name/email are a snapshot of the chosen user (for display/audit).

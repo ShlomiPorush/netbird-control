@@ -10,6 +10,15 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Changed
+- **One page for every email setting.** Settings has a new Email Notifications tab that lists every
+  email the app sends. Emails to users show whether they are always sent or have a switch, and the
+  compliance and sign-in switches moved here from Email (SMTP). Emails to admins show their
+  recipients, which you edit in one window: the weekly access review, NetBird Cloud incidents and
+  address overlaps moved here from Security, and the MSP weekly digest from the Fleet Report digest
+  window. Turning an alert on, its schedule and its Telegram copy stay where they were. Email (SMTP)
+  now holds only the mail server connection. Saving on the new tab is recorded in App Changes.
+
 ---
 
 ## [1.17.0] - 2026-12-18

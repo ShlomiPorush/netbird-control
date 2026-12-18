@@ -1,9 +1,9 @@
-// Modified by netbird-control on 2026-12-04. See NOTICE.md.
+// Modified by netbird-control on 2026-12-18. See NOTICE.md.
 import { useEffect, useState, type ComponentType } from "react";
 import { useSearchParams } from "react-router-dom";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
-  Archive, Building2, Cable, Cog, Database, KeyRound, Lock, Mail, MonitorPlay, Send, Settings as SettingsGear, Shield,
+  Archive, BellRing, Building2, Cable, Cog, Database, KeyRound, Lock, Mail, MonitorPlay, Send, Settings as SettingsGear, Shield,
   SlidersHorizontal, UserCheck, Webhook as WebhookIcon, type LucideIcon,
 } from "lucide-react";
 import Breadcrumbs from "@nb/components/Breadcrumbs";
@@ -16,6 +16,7 @@ import {
 import { ApiKeys } from "@/components/settings/ApiKeys";
 import { Approvals } from "@/components/settings/Approvals";
 import { BackupRestore } from "@/components/settings/BackupRestore";
+import { EmailNotifications } from "@/components/settings/EmailNotifications";
 import { General } from "@/components/settings/General";
 import { NetbirdApi } from "@/components/settings/NetbirdApi";
 import { NetbirdSettings } from "@/components/settings/NetbirdSettings";
@@ -35,6 +36,7 @@ const ICONS: Record<SettingsSection, LucideIcon> = {
   webhook: WebhookIcon,
   telegram: Send,
   smtp: Mail,
+  "email-notifications": BellRing,
   approver: UserCheck,
   permissions: Lock,
   "remote-access": MonitorPlay,
@@ -52,6 +54,7 @@ const SECTIONS: Record<SettingsSection, ComponentType> = {
   webhook: Webhook,
   telegram: Telegram,
   smtp: Smtp,
+  "email-notifications": EmailNotifications,
   approver: Approvals,
   permissions: Permissions,
   "remote-access": RemoteAccessSettings,

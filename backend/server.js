@@ -19,7 +19,7 @@ const { initializeDatabase, ensureLogIndexes, reclassifyEventTypes, addEvent, ad
 
 // Later additions to db.js's API - kept as a separate require so the huge destructure
 // above stays untouched (require() returns the same cached module instance).
-const { getOutboundLog, getOutboundBody, scanCleanup, setCleanupIgnore, notifySchedJobAlert, diagHosts, diagWhoAmI, diagnoseDevice, diagnoseTarget, diagnoseAddress, ingestNbNotification, getNbNotices, dismissNbNotification, getNotifWebhookToken, runWithTenant, currentTenantAccount, getMspStatus, listMspTenants, listMspSwitcher, createMspTenant, updateMspTenant, deleteMspTenant, verifyMspTenantDomain, getMspTenantOverview, getMspBillingPlans, setMspTenantSubscription, tenantAccessError, setMspTenantToken, setMspProvisioningToken, provisionTenantServiceUser, rotateTenantTokens, getMspProvisioningToken, netbirdGet, getGroupRefMap, forEachTenant, listActiveTenantIds, getRetentionDays, setRetentionDays, getBuiltinNoise, setBuiltinNoise, propagateFilterRules, propagateBlocklist, seedTenantDefaults, computeTenantDrift, autoConfigureNbNotifications, autoConfigureNbEventStreaming, tenantNameOf, getTenantDefaults, setTenantDefaults, deriveDefaultsFromMain, mfaSupported, getNetbirdSettings, saveNetbirdSettings, getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest, inviteUser, resendUserInvite, setUserBlocked, resetUserMfa, setGroupPeers, addUsersToGroup, removeUsersFromGroup, USER_ROLES, createSetupKey, refuseManagedGroupEdit, removeUserManagedGroups, getInviteDefaultGroups, setInviteDefaultGroups, isNoiseTraffic, eventMatchesFilters, syncTrafficEvents, setTrafficPullConfig, getTrafficPullStatus, syncAuditEvents, setAuditPullConfig, getAuditPullStatus, getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS, getResourceInNetwork } = require('./db');
+const { getOutboundLog, getOutboundBody, scanCleanup, setCleanupIgnore, notifySchedJobAlert, diagHosts, diagWhoAmI, diagnoseDevice, diagnoseTarget, diagnoseAddress, ingestNbNotification, getNbNotices, dismissNbNotification, getNotifWebhookToken, runWithTenant, currentTenantAccount, getMspStatus, listMspTenants, listMspSwitcher, createMspTenant, updateMspTenant, deleteMspTenant, verifyMspTenantDomain, getMspTenantOverview, getMspBillingPlans, setMspTenantSubscription, tenantAccessError, setMspTenantToken, setMspProvisioningToken, provisionTenantServiceUser, rotateTenantTokens, getMspProvisioningToken, netbirdGet, getGroupRefMap, forEachTenant, listActiveTenantIds, getRetentionDays, setRetentionDays, getBuiltinNoise, setBuiltinNoise, propagateFilterRules, propagateBlocklist, seedTenantDefaults, computeTenantDrift, autoConfigureNbNotifications, autoConfigureNbEventStreaming, tenantNameOf, getTenantDefaults, setTenantDefaults, deriveDefaultsFromMain, mfaSupported, getNetbirdSettings, saveNetbirdSettings, getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest, getEmailNotifications, setEmailNotifications, inviteUser, resendUserInvite, setUserBlocked, resetUserMfa, setGroupPeers, addUsersToGroup, removeUsersFromGroup, USER_ROLES, createSetupKey, refuseManagedGroupEdit, removeUserManagedGroups, getInviteDefaultGroups, setInviteDefaultGroups, isNoiseTraffic, eventMatchesFilters, syncTrafficEvents, setTrafficPullConfig, getTrafficPullStatus, syncAuditEvents, setAuditPullConfig, getAuditPullStatus, getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS, getResourceInNetwork } = require('./db');
 
 // AD group whose members are treated as admins (in addition to NetBird owner/admin)
 const ADMIN_GROUP_ID = process.env.ADMIN_GROUP_ID || '';
@@ -2326,14 +2326,10 @@ app.post('/api/integrations/telegram/create-topics', requireAdmin, async (req, r
     }
 });
 
-// ─── Email (SMTP) notifications - so requesters learn their access was approved/denied/ended ───
-const smtpNotificationSwitches = async () => ({
-    complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false',
-    signInEmail: (await getSetting('sign_in_email')) === 'true',
-});
+// ─── Email (SMTP) connection ───
 app.get('/api/integrations/smtp', requireAdmin, async (req, res) => {
     try {
-        res.json({ ...getSmtpConfig(), ...(await smtpNotificationSwitches()) });
+        res.json(getSmtpConfig());
     } catch (err) {
         res.status(500).json({ error: 'Internal server error' });
     }
@@ -2342,19 +2338,34 @@ app.put('/api/integrations/smtp', requireAdmin, async (req, res) => {
     try {
         const b = req.body || {};
         const out = await setSmtpConfig({ enabled: b.enabled, host: b.host, port: b.port, secure: b.secure, user: b.user, from: b.from, pass: b.pass });
-        if (b.complianceBlockedEmail !== undefined) {
-            await setSetting('compliance_blocked_email', b.complianceBlockedEmail ? 'true' : 'false');
-        }
-        if (b.signInEmail !== undefined) {
-            await setSetting('sign_in_email', b.signInEmail ? 'true' : 'false');
-        }
-        const switchAudit = (v) => v === undefined ? undefined : !!v;
-        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()), complianceBlockedEmail: switchAudit(b.complianceBlockedEmail), signInEmail: switchAudit(b.signInEmail) });
-        res.json({ ...out, ...(await smtpNotificationSwitches()) });
+        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()) });
+        res.json(out);
     } catch (err) {
         console.error('Error saving SMTP config:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
+});
+// ─── Email notifications - every email the app sends, on one settings page ───
+app.get('/api/email-notifications', requireAdmin, async (req, res) => {
+    try {
+        res.json(await getEmailNotifications());
+    } catch (err) {
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+app.put('/api/email-notifications', requireAdmin, async (req, res) => {
+    const b = req.body || {};
+    let out;
+    try {
+        out = await setEmailNotifications(b);
+    } catch (err) {
+        return res.status(400).json({ error: err.message || 'Failed to save' });
+    }
+    const changed = {};
+    for (const key of ['complianceBlockedEmail', 'signInEmail']) if (b[key] !== undefined) changed[key] = out[key] ? 'on' : 'off';
+    for (const key of ['reviewEmails', 'cloudStatusEmails', 'overlapEmails', 'mspDigestEmails']) if (b[key] !== undefined) changed[key] = `${out[key].length} recipient(s)`;
+    audit(await getViewer(req), 'settings.email-notifications', 'Email Notifications', changed);
+    res.json(out);
 });
 // Send a test email to a chosen address (defaults to the current admin's own email).
 app.post('/api/integrations/smtp/test', requireAdmin, async (req, res) => {

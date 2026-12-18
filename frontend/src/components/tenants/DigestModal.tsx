@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Loader2, Mail, Send, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Loader2, Mail, Send } from 'lucide-react';
 import Button from '@nb/components/Button';
 import FancyToggleSwitch from '@nb/components/FancyToggleSwitch';
 import HelpText from '@nb/components/HelpText';
-import { Input } from '@nb/components/Input';
 import { Label } from '@nb/components/Label';
 import { Modal, ModalContent, ModalFooter } from '@nb/components/modal/Modal';
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { useEditorConfirm } from '@/components/proxy/EditorConfirm';
 import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
-import { addDigestEmail, canSendDigest, digestSendText, hasUnsavedDigestChanges } from '@/lib/mspTenants';
+import { recipientsText } from '@/lib/emailRecipients';
+import { canSendDigest, digestSendText, hasUnsavedDigestChanges } from '@/lib/mspTenants';
 import { useSaveMspDigest, useSendMspDigest } from '@/lib/mutations';
 import { useMspDigest } from '@/lib/queries';
 import type { MspDigestConfig } from '@/lib/types';
@@ -27,8 +28,6 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
   const { ask, dialog } = useEditorConfirm();
   const [edited, setEdited] = useState<MspDigestConfig | null>(null);
   const form = edited ?? latest ?? null;
-  const [emailDraft, setEmailDraft] = useState('');
-  const [emailError, setEmailError] = useState('');
   const [error, setError] = useState('');
   const [savedNote, setSavedNote] = useState(false);
   const [sendMsg, setSendMsg] = useState('');
@@ -40,7 +39,7 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
   }, [savedNote]);
 
   const busy = save.isPending || send.isPending;
-  const digestState = { edited, latest, emailDraft, saving: save.isPending, fetching: digest.isFetching };
+  const digestState = { edited, latest, saving: save.isPending, fetching: digest.isFetching };
   const sendable = canSendDigest(digestState);
 
   const patch = (next: Partial<MspDigestConfig>) =>
@@ -49,21 +48,13 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
       return base ? { ...base, ...next } : current;
     });
 
-  const addDraft = () => {
-    if (!form) return;
-    const out = addDigestEmail(form.emails, emailDraft);
-    setEmailError(out.error);
-    if (out.error) return;
-    if (out.emails !== form.emails) patch({ emails: out.emails });
-    setEmailDraft('');
-  };
-
   const onSave = async () => {
     if (!form) return;
     setError('');
     setSendMsg('');
     try {
-      await save.mutateAsync(form);
+      const { emails: _recipients, ...schedule } = form;
+      await save.mutateAsync(schedule);
       setEdited(null);
       setSavedNote(true);
     } catch (e) {
@@ -147,43 +138,12 @@ export function DigestModal({ onClose }: { onClose: () => void }) {
                 disabled={save.isPending}
                 data-testid="msp-digest-telegram"
               />
-              <div>
+              <div data-testid="msp-digest-emails">
                 <Label>Emails</Label>
-                <HelpText>Recipients for the digest email. Type an address and press Enter to add it.</HelpText>
-                {form.emails.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mb-2" data-testid="msp-digest-emails">
-                    {form.emails.map((email) => (
-                      <button
-                        type="button"
-                        key={email}
-                        onClick={() => patch({ emails: form.emails.filter((x) => x !== email) })}
-                        aria-label={`Remove ${email}`}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-nb-gray-800/50 bg-nb-gray-900 px-2.5 py-1 text-[0.75rem] text-nb-gray-300 transition-colors hover:text-nb-gray-100 max-w-full"
-                      >
-                        <span className="truncate">{email}</span>
-                        <X size={12} className="shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <Input
-                  type="email"
-                  value={emailDraft}
-                  placeholder="ops@example.com"
-                  error={emailError}
-                  onChange={(e) => {
-                    setEmailDraft(e.target.value);
-                    if (emailError) setEmailError('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addDraft();
-                    }
-                  }}
-                  onBlur={addDraft}
-                  data-testid="msp-digest-email-input"
-                />
+                <HelpText>
+                  {recipientsText(form.emails)}{form.emails.length ? `: ${form.emails.join(', ')}` : ''}. Recipients are set in{' '}
+                  <Link to="/settings?tab=email-notifications" className="text-netbird hover:underline">Settings → Email Notifications</Link>.
+                </HelpText>
               </div>
               {savedNote && <p className="text-sm text-green-500" data-testid="msp-digest-saved">Saved</p>}
               {sendMsg && <p className="text-sm text-nb-gray-300" data-testid="msp-digest-sent">{sendMsg}</p>}

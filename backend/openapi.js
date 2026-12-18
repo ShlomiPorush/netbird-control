@@ -191,9 +191,11 @@ const META = {
 
     'POST /api/integrations/telegram/webhook': 'Register the Telegram callback webhook',
     'POST /api/integrations/telegram/callback': 'Telegram inline-button callback receiver (public, secret-gated)',
-    'GET /api/integrations/smtp': 'Get SMTP email settings (password never returned)',
-    'PUT /api/integrations/smtp': 'Update SMTP email settings',
+    'GET /api/integrations/smtp': 'Get the SMTP connection settings (password never returned)',
+    'PUT /api/integrations/smtp': 'Update the SMTP connection settings',
     'POST /api/integrations/smtp/test': 'Send a test email with the current settings',
+    'GET /api/email-notifications': 'Every email the app sends: the user email switches and the admin recipient lists',
+    'PUT /api/email-notifications': 'Update the user email switches and the admin recipient lists (only the fields sent change)',
     'GET /api/approver-config': 'Get who may approve access requests (Entra groups + Telegram)',
     'PUT /api/approver-config': 'Set who may approve access requests',
     'GET /api/auto-approval-config': 'Get auto-approval rules (trusted groups + per-target self-service)',

@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FleetReportTenant, MspBillingPlan, MspDigestConfig, MspTenant, TenantDriftItem } from '../src/lib/types.ts';
 import {
-  addDigestEmail,
   canSendDigest,
   hasUnsavedDigestChanges,
   digestSendText,
@@ -13,12 +12,10 @@ import {
   formatPlanPrice,
   groupsNotAdded,
   incompleteSetupSteps,
-  INVALID_EMAIL_TEXT,
   isDigestDirty,
   isDomainVerified,
   isDriftInSync,
   isManageableTenant,
-  isPlausibleEmail,
   isReferenceOnlyDriftRow,
   isTrialExpired,
   isValidTenantDomain,
@@ -257,47 +254,28 @@ test('Settings Sync is in sync when every compared row matches, whatever the tok
   assert.equal(isDriftInSync([]), false);
 });
 
-test('digest emails follow the server rule for a plausible address', () => {
-  for (const ok of ['ops@example.com', 'a@b.co', 'first.last+tag@sub.example.org']) assert.equal(isPlausibleEmail(ok), true, ok);
-  for (const bad of ['', 'ops', 'ops@', '@example.com', 'ops@example', 'ops@example.', 'ops@.com', 'a b@example.com', 'a@b@c.com', 42, `${'a'.repeat(250)}@b.co`]) {
-    assert.equal(isPlausibleEmail(bad), false, String(bad));
-  }
-});
-
-test('an email becomes a chip only when it is valid, and only once', () => {
-  assert.deepEqual(addDigestEmail([], ' ops@example.com '), { emails: ['ops@example.com'], error: '' });
-  assert.deepEqual(addDigestEmail(['ops@example.com'], 'ops@example.com'), { emails: ['ops@example.com'], error: '' });
-  assert.deepEqual(addDigestEmail(['ops@example.com'], 'not-an-email'), { emails: ['ops@example.com'], error: INVALID_EMAIL_TEXT });
-  assert.deepEqual(addDigestEmail([], '   '), { emails: [], error: '' });
-});
-
 const SAVED: MspDigestConfig = { enabled: true, day: 1, hour: 8, telegram: true, emails: ['ops@example.com'] };
 
-test('the digest form is dirty as soon as any field differs from the saved config', () => {
+test('the digest form is dirty as soon as a field it edits differs from the saved config', () => {
   assert.equal(isDigestDirty({ ...SAVED, emails: [...SAVED.emails] }, SAVED), false);
   assert.equal(isDigestDirty({ ...SAVED, enabled: false }, SAVED), true);
   assert.equal(isDigestDirty({ ...SAVED, day: 2 }, SAVED), true);
   assert.equal(isDigestDirty({ ...SAVED, hour: 9 }, SAVED), true);
   assert.equal(isDigestDirty({ ...SAVED, telegram: false }, SAVED), true);
-  assert.equal(isDigestDirty({ ...SAVED, emails: [] }, SAVED), true);
-  assert.equal(isDigestDirty({ ...SAVED, emails: ['other@example.com'] }, SAVED), true);
 });
 
-const IDLE = { edited: null, latest: SAVED, emailDraft: '', saving: false, fetching: false };
+const IDLE = { edited: null, latest: SAVED, saving: false, fetching: false };
 
 test('Send Now compares the edits with the latest saved config, not with an older copy', () => {
   assert.equal(canSendDigest(IDLE), true);
   assert.equal(canSendDigest({ ...IDLE, edited: { ...SAVED, emails: [...SAVED.emails] } }), true);
   assert.equal(canSendDigest({ ...IDLE, edited: { ...SAVED, hour: 10 } }), false);
-  const newer = { ...SAVED, emails: ['new-owner@example.com'] };
+  const newer = { ...SAVED, hour: 11 };
   assert.equal(canSendDigest({ ...IDLE, edited: SAVED, latest: newer }), false);
   assert.equal(hasUnsavedDigestChanges({ ...IDLE, edited: SAVED, latest: newer }), true);
 });
 
-test('Send Now waits for a typed address, a save and a reload of the digest settings', () => {
-  assert.equal(canSendDigest({ ...IDLE, emailDraft: 'new@example.com' }), false);
-  assert.equal(hasUnsavedDigestChanges({ ...IDLE, emailDraft: 'new@example.com' }), true);
-  assert.equal(canSendDigest({ ...IDLE, emailDraft: '  ' }), true);
+test('Send Now waits for a save and a reload of the digest settings', () => {
   assert.equal(canSendDigest({ ...IDLE, saving: true }), false);
   assert.equal(canSendDigest({ ...IDLE, fetching: true }), false);
   assert.equal(hasUnsavedDigestChanges({ ...IDLE, fetching: true }), false);

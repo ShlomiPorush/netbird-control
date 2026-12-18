@@ -5,7 +5,7 @@ import type {
 import type { ApiKey, BrowserStatus, ConnectionSettings, CreatedResource, CreateResourcesConfig, RemoteAccessConfig, TargetProtocol, UserNameMode } from './remoteAccess';
 
 export type SettingsSection =
-  | 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'approver' | 'permissions'
+  | 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'email-notifications' | 'approver' | 'permissions'
   | 'remote-access' | 'api-keys' | 'security' | 'retention' | 'tenant-defaults' | 'backup';
 
 export const SETTINGS_SECTIONS: { key: SettingsSection; label: string }[] = [
@@ -15,6 +15,7 @@ export const SETTINGS_SECTIONS: { key: SettingsSection; label: string }[] = [
   { key: 'webhook', label: 'Webhook' },
   { key: 'telegram', label: 'Telegram' },
   { key: 'smtp', label: 'Email (SMTP)' },
+  { key: 'email-notifications', label: 'Email Notifications' },
   { key: 'approver', label: 'Approvals' },
   { key: 'permissions', label: 'Permissions' },
   { key: 'remote-access', label: 'Remote Access' },
@@ -117,7 +118,7 @@ export function telegramTopicNames(app: { key: string; label: string }[], netbir
 }
 
 export function smtpPayload(form: {
-  enabled: boolean; host: string; port: string; secure: boolean; user: string; from: string; pass: string; complianceBlockedEmail: boolean; signInEmail: boolean;
+  enabled: boolean; host: string; port: string; secure: boolean; user: string; from: string; pass: string;
 }): SmtpConfigInput {
   return {
     enabled: form.enabled,
@@ -127,8 +128,6 @@ export function smtpPayload(form: {
     user: form.user.trim(),
     from: form.from.trim(),
     pass: typedSecret(form.pass),
-    complianceBlockedEmail: form.complianceBlockedEmail,
-    signInEmail: form.signInEmail,
   };
 }
 
@@ -270,10 +269,6 @@ export function retentionHint(days: number): string {
 
 export function retentionWarn(days: number): boolean {
   return days > 0 && days < RETENTION_WARN_DAYS;
-}
-
-export function emailList(text: string): string[] {
-  return text.split(',').map((x) => x.trim()).filter(Boolean);
 }
 
 export function workEndOption(workEnd: number): string {

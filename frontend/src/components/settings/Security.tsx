@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Send, Trash2 } from 'lucide-react';
 import Button from '@nb/components/Button';
 import { Input } from '@nb/components/Input';
@@ -8,7 +9,7 @@ import { FormField } from '@/components/access/AccessFormParts';
 import { cn } from '@/lib/cn';
 import { useEdrAutoBypass, useSecurityConfig } from '@/lib/queries';
 import { useSaveEdrAutoBypass, useSaveSecurity, useSendReviewDigest } from '@/lib/mutations';
-import { edrDays, emailList, freeOs, nonNegative, toggleDay, workEndOption, workEndValue } from '@/lib/settingsView';
+import { edrDays, freeOs, nonNegative, toggleDay, workEndOption, workEndValue } from '@/lib/settingsView';
 import type { EdrAutoBypassConfig, EdrBypassOs, SecurityConfig } from '@/lib/types';
 import { CheckRow, Feedback, Intro, SettingsLoading, SettingsPanel } from './SettingsParts';
 
@@ -162,9 +163,6 @@ export function Security() {
   const { data, isLoading } = useSecurityConfig();
   const save = useSaveSecurity();
   const [cfg, setCfg] = useState<SecurityConfig | null>(null);
-  const [emails, setEmails] = useState('');
-  const [cloudEmails, setCloudEmails] = useState('');
-  const [overlapEmails, setOverlapEmails] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const sendDigest = useSendReviewDigest();
@@ -178,12 +176,7 @@ export function Security() {
   };
 
   useEffect(() => {
-    if (data) {
-      setCfg(data);
-      setEmails((data.reviewEmails || []).join(', '));
-      setCloudEmails((data.cloudStatusEmails || []).join(', '));
-      setOverlapEmails((data.overlapEmails || []).join(', '));
-    }
+    if (data) setCfg(data);
   }, [data]);
 
   const patch = (p: Partial<SecurityConfig>) => setCfg((c) => (c ? { ...c, ...p } : c));
@@ -192,7 +185,8 @@ export function Security() {
     if (!cfg) return;
     setError('');
     try {
-      await save.mutateAsync({ ...cfg, reviewEmails: emailList(emails), cloudStatusEmails: emailList(cloudEmails), overlapEmails: emailList(overlapEmails) });
+      const { reviewEmails: _review, cloudStatusEmails: _cloud, overlapEmails: _overlap, ...withoutRecipients } = cfg;
+      await save.mutateAsync(withoutRecipients);
       setSaved(true); setTimeout(() => setSaved(false), 2000);
     } catch (e) { setError((e as Error).message || 'Failed to save'); }
   };
@@ -233,20 +227,15 @@ export function Security() {
           <CardHeader title="Weekly Access Review" enabled={cfg.reviewEnabled} onEnabledChange={(v) => patch({ reviewEnabled: v })} />
           <CardText className="mb-3">
             A digest of everything currently open - active grants, bypasses, auto-approval rules, permissions and pending
-            requests - to the approvals Telegram chat and the emails below.
+            requests - to the approvals Telegram chat, and by email to the recipients in <Link to="/settings?tab=email-notifications" className="text-netbird hover:underline">Email Notifications</Link>.
           </CardText>
           <div className="grid sm:grid-cols-2 gap-4">
             <FormField label="Day"><SelectDropdown value={String(cfg.reviewDay)} onChange={(v) => patch({ reviewDay: Number(v) })} showSearch options={DAY_OPTIONS} /></FormField>
             <FormField label="Hour" help="App time zone."><SelectDropdown value={String(cfg.reviewHour)} onChange={(v) => patch({ reviewHour: Number(v) })} showSearch options={HOUR_OPTIONS} /></FormField>
           </div>
-          <div className="mt-3">
-            <FormField label="Email Recipients (Optional)" help="Comma-separated; requires SMTP to be configured.">
-              <Input value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="security@example.com, ops@example.com" />
-            </FormField>
-          </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button variant="secondary" onClick={onSendNow} disabled={sendDigest.isPending}
-              title="Sends the digest immediately with the SAVED settings (save first if you changed recipients). Suppresses today's scheduled send.">
+              title="Sends the digest immediately with the saved settings. Suppresses today's scheduled send.">
               <Send size={14} /> {sendDigest.isPending ? 'Sending...' : 'Send Now'}
             </Button>
             {sendMsg && <span className="text-sm text-nb-gray-400">{sendMsg}</span>}
@@ -304,12 +293,8 @@ export function Security() {
           {cfg.cloudStatusEnabled !== false && (
             <div className="mt-3 flex flex-col gap-3">
               <CheckRow checked={cfg.cloudStatusAlerts !== false} onChange={(v) => patch({ cloudStatusAlerts: v })}
-                title="Alert When an Incident Opens or Closes" />
-              {cfg.cloudStatusAlerts !== false && (
-                <FormField label="Email Recipients (Optional)" help="Alerts go to the Security Alerts Telegram topic, and to these addresses. Comma-separated; requires SMTP.">
-                  <Input value={cloudEmails} onChange={(e) => setCloudEmails(e.target.value)} placeholder="ops@example.com" />
-                </FormField>
-              )}
+                title="Alert When an Incident Opens or Closes"
+                help={<>Alerts go to the Security Alerts Telegram topic, and by email to the recipients in <Link to="/settings?tab=email-notifications" className="text-netbird hover:underline">Email Notifications</Link>.</>} />
             </div>
           )}
         </SettingsPanel>
@@ -318,15 +303,9 @@ export function Security() {
           <CardHeader title="Address Overlap Alerts" enabled={cfg.overlapAlerts !== false} onEnabledChange={(v) => patch({ overlapAlerts: v })} />
           <CardText>
             Every 15 minutes, finds addresses used in more than one network, including domains that resolve to the
-            same address, and emails each new overlap once. Covers every account, MSP tenants included.
+            same address, and emails each new overlap once to the recipients in <Link to="/settings?tab=email-notifications" className="text-netbird hover:underline">Email Notifications</Link>. Covers every account,
+            MSP tenants included.
           </CardText>
-          {cfg.overlapAlerts !== false && (
-            <div className="mt-3">
-              <FormField label="Email Recipients" help="Comma-separated; requires SMTP. With no recipients, nothing is sent.">
-                <Input value={overlapEmails} onChange={(e) => setOverlapEmails(e.target.value)} placeholder="security@example.com" />
-              </FormField>
-            </div>
-          )}
         </SettingsPanel>
 
         <AutoEdrBypass />
