@@ -49,7 +49,8 @@ export const NameserverGroupTableColumns: ColumnDef<NameserverGroup>[] = [
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
     sortingFn: "text",
-    cell: ({ row }) => <NameserverNameCell ns={row.original} />,
+    meta: { minWidth: 240 },
+    cell: ({ row }) => <NameserverNameCell ns={row.original} fluid={true} />,
   },
   {
     accessorKey: "description",
@@ -101,6 +102,7 @@ export const NameserverGroupTableColumns: ColumnDef<NameserverGroup>[] = [
   {
     accessorKey: "id",
     header: "",
+    meta: { fit: true },
     cell: ({ cell }) => <NameserverActionCell ns={cell.row.original} />,
   },
 ];
@@ -214,6 +216,8 @@ export default function NameserverGroupTable({
         />
       )}
       <DataTable
+        id={isGroupPage ? "group-nameservers" : "nameservers"}
+        showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
         text={"Network Routes"}
