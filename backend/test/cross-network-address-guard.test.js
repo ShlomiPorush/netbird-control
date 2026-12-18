@@ -153,3 +153,26 @@ test('moving a resource next to an overlapping address in a third network is ref
     assert.deepEqual(resourcePosts(), []);
     assert.match(JSON.stringify(out), /another network/);
 });
+
+test('the pending-write step runs only after the address checks pass, just before the write', async () => {
+    const createWith = (networkId, address) => {
+        const seen = [];
+        const run = inTenant(() => db.createClientResource(networkId, { name: `new ${address}`, address, groups: [], policies: [] }, {
+            beforeWrite: async () => { seen.push(resourcePosts().length); },
+        }));
+        return { seen, run };
+    };
+    reset();
+    const refused = createWith('lab', '10.0.0.5');
+    await assert.rejects(refused.run, takenElsewhere);
+    assert.deepEqual(refused.seen, []);
+    reset({ inventoryDown: true });
+    const unchecked = createWith('lab', '192.168.60.1');
+    await assert.rejects(unchecked.run, (e) => e.code === 'ADDRESS_CHECK_UNAVAILABLE');
+    assert.deepEqual(unchecked.seen, []);
+    reset();
+    const allowed = createWith('lab', '192.168.60.1');
+    await allowed.run;
+    assert.deepEqual(allowed.seen, [0]);
+    assert.equal(resourcePosts().length, 1);
+});

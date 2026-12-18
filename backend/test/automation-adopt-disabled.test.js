@@ -87,7 +87,9 @@ initAutomations({
         resources.get(id).enabled = enabled;
     },
     renameResource: async (networkId, id, name) => { resources.get(id).name = name; },
-    createClientResource: async (networkId, { name, address }) => {
+    createClientResource: async (networkId, { name, address }, { beforeWrite } = {}) => {
+        if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
+        await beforeWrite();
         const id = `c${resources.size + 1}`;
         resources.set(id, { id, name, address, enabled: true, groups: [] });
         if (loseCreateAnswer) { loseCreateAnswer = false; throw new Error('socket hang up'); }
@@ -98,9 +100,6 @@ initAutomations({
     getDupAllowedNetworkIds: async () => [],
     getCrossAllowedNetworkIds: async () => [],
     readResourceInventory: async () => otherNetworks.map(r => ({ ...r })),
-    assertAddressAllowed: async () => {
-        if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
-    },
 });
 
 function reset(list) {

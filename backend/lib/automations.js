@@ -25,9 +25,9 @@ const tnt = () => currentTenantAccount() || '';
 // Domain functions that stay in db.js (they call setResourceEnabled/deleteResource/getNetworkDetail
 // /createClientResource/addResourceGroups/listAccessProfiles/recordAudit, which are domain-coupled).
 // db.js injects them once via initAutomations; the sync engine references them by these bindings.
-let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertAddressAllowed, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
+let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
-    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertAddressAllowed, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
+    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
 }
 
 // Its imports would all be refused in the network Remote Access launch links use.
@@ -644,12 +644,11 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     // won't allow a duplicate name, and we can't safely adopt. Real conflict.
                     counts.conflicts++;
                 } else {
-                    await assertAddressAllowed(networkId, m.address);
-                    await pool.query(
+                    const recordPending = () => pool.query(
                         `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
                          ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
                         [tnt(), id, m.key, networkId, m.address, m.name]);
-                    const out = await createClientResource(networkId, { name: m.name, address: m.address, description: m.description, groups, policies: [] });
+                    const out = await createClientResource(networkId, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite: recordPending });
                     const rid = out && out.resource && out.resource.id;
                     if (!rid) throw new Error('no resource id returned');
                     await pool.query(
