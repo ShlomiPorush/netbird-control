@@ -25,6 +25,7 @@ import {
   DNSZone,
 } from "@nb/interfaces/DNS";
 import { isIPv6, isValidIp } from "@/lib/cidr";
+import { recordHostname } from "@/lib/dnsRecords";
 import { useSaveDnsRecord } from "@/lib/mutations";
 
 const RECORD_TYPE_OPTIONS: SelectOption[] = [
@@ -92,16 +93,13 @@ export function DNSRecordModalContent({
   const save = useSaveDnsRecord();
   const [error, setError] = useState("");
 
-  const getInitialDomain = () => {
-    if (!record) return "";
-    if (record.name === zone.domain) return "";
-    return record.name.replace(`.${zone.domain}`, "");
-  };
-
-  const [domain, setDomain] = useState(record?.name ? getInitialDomain() : "");
+  const [domain, setDomain] = useState(
+    record?.name ? recordHostname(record.name, zone.domain) : "",
+  );
   const [ttl, setTtl] = useState(record ? record.ttl.toString() : "300");
   const [type, setType] = useState<DNSRecordType>(record?.type ?? "A");
   const [recordValue, setRecordValue] = useState(record?.content ?? "");
+  const value = recordValue.trim();
 
   const domainError = useMemo(() => {
     if (domain == "") return "";
@@ -116,31 +114,31 @@ export function DNSRecordModalContent({
   }, [domain]);
 
   const ipv4Error = useMemo(() => {
-    if (recordValue === "" || type !== "A") return "";
-    const valid = isValidIp(recordValue) && !isIPv6(recordValue);
+    if (value === "" || type !== "A") return "";
+    const valid = isValidIp(value) && !isIPv6(value);
     if (!valid) {
       return "Please enter a valid IPv4 address, e.g. 192.168.1.1";
     }
-  }, [recordValue, type]);
+  }, [value, type]);
 
   const ipv6Error = useMemo(() => {
-    if (recordValue === "" || type !== "AAAA") return "";
-    const valid = isIPv6(recordValue);
+    if (value === "" || type !== "AAAA") return "";
+    const valid = isIPv6(value);
     if (!valid) {
       return "Please enter a valid IPv6 address, e.g. 2001:0db8:85a3::8a2e:0370:7334";
     }
-  }, [recordValue, type]);
+  }, [value, type]);
 
   const cnameError = useMemo(() => {
-    if (recordValue === "" || type !== "CNAME") return "";
-    const valid = validator.isValidDomain(recordValue, {
+    if (value === "" || type !== "CNAME") return "";
+    const valid = validator.isValidDomain(value, {
       allowWildcard: false,
       allowOnlyTld: false,
     });
     if (!valid) {
       return "Please enter a valid domain, e.g. example.com or server.example.com";
     }
-  }, [recordValue, type]);
+  }, [value, type]);
 
   const ttlOptions = useMemo<SelectOption[]>(() => {
     const current = parseInt(ttl);
@@ -165,7 +163,7 @@ export function DNSRecordModalContent({
         payload: {
           name,
           type,
-          content: recordValue.trim(),
+          content: value,
           ttl: parseInt(ttl),
         },
       });
@@ -181,7 +179,7 @@ export function DNSRecordModalContent({
     !ipv6Error &&
     !ipv4Error &&
     !domainError &&
-    recordValue !== "" &&
+    value !== "" &&
     !save.isPending;
 
   return (

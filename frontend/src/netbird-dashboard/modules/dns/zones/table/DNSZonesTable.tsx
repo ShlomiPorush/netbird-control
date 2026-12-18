@@ -356,12 +356,13 @@ type AddZoneButtonProps = {
 };
 
 const AddZoneButton = ({ distributionGroups }: AddZoneButtonProps) => {
-  const { openZoneModal } = useDNSZones();
+  const { busy, openZoneModal } = useDNSZones();
 
   return (
     <Button
       variant={"primary"}
       className={""}
+      disabled={busy}
       onClick={() => openZoneModal(undefined, distributionGroups)}
       data-testid="add-dns-zone"
     >

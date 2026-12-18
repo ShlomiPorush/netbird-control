@@ -114,7 +114,7 @@ export const DNSZonesProvider = ({ children }: Props) => {
   };
 
   const openZoneModal = (zone?: DNSZone, distributionGroups?: Group[]) => {
-    if (zone && busy) return;
+    if (busy) return;
     setCurrentZone(zone);
     setInitialDistributionGroups(distributionGroups);
     setDnsModal(true);
