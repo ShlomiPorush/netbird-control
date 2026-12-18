@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.18.0] - 2026-12-18
+
 ### Changed
 - **One page for every email setting.** Settings has a new Email Notifications tab that lists every
   email the app sends. Emails to users show whether they are always sent or have a switch, and the
