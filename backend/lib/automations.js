@@ -556,6 +556,10 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
         const existingByAddr = new Map(existing.map(r => [String(r.address), r]));
         const existingById = new Map(existing.map(r => [r.id, r]));
         const existingByName = new Set(existing.map(r => String(r.name || '').toLowerCase()));
+        let otherNetworks = null;
+        const otherNetworkResources = async () => otherNetworks ??= (await getCrossAllowedNetworkIds()).includes(String(networkId))
+            ? []
+            : (await readResourceInventory()).filter(r => r.networkId !== String(networkId));
 
         const ensureProfile = async (resourceId, snapshot, label) => {
             if (!groups.length || resourceHasGroups(snapshot, groups)) return;
@@ -643,6 +647,8 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     // The name is taken by a different resource (different address) - NetBird
                     // won't allow a duplicate name, and we can't safely adopt. Real conflict.
                     counts.conflicts++;
+                } else if ((await otherNetworkResources()).some(r => r.address && addressesOverlap(m.address, String(r.address)))) {
+                    counts.blocked++;
                 } else {
                     const recordPending = () => pool.query(
                         `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)

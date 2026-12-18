@@ -252,3 +252,14 @@ test('the dry run reports an address another network uses as an overlap, not a c
     assert.match(byAddress['10.9.9.9'].note, /another network/);
     assert.equal(byAddress['10.5.5.5'].action, 'create');
 });
+
+test('the sync skips an address another network uses and counts it as blocked', async () => {
+    reset([]);
+    otherNetworks = [{ id: 'x1', name: 'office db', address: '10.9.9.0/24', networkId: 'net-other' }];
+    const out = await sync('10.9.9.9 web\n10.5.5.5 api');
+    assert.equal(out.blocked, 1);
+    assert.equal(out.created, 1);
+    assert.equal(out.failed, 0);
+    assert.deepEqual([...resources.values()].map(r => r.address), ['10.5.5.5']);
+    assert.equal(pendingCreates.size, 0);
+});

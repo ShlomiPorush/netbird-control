@@ -16,7 +16,8 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   through their own network. This covers adding, editing an address, moving, automations, Expose Docker
   Container and launch links, and applies to admins too. Resources that already overlap stay, and can
   be edited while their address stays the same. An admin can allow it for one network with **Allow
-  Addresses From Other Networks** in Edit Network. The automation dry run lists such items as overlaps.
+  Addresses From Other Networks** in Edit Network. An automation sync skips such items and counts them
+  as blocked, and its dry run lists them as overlaps.
 
 ### Changed
 - **The address check refuses the write when NetBird can't list the resources.** Before, a failed read

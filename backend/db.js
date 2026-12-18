@@ -219,8 +219,9 @@ async function resourceReq(method, apiPath, body, { linkWrite = false } = {}) {
     await beforeResourceWrite(apiPath, linkWrite);
     return sendResourceWrite(() => netbirdReq(method, apiPath, body));
 }
-async function resourcePost(apiPath, body, { linkWrite = false } = {}) {
+async function resourcePost(apiPath, body, { linkWrite = false, beforeWrite = null } = {}) {
     await beforeResourceWrite(apiPath, linkWrite);
+    if (beforeWrite) await beforeWrite();
     return sendResourceWrite(() => netbirdPost(apiPath, body));
 }
 const sameIdSet = (a, b) => { const A = new Set(a), B = new Set(b); return A.size === B.size && [...A].every(x => B.has(x)); };
@@ -7393,9 +7394,8 @@ async function createClientResource(networkId, { name, address, description, gro
                 name, address, description: description || '', enabled: true, groups: targetsFor(null, networkId, String(address || '').trim(), groupIds),
             };
             // Not configured and read-only answer without sending anything.
-            if (beforeWrite) await beforeWrite();
             sent = netbirdApiConfigured() && !NETBIRD_READONLY;
-            return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite });
+            return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite, beforeWrite });
         });
         if (sent && resp && (resp.status === 0 || resp.status >= 500 || resp.answerLost === true)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
         if (!nbWriteOk(resp)) {
