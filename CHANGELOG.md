@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.17.0] - 2026-12-18
+
 ### Added
 - **DNS pages.** A DNS group under Network has the NetBird dashboard's Nameservers, Zones and DNS
   Settings pages. Add nameservers from the Google, Cloudflare or Quad9 template or as custom servers, set
