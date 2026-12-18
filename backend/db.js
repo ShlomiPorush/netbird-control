@@ -5958,11 +5958,6 @@ function fetchNetworksFromApi() {
     return netbirdGet('/api/networks').then((json) => (Array.isArray(json) ? json : null));
 }
 
-// Create a new (empty) network in NetBird.
-// Networks where duplicate/overlapping resource addresses are intentionally ALLOWED
-// (opt-in per network, e.g. NAT'd branch sites that reuse the same private ranges).
-// Stored app-side in app_settings - NetBird itself has no such guard either way.
-// Tenant isolation: each tenant gets its own settings key (network ids are account-scoped).
 const dupKey = () => tnt() ? `network_allow_duplicates:${tnt()}` : 'network_allow_duplicates';
 const crossKey = () => tnt() ? `network_allow_cross_network:${tnt()}` : 'network_allow_cross_network';
 const parseNetworkIds = (v) => {
@@ -7306,9 +7301,6 @@ async function resolveNetbirdGroupId(value) {
     return g ? g.id : null;
 }
 
-// addrRange4/addressesOverlap moved to lib/blocklist.js (imported at the top) so the
-// automations dry-run can predict this guard's verdict without a cycle.
-
 function addressRefused(message) {
     const e = new Error(message);
     e.code = 'ADDRESS_TAKEN'; e.status = 400;
@@ -7330,7 +7322,7 @@ async function readResourceInventory() {
     return resources.body.filter(r => r && r.id).map(r => ({ ...r, networkId: networkOf.get(String(r.id)) || null }));
 }
 
-async function assertAddressAllowed(networkId, address, { excludeIds = [], editedId = null } = {}) {
+async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null } = {}) {
     const cand = String(address || '').trim();
     if (!cand) return;
     const net = String(networkId);
@@ -7339,7 +7331,7 @@ async function assertAddressAllowed(networkId, address, { excludeIds = [], edite
     const checkOtherNetworks = !crossOk.includes(net);
     if (!checkInNetwork && !checkOtherNetworks) return;
     const inventory = await readResourceInventory();
-    const skip = new Set([...excludeIds, editedId].filter(Boolean).map(String));
+    const skip = new Set([movedId, editedId].filter(Boolean).map(String));
     const edited = editedId ? inventory.find(r => String(r.id) === String(editedId)) : null;
     const overlapping = inventory.filter(r => !skip.has(String(r.id)) && addressesOverlap(cand, r.address));
     if (checkInNetwork) {
@@ -7667,10 +7659,9 @@ async function moveResourcesLocked(sourceNetworkId, resourceIds, targetNetworkId
             // cleanup bookkeeping points at the old network/resource id and would leak.
             const inTempGroup = (Array.isArray(r.groups) ? r.groups : []).some(g => /^Temp (access|resources) #\d+/.test((g && g.name) || ''));
             if (inTempGroup) throw new Error('attached to an active temporary grant - wait for it to end or revoke it first');
-            // The address must not be blocked for, or already present in, the target network.
             const blk = addressBlockedForNetwork(String(r.address || '').trim(), target, await getBlocklist());
             if (blk) throw new Error(`address is blocked in the target network (matches "${blk}")`);
-            await assertAddressAllowed(target, r.address, { excludeIds: [rid] });
+            await assertAddressAllowed(target, r.address, { movedId: rid });
 
             // NetBird resource names are unique ACCOUNT-WIDE, and the original still exists
             // at this point - so create under a temporary name and rename back at the end,
@@ -10274,12 +10265,6 @@ async function graphGroupDiag(oid) {
     return out;
 }
 
-// ─── Address blocklist (IPs / CIDRs / domains that may not be added as resources) ───
-// The blocklist CRUD (getBlocklist / add / update / delete) and the pure address/CIDR/domain
-// matching helpers now live in lib/blocklist.js (one-way dependency: db.js -> lib/blocklist.js ->
-// lib/core.js). addressesOverlap backs assertAddressAllowed; addressMatchesValue
-// and entryAppliesToNetwork are imported for scanBlockedResources/enforceBlockedResources below,
-// which stay here because they call domain functions (getUsageData/deleteResource/setResourceEnabled).
 const {
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork,
     addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, addrRange4,

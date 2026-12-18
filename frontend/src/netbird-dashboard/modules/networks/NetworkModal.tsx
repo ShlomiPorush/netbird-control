@@ -107,8 +107,10 @@ export const NetworkModalContent = ({
         id,
         name: trimmed,
         description: description.trim(),
-        allowDuplicates,
-        allowCrossNetwork,
+        ...(allowDuplicates !== !!network?.allowDuplicates && { allowDuplicates }),
+        ...(allowCrossNetwork !== !!network?.allowCrossNetwork && {
+          allowCrossNetwork,
+        }),
       });
       onClose();
     } catch (e) {

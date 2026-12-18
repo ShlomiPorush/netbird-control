@@ -23,8 +23,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   skipped the duplicate check and let the resource through.
 
 ### Fixed
-- **An automation item the address check refuses no longer stays pending.** Before, the next sync could
-  adopt a matching resource for an item that had already left the source.
+- **An automation item the address check refuses, or can't check, no longer stays pending.** Before,
+  the next sync could adopt a matching resource for an item that had already left the source.
+- **Editing a network no longer resets an address setting another admin changed meanwhile.** Edit
+  Network sends only the settings you changed.
 
 ---
 

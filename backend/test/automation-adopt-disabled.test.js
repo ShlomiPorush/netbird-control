@@ -12,7 +12,7 @@ let failQuery = null;          // RegExp: the next matching query throws once
 let removalMode = 'disable';
 const pendingCreates = new Map();
 let loseCreateAnswer = false;
-let refuseCreate = false;
+let refuseCreate = null;
 let otherNetworks = [];
 
 // Applies the automation_resources writes the engine issues; everything else is a no-op.
@@ -88,7 +88,7 @@ initAutomations({
     },
     renameResource: async (networkId, id, name) => { resources.get(id).name = name; },
     createClientResource: async (networkId, { name, address }) => {
-        if (refuseCreate) throw Object.assign(new Error('This address is already used in another network'), { code: 'ADDRESS_TAKEN', status: 400 });
+        if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
         const id = `c${resources.size + 1}`;
         resources.set(id, { id, name, address, enabled: true, groups: [] });
         if (loseCreateAnswer) { loseCreateAnswer = false; throw new Error('socket hang up'); }
@@ -109,7 +109,7 @@ function reset(list) {
     removalMode = 'disable';
     pendingCreates.clear();
     loseCreateAnswer = false;
-    refuseCreate = false;
+    refuseCreate = null;
     otherNetworks = [];
     for (const r of list) resources.set(r.id, { groups: [], ...r });
 }
@@ -229,13 +229,15 @@ test('a resource whose create answer was lost is managed, and disabled once it l
     assert.equal(pendingCreates.size, 0);
 });
 
-test('a create the address guard refuses leaves no pending create behind', async () => {
-    reset([]);
-    refuseCreate = true;
-    sourceText = '10.9.9.9 web';
-    assert.equal((await runAutomation(1)).failed, 1);
-    assert.equal(pendingCreates.size, 0);
-    assert.equal(ledger.size, 0);
+test('a create the address check refuses, or could not run, leaves no pending create behind', async () => {
+    for (const code of ['ADDRESS_TAKEN', 'ADDRESS_CHECK_UNAVAILABLE']) {
+        reset([]);
+        refuseCreate = code;
+        sourceText = '10.9.9.9 web';
+        assert.equal((await runAutomation(1)).failed, 1, code);
+        assert.equal(pendingCreates.size, 0, code);
+        assert.equal(ledger.size, 0, code);
+    }
 });
 
 test('the dry run reports an address another network uses as an overlap, not a create', async () => {

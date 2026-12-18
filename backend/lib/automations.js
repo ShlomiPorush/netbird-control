@@ -389,7 +389,6 @@ async function dryRunAutomation(id) {
     if (res.error) throw new Error(res.error);
     const groups = await getProfileGroupIds(row.profile_ids);
     const blocklist = await getBlocklist();
-    // Networks that opted into duplicate addresses skip the overlap guard - mirror that.
     const dupAllowed = (await getDupAllowedNetworkIds().catch(() => [])).includes(String(networkId));
     const otherNetworks = (await getCrossAllowedNetworkIds()).includes(String(networkId))
         ? []
@@ -502,6 +501,7 @@ async function runAutomation(id, opts = {}) {
     return out === LOCK_BUSY ? { skipped: true, reason: 'already running' } : out;
 }
 
+const ADDRESS_REFUSALS = new Set(['ADDRESS_TAKEN', 'ADDRESS_CHECK_UNAVAILABLE']);
 const dropPendingCreate = (id, key) => pool.query('DELETE FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2 AND external_key=$3', [tnt(), id, key]);
 
 async function settlePendingCreates(id, networkId, existingByAddr) {
@@ -666,7 +666,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     counts.created++;
                 }
             } catch (e) {
-                if (e && e.code === 'ADDRESS_TAKEN') await dropPendingCreate(id, m.key).catch(() => { });
+                if (e && ADDRESS_REFUSALS.has(e.code)) await dropPendingCreate(id, m.key).catch(() => { });
                 counts.failed++;
                 if (itemErrors.length < 10) itemErrors.push(`"${m.name || m.address || m.key}": ${e.message}`);
                 console.error('[automation %s] item "%s" failed:', id, m.key, e.message);

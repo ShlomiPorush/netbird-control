@@ -4195,21 +4195,22 @@ app.post('/api/networks', requirePerm('networks.manage'), async (req, res) => {
     }
 });
 
-// Update a network (admin only): name/description go to NetBird; allowDuplicates and
-// allowCrossNetwork are the app-side per-network opt-outs of the address guards.
 app.put('/api/networks/:id', requirePerm('networks.manage'), async (req, res) => {
     try {
         const { name, description, allowDuplicates, allowCrossNetwork } = req.body || {};
+        if ([allowDuplicates, allowCrossNetwork].some(v => v !== undefined && typeof v !== 'boolean')) {
+            return res.status(400).json({ error: 'allowDuplicates and allowCrossNetwork must be true or false' });
+        }
         let out = null;
         if (name !== undefined || description !== undefined) {
             if (!name || !String(name).trim()) return res.status(400).json({ error: 'name is required' });
             out = await updateNetwork(req.params.id, { name: String(name).trim(), description: description || '' }, { linkWrite: !!(await getViewer(req)).isAdmin });
         }
-        if (allowDuplicates !== undefined) await setNetworkAllowDuplicates(req.params.id, !!allowDuplicates);
-        if (allowCrossNetwork !== undefined) await setNetworkAllowCrossNetwork(req.params.id, !!allowCrossNetwork);
+        if (allowDuplicates !== undefined) await setNetworkAllowDuplicates(req.params.id, allowDuplicates);
+        if (allowCrossNetwork !== undefined) await setNetworkAllowCrossNetwork(req.params.id, allowCrossNetwork);
         const toggles = {
-            ...(allowDuplicates !== undefined ? { allowDuplicates: !!allowDuplicates } : {}),
-            ...(allowCrossNetwork !== undefined ? { allowCrossNetwork: !!allowCrossNetwork } : {}),
+            ...(allowDuplicates !== undefined ? { allowDuplicates } : {}),
+            ...(allowCrossNetwork !== undefined ? { allowCrossNetwork } : {}),
         };
         audit(await getViewer(req), 'network.update', (name && String(name).trim()) || req.params.id,
             Object.keys(toggles).length ? toggles : undefined);

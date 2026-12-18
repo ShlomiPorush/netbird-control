@@ -139,7 +139,7 @@ test('editing a resource to an address another network has is refused', async ()
 
 test('a moved resource is not refused because of its own original', async () => {
     reset();
-    await inTenant(() => db.moveResources('office', ['r-db'], 'lab')).catch(() => { });
+    await inTenant(() => db.moveResources('office', ['r-db'], 'lab'));
     assert.equal(resourcePosts().length, 1, 'the copy was created in the target network');
 });
 
