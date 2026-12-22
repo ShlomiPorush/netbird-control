@@ -123,7 +123,7 @@ export function automationFormError(f: AutomationInput): string {
   if (!f.endpointUrl.trim()) return 'Endpoint URL is required.';
   if (f.kind === 'ports') {
     if (f.profileIds.length !== 1) return 'Choose who gets access.';
-    return f.maxClosePercent >= 1 && f.maxClosePercent <= 100 ? '' : 'Set the close limit to a number from 1 to 100.';
+    return Number.isInteger(f.maxClosePercent) && f.maxClosePercent >= 1 && f.maxClosePercent <= 100 ? '' : 'Set the close limit to a whole number from 1 to 100.';
   }
   if (!f.networkId) return 'Choose a target network.';
   if (f.sourceFormat !== 'text' && !f.addressField.trim()) return 'Set the address field.';

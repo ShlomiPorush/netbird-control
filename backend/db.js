@@ -10617,7 +10617,7 @@ async function formatConfiguredDate(date) {
 // ALL_COMBO, comboKey and combosForResource (least-privilege combo logic) now live in
 // lib/pure.js (imported at the top).
 
-async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId } = {}) {
+async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, refuseSharedAddresses = false } = {}) {
     const userId = String((cfg && cfg.userId) || '').trim();
     if (!userId) throw new Error('a user is required');
     const targets = Array.isArray(cfg.targets) ? cfg.targets.filter(t => t && t.id && t.type) : [];
@@ -10628,6 +10628,12 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId } = 
     await refuseManagedGroupTargets(targets);
     await refuseLinkNetworkTargets(targets);
     await assertProfilesExist(profileTargetIds(targets), { sharedOnly: true });
+    const networkResources = new Map();
+    for (const t of targets.filter(x => x.type === 'network')) {
+        const rs = await netbirdGet('/api/networks/' + encodeURIComponent(t.id) + '/resources');
+        networkResources.set(t.id, (Array.isArray(rs) ? rs : []).filter(r => r && r.id));
+    }
+    if (refuseSharedAddresses) await refuseWholeSharedAddresses(targets);
 
     const peers = await getUserPeers(userId);
     const label = String(cfg.userLabel || (peers[0] && (peers[0].owner_name || peers[0].owner_email)) || userId);
@@ -10669,10 +10675,7 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId } = 
                 continue;
             }
             if (t.type === 'network') {
-                const rs = await netbirdGet('/api/networks/' + encodeURIComponent(t.id) + '/resources');
-                for (const r of (Array.isArray(rs) ? rs : [])) {
-                    if (r && r.id) resourceRefs.push({ networkId: t.id, resourceId: r.id, access: acc });
-                }
+                for (const r of networkResources.get(t.id)) resourceRefs.push({ networkId: t.id, resourceId: r.id, access: acc });
                 continue;
             }
         }
@@ -11791,7 +11794,6 @@ async function approveRequestLocked(id, { durationMinutes, expiresAt, actor, tar
     // rule pinned on THIS row (ruleAccess, server-written) is kept as stored.
     bustNbCaches('usage');
     effective = await resolveRequestTargets(effective, requested.filter(t => t && t.ruleAccess === true));
-    await refuseWholeSharedAddresses(effective);
     const changed = effective.length !== requested.length ||
         effective.some(t => !requested.some(r => targetScopeKey(r) === targetScopeKey(t)));
 
@@ -11806,7 +11808,7 @@ async function approveRequestLocked(id, { durationMinutes, expiresAt, actor, tar
         userId: req.requester_id, userLabel: req.requester_name || req.requester_email, userEmail: req.requester_email,
         targets: effective,
         note: `Approved access request #${id}`, ...durCfg,
-    }, actor, { grantId }).catch(async (e) => { await releaseApproving(id).catch(() => { }); throw e; });
+    }, actor, { grantId, refuseSharedAddresses: true }).catch(async (e) => { await releaseApproving(id).catch(() => { }); throw e; });
     // The "access granted" email is sent by createTemporaryAccessGrant - it covers the approval.
     const decidedBy = (actor && (actor.name || actor.email)) || 'admin';
     await pool.query(

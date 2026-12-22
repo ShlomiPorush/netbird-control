@@ -170,7 +170,7 @@ test('deleting the integration closes its ports only, and keeps it when a delete
     const deleting = db('deleteAutomation', id);
     await held.reached;
     held.release('drop');
-    await assert.rejects(deleting, /kept/);
+    await assert.rejects(deleting, /turned off but not deleted/);
     assert.deepEqual((await db('listAutomations')).map((a) => a.enabled), [false]);
     await db('deleteAutomation', id);
     assert.equal((await db('listAutomations')).length, 0);
@@ -222,7 +222,7 @@ test('deleting the integration finishes after the answer to a resource delete wa
     const deleting = db('deleteAutomation', id);
     await held.reached;
     held.release('drop');
-    await assert.rejects(deleting, /kept/);
+    await assert.rejects(deleting, /turned off but not deleted/);
     await db('deleteAutomation', id);
     assert.equal((await db('listAutomations')).length, 0);
 });
@@ -298,4 +298,63 @@ test('an access request on a shared address needs one open port, at submission a
     source.data = [rec(80)];
     await approve();
     await assert.rejects(db('approveAccessRequest', port.id, { actor: { name: 'Bob' } }), /no longer offered/);
+});
+
+function moveSharedPolicy(nb, policyOf) {
+    nb.state.networks.push({ id: 'n-new', name: 'New', resources: ['r-moved'] });
+    nb.state.resources.push({ id: 'r-moved', name: 'Other', address: '203.0.113.99', type: 'host', enabled: true, groups: [], network_id: 'n-new' });
+    policyOf(IP).rules[0].destinationResource.id = 'r-moved';
+}
+const ledgerTarget = async (app) => (await app.call('sql', { text: `SELECT resource_id, network_id FROM port_policies WHERE address='${IP}'` })).map((r) => [r.resource_id, r.network_id]);
+
+test('the ledger follows a moved policy when its address left the source and the sync stopped', seam, async (t) => {
+    const { nb, app, source, approve, sync, policyOf } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    moveSharedPolicy(nb, policyOf);
+    source.data = [rec(80, { address: '203.0.113.60' })];
+    assert.match((await sync()).error, /more than the 20% limit/);
+    assert.deepEqual(await ledgerTarget(app), [['r-moved', 'n-new']]);
+});
+
+test('the ledger stays on the live target when moving a policy back and closing it both fail', seam, async (t) => {
+    const { nb, app, source, approve, sync, policyOf } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    moveSharedPolicy(nb, policyOf);
+    const put = nb.hold('PUT', /^\/api\/policies\//);
+    const del = nb.hold('DELETE', /^\/api\/policies\//);
+    const syncing = sync();
+    await put.reached;
+    put.release('drop');
+    await del.reached;
+    del.release('drop');
+    assert.equal((await syncing).status, 'warning');
+    assert.deepEqual(await ledgerTarget(app), [['r-moved', 'n-new']]);
+    await sync();
+    assert.deepEqual(await ledgerTarget(app), [['r-shared', 'n-farm']]);
+});
+
+test('every failed delete says that the integration was turned off', seam, async (t) => {
+    const { nb, source, db, id, approve } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    nb.state.fixed['GET /api/policies'] = { status: 500, body: { message: 'down' } };
+    await assert.rejects(db('deleteAutomation', id), /turned off but not deleted/);
+    assert.deepEqual((await db('listAutomations')).map((a) => a.enabled), [false]);
+});
+
+test('approving a network request is refused when a sync adds a shared address to it meanwhile', seam, async (t) => {
+    const { nb, source, db, app, approve } = await setup(t);
+    source.data = [rec(80)];
+    const request = await db('createAccessRequest', { targets: [{ type: 'network', id: 'n-farm', name: 'Farm' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', email: 'alice@example.com', groups: [] });
+    const reading = nb.hold('GET', /^\/api\/networks\/n-farm\/resources$/);
+    const approving = db('approveAccessRequest', request.id, { actor: { name: 'Bob' } });
+    await reading.reached;
+    await approve();
+    reading.release();
+    await assert.rejects(approving, /specific port/);
+    assert.deepEqual(await app.call('sql', { text: 'SELECT id FROM temporary_access_grants' }), []);
+    const [stored] = await app.call('sql', { text: 'SELECT status FROM access_requests' });
+    assert.equal(stored.status, 'pending');
 });

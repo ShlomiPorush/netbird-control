@@ -81,4 +81,5 @@ test('ports runs, sites and form errors', () => {
   assert.equal(automationFormError(form), 'Choose who gets access.');
   assert.equal(automationFormError({ ...form, profileIds: [1] }), '');
   assert.match(automationFormError({ ...form, profileIds: [1], maxClosePercent: 0 }), /close limit/);
+  assert.match(automationFormError({ ...form, profileIds: [1], maxClosePercent: 25.9 }), /whole number/);
 });

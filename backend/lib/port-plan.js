@@ -132,6 +132,15 @@ function settlePending(rows, policies, now = Date.now()) {
     });
 }
 
+function followPolicies(rows, policies, inventory) {
+    return rows.map((row) => {
+        const own = policies.find((p) => p.id === row.policy_id);
+        const target = own && inventory.find((r) => r.id === refId((own.rules || [])[0]?.destinationResource));
+        if (!target?.networkId || (target.id === row.resource_id && target.networkId === row.network_id)) return row;
+        return { ...row, resource_id: target.id, network_id: target.networkId, moved: true };
+    });
+}
+
 function resourceFor(address, row, inventory) {
     const same = inventory.filter((r) => addressesEquivalent(address, String(r.address || '')));
     const known = row && same.find((r) => r.id === row.resource_id);
@@ -237,4 +246,4 @@ function planId(plan, access) {
     return crypto.createHash('sha256').update(JSON.stringify([changes, plan.removeResources.filter((r) => !r.gone).map((r) => r.id).sort(), access])).digest('hex');
 }
 
-module.exports = { WHOLE_ADDRESS, parseSource, planPorts, planId, profileAccess, settlePending, policyBody, policyUsesResource };
+module.exports = { WHOLE_ADDRESS, parseSource, planPorts, planId, profileAccess, settlePending, followPolicies, policyBody, policyUsesResource };

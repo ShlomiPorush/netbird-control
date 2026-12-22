@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { pool } = require('./core');
 const { netbirdReq, bustNbCaches, currentTenantAccount } = require('./netbird');
 const { nbListBody } = require('./pure');
-const { parseSource, planPorts, planId, profileAccess, settlePending, policyBody, WHOLE_ADDRESS } = require('./port-plan');
+const { parseSource, planPorts, planId, profileAccess, settlePending, followPolicies, policyBody, WHOLE_ADDRESS } = require('./port-plan');
 
 const tnt = () => currentTenantAccount() || '';
 const policyPath = (id) => '/api/policies/' + encodeURIComponent(id);
@@ -13,7 +13,7 @@ function initPortSync(d) { deps = d; }
 
 async function readList(path, what) {
     const list = nbListBody(await netbirdReq('GET', path));
-    if (!list) throw new Error(`Couldn't read the ${what} from NetBird, so nothing was changed.`);
+    if (!list) throw new Error(`Couldn't read the ${what} from NetBird, so no ports were changed.`);
     return list;
 }
 
@@ -52,7 +52,7 @@ async function preparePlan(row, sourceBody) {
     const networks = new Map(networkList.map((n) => [String(n.id), n]));
     const linkNetworks = await deps.guardedLinkNetworks();
     const access = await readAccess((row.profile_ids || [])[0], policies);
-    const rows = settlePending(ledger.rows, policies);
+    const rows = followPolicies(settlePending(ledger.rows, policies), policies, inventory);
     const inputs = {
         records, issues, inventory, networks, policies, rows, created: ledger.created, access, linkNetworks,
         siteNetworks: row.site_networks || {}, ignoredPolicy: deps.isAppPolicy, maxClosePercent: row.max_close_percent,
@@ -68,17 +68,18 @@ async function previewPortSync(row, sourceBody) {
     return { kind: 'ports', planId: id, ...plan };
 }
 
-async function saveSettled(rows) {
-    for (const r of rows.filter((x) => x.settled)) {
-        await pool.query(`UPDATE port_policies SET policy_id=$3, pending_ref='', pending_at=NULL WHERE tenant=$1 AND address=$2`, [tnt(), r.address, r.policy_id]);
+async function saveLedger(rows) {
+    for (const r of rows.filter((x) => x.settled || x.moved)) {
+        await pool.query(`UPDATE port_policies SET policy_id=$3, resource_id=$4, network_id=$5, pending_ref='', pending_at=NULL WHERE tenant=$1 AND address=$2`,
+            [tnt(), r.address, r.policy_id, r.resource_id, r.network_id]);
     }
 }
 
-async function followResources(entries) {
-    for (const { address, resource } of entries.filter((e) => e.resource && e.state !== 'blocked' && !e.misplacedPolicyId)) {
-        await pool.query('UPDATE port_policies SET resource_id=$3, network_id=$4 WHERE tenant=$1 AND address=$2 AND (resource_id, network_id) IS DISTINCT FROM ($3, $4)',
-            [tnt(), address, resource.id, resource.networkId]);
-    }
+async function saveTarget(address, resource) {
+    await pool.query(
+        `INSERT INTO port_policies (tenant, address, network_id, resource_id) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (tenant, address) DO UPDATE SET network_id=EXCLUDED.network_id, resource_id=EXCLUDED.resource_id`,
+        [tnt(), address, resource.networkId, resource.id]);
 }
 
 async function createResource(entry) {
@@ -94,15 +95,13 @@ async function createResource(entry) {
 
 async function writePolicy(entry, access) {
     const resource = entry.resource || await createResource(entry);
-    await pool.query(
-        `INSERT INTO port_policies (tenant, address, network_id, resource_id) VALUES ($1,$2,$3,$4)
-         ON CONFLICT (tenant, address) DO UPDATE SET network_id=EXCLUDED.network_id, resource_id=EXCLUDED.resource_id`,
-        [tnt(), entry.address, resource.networkId, resource.id]);
     if (entry.policyId) {
         const resp = await netbirdReq('PUT', policyPath(entry.policyId), policyBody({ ...entry, resource, access }));
         if (!deps.nbWriteOk(resp)) throw new Error(`NetBird didn't save the policy: ${resp.raw || resp.error || resp.status}`);
+        await saveTarget(entry.address, resource);
         return;
     }
+    await saveTarget(entry.address, resource);
     const ref = crypto.randomBytes(8).toString('hex');
     await pool.query(`UPDATE port_policies SET policy_id='', pending_ref=$3, pending_at=NOW() WHERE tenant=$1 AND address=$2`, [tnt(), entry.address, ref]);
     const resp = await netbirdReq('POST', '/api/policies', policyBody({ ...entry, resource, access, ref }));
@@ -156,8 +155,7 @@ function staleReview() {
 async function runPortSync(row, sourceBody, { approvedPlanId = null } = {}) {
     const { plan, access, rows, id } = await preparePlan(row, sourceBody);
     if (approvedPlanId !== null && approvedPlanId !== id) throw staleReview();
-    await saveSettled(rows);
-    await followResources(plan.entries);
+    await saveLedger(rows);
     if (approvedPlanId === null && plan.overLimit) {
         return {
             plan, opened: [], closed: [], updated: [], failures: [],
@@ -172,13 +170,11 @@ async function closeAllPorts() {
     const ledger = await readLedger();
     if (!ledger.rows.length && !ledger.created.length) return;
     const rows = settlePending(ledger.rows, await readList('/api/policies', 'policies'));
-    if (rows.some((r) => r.unresolved)) throw Object.assign(new Error("NetBird hasn't confirmed the last change yet. Try again in a few minutes."), { status: 409 });
-    await saveSettled(rows);
+    if (rows.some((r) => r.unresolved)) throw Object.assign(new Error("NetBird hasn't confirmed the last change yet."), { status: 409 });
+    await saveLedger(rows);
     try {
         for (const r of rows) await removePolicy(r.address, r.policy_id);
         for (const c of ledger.created) await removeCreatedResource({ id: c.resource_id, networkId: c.network_id });
-    } catch (e) {
-        throw Object.assign(new Error(`Not everything was closed, so the integration was kept and turned off. Try again. (${e.message})`), { status: 502 });
     } finally {
         bustNbCaches('policies', 'gref', 'usage');
     }

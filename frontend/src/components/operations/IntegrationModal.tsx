@@ -243,7 +243,7 @@ export function IntegrationModal({ automation, onReview, onClose }: {
                   min={1}
                   max={100}
                   value={f.maxClosePercent || ''}
-                  onChange={(e) => set('maxClosePercent', parseInt(e.target.value, 10) || 0)}
+                  onChange={(e) => set('maxClosePercent', Number(e.target.value))}
                   customSuffix="%"
                   maxWidthClass="w-32"
                   aria-label="Stop if more than this percent would close"

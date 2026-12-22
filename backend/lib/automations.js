@@ -223,7 +223,10 @@ async function deleteAutomation(id) {
     if (!isPorts(await getAutomationRow(id))) return deleteAutomationRows(id);
     const out = await tryLock('automation', [tnt(), String(id)], async () => {
         await pool.query('UPDATE automations SET enabled=FALSE WHERE id=$1 AND tenant=$2', [id, tnt()]);
-        await closeAllPorts();
+        try { await closeAllPorts(); }
+        catch (e) {
+            throw Object.assign(new Error(`The integration was turned off but not deleted, because its ports couldn't all be closed. Delete it again in a few minutes. (${e.message})`), { status: e.status || 502 });
+        }
         await deleteAutomationRows(id);
     });
     if (out === LOCK_BUSY) throw syncBusy();

@@ -343,7 +343,7 @@ export function useDeleteAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.del(`/api/automations/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['automations'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['automations'] }),
   });
 }
 
