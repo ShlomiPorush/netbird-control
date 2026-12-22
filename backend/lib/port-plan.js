@@ -171,7 +171,7 @@ function planNew(address, list, siteNetworks, networks, linkNetworks) {
     if (!networkId) return { problem: `No network is set for the site "${sites[0]}".` };
     if (!networks.has(networkId)) return { problem: `The network set for the site "${sites[0]}" no longer exists.` };
     if (linkNetworks.has(networkId)) return { problem: 'The network set for this site is used by Remote Access launch links.' };
-    return { create: { networkId, } };
+    return { create: { networkId } };
 }
 
 function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, siteNetworks, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {

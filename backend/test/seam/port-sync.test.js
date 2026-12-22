@@ -422,3 +422,20 @@ test('an address that is open on every port is requested like any other resource
     await assert.rejects(submit(whole), /specific port/);
     await assert.rejects(submit({ type: 'network', id: 'n-farm', name: 'Farm' }), /specific port/);
 });
+
+test('a resource keeps its name while its ports could not be changed', seam, async (t) => {
+    const { nb, source, approve } = await setup(t);
+    const at = (port, name) => rec(port, { name, address: '203.0.113.50' });
+    source.data = [rec(80), at(25, 'Mail')];
+    await approve();
+    const nameNow = () => nb.state.resources.find((r) => r.address === '203.0.113.50').name;
+    source.data = [rec(80), at(443, 'Web')];
+    const put = nb.hold('PUT', /^\/api\/policies\//);
+    const approving = approve();
+    await put.reached;
+    put.release('drop');
+    assert.equal((await approving).failed, 1);
+    assert.equal(nameNow(), 'Mail');
+    await approve();
+    assert.equal(nameNow(), 'Web');
+});

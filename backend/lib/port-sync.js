@@ -150,11 +150,12 @@ async function applyPlan(plan, access) {
         unwritten.add(entry);
         if (entry.misplacedPolicyId) await attempt(entry.address, () => removePolicy(entry.address, entry.misplacedPolicyId));
     }
-    for (const { address, resource, rename } of plan.entries.filter((e) => e.rename)) {
+    const written = plan.entries.filter((e) => !unwritten.has(e));
+    for (const { address, resource, rename } of written.filter((e) => e.rename)) {
         const done = await attempt(address, () => deps.renameResource(resource.networkId, resource.id, rename));
         if (done && !updated.includes(address)) updated.push(address);
     }
-    await saveServerNames(plan.entries.filter((e) => !unwritten.has(e)));
+    await saveServerNames(written);
     for (const r of plan.removeResources) await attempt(r.address, () => removeCreatedResource(r));
     bustNbCaches('policies', 'gref', 'usage');
     return { opened, closed, updated, failures };
