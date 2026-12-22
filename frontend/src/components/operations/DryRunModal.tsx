@@ -11,18 +11,10 @@ import { Pending } from '@/components/operations/AutomationReports';
 import {
   DRY_ACTION_META, DRY_ACTION_ORDER, dryActionLabel, dryRunCsv, dryRunFileName, dryRunNoChanges, dryRunRows, showDryRunKey,
 } from '@/lib/automationView';
+import { downloadCsvText } from '@/lib/downloadCsv';
 import type { Automation, DryRunResult } from '@/lib/types';
 
 const PER_PAGE = 100;
-
-function downloadCsv(automation: Automation, result: DryRunResult) {
-  const blob = new Blob([dryRunCsv(result)], { type: 'text/csv;charset=utf-8' });
-  const el = document.createElement('a');
-  el.href = URL.createObjectURL(blob);
-  el.download = dryRunFileName(automation.name);
-  el.click();
-  URL.revokeObjectURL(el.href);
-}
 
 function Strong({ children }: { children: React.ReactNode }) {
   return <b className="text-nb-gray-100">{children}</b>;
@@ -162,7 +154,7 @@ export function DryRunModal({ automation, result, pending, error, onClose }: {
         <ModalFooter className="items-center">
           <div className="flex gap-3 w-full justify-end">
             {result && !pending && !error && (
-              <Button variant="secondary" onClick={() => downloadCsv(automation, result)} data-testid="dry-run-export">
+              <Button variant="secondary" onClick={() => downloadCsvText(dryRunCsv(result), dryRunFileName(automation.name))} data-testid="dry-run-export">
                 <Download size={14} /> Export CSV
               </Button>
             )}

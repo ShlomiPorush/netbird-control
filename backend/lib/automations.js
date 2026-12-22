@@ -604,7 +604,7 @@ async function approveAutomation(id, { planId, actor }) {
     if (!isPorts(await getAutomationRow(id))) throw badConfig('Only a Ports integration needs approval.');
     if (!planId) throw badConfig('Review the changes first.');
     const out = await runAutomation(id, { trigger: 'approval', actor, approvedPlanId: String(planId) });
-    if (out.skipped) throw syncBusy();
+    if (out.skipped === true) throw syncBusy();
     return out;
 }
 

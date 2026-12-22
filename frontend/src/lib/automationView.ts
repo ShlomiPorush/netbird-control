@@ -1,5 +1,5 @@
 import type {
-  AccessProfile, Automation, AutomationInput, AutomationRun, AutomationRunResult, AutomationTestResult, DryRunAction, DryRunResult,
+  AccessProfile, Automation, AutomationInput, AutomationRun, AutomationRunResult, AutomationTestResult, DryRunAction, DryRunResult, PortSourceTest,
 } from './types';
 
 export type Tone = 'ok' | 'warn' | 'err';
@@ -41,6 +41,23 @@ export function statusSortKey(a: Automation): string {
   return `${a.enabled ? 'a' : 'b'}:${a.lastStatus || ''}`;
 }
 
+export function portRunSummary(r: AutomationRunResult): { text: string; tone: Tone } {
+  if (!r.status) return { text: 'A sync is already running. Try again in a minute.', tone: 'warn' };
+  if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
+  const counts = r.created || r.disabled ? `Opened ${r.created ?? 0}, closed ${r.disabled ?? 0}` : 'No changes';
+  return { text: r.error ? `${counts} - ${r.error}` : counts, tone: r.status === 'warning' ? 'warn' : 'ok' };
+}
+
+export function portRunChips(r: AutomationRun): { label: string; variant: BadgeVariant }[] {
+  const chips: { label: string; variant: BadgeVariant }[] = [];
+  if (r.created) chips.push({ label: `${r.created} Opened`, variant: 'green' });
+  if (r.disabled) chips.push({ label: `${r.disabled} Closed`, variant: 'red' });
+  if (r.skipped) chips.push({ label: `${r.skipped} Already Open`, variant: 'gray' });
+  if (r.conflicts) chips.push({ label: `${r.conflicts} Need Fixing`, variant: 'yellow' });
+  if (r.failed) chips.push({ label: `${r.failed} Failed`, variant: 'red' });
+  return chips;
+}
+
 export function runSummary(r: AutomationRunResult): { text: string; tone: Tone } {
   if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
   const counts = `Created ${r.created ?? 0}, adopted ${r.adopted ?? 0}, updated ${r.updated ?? 0}, disabled ${r.disabled ?? 0}, conflicts ${r.conflicts ?? 0}, blocked ${r.blocked ?? 0}, failed ${r.failed ?? 0}`
@@ -63,17 +80,19 @@ export function runChips(r: AutomationRun): { label: string; variant: BadgeVaria
 }
 
 export const EMPTY_AUTOMATION: AutomationInput = {
-  name: '', enabled: true, endpointUrl: '', authType: 'none', authHeader: '', secret: '', sourceFormat: 'json', namePrefix: '',
+  kind: 'addresses',   name: '', enabled: true, endpointUrl: '', authType: 'none', authHeader: '', secret: '', sourceFormat: 'json', namePrefix: '',
   itemsPath: '', addressField: '', nameField: '', descriptionField: '', keyField: '',
   networkId: '', profileIds: [], intervalMinutes: 60, removalMode: 'disable', minItems: 0,
+  siteNetworks: {}, maxClosePercent: 20,
 };
 
 export function toInput(a: Automation): AutomationInput {
   return {
-    name: a.name, enabled: a.enabled, endpointUrl: a.endpointUrl, authType: a.authType, authHeader: a.authHeader, secret: '',
+    kind: a.kind, name: a.name, enabled: a.enabled, endpointUrl: a.endpointUrl, authType: a.authType, authHeader: a.authHeader, secret: '',
     sourceFormat: a.sourceFormat, namePrefix: a.namePrefix, itemsPath: a.itemsPath, addressField: a.addressField, nameField: a.nameField,
     descriptionField: a.descriptionField, keyField: a.keyField, networkId: a.networkId, profileIds: a.profileIds,
     intervalMinutes: a.intervalMinutes, removalMode: a.removalMode, minItems: a.minItems,
+    siteNetworks: a.siteNetworks, maxClosePercent: a.maxClosePercent,
   };
 }
 
@@ -100,6 +119,7 @@ export function automationPayload(form: AutomationInput, profileIds: number[], v
 export function automationFormError(f: AutomationInput): string {
   if (!f.name.trim()) return 'Name is required.';
   if (!f.endpointUrl.trim()) return 'Endpoint URL is required.';
+  if (f.kind === 'ports') return f.profileIds.length === 1 ? '' : 'Choose who gets access.';
   if (!f.networkId) return 'Choose a target network.';
   if (f.sourceFormat !== 'text' && !f.addressField.trim()) return 'Set the address field.';
   return '';
@@ -161,6 +181,14 @@ export function dryRunFileName(automationName: string, now = new Date()): string
 
 export function showDryRunKey(a: DryRunAction): boolean {
   return !!a.key && a.key !== a.name && !(a.name || '').includes(a.key);
+}
+
+export function siteNames(siteNetworks: Record<string, string>, test: PortSourceTest | null): string[] {
+  return [...new Set([...Object.keys(siteNetworks), ...(test?.sites || [])])].sort();
+}
+
+export function isPortTest(r: AutomationTestResult | PortSourceTest): r is PortSourceTest {
+  return 'kind' in r;
 }
 
 export type StepStatus = 'ok' | 'fail' | 'warn' | 'skip';

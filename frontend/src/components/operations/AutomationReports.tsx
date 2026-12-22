@@ -5,10 +5,10 @@ import CopyToClipboardText from '@nb/components/CopyToClipboardText';
 import { cn } from '@nb/utils/helpers';
 import { SmallBadge } from '@/components/access/AccessCells';
 import {
-  addressSuggestions, buildSteps, relTime, runChips, statusLabel, statusVariant, testBanner, type StepStatus,
+  addressSuggestions, buildSteps, isPortTest, portRunChips, relTime, runChips, statusLabel, statusVariant, testBanner, type StepStatus,
 } from '@/lib/automationView';
 import { useAutomationRuns } from '@/lib/queries';
-import type { AutomationRun, AutomationTestResult } from '@/lib/types';
+import type { AutomationKind, AutomationRun, AutomationTestResult, PortSourceTest } from '@/lib/types';
 
 const STEP_ICON: Record<StepStatus, ReactNode> = {
   ok: <CheckCircle2 size={16} className="text-green-500 shrink-0" />,
@@ -43,7 +43,46 @@ export function Pending({ children }: { children: string }) {
   );
 }
 
-export function TestReport({ result }: { result: AutomationTestResult }) {
+function PortSourceReport({ result }: { result: PortSourceTest }) {
+  if (!result.ok) {
+    return (
+      <Callout variant="error" icon={BANNER_ICON.error} data-testid="automation-test-report">
+        <div className="min-w-0">
+          <div className="font-medium">Couldn't read the source</div>
+          <div className="break-words">{result.error}</div>
+        </div>
+      </Callout>
+    );
+  }
+  const issues = result.issues || [];
+  return (
+    <div className="flex flex-col gap-3 min-w-0" data-testid="automation-test-report">
+      <Callout variant={issues.length ? 'warning' : 'success'} icon={BANNER_ICON[issues.length ? 'warning' : 'success']}>
+        <div className="min-w-0">
+          <div className="font-medium">{issues.length ? 'Connected - some records need fixing' : 'All good!'}</div>
+          <div>{result.records} record(s) on {result.addresses} address(es) are ready to sync.</div>
+        </div>
+      </Callout>
+      {issues.length > 0 && (
+        <ul className="max-h-48 overflow-auto rounded-md border border-nb-gray-900 divide-y divide-nb-gray-900">
+          {issues.map((i, n) => (
+            <li key={`${i.id}-${n}`} className="px-3 py-2 text-sm">
+              <div className="text-nb-gray-100 break-words">{i.name || i.id || i.value}</div>
+              {i.value && <div className="font-mono text-xs text-nb-gray-400 break-all">{i.value}</div>}
+              <div className="text-xs text-yellow-500">{i.reason}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function TestReport({ result }: { result: AutomationTestResult | PortSourceTest }) {
+  return isPortTest(result) ? <PortSourceReport result={result} /> : <AddressTestReport result={result} />;
+}
+
+function AddressTestReport({ result }: { result: AutomationTestResult }) {
   const steps = buildSteps(result);
   const banner = testBanner(result);
   const suggestions = addressSuggestions(result);
@@ -132,14 +171,16 @@ export function TestReport({ result }: { result: AutomationTestResult }) {
   );
 }
 
-function RunCard({ r }: { r: AutomationRun }) {
+const RUN_TITLES: Record<string, string> = { manual: 'Manual Sync', approval: 'Approved Sync' };
+
+function RunCard({ r, kind }: { r: AutomationRun; kind: AutomationKind }) {
   const dot = r.status === 'ok' ? 'bg-green-500' : r.status === 'error' ? 'bg-red-500' : r.status === 'warning' ? 'bg-yellow-500' : 'bg-nb-gray-500';
-  const chips = runChips(r);
+  const chips = kind === 'ports' ? portRunChips(r) : runChips(r);
   return (
     <div className="rounded-md border border-nb-gray-900 bg-nb-gray-940/40 p-3 min-w-0" data-testid="automation-run">
       <div className="flex items-center gap-2">
         <span className={cn('h-2 w-2 rounded-full shrink-0', dot)} />
-        <span className="text-sm font-medium text-nb-gray-100">{r.trigger === 'manual' ? 'Manual Sync' : 'Scheduled Sync'}</span>
+        <span className="text-sm font-medium text-nb-gray-100">{RUN_TITLES[r.trigger] || 'Scheduled Sync'}</span>
         {r.status && r.status !== 'ok' && <SmallBadge variant={statusVariant(r.status)}>{statusLabel(r.status)}</SmallBadge>}
         <span className="ml-auto text-xs text-nb-gray-400" title={r.startedAt}>{relTime(r.startedAt)}</span>
       </div>
@@ -149,7 +190,7 @@ function RunCard({ r }: { r: AutomationRun }) {
           : <span className="text-xs text-nb-gray-400">No changes.</span>}
       </div>
       {(r.errors?.length || r.error) && (
-        <Callout variant="error" className="mt-2">
+        <Callout variant={kind === 'ports' && r.status === 'warning' ? 'warning' : 'error'} className="mt-2">
           {r.errors?.length
             ? <ul className="list-disc ml-4 space-y-0.5">{r.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
             : <span>{r.error}</span>}
@@ -159,7 +200,7 @@ function RunCard({ r }: { r: AutomationRun }) {
   );
 }
 
-export function RunHistory({ id }: { id: number }) {
+export function RunHistory({ id, kind }: { id: number; kind: AutomationKind }) {
   const { data, isPending } = useAutomationRuns(id);
   if (isPending) return <Pending>Loading runs...</Pending>;
   const runs = data || [];
@@ -171,5 +212,5 @@ export function RunHistory({ id }: { id: number }) {
       </div>
     );
   }
-  return <div className="flex flex-col gap-2">{runs.map((r) => <RunCard key={r.id} r={r} />)}</div>;
+  return <div className="flex flex-col gap-2">{runs.map((r) => <RunCard key={r.id} r={r} kind={kind} />)}</div>;
 }

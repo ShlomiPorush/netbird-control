@@ -1628,8 +1628,11 @@ export interface Country { country_code: string; country_name: string }
 export interface CityRef { city_name: string; geoname_id?: number }
 
 // ─── Automations (external HTTP source → auto-provisioned resources) ───
+export type AutomationKind = 'addresses' | 'ports';
+
 export interface Automation {
   id: number;
+  kind: AutomationKind;
   name: string;
   enabled: boolean;
   endpointUrl: string;
@@ -1648,12 +1651,15 @@ export interface Automation {
   intervalMinutes: number;
   removalMode: 'disable' | 'none' | 'delete';
   minItems: number;
+  siteNetworks: Record<string, string>;
+  maxClosePercent: number;
   lastRunAt: string | null;
   lastStatus: string;
   lastError: string;
 }
 
 export interface AutomationInput {
+  kind: AutomationKind;
   name: string;
   enabled: boolean;
   endpointUrl: string;
@@ -1672,6 +1678,8 @@ export interface AutomationInput {
   intervalMinutes: number;
   removalMode: string;
   minItems: number;
+  siteNetworks: Record<string, string>;
+  maxClosePercent: number;
 }
 
 export interface AutomationRun {
@@ -1710,6 +1718,41 @@ export interface AutomationTestResult {
   duplicates?: { keys: number; addresses: number };
   availableFields?: string[];
   preview?: AutomationTestPreviewItem[];
+}
+
+export interface PortSourceIssue { id: string; name: string; value: string; reason: string }
+export interface PortSourceTest {
+  kind: 'ports';
+  ok: boolean;
+  error?: string;
+  records?: number;
+  addresses?: number;
+  sites?: string[];
+  issues?: PortSourceIssue[];
+}
+
+export type CustomerPort = number | 'all';
+export interface PortPlanEntry {
+  address: string;
+  ports: CustomerPort[];
+  open: CustomerPort[];
+  close: CustomerPort[];
+  state: 'change' | 'unchanged' | 'alreadyOpen' | 'blocked';
+  note: string;
+  resource: { id: string; name: string } | null;
+  networkName: string;
+  servers: { id: string; name: string; port: CustomerPort }[];
+  create?: { networkId: string; name: string } | null;
+}
+export interface PortPlan {
+  kind: 'ports';
+  planId: string;
+  entries: PortPlanEntry[];
+  issues: PortSourceIssue[];
+  removeResources: { id: string; name?: string; address: string; gone: boolean }[];
+  overLimit: boolean;
+  closeUnits: number;
+  openUnits: number;
 }
 
 export interface AutomationManagedRow {

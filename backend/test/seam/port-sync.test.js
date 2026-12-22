@@ -86,6 +86,16 @@ test('the policy carries the profile people, device checks and state, and manual
     assert.deepEqual(nb.state.policies.find((p) => p.id === 'pol-manual'), manual);
 });
 
+test('approving reports success when some addresses are already open', seam, async (t) => {
+    const { nb, source, approve, portsOf } = await setup(t);
+    nb.state.resources.push({ id: 'r-open', name: 'Open', address: '203.0.113.40', type: 'host', enabled: true, groups: [], network_id: 'n-farm' });
+    nb.state.policies.push({ id: 'pol-open', name: 'Open', enabled: true, rules: [{ enabled: true, action: 'accept', protocol: 'all', sources: [{ id: 'g-tech' }], destinationResource: { id: 'r-open' } }] });
+    source.data = [rec(80), rec(8443, { address: '203.0.113.40' })];
+    const out = await approve();
+    assert.deepEqual([out.status, out.created, out.skipped], ['ok', 1, 1]);
+    assert.deepEqual(portsOf(IP), ['80']);
+});
+
 test('a failed or empty source changes nothing', seam, async (t) => {
     const { source, approve, sync, portsOf, writes } = await setup(t);
     source.data = [rec(80)];

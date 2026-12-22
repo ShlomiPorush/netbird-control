@@ -126,8 +126,10 @@ export function initialBypassMinutes(requestedMinutes: number): number {
   return requestedMinutes > 0 ? requestedMinutes : 1440;
 }
 
-export function sameTarget(a: Pick<GrantTarget, 'type' | 'id'>, b: Pick<GrantTarget, 'type' | 'id'>): boolean {
-  return a.type === b.type && a.id === b.id;
+type ScopedTarget = Pick<GrantTarget, 'type' | 'id' | 'access'>;
+
+export function sameTarget(a: ScopedTarget, b: ScopedTarget): boolean {
+  return targetScopeKey(a) === targetScopeKey(b);
 }
 
 export function removedTargets(requested: GrantTarget[], granted: GrantTarget[]): GrantTarget[] {
@@ -139,7 +141,7 @@ export function droppedTargets(r: AccessRequest): GrantTarget[] {
   return removedTargets(r.targets, r.approvedTargets);
 }
 
-export function targetScopeKey(t: Pick<GrantTarget, 'type' | 'id' | 'access'>): string {
+export function targetScopeKey(t: ScopedTarget): string {
   return `${t.type}:${t.id}:${JSON.stringify(t.access ?? null)}`;
 }
 

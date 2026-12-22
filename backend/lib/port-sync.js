@@ -152,7 +152,7 @@ async function runPortSync(row, sourceBody, { approvedPlanId = null } = {}) {
     if (approvedPlanId === null && plan.overLimit) {
         return {
             plan, opened: [], closed: [], failures: [],
-            stopped: `This sync would close ${plan.closeUnits} of ${plan.openUnits} open ports, more than the ${row.max_close_percent}% limit, so nothing was changed. Review it to continue.`,
+            stopped: `This sync would close ${plan.closeUnits} of ${plan.openUnits} open ports, more than the ${row.max_close_percent}% limit, so nothing was changed. Review it to continue`,
         };
     }
     if (approvedPlanId !== null) await pool.query('UPDATE automations SET enabled=TRUE WHERE id=$1 AND tenant=$2', [row.id, tnt()]);
