@@ -179,6 +179,7 @@ const MIGRATIONS = [
                         { name: 'network_id', type: 'TEXT', notNull: true, default: '' },
                         { name: 'resource_id', type: 'TEXT', notNull: true, default: '' },
                         { name: 'policy_id', type: 'TEXT', notNull: true, default: '' },
+                        { name: 'server_names', type: 'JSONB', notNull: true, default: '{}' },
                         { name: 'pending_ref', type: 'TEXT', notNull: true, default: '' },
                         { name: 'pending_at', type: 'TIMESTAMPTZ' },
                     ],

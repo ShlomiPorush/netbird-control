@@ -83,3 +83,12 @@ test('ports runs, sites and form errors', () => {
   assert.match(automationFormError({ ...form, profileIds: [1], maxClosePercent: 0 }), /close limit/);
   assert.match(automationFormError({ ...form, profileIds: [1], maxClosePercent: 25.9 }), /whole number/);
 });
+
+test('a renamed resource is a change of its own', () => {
+  const rows = portReviewRows(plan({
+    entries: [entry({ rename: 'Web' }), entry({ rename: 'Mail', state: 'change' }), entry({ rename: 'App', state: 'change', open: [80] })],
+  }));
+  assert.deepEqual(rows.map((r) => r.action), ['openPorts', 'update', 'rename', 'rename', 'rename']);
+  assert.equal(rows[2].note, 'New name: Web');
+  assert.equal(hasPortChanges(portReviewRows(plan({ entries: [entry({ rename: 'Web' })] }))), true);
+});

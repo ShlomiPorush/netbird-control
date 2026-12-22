@@ -69,7 +69,7 @@ test('a policy left on another address is moved without counting as a close', ()
     const edited = { ...shared, address: '203.0.113.77' };
     const p = plan({ inventory: [edited], policies: [own([80])], rows: [row()] });
     assert.equal(p.overLimit, false);
-    assert.deepEqual(p.entries[0].create, { networkId: 'n-farm', name: 'Server 80 (203.0.113.10)' });
+    assert.deepEqual(p.entries[0].create, { networkId: 'n-farm', name: 'Server 80' });
     assert.equal(p.entries[0].misplacedPolicyId, 'pol-own');
     const blocked = plan({ inventory: [edited], policies: [own([80])], rows: [row()], siteNetworks: {} });
     assert.equal(blocked.entries[0].removePolicy, true);
@@ -101,7 +101,7 @@ test('an address counts as already open only when the same people and devices re
 
 test('a new address needs one mapped, existing, allowed network', () => {
     const at = (over, opts) => plan({ records: [rec(80, { address: '203.0.113.50', ...over })], inventory: [], ...opts });
-    assert.deepEqual(at({}).entries[0].create, { networkId: 'n-farm', name: 'Server 80 (203.0.113.50)' });
+    assert.deepEqual(at({}).entries[0].create, { networkId: 'n-farm', name: 'Server 80' });
     assert.match(at({ site: '' }).issues[0].reason, /gave no site/);
     assert.match(at({ site: 'South' }).issues[0].reason, /No network is set/);
     assert.match(at({}, { siteNetworks: { North: 'n-gone' } }).issues[0].reason, /no longer exists/);
@@ -187,4 +187,26 @@ test('the reviewed plan id changes with any change it would make', () => {
     assert.notEqual(id({}), id({ records: [rec(81)] }));
     assert.notEqual(id({}), id({}, { ...access, sources: ['g-x'] }));
     assert.notEqual(id({}), id({}, { ...access, enabled: false }));
+});
+
+test('a new resource takes the name of its server, and stays unique', () => {
+    const nameOf = (records, inventory = []) => plan({ records, inventory }).entries.map((e) => e.create.name);
+    assert.deepEqual(nameOf([rec(80, { name: 'Web' }), rec(81, { name: 'Web' })]), ['Web']);
+    assert.deepEqual(nameOf([rec(80), rec(81)]), ['203.0.113.10']);
+    assert.deepEqual(nameOf([rec(80, { name: '' })]), ['vm-80']);
+    assert.deepEqual(nameOf([rec(80, { name: 'Web' }), rec(80, { name: 'Web', address: '203.0.113.11' })]), ['Web', 'Web (203.0.113.11)']);
+    assert.deepEqual(nameOf([rec(80, { name: 'Web' })], [{ ...shared, id: 'r-9', name: 'web', address: '203.0.113.99' }]), ['Web (203.0.113.10)']);
+});
+
+test('only a created resource with one server is renamed', () => {
+    const created = [{ resource_id: 'r-1', network_id: 'n-farm', address: '203.0.113.10' }];
+    const rename = (over) => plan({ policies: [own([80])], rows: [row()], created, ...over }).entries[0].rename;
+    assert.equal(rename({}), 'Server 80');
+    assert.equal(rename({ created: [] }), '');
+    assert.equal(rename({ records: [rec(80), rec(81)] }), '');
+    assert.equal(rename({ inventory: [{ ...shared, name: 'Server 80' }] }), '');
+});
+
+test('servers that share a port are both named', () => {
+    assert.deepEqual(plan({ records: [rec(80, { name: 'B' }), rec(80, { name: 'A' }), rec(81)] }).entries[0].serverNames, { 80: 'A, B', 81: 'Server 81' });
 });

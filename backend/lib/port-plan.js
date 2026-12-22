@@ -98,10 +98,10 @@ function alreadyOpen(policies, resource, access) {
 
 function policyBody({ address, ports, resource, access, ref }) {
     const whole = ports.includes(WHOLE_ADDRESS);
-    const name = `Customer Ports - ${address}`;
+    const name = `Managed Ports - ${address}`;
     return {
         name, enabled: access.enabled, source_posture_checks: access.checks,
-        description: `Managed by NetBird Control from the customer list. Changes made here are overwritten.${ref ? ` [ref ${ref}]` : ''}`,
+        description: `Managed by an integration in NetBird Control. Changes made here are overwritten.${ref ? ` [ref ${ref}]` : ''}`,
         rules: [{
             name, enabled: access.enabled, action: 'accept', bidirectional: false,
             protocol: whole ? 'all' : 'tcp', ports: whole ? [] : ports.map(String),
@@ -147,6 +147,22 @@ function resourceFor(address, row, inventory) {
     return { resource: known || (same.length === 1 ? same[0] : null), several: !known && same.length > 1 };
 }
 
+const serverNames = (list) => sorted(list.map((r) => r.name || r.id).filter(Boolean));
+
+function namesByPort(list) {
+    return Object.fromEntries(sortPorts(list.map((r) => r.port)).map((port) => [port, serverNames(list.filter((r) => r.port === port)).join(', ')]));
+}
+
+function resourceNamer(inventory) {
+    const owners = new Map(inventory.map((r) => [String(r.name || '').toLowerCase(), r.id]));
+    return (name, address, owner = address) => {
+        const taken = owners.has(name.toLowerCase()) && owners.get(name.toLowerCase()) !== owner;
+        const free = taken ? `${name} (${address})` : name;
+        owners.set(free.toLowerCase(), owner);
+        return free;
+    };
+}
+
 function planNew(address, list, siteNetworks, networks, linkNetworks) {
     const sites = sorted(list.map((r) => r.site).filter(Boolean));
     if (!sites.length) return { problem: 'This is a new address and the source gave no site for it.' };
@@ -155,7 +171,7 @@ function planNew(address, list, siteNetworks, networks, linkNetworks) {
     if (!networkId) return { problem: `No network is set for the site "${sites[0]}".` };
     if (!networks.has(networkId)) return { problem: `The network set for the site "${sites[0]}" no longer exists.` };
     if (linkNetworks.has(networkId)) return { problem: 'The network set for this site is used by Remote Access launch links.' };
-    return { create: { networkId, name: `${list[0].name || list[0].id || 'Customer'} (${address})` } };
+    return { create: { networkId, name: '' } };
 }
 
 function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, siteNetworks, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
@@ -165,6 +181,8 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
     const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
     const others = policies.filter((p) => !ownIds.has(p.id) && !ignoredPolicy(p));
     const rowOf = new Map(rows.map((r) => [r.address, r]));
+    const createdIds = new Set(created.map((c) => c.resource_id));
+    const freeName = resourceNamer(inventory);
     const entries = [];
 
     for (const [address, list] of wanted) {
@@ -176,8 +194,9 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         const entry = {
             address, ports, open: [], close: [], state: 'unchanged', note: '', policyId: own ? own.id : '',
             resource: resource ? { id: resource.id, name: resource.name || address, type: resource.type, networkId: resource.networkId } : null,
-            networkName: place ? place.name : '', servers: list.map((r) => ({ id: r.id, name: r.name, port: r.port })),
+            networkName: place ? place.name : '', servers: list.map((r) => ({ id: r.id, name: r.name, port: r.port })), serverNames: namesByPort(list), rename: '',
         };
+        const names = serverNames(list);
         const misplaced = !!own && (!resource || refId((own.rules || [])[0]?.destinationResource) !== resource.id);
         const live = misplaced ? [] : openPorts(own);
         entries.push(entry);
@@ -192,8 +211,12 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
             const next = planNew(address, list, siteNetworks, networks, linkNetworks);
             const problem = next.problem || refusedAddresses.get(address);
             if (problem) { block(problem); continue; }
-            entry.create = next.create;
+            entry.create = { ...next.create, name: freeName(names.length === 1 ? names[0] : address, address) };
             entry.networkName = networks.get(next.create.networkId).name;
+        }
+        if (resource && createdIds.has(resource.id) && names.length === 1) {
+            const name = freeName(names[0], address, resource.id);
+            if (name !== resource.name) entry.rename = name;
         }
         if (resource && !own && alreadyOpen(others, resource, access)) { entry.state = 'alreadyOpen'; continue; }
         if (resource && ports.includes(WHOLE_ADDRESS) && !live.includes(WHOLE_ADDRESS)
@@ -241,8 +264,8 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
 }
 
 function planId(plan, access) {
-    const changes = plan.entries.filter((e) => e.writePolicy || e.removePolicy)
-        .map((e) => [e.address, e.ports, e.open, e.close, !!e.removePolicy, e.resource ? e.resource.id : '', e.create ? [e.create.networkId, e.create.name] : '']);
+    const changes = plan.entries.filter((e) => e.writePolicy || e.removePolicy || e.rename)
+        .map((e) => [e.address, e.ports, e.open, e.close, !!e.removePolicy, e.resource ? e.resource.id : '', e.create ? [e.create.networkId, e.create.name] : '', e.rename]);
     return crypto.createHash('sha256').update(JSON.stringify([changes, plan.removeResources.filter((r) => !r.gone).map((r) => r.id).sort(), access])).digest('hex');
 }
 

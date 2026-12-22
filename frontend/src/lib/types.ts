@@ -1731,18 +1731,19 @@ export interface PortSourceTest {
   issues?: PortSourceIssue[];
 }
 
-export type CustomerPort = number | 'all';
+export type PortValue = number | 'all';
 export interface PortPlanEntry {
   address: string;
-  ports: CustomerPort[];
-  open: CustomerPort[];
-  close: CustomerPort[];
+  ports: PortValue[];
+  open: PortValue[];
+  close: PortValue[];
   state: 'change' | 'unchanged' | 'alreadyOpen' | 'blocked';
   note: string;
   resource: { id: string; name: string } | null;
   networkName: string;
-  servers: { id: string; name: string; port: CustomerPort }[];
+  servers: { id: string; name: string; port: PortValue }[];
   create?: { networkId: string; name: string } | null;
+  rename?: string;
 }
 export interface PortPlan {
   kind: 'ports';

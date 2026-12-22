@@ -20,7 +20,8 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ### Changed
 - **Shared addresses are requested by port.** On an address that a Ports integration manages, an access
-  request asks for a specific port instead of the whole address or its whole network.
+  request asks for a specific port instead of the whole address or its whole network. Search finds the
+  port by the name of its server.
 
 ---
 

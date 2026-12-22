@@ -49,7 +49,7 @@ The endpoint answers a `GET` with JSON:
 {
   "status": "OK",
   "data": [
-    { "id": "vm-1", "name": "Customer Server", "site": "North", "address": "203.0.113.10", "port": 22201 },
+    { "id": "vm-1", "name": "Web Server", "site": "North", "address": "203.0.113.10", "port": 22201 },
     { "id": "vm-2", "name": "Dedicated Server", "site": "North", "address": "203.0.113.30", "port": "all" }
   ],
   "rejected": [
@@ -60,6 +60,7 @@ The endpoint answers a `GET` with JSON:
 
 - `address` is an IPv4 address. The source translates hostnames before it answers.
 - `port` is a number, or `"all"` for an address that belongs to one server. `"all"` opens every port and protocol; a number opens TCP.
+- `name` is shown to people, so put in it whatever they search by, such as an ID. The integration uses it as it is.
 - `site` decides the network of a new address.
 - `rejected` is optional. Its records are shown as **Needs Fixing**.
 
@@ -79,12 +80,13 @@ A new integration is off. **Save And Preview** shows what would open, and nothin
 ### What a sync does
 
 - **Port added or removed** - the policy of the address changes to match.
-- **New address** - a resource is created in the network of its site, without groups. It is deleted when its last port leaves the list, unless something else uses it.
+- **New address** - a resource is created in the network of its site, without groups. It is deleted when its last port leaves the list, unless something else uses it. It takes the name of its server. If several servers share the address, the address is the name. If another resource has the same name, the address is added to it.
+- **Name changed** - the request search shows the new name of each server next to its port. A resource that the integration created for one server is renamed too. Other resources keep their names.
 - **Already open** - an address that the same people can already reach on every port is left alone.
 - **Needs fixing** - a record that can't be opened safely is skipped and reported, and the status is **Warning**. Examples: no network for its site, a missing port on an address that also has records with ports or a manual policy, or an address that exists twice in NetBird.
 - **Source error or empty list** - nothing changes.
 
-Only policies that this integration created are changed or deleted. Manual policies on the same address stay as they are. Changes made in NetBird to a managed policy (`Customer Ports - <address>`) are overwritten.
+Only policies that this integration created are changed or deleted. Manual policies on the same address stay as they are. Changes made in NetBird to a managed policy (`Managed Ports - <address>`) are overwritten.
 
 Turning the integration off keeps the open ports and stops the syncs. **Deleting it closes every port it opened.** An import brings a Ports integration back turned off.
 

@@ -11324,14 +11324,14 @@ function decisionVia(actor) {
 
 // humanDuration now lives in lib/pure.js (imported at the top).
 
-async function customerPortState() {
+async function managedPortState() {
     const [policies, resources] = await Promise.all([
-        pool.query('SELECT policy_id, resource_id, network_id FROM port_policies WHERE tenant=$1', [tnt()]),
+        pool.query('SELECT policy_id, resource_id, network_id, server_names FROM port_policies WHERE tenant=$1', [tnt()]),
         pool.query('SELECT resource_id, network_id FROM port_resources WHERE tenant=$1', [tnt()]),
     ]);
     const all = [...policies.rows, ...resources.rows];
     return {
-        policyIds: new Set(policies.rows.map(r => r.policy_id).filter(Boolean)),
+        serverNames: new Map(policies.rows.filter(r => r.policy_id).map(r => [r.policy_id, r.server_names || {}])),
         resourceIds: new Set(all.map(r => r.resource_id).filter(Boolean)),
         networkIds: new Set(all.map(r => r.network_id).filter(Boolean)),
     };
@@ -11344,7 +11344,7 @@ function wholeSharedAddress(target, state) {
     return [access.tcp, access.udp].some(ports => ports && !ports.length);
 }
 async function refuseWholeSharedAddresses(targets) {
-    const state = await customerPortState();
+    const state = await managedPortState();
     const refused = targets.filter(t => wholeSharedAddress(t, state));
     if (!refused.length) return;
     const names = refused.map(t => `"${t.name || t.id}"`).join(', ');
@@ -11354,7 +11354,7 @@ async function refuseWholeSharedAddresses(targets) {
     e.status = 400; e.code = 'PORT_REQUIRED';
     throw e;
 }
-function requestPortEntries(usage, ownPolicyIds) {
+function requestPortEntries(usage, serverNames) {
     const resourceName = new Map((usage.resources || []).map(r => [r.id, r.name || r.address || r.id]));
     const polByResource = new Map();
     for (const p of usage.policies || []) {
@@ -11373,9 +11373,10 @@ function requestPortEntries(usage, ownPolicyIds) {
             const access = proto === 'tcp' ? { tcp: ports } : proto === 'udp' ? { udp: ports } : proto === 'icmp' ? { icmp: true } : null;
             if (!access) continue;
             if (!polByResource.has(rid)) polByResource.set(rid, []);
-            if (ownPolicyIds.has(p.id)) {
+            if (serverNames.has(p.id)) {
                 for (const port of ports) {
-                    polByResource.get(rid).push({ label: `TCP ${port} - ${resourceName.get(rid) || rid}`, portsLabel: `TCP ${port}`, access: { tcp: [port] } });
+                    const name = serverNames.get(p.id)[port] || resourceName.get(rid) || rid;
+                    polByResource.get(rid).push({ label: `${name} - TCP ${port}`, portsLabel: `TCP ${port}`, access: { tcp: [port] } });
                 }
                 continue;
             }
@@ -11406,9 +11407,9 @@ async function searchRequestTargets(q, { forRequest = false } = {}) {
         netName.set(n.id, n.name || n.id);
         for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(rid, n.id);
     }
-    const shared = await customerPortState();
+    const shared = await managedPortState();
     const offered = (t) => !forRequest || !wholeSharedAddress(t, shared);
-    const polByResource = requestPortEntries(usage, shared.policyIds);
+    const polByResource = requestPortEntries(usage, shared.serverNames);
     // The network launch links use, and its servers, can't be requested.
     const linkNets = await guardedLinkNetworks();
 
@@ -11476,7 +11477,7 @@ async function resolveRequestTargets(targets, ruleSpecs = []) {
     const netOfResource = new Map();
     for (const [nid, n] of networks) for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(String(rid), nid);
     const resources = new Map((usage.resources || []).filter(r => r && r.id).map(r => [String(r.id), r]));
-    const portEntries = requestPortEntries(usage, (await customerPortState()).policyIds);
+    const portEntries = requestPortEntries(usage, (await managedPortState()).serverNames);
     let profiles = null;
     const out = [];
     for (const t of targets) {

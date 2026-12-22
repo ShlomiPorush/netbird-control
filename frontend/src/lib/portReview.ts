@@ -1,15 +1,15 @@
-import type { CustomerPort, PortPlan } from './types';
+import type { PortValue, PortPlan } from './types';
 import type { BadgeVariant } from './automationView';
 
-export type PortAction = 'openPorts' | 'openAddress' | 'close' | 'remove' | 'fix' | 'update' | 'alreadyOpen' | 'unchanged';
+export type PortAction = 'openPorts' | 'openAddress' | 'close' | 'remove' | 'fix' | 'update' | 'rename' | 'alreadyOpen' | 'unchanged';
 
 export interface PortReviewRow {
   action: PortAction;
   title: string;
   address: string;
   place: string;
-  ports: CustomerPort[];
-  servers: { id: string; name: string; port: CustomerPort }[];
+  ports: PortValue[];
+  servers: { id: string; name: string; port: PortValue }[];
   count: number;
   note: string;
 }
@@ -21,29 +21,32 @@ export const PORT_ACTIONS: { key: PortAction; label: string; variant: BadgeVaria
   { key: 'remove', label: 'Delete Resource', variant: 'red' },
   { key: 'fix', label: 'Needs Fixing', variant: 'yellow' },
   { key: 'update', label: 'Update Policy', variant: 'blue' },
+  { key: 'rename', label: 'Rename Resource', variant: 'blue' },
   { key: 'alreadyOpen', label: 'Already Open', variant: 'gray' },
   { key: 'unchanged', label: 'No Change', variant: 'gray' },
 ];
 
-const CHANGES: PortAction[] = ['openPorts', 'openAddress', 'close', 'remove', 'update'];
+const CHANGES: PortAction[] = ['openPorts', 'openAddress', 'close', 'remove', 'update', 'rename'];
 
 export function portReviewRows(plan: PortPlan): PortReviewRow[] {
   const rows: PortReviewRow[] = plan.entries.flatMap((entry) => {
-    const row = (action: PortAction, ports: CustomerPort[], note = ''): PortReviewRow => ({
-      action, ports, note, count: action === 'update' ? 1 : ports.length,
+    const row = (action: PortAction, ports: PortValue[], note = ''): PortReviewRow => ({
+      action, ports, note, count: action === 'update' || action === 'rename' ? 1 : ports.length,
       title: entry.resource?.name || entry.create?.name || entry.address,
       address: entry.address,
       place: entry.create ? `New resource in ${entry.networkName}` : entry.networkName,
       servers: entry.servers.filter((s) => ports.includes(s.port)),
     });
-    if (entry.state === 'alreadyOpen') return [row('alreadyOpen', entry.ports)];
-    if (entry.state === 'unchanged') return [row('unchanged', entry.ports)];
+    const rename = entry.rename ? [row('rename', [], `New name: ${entry.rename}`)] : [];
+    if (entry.state === 'alreadyOpen') return [row('alreadyOpen', entry.ports), ...rename];
+    if (entry.state === 'unchanged') return rename.length ? rename : [row('unchanged', entry.ports)];
     const changes = [
+      ...rename,
       ...(entry.open.length ? [row(entry.open.includes('all') ? 'openAddress' : 'openPorts', entry.open)] : []),
       ...(entry.close.length ? [row('close', entry.close, entry.note)] : []),
     ];
-    if (!changes.length && entry.state === 'change') {
-      return [row('update', entry.ports, entry.ports.length ? 'The policy is set back to match the list and the Access Profile.' : 'The policy no longer exists in NetBird.')];
+    if (changes.length === rename.length && entry.state === 'change') {
+      return [...rename, row('update', entry.ports, entry.ports.length ? 'The policy is set back to match the list and the Access Profile.' : 'The policy no longer exists in NetBird.')];
     }
     return changes;
   });
@@ -76,7 +79,7 @@ export function filterPortRows(rows: PortReviewRow[], action: PortAction | null,
       .some((v) => String(v).toLowerCase().includes(query))));
 }
 
-export function portsText(ports: CustomerPort[]): string {
+export function portsText(ports: PortValue[]): string {
   const parts: string[] = [];
   const numbers = ports.filter((p): p is number => p !== 'all').sort((a, b) => a - b);
   for (let i = 0; i < numbers.length; i++) {
@@ -87,7 +90,7 @@ export function portsText(ports: CustomerPort[]): string {
   return parts.join(', ');
 }
 
-export function portCountText(ports: CustomerPort[]): string {
+export function portCountText(ports: PortValue[]): string {
   if (ports.includes('all')) return 'Every Port';
   if (!ports.length) return '';
   return `${ports.length} ${ports.length === 1 ? 'Port' : 'Ports'}`;

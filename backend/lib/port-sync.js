@@ -85,7 +85,7 @@ async function saveTarget(address, resource) {
 async function createResource(entry) {
     const { networkId, name } = entry.create;
     const out = await deps.createClientResource(networkId, {
-        name, address: entry.address, description: 'Created by NetBird Control from the customer list.', groups: [], policies: [],
+        name, address: entry.address, description: 'Created by an integration in NetBird Control.', groups: [], policies: [],
     });
     await pool.query(
         'INSERT INTO port_resources (tenant, resource_id, network_id, address) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING',
@@ -109,6 +109,12 @@ async function writePolicy(entry, access) {
     if (!id && (deps.nbUnclear(resp) || deps.nbWriteOk(resp))) throw new Error("NetBird didn't confirm the new policy. It is checked again on the next sync.");
     await pool.query(`UPDATE port_policies SET policy_id=$3, pending_ref='', pending_at=NULL WHERE tenant=$1 AND address=$2`, [tnt(), entry.address, id || '']);
     if (!id) throw new Error(`NetBird refused the new policy: ${resp.raw || resp.error || resp.status}`);
+}
+
+async function saveServerNames(entries) {
+    for (const e of entries.filter((x) => x.serverNames)) {
+        await pool.query('UPDATE port_policies SET server_names=$3 WHERE tenant=$1 AND address=$2 AND server_names IS DISTINCT FROM $3::jsonb', [tnt(), e.address, JSON.stringify(e.serverNames)]);
+    }
 }
 
 async function removePolicy(address, policyId) {
@@ -143,6 +149,11 @@ async function applyPlan(plan, access) {
             await attempt(entry.address, () => removePolicy(entry.address, entry.misplacedPolicyId));
         }
     }
+    for (const { address, resource, rename } of plan.entries.filter((e) => e.rename)) {
+        const done = await attempt(address, () => deps.renameResource(resource.networkId, resource.id, rename, ''));
+        if (done && !updated.includes(address)) updated.push(address);
+    }
+    await saveServerNames(plan.entries);
     for (const r of plan.removeResources) await attempt(r.address, () => removeCreatedResource(r));
     bustNbCaches('policies', 'gref', 'usage');
     return { opened, closed, updated, failures };
