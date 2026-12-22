@@ -44,7 +44,8 @@ export function statusSortKey(a: Automation): string {
 export function portRunSummary(r: AutomationRunResult): { text: string; tone: Tone } {
   if (!r.status) return { text: 'A sync is already running. Try again in a minute.', tone: 'warn' };
   if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
-  const counts = r.created || r.disabled ? `Opened ${r.created ?? 0}, closed ${r.disabled ?? 0}` : 'No changes';
+  const changed = r.created || r.disabled || r.updated;
+  const counts = changed ? `Opened ${r.created ?? 0}, closed ${r.disabled ?? 0}, updated ${r.updated ?? 0}` : 'No changes';
   return { text: r.error ? `${counts} - ${r.error}` : counts, tone: r.status === 'warning' ? 'warn' : 'ok' };
 }
 
@@ -52,6 +53,7 @@ export function portRunChips(r: AutomationRun): { label: string; variant: BadgeV
   const chips: { label: string; variant: BadgeVariant }[] = [];
   if (r.created) chips.push({ label: `${r.created} Opened`, variant: 'green' });
   if (r.disabled) chips.push({ label: `${r.disabled} Closed`, variant: 'red' });
+  if (r.updated) chips.push({ label: `${r.updated} Updated`, variant: 'blue' });
   if (r.skipped) chips.push({ label: `${r.skipped} Already Open`, variant: 'gray' });
   if (r.conflicts) chips.push({ label: `${r.conflicts} Need Fixing`, variant: 'yellow' });
   if (r.failed) chips.push({ label: `${r.failed} Failed`, variant: 'red' });

@@ -11,6 +11,8 @@ const REJECT_REASONS = {
     INVALID_ADDRESS: "The address or port isn't valid.",
 };
 
+const UNCONFIRMED = "NetBird didn't confirm the last change to this address. It is checked again on the next sync.";
+
 const refId = (x) => (x && typeof x === 'object' ? x.id : x) || '';
 const refIds = (list) => (Array.isArray(list) ? list : []).map(refId).filter(Boolean);
 const sorted = (list) => [...new Set(list)].sort();
@@ -22,6 +24,8 @@ const issue = (record, reason) => ({
     reason,
 });
 const validPort = (p) => p === WHOLE_ADDRESS || (Number.isInteger(p) && p >= 1 && p <= 65535);
+
+const sourceOrder = (r) => JSON.stringify([r.address, r.id, r.name, r.site, r.port]);
 
 function parseSource(body) {
     if (!body || body.status !== 'OK' || !Array.isArray(body.data)) throw new Error('The source did not return the expected format ({"status":"OK","data":[...]}).');
@@ -38,6 +42,7 @@ function parseSource(body) {
     for (const r of Array.isArray(body.rejected) ? body.rejected : []) {
         if (r && typeof r === 'object') issues.push(issue(r, REJECT_REASONS[r.reason] || String(r.reason || REJECT_REASONS.INVALID_ADDRESS)));
     }
+    records.sort((a, b) => sourceOrder(a).localeCompare(sourceOrder(b)));
     if (!records.length) throw new Error('The source returned no usable records, so nothing was changed.');
     return { records, issues };
 }
@@ -156,7 +161,6 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
     for (const [address, list] of wanted) {
         const row = rowOf.get(address) || null;
         const own = row ? byId.get(row.policy_id) || null : null;
-        const live = openPorts(own);
         const ports = sortPorts(list.map((r) => r.port));
         const { resource, several } = resourceFor(address, row, inventory);
         const place = resource && networks.get(resource.networkId);
@@ -166,12 +170,13 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
             networkName: place ? place.name : '', servers: list.map((r) => ({ id: r.id, name: r.name, port: r.port })),
         };
         const misplaced = !!own && (!resource || refId((own.rules || [])[0]?.destinationResource) !== resource.id);
+        const live = misplaced ? [] : openPorts(own);
         entries.push(entry);
         const block = (reason) => {
-            Object.assign(entry, { state: 'blocked', note: reason, removePolicy: misplaced, misplaced, close: misplaced ? live : [] });
+            Object.assign(entry, { state: 'blocked', note: reason, removePolicy: misplaced, misplaced, close: misplaced ? openPorts(own) : [] });
             for (const r of list) issues.push(issue(r, reason));
         };
-        if (row && row.unresolved) { block("NetBird didn't confirm the last change to this address. It is checked again on the next sync."); entry.removePolicy = false; entry.close = []; continue; }
+        if (row && row.unresolved) { block(UNCONFIRMED); entry.removePolicy = false; entry.close = []; continue; }
         if (several) { block('This address exists more than once in NetBird.'); continue; }
         if (resource && linkNetworks.has(resource.networkId)) { block('This address is in a network used by Remote Access launch links.'); continue; }
         if (!resource) {
@@ -197,10 +202,11 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         if (wanted.has(row.address)) continue;
         const own = byId.get(row.policy_id) || null;
         const resource = inventory.find((r) => r.id === row.resource_id) || null;
+        if (row.unresolved) issues.push({ id: '', name: resource ? resource.name || '' : '', value: row.address, reason: UNCONFIRMED });
         entries.push({
             address: row.address, ports: [], open: [], close: row.unresolved ? [] : openPorts(own), servers: [], policyId: own ? own.id : '',
             state: row.unresolved ? 'blocked' : 'change', removePolicy: !row.unresolved,
-            note: row.unresolved ? "NetBird didn't confirm the last change to this address. It is checked again on the next sync." : '',
+            note: row.unresolved ? UNCONFIRMED : '',
             resource: resource ? { id: resource.id, name: resource.name || row.address, networkId: resource.networkId } : null,
             networkName: resource && networks.has(resource.networkId) ? networks.get(resource.networkId).name : '',
         });
@@ -230,8 +236,8 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
 
 function planId(plan, access) {
     const changes = plan.entries.filter((e) => e.writePolicy || e.removePolicy)
-        .map((e) => [e.address, e.ports, e.open, e.close, !!e.removePolicy, e.resource ? e.resource.id : '', e.create ? e.create.networkId : '']);
-    return crypto.createHash('sha256').update(JSON.stringify([changes, plan.removeResources.filter((r) => !r.gone).map((r) => r.id), access])).digest('hex');
+        .map((e) => [e.address, e.ports, e.open, e.close, !!e.removePolicy, e.resource ? e.resource.id : '', e.create ? [e.create.networkId, e.create.name] : '']);
+    return crypto.createHash('sha256').update(JSON.stringify([changes, plan.removeResources.filter((r) => !r.gone).map((r) => r.id).sort(), access])).digest('hex');
 }
 
 module.exports = { WHOLE_ADDRESS, parseSource, planPorts, planId, profileAccess, settlePending, policyBody, policyUsesResource };

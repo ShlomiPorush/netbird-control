@@ -75,6 +75,13 @@ async function saveSettled(rows) {
     }
 }
 
+async function followResources(entries) {
+    for (const { address, resource } of entries.filter((e) => e.resource && e.state !== 'blocked')) {
+        await pool.query('UPDATE port_policies SET resource_id=$3, network_id=$4 WHERE tenant=$1 AND address=$2 AND (resource_id, network_id) IS DISTINCT FROM ($3, $4)',
+            [tnt(), address, resource.id, resource.networkId]);
+    }
+}
+
 async function createResource(entry) {
     const { networkId, name } = entry.create;
     const out = await deps.createClientResource(networkId, {
@@ -120,7 +127,7 @@ async function removeCreatedResource(r) {
 }
 
 async function applyPlan(plan, access) {
-    const opened = [], closed = [], failures = [];
+    const opened = [], closed = [], updated = [], failures = [];
     const attempt = async (address, fn) => {
         try { await fn(); return true; } catch (e) {
             failures.push(`${address}: ${e.message}`);
@@ -133,13 +140,14 @@ async function applyPlan(plan, access) {
         if (done) {
             opened.push(...endpointsOf(entry.address, entry.open));
             closed.push(...endpointsOf(entry.address, entry.close));
+            if (entry.policyId && entry.writePolicy && !entry.open.length && !entry.close.length) updated.push(entry.address);
         } else if (entry.writePolicy && entry.misplacedPolicyId) {
             await attempt(entry.address, () => removePolicy(entry.address, entry.misplacedPolicyId));
         }
     }
     for (const r of plan.removeResources) await attempt(r.address, () => removeCreatedResource(r));
     bustNbCaches('policies', 'gref', 'usage');
-    return { opened, closed, failures };
+    return { opened, closed, updated, failures };
 }
 
 function staleReview() {
@@ -151,12 +159,13 @@ async function runPortSync(row, sourceBody, { approvedPlanId = null } = {}) {
     if (approvedPlanId !== null && approvedPlanId !== id) throw staleReview();
     if (approvedPlanId === null && plan.overLimit) {
         return {
-            plan, opened: [], closed: [], failures: [],
+            plan, opened: [], closed: [], updated: [], failures: [],
             stopped: `This sync would close ${plan.closeUnits} of ${plan.openUnits} open ports, more than the ${row.max_close_percent}% limit, so nothing was changed. Review it to continue`,
         };
     }
     if (approvedPlanId !== null) await pool.query('UPDATE automations SET enabled=TRUE WHERE id=$1 AND tenant=$2', [row.id, tnt()]);
     await saveSettled(rows);
+    await followResources(plan.entries);
     return { plan, ...(await applyPlan(plan, access)), stopped: '' };
 }
 

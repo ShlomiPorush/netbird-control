@@ -72,7 +72,8 @@ test('the CSV has a line per server and never starts a cell with a formula', () 
 test('ports runs, sites and form errors', () => {
   assert.equal(portRunSummary({}).tone, 'warn');
   assert.deepEqual(portRunSummary({ status: 'ok' }), { text: 'No changes', tone: 'ok' });
-  assert.deepEqual(portRunSummary({ status: 'warning', created: 2, error: '3 record(s) need fixing' }), { text: 'Opened 2, closed 0 - 3 record(s) need fixing', tone: 'warn' });
+  assert.deepEqual(portRunSummary({ status: 'warning', created: 2, error: '3 record(s) need fixing' }), { text: 'Opened 2, closed 0, updated 0 - 3 record(s) need fixing', tone: 'warn' });
+  assert.match(portRunSummary({ status: 'ok', updated: 1 }).text, /updated 1$/);
   assert.equal(portRunSummary({ status: 'error', error: 'boom' }).tone, 'err');
   assert.deepEqual(portRunChips({ created: 1, disabled: 2, skipped: 3, conflicts: 4, failed: 0 } as AutomationRun).map((c) => c.label), ['1 Opened', '2 Closed', '3 Already Open', '4 Need Fixing']);
   assert.deepEqual(siteNames({ B: 'n1' }, { kind: 'ports', ok: true, sites: ['A', 'B'] }), ['A', 'B']);

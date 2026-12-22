@@ -2409,7 +2409,7 @@ app.post('/api/access-requests', async (req, res) => {
         res.json(await createAccessRequest(req.body || {}, viewer));
     } catch (e) {
         console.error('Error creating access request:', e.message);
-        res.status(400).json({ error: e.message || 'Failed to create request' });
+        res.status(400).json({ error: e.message || 'Failed to create request', code: e.code });
     }
 });
 
@@ -2456,7 +2456,7 @@ app.post('/api/access-requests/:id/approve', requireApprover, async (req, res) =
         res.json(await approveAccessRequest(parseInt(req.params.id, 10), { durationMinutes: b.durationMinutes, expiresAt: b.expiresAt, targets: b.targets, actor: await getViewer(req) }));
     } catch (e) {
         console.error('Error approving access request:', e.message);
-        res.status(400).json({ error: e.message || 'Failed to approve request' });
+        res.status(400).json({ error: e.message || 'Failed to approve request', code: e.code });
     }
 });
 app.post('/api/access-requests/:id/deny', requireApprover, async (req, res) => {

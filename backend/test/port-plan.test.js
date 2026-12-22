@@ -145,6 +145,29 @@ test('a policy whose create answer was lost is found by its reference', () => {
     assert.equal(settlePending([pending], [found, { ...found, id: 'copy' }], now)[0].unresolved, true);
 });
 
+test('an every-port policy does not move onto an address that has a manual policy', () => {
+    const edited = { ...shared, address: '203.0.113.77' };
+    const target = { ...shared, id: 'r-2', groups: [] };
+    const p = plan({
+        records: [rec('all')], inventory: [edited, target], rows: [row()],
+        policies: [own(['all']), manual({}, { destinationResource: { id: 'r-2' } })],
+    });
+    assert.deepEqual([p.entries[0].state, p.entries[0].writePolicy, p.entries[0].removePolicy], ['blocked', undefined, true]);
+});
+
+test('an unconfirmed policy of an address that left the list is reported', () => {
+    const p = plan({ records: [rec(80, { address: '203.0.113.99' })], rows: [row({ unresolved: true })], siteNetworks: { North: 'n-farm' } });
+    assert.deepEqual(p.issues.map((i) => i.value), ['203.0.113.10']);
+});
+
+test('the reviewed plan id ignores the order of the source and follows the name of a new resource', () => {
+    const source = (list) => parseSource({ status: 'OK', data: list }).records;
+    const id = (list) => planId(plan({ records: source(list), inventory: [] }), access);
+    const list = [rec(80), rec(81), rec(82, { address: '203.0.113.11' })];
+    assert.equal(id(list), id([...list].reverse()));
+    assert.notEqual(id([rec(80)]), id([rec(80, { name: 'Renamed' })]));
+});
+
 test('the reviewed plan id changes with any change it would make', () => {
     const id = (over, a = access) => planId(plan({ ...over, access: a }), a);
     assert.equal(id({}), id({}));

@@ -50,7 +50,7 @@ export function portReviewRows(plan: PortPlan): PortReviewRow[] {
   const plain = { ports: [], servers: [], count: 1, place: '' };
   rows.push(
     ...plan.removeResources.filter((r) => !r.gone).map((r): PortReviewRow => ({
-      ...plain, action: 'remove', title: r.name || r.address, address: r.address, note: 'This integration created it and nothing uses it anymore.',
+      ...plain, action: 'remove', title: r.name || r.address, address: r.address, note: 'This integration created it. It is deleted unless something else still uses it.',
     })),
     ...plan.issues.map((i): PortReviewRow => ({
       ...plain, action: 'fix', title: [i.name, i.id && `(${i.id})`].filter(Boolean).join(' ') || i.value, address: i.value, note: i.reason,

@@ -197,7 +197,11 @@ async function createAutomation(cfg) {
 
 async function updateAutomation(id, cfg) {
     const c = normalizeAutomationCfg(cfg);
-    if (isPorts(await getAutomationRow(id))) return updatePortsAutomation(id, c);
+    if (isPorts(await getAutomationRow(id))) {
+        const out = await tryLock('automation', [tnt(), String(id)], () => updatePortsAutomation(id, c));
+        if (out === LOCK_BUSY) throw syncBusy();
+        return;
+    }
     await refuseLinkNetworkTarget(c.networkId);
     await assertProfilesExist(c.profileIds);
     // Secret is write-only: overwrite only when a non-empty value is provided.
@@ -634,19 +638,20 @@ async function runPortsLocked(row, { trigger, actor, approvedPlanId }) {
         outcome = { status: 'error', note: e.message, errors: [] };
     }
     const counts = {
-        created: result ? result.opened.length : 0, disabled: result ? result.closed.length : 0,
+        created: result ? result.opened.length : 0, updated: result ? result.updated.length : 0, disabled: result ? result.closed.length : 0,
         skipped: result ? result.plan.summary.alreadyOpen : 0, conflicts: result ? result.plan.issues.length : 0, failed: result ? result.failures.length : 0,
     };
     await pool.query(
-        `INSERT INTO automation_runs (automation_id, finished_at, status, trigger, created, disabled, skipped, conflicts, failed, error, errors, tenant)
-         VALUES ($1, NOW(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [row.id, outcome.status, trigger, counts.created, counts.disabled, counts.skipped, counts.conflicts, counts.failed, outcome.note, JSON.stringify(outcome.errors), tnt()]);
+        `INSERT INTO automation_runs (automation_id, finished_at, status, trigger, created, disabled, skipped, conflicts, failed, error, errors, tenant, updated)
+         VALUES ($1, NOW(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [row.id, outcome.status, trigger, counts.created, counts.disabled, counts.skipped, counts.conflicts, counts.failed, outcome.note, JSON.stringify(outcome.errors), tnt(), counts.updated]);
     await pool.query('UPDATE automations SET last_run_at=NOW(), last_status=$2, last_error=$3 WHERE id=$1 AND tenant=$4', [row.id, outcome.status, outcome.note, tnt()]);
     recordAudit({
         actorId: (actor && (actor.user_id || actor.oid)) || '', actorEmail: (actor && actor.email) || 'system', actorName: (actor && actor.name) || 'Automation',
         action: 'automation.run', target: row.name,
         meta: {
             trigger, opened: result && result.opened.length ? result.opened.join(', ') : undefined, closed: result && result.closed.length ? result.closed.join(', ') : undefined,
+            updated: result && result.updated.length ? result.updated.join(', ') : undefined,
             failed: counts.failed, status: outcome.status, error: outcome.note || undefined,
         },
     }).catch(() => { });

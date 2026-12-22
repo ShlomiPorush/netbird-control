@@ -187,6 +187,69 @@ test('ports move back to the right address after its resource was edited', seam,
     assert.equal(target.address, IP);
 });
 
+test('the ledger follows a resource that was replaced in NetBird, so requests stay limited to ports', seam, async (t) => {
+    const { nb, source, db, approve, sync, policyOf } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    nb.state.resources = nb.state.resources.filter((r) => r.id !== 'r-shared');
+    nb.state.networks.push({ id: 'n-new', name: 'New', resources: ['r-moved'] });
+    nb.state.resources.push({ id: 'r-moved', name: 'Farm IP', address: IP, type: 'host', enabled: true, groups: [], network_id: 'n-new' });
+    policyOf(IP).rules[0].destinationResource.id = 'r-moved';
+    assert.equal((await sync()).status, 'ok');
+    const submit = db('createAccessRequest', { targets: [{ type: 'resource', id: 'r-moved', name: 'x' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', groups: [] });
+    await assert.rejects(submit, /specific port/);
+});
+
+test('settings cannot change while an approval is running', seam, async (t) => {
+    const { nb, source, db, id, cfg, approve } = await setup(t);
+    source.data = [rec(80)];
+    const held = nb.hold('POST', /^\/api\/policies$/, { when: 'before' });
+    const approving = approve();
+    await held.reached;
+    await assert.rejects(db('updateAutomation', id, { ...cfg, enabled: false }), /sync is running/);
+    held.release();
+    assert.equal((await approving).status, 'ok');
+    await db('updateAutomation', id, { ...cfg, enabled: false });
+    assert.equal((await db('listAutomations'))[0].enabled, false);
+});
+
+test('deleting the integration finishes after the answer to a resource delete was lost', seam, async (t) => {
+    const { nb, source, db, id, approve } = await setup(t);
+    source.data = [rec(80), rec(25, { address: '203.0.113.50' })];
+    await approve();
+    const held = nb.hold('DELETE', /^\/api\/networks\/.*\/resources\//, { when: 'after' });
+    const deleting = db('deleteAutomation', id);
+    await held.reached;
+    held.release('drop');
+    await assert.rejects(deleting, /kept/);
+    await db('deleteAutomation', id);
+    assert.equal((await db('listAutomations')).length, 0);
+});
+
+test('a created resource is kept while a request for it is being approved', seam, async (t) => {
+    const { nb, app, source, approve } = await setup(t);
+    source.data = [rec(80), rec(25, { address: '203.0.113.50' })];
+    await approve();
+    const made = nb.state.resources.find((r) => r.address === '203.0.113.50');
+    await app.call('sql', {
+        text: `INSERT INTO access_requests (requester_id, targets, status) VALUES ('u-alice', $1, 'approving')`,
+        params: [JSON.stringify([{ type: 'resource', id: made.id, name: 'x', access: { tcp: ['25'] } }])],
+    });
+    source.data = [rec(80)];
+    await approve();
+    assert.ok(nb.state.resources.some((r) => r.id === made.id));
+});
+
+test('a change of only the people is reported as an update', seam, async (t) => {
+    const { nb, source, approve, sync, policyOf } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    nb.state.policies.find((p) => p.id === 'pol-prof').source_posture_checks = ['pc-2'];
+    const out = await sync();
+    assert.deepEqual([out.created, out.disabled, out.updated], [0, 0, 1]);
+    assert.deepEqual(policyOf(IP).source_posture_checks, ['pc-2']);
+});
+
 test('one Ports integration per account, and an import brings it back turned off', seam, async (t) => {
     const { source, db, id, cfg, approve } = await setup(t);
     await assert.rejects(db('createAutomation', cfg), /already has a Ports integration/);

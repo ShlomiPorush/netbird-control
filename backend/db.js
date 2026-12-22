@@ -7094,7 +7094,7 @@ async function readLiveAccessTargets() {
     const [recurring, grants, requests] = await Promise.all([
         pool.query('SELECT user_id, user_label, targets FROM recurring_access WHERE tenant = $1', [t]),
         pool.query(`SELECT user_id, user_label, targets FROM temporary_access_grants WHERE tenant = $1 AND status IN ('creating', 'active')`, [t]),
-        t ? { rows: [] } : pool.query(`SELECT requester_id, requester_name, requester_email, targets, approved_targets FROM access_requests WHERE status = 'pending'`),
+        t ? { rows: [] } : pool.query(`SELECT requester_id, requester_name, requester_email, targets, approved_targets FROM access_requests WHERE status IN ('pending', 'approving')`),
     ]);
     const of = (kind, label, ...lists) => ({ kind, label, targets: lists.flatMap(targetsOf) });
     return [
@@ -9181,10 +9181,13 @@ async function resourceInUse(networkId, resourceId) {
     return (await pool.query('SELECT 1 FROM automation_resources WHERE tenant=$1 AND resource_id=$2', [tnt(), resourceId])).rows.length > 0;
 }
 async function deleteUnusedResource(networkId, resourceId) {
-    if (await resourceInUse(networkId, resourceId)) return false;
-    const resp = await withTargets(() => resourceReq('DELETE', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`));
-    if (!nbWriteOk(resp, true)) throw new Error(`NetBird didn't confirm that the resource was deleted: ${resp.raw || resp.error || resp.status}`);
-    return true;
+    return withTargets(async () => {
+        if (await resourceGoneConfirmed(networkId, resourceId)) return true;
+        if (await resourceInUse(networkId, resourceId)) return false;
+        const resp = await resourceReq('DELETE', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
+        if (!nbWriteOk(resp, true)) throw new Error(`NetBird didn't confirm that the resource was deleted: ${resp.raw || resp.error || resp.status}`);
+        return true;
+    });
 }
 // Delete a resource and best-effort clean up its auto-created policy + group. In the network launch
 // links use, only with `linkAdminDelete` (an admin, from the Networks pages), and only the resource:
@@ -11346,7 +11349,10 @@ async function refuseWholeSharedAddresses(targets) {
     const state = await customerPortState();
     const refused = targets.filter(t => wholeSharedAddress(t, state));
     if (!refused.length) return;
-    const e = new Error(`${refused.map(t => `"${t.name || t.id}"`).join(', ')}: several servers share this address, so request a specific port instead of all of it.`);
+    const names = refused.map(t => `"${t.name || t.id}"`).join(', ');
+    const e = new Error(refused.some(t => t.type === 'network')
+        ? `${names}: this network has addresses that several servers share. Remove it and search for the server, then request a specific port.`
+        : `${names}: several servers share this address, so request a specific port instead of all of it.`);
     e.status = 400; e.code = 'PORT_REQUIRED';
     throw e;
 }
