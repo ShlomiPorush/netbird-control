@@ -11,12 +11,13 @@
 // runtime even though they're assigned after this module is required.
 
 const { pool } = require('./core');
-const { tryLock, LOCK_BUSY } = require('./locks');
+const { tryLock, withLock, LOCK_BUSY } = require('./locks');
 const { httpJson } = require('./http');
 const { netbirdApiConfigured, currentTenantAccount, netbirdReq } = require('./netbird');
 const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent } = require('./blocklist');
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
+const { initPortSync, previewPortSync, runPortSync, closeAllPorts, describeSource } = require('./port-sync');
 
 // DB scope of the current context: '' = main account, else the active tenant. Every automations
 // table carries a `tenant` column; each query filters on tnt() so a tenant's automations, their
@@ -29,6 +30,7 @@ const tnt = () => currentTenantAccount() || '';
 let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
     ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
+    initPortSync(deps);
 }
 
 // Its imports would all be refused in the network Remote Access launch links use.
@@ -82,13 +84,33 @@ function dig(obj, path) {
     return String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 }
 
+const isPorts = (row) => !!row && row.kind === 'ports';
+const badConfig = (message) => Object.assign(new Error(message), { status: 400 });
+
+function normalizeSiteNetworks(raw) {
+    const entries = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.entries(raw) : [];
+    return Object.fromEntries(entries.map(([site, id]) => [site.trim(), String(id || '').trim()]).filter(([site, id]) => site && id));
+}
+
+async function assertPortsCfg(c) {
+    if (c.profileIds.length !== 1) throw badConfig('Choose the Access Profile whose people get the ports.');
+    const profile = (await listAccessProfiles()).find((p) => p.id === c.profileIds[0]);
+    if (!profile || !profile.shared) throw badConfig('Choose a shared Access Profile.');
+    for (const id of new Set(Object.values(c.siteNetworks))) await refuseLinkNetworkTarget(id);
+}
+
 function normalizeAutomationCfg(cfg) {
     const c = cfg || {};
+    const kind = c.kind === 'ports' ? 'ports' : 'addresses';
+    const closePercent = parseInt(c.maxClosePercent, 10);
     const authType = ['none', 'bearer', 'header'].includes(c.authType) ? c.authType : 'none';
     const removalMode = ['disable', 'none', 'delete'].includes(c.removalMode) ? c.removalMode : 'disable';
     let iv = parseInt(c.intervalMinutes, 10); if (!Number.isFinite(iv) || iv < 0) iv = 0;
     let mi = parseInt(c.minItems, 10); if (!Number.isFinite(mi) || mi < 0) mi = 0;
     return {
+        kind,
+        siteNetworks: normalizeSiteNetworks(c.siteNetworks),
+        maxClosePercent: closePercent >= 1 && closePercent <= 100 ? closePercent : 20,
         name: String(c.name || '').trim(),
         enabled: c.enabled !== false,
         endpointUrl: String(c.endpointUrl || '').trim(),
@@ -112,7 +134,7 @@ function normalizeAutomationCfg(cfg) {
 // DB row → client-safe shape (never exposes auth_secret).
 function automationToApi(row) {
     return {
-        id: row.id, name: row.name, enabled: row.enabled !== false,
+        id: row.id, kind: isPorts(row) ? 'ports' : 'addresses', name: row.name, enabled: row.enabled !== false,
         endpointUrl: row.endpoint_url || '', authType: row.auth_type || 'none', authHeader: row.auth_header || '',
         hasSecret: !!row.auth_secret,
         sourceFormat: row.source_format === 'text' ? 'text' : 'json',
@@ -122,6 +144,7 @@ function automationToApi(row) {
         networkId: row.network_id || '', profileIds: Array.isArray(row.profile_ids) ? row.profile_ids : [],
         intervalMinutes: row.interval_minutes == null ? 60 : row.interval_minutes, removalMode: row.removal_mode || 'disable',
         minItems: row.min_items || 0,
+        siteNetworks: row.site_networks || {}, maxClosePercent: row.max_close_percent ?? 20,
         lastRunAt: row.last_run_at, lastStatus: row.last_status || '', lastError: row.last_error || '',
     };
 }
@@ -136,8 +159,32 @@ async function listAutomations() {
     return r.rows.map(automationToApi);
 }
 
+async function createPortsAutomation(c) {
+    await assertPortsCfg(c);
+    return withLock('automation', [tnt(), 'ports-create'], async () => {
+        const existing = await pool.query(`SELECT name FROM automations WHERE tenant=$1 AND kind='ports'`, [tnt()]);
+        if (existing.rows.length) throw badConfig(`This account already has a Ports integration: "${existing.rows[0].name}".`);
+        const r = await pool.query(
+            `INSERT INTO automations (kind, name, enabled, endpoint_url, auth_type, auth_header, auth_secret, profile_ids, interval_minutes, site_networks, max_close_percent, tenant)
+             VALUES ('ports',$1,FALSE,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+            [c.name, c.endpointUrl, c.authType, c.authHeader, c.secret ? String(c.secret).trim() : '', JSON.stringify(c.profileIds), c.intervalMinutes, JSON.stringify(c.siteNetworks), c.maxClosePercent, tnt()]);
+        return { id: r.rows[0].id };
+    });
+}
+
+async function updatePortsAutomation(id, c) {
+    await assertPortsCfg(c);
+    await pool.query(
+        `UPDATE automations SET name=$3, enabled=(enabled AND $4), endpoint_url=$5, auth_type=$6, auth_header=$7, auth_secret=COALESCE($8, auth_secret),
+            profile_ids=$9, interval_minutes=$10, site_networks=$11, max_close_percent=$12
+         WHERE id=$1 AND tenant=$2`,
+        [id, tnt(), c.name, c.enabled, c.endpointUrl, c.authType, c.authHeader, String(c.secret || '').trim() || null,
+            JSON.stringify(c.profileIds), c.intervalMinutes, JSON.stringify(c.siteNetworks), c.maxClosePercent]);
+}
+
 async function createAutomation(cfg) {
     const c = normalizeAutomationCfg(cfg);
+    if (isPorts(c)) return createPortsAutomation(c);
     await refuseLinkNetworkTarget(c.networkId);
     await assertProfilesExist(c.profileIds);
     const r = await pool.query(
@@ -150,6 +197,7 @@ async function createAutomation(cfg) {
 
 async function updateAutomation(id, cfg) {
     const c = normalizeAutomationCfg(cfg);
+    if (isPorts(await getAutomationRow(id))) return updatePortsAutomation(id, c);
     await refuseLinkNetworkTarget(c.networkId);
     await assertProfilesExist(c.profileIds);
     // Secret is write-only: overwrite only when a non-empty value is provided.
@@ -168,6 +216,17 @@ async function updateAutomation(id, cfg) {
 }
 
 async function deleteAutomation(id) {
+    if (!isPorts(await getAutomationRow(id))) return deleteAutomationRows(id);
+    const out = await tryLock('automation', [tnt(), String(id)], async () => {
+        await closeAllPorts();
+        await deleteAutomationRows(id);
+    });
+    if (out === LOCK_BUSY) throw syncBusy();
+}
+
+const syncBusy = () => Object.assign(new Error('A sync is running. Try again in a minute.'), { status: 409 });
+
+async function deleteAutomationRows(id) {
     await pool.query('DELETE FROM automation_pending_creates WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
     await pool.query('DELETE FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
     await pool.query('DELETE FROM automation_runs WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
@@ -201,6 +260,19 @@ function automationAuthHeaders(row) {
 
 function parseTextLines(raw) {
     return String(raw || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+}
+
+async function fetchPortSource(row) {
+    if (!row.endpoint_url) throw new Error('no endpoint URL configured');
+    const resp = await httpJson('GET', row.endpoint_url, { headers: automationAuthHeaders(row) });
+    if (!resp || resp.status === 0) throw new Error((resp && resp.error) || 'request failed');
+    if (resp.status >= 300) throw new Error(`HTTP ${resp.status}${resp.status === 401 || resp.status === 403 ? ' - check the secret' : ''}`);
+    return resp.body;
+}
+
+async function testPortSource(row) {
+    try { return { ok: true, kind: 'ports', ...describeSource(await fetchPortSource(row)) }; }
+    catch (e) { return { ok: false, kind: 'ports', error: e.message }; }
 }
 
 async function fetchAutomationItems(row) {
@@ -262,6 +334,7 @@ async function testAutomation(cfg) {
         items_path: c.itemsPath, address_field: c.addressField, name_field: c.nameField,
         description_field: c.descriptionField, key_field: c.keyField,
     };
+    if (isPorts(c)) return testPortSource(row);
     if (!row.endpoint_url) return { ok: false, stage: 'request', error: 'no endpoint URL configured' };
     const resp = await httpJson('GET', row.endpoint_url, { headers: automationAuthHeaders(row) });
     if (!resp || resp.status === 0) return { ok: false, stage: 'request', error: (resp && resp.error) || 'request failed' };
@@ -384,6 +457,7 @@ async function forgetAutomation(id) {
 async function dryRunAutomation(id) {
     const row = await getAutomationRow(id);
     if (!row) throw new Error('automation not found');
+    if (isPorts(row)) return previewPortSync(row, await fetchPortSource(row));
     const networkId = row.network_id;
     if (!networkId) throw new Error('no target network configured');
     const res = await fetchAutomationItems(row);
@@ -526,7 +600,60 @@ async function settlePendingCreates(id, networkId, existingByAddr) {
     return adopted;
 }
 
-async function runAutomationLocked(id, { trigger = 'schedule', actor = null, recheckDue = false } = {}) {
+async function approveAutomation(id, { planId, actor }) {
+    if (!isPorts(await getAutomationRow(id))) throw badConfig('Only a Ports integration needs approval.');
+    if (!planId) throw badConfig('Review the changes first.');
+    const out = await runAutomation(id, { trigger: 'approval', actor, approvedPlanId: String(planId) });
+    if (out.skipped) throw syncBusy();
+    return out;
+}
+
+function portsOutcome(result) {
+    const { plan, failures, stopped } = result;
+    const problems = plan.issues.map((i) => `${[i.id, i.name, i.value].filter(Boolean).join(' ')}: ${i.reason}`);
+    const parts = [
+        stopped,
+        failures.length ? `${failures.length} address(es) failed: ${failures.slice(0, 3).join(' | ')}` : '',
+        problems.length ? `${problems.length} record(s) need fixing` : '',
+    ].filter(Boolean);
+    return { status: parts.length ? 'warning' : 'ok', note: parts.join('. '), errors: [...failures, ...problems] };
+}
+
+async function runPortsLocked(row, { trigger, actor, approvedPlanId }) {
+    if (!row.enabled && approvedPlanId === null) throw badConfig('Review and approve this integration before it can sync.');
+    await pool.query(`UPDATE automations SET last_status='running' WHERE id=$1 AND tenant=$2`, [row.id, tnt()]);
+    let result = null, outcome;
+    try {
+        result = await runPortSync(row, await fetchPortSource(row), { approvedPlanId });
+        outcome = portsOutcome(result);
+    } catch (e) {
+        if (approvedPlanId !== null) {
+            await pool.query('UPDATE automations SET last_status=$3 WHERE id=$1 AND tenant=$2', [row.id, tnt(), row.last_status || '']);
+            throw e;
+        }
+        outcome = { status: 'error', note: e.message, errors: [] };
+    }
+    const counts = {
+        created: result ? result.opened.length : 0, disabled: result ? result.closed.length : 0,
+        skipped: result ? result.plan.summary.alreadyOpen : 0, conflicts: result ? result.plan.issues.length : 0, failed: result ? result.failures.length : 0,
+    };
+    await pool.query(
+        `INSERT INTO automation_runs (automation_id, finished_at, status, trigger, created, disabled, skipped, conflicts, failed, error, errors, tenant)
+         VALUES ($1, NOW(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [row.id, outcome.status, trigger, counts.created, counts.disabled, counts.skipped, counts.conflicts, counts.failed, outcome.note, JSON.stringify(outcome.errors), tnt()]);
+    await pool.query('UPDATE automations SET last_run_at=NOW(), last_status=$2, last_error=$3 WHERE id=$1 AND tenant=$4', [row.id, outcome.status, outcome.note, tnt()]);
+    recordAudit({
+        actorId: (actor && (actor.user_id || actor.oid)) || '', actorEmail: (actor && actor.email) || 'system', actorName: (actor && actor.name) || 'Automation',
+        action: 'automation.run', target: row.name,
+        meta: {
+            trigger, opened: result && result.opened.length ? result.opened.join(', ') : undefined, closed: result && result.closed.length ? result.closed.join(', ') : undefined,
+            failed: counts.failed, status: outcome.status, error: outcome.note || undefined,
+        },
+    }).catch(() => { });
+    return { status: outcome.status, ...counts, error: outcome.note };
+}
+
+async function runAutomationLocked(id, { trigger = 'schedule', actor = null, recheckDue = false, approvedPlanId = null } = {}) {
     if (recheckDue) {
         const due = await pool.query(
             `SELECT 1 FROM automations WHERE id = $1 AND tenant = $2 AND enabled = TRUE AND interval_minutes > 0
@@ -535,6 +662,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
     }
     const row = await getAutomationRow(id);
     if (!row) return { error: 'not found' };
+    if (isPorts(row)) return runPortsLocked(row, { trigger, actor, approvedPlanId });
     await pool.query(`UPDATE automations SET last_status='running' WHERE id=$1 AND tenant=$2`, [id, tnt()]);
     const counts = { created: 0, updated: 0, adopted: 0, disabled: 0, skipped: 0, conflicts: 0, blocked: 0, failed: 0, profiled: 0 };
     const itemErrors = [];
@@ -752,5 +880,5 @@ module.exports = {
     initAutomations,
     listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,
     getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
-    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation,
+    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation, approveAutomation,
 };
