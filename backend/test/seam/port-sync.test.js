@@ -401,3 +401,24 @@ test('a port that could not be closed keeps the name of its server in the search
     assert.equal((await approving).failed, 1);
     assert.deepEqual((await db('searchRequestTargets', 'server 81', { forRequest: true })).results.map((r) => r.name), ['Server 81 - TCP 81']);
 });
+
+test('an address that is open on every port is requested like any other resource until it is shared', seam, async (t) => {
+    const { nb, source, db, approve } = await setup(t);
+    const alice = { user_id: 'u-alice', name: 'Alice', email: 'alice@example.com', groups: [] };
+    const submit = (target) => db('createAccessRequest', { targets: [target], reason: 'work', requestedMinutes: 60 }, alice);
+    const search = async (q) => (await db('searchRequestTargets', q, { forRequest: true })).results.map((r) => [r.type, r.name]);
+    nb.state.resources.push({ id: 'r-own', name: 'Own Host', address: '203.0.113.60', type: 'host', enabled: true, groups: [], network_id: 'n-farm' });
+    const own = (port) => rec(port, { id: '17', name: 'Mail (17)', address: '203.0.113.60' });
+    source.data = [own('all'), rec('all', { id: '18', name: 'Files (18)', address: '203.0.113.50' })];
+    await approve();
+    assert.deepEqual(await search('mail (17)'), [['resource', 'Own Host']]);
+    assert.deepEqual(await search('files (18)'), [['resource', 'Files (18)']]);
+    assert.deepEqual((await search('farm')).filter(([type]) => type === 'network'), [['network', 'Farm']]);
+    const whole = { type: 'resource', id: 'r-own', name: 'Own Host' };
+    const request = await submit(whole);
+    source.data = [own(25), rec('all', { id: '18', name: 'Files (18)', address: '203.0.113.50' })];
+    await approve();
+    await assert.rejects(db('approveAccessRequest', request.id, { actor: { name: 'Bob' } }), /specific port/);
+    await assert.rejects(submit(whole), /specific port/);
+    await assert.rejects(submit({ type: 'network', id: 'n-farm', name: 'Farm' }), /specific port/);
+});

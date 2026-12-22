@@ -19,7 +19,7 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   hand are never changed.
 
 ### Changed
-- **Shared addresses are requested by port.** On an address that a Ports integration manages, an access
+- **Shared addresses are requested by port.** On an address where a Ports integration opened specific ports, an access
   request asks for a specific port instead of the whole address or its whole network. Search finds the
   port by the name of its server.
 

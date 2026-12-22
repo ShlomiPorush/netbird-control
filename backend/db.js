@@ -37,7 +37,7 @@ const {
 // Pure, dependency-free helpers live in lib/pure.js (one-way dependency: db.js -> lib/pure.js,
 // never the reverse). Imported under their original names so all existing call sites are unchanged.
 const { splitPortTokens, mergeRulePorts, comboKey, combosForResource, ALL_COMBO, postureIds, postureChecksFor, stableStringify, humanDuration, normAccessSpec, mergeAccessSpecs, accessSpecCombos, mergeProxyTargets, peerNetworkAddresses, tgFirstLine, isPlausibleEmail, routingPeerName, nbListBody } = require('./lib/pure');
-const { policyUsesResource } = require('./lib/port-plan');
+const { policyUsesResource, WHOLE_ADDRESS } = require('./lib/port-plan');
 // Browser remote access (one-way: db.js -> lib/remote-access.js). Its standing policies and its
 // gateway and target groups are app-owned: exposure-mirroring code skips the policies, and resource
 // writes, grants and routers never add, remove or reuse the groups (helpers below).
@@ -11329,11 +11329,15 @@ async function managedPortState() {
         pool.query('SELECT policy_id, resource_id, network_id, server_names FROM port_policies WHERE tenant=$1', [tnt()]),
         pool.query('SELECT resource_id, network_id FROM port_resources WHERE tenant=$1', [tnt()]),
     ]);
-    const all = [...policies.rows, ...resources.rows];
+    const names = (r) => r.server_names || {};
+    const isDedicated = (r) => WHOLE_ADDRESS in names(r);
+    const dedicated = new Map(policies.rows.filter(isDedicated).map(r => [r.resource_id, names(r)[WHOLE_ADDRESS]]));
+    const shared = [...policies.rows.filter(r => !isDedicated(r)), ...resources.rows.filter(r => !dedicated.has(r.resource_id))];
     return {
-        serverNames: new Map(policies.rows.filter(r => r.policy_id).map(r => [r.policy_id, r.server_names || {}])),
-        resourceIds: new Set(all.map(r => r.resource_id).filter(Boolean)),
-        networkIds: new Set(all.map(r => r.network_id).filter(Boolean)),
+        dedicated,
+        serverNames: new Map(policies.rows.filter(r => r.policy_id).map(r => [r.policy_id, names(r)])),
+        resourceIds: new Set(shared.map(r => r.resource_id).filter(Boolean)),
+        networkIds: new Set(shared.map(r => r.network_id).filter(Boolean)),
     };
 }
 function wholeSharedAddress(target, state) {
@@ -11418,9 +11422,10 @@ async function searchRequestTargets(q, { forRequest = false } = {}) {
         if (hits >= CAP) break;
         const nid = netOfResource.get(r.id) || '';
         if (linkNets.has(nid)) continue;
-        const resourceMatch = has(r.name) || has(r.address) || has(r.description);
+        const serverName = shared.dedicated.get(r.id) || '';
+        const resourceMatch = has(r.name) || has(r.address) || has(r.description) || has(serverName);
         if (resourceMatch && offered({ type: 'resource', id: r.id })) {
-            results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
+            results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [serverName !== r.name && serverName, r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
             hits++;
         }
         for (const s of (polByResource.get(r.id) || [])) {
