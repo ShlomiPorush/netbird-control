@@ -171,7 +171,7 @@ function planNew(address, list, siteNetworks, networks, linkNetworks) {
     if (!networkId) return { problem: `No network is set for the site "${sites[0]}".` };
     if (!networks.has(networkId)) return { problem: `The network set for the site "${sites[0]}" no longer exists.` };
     if (linkNetworks.has(networkId)) return { problem: 'The network set for this site is used by Remote Access launch links.' };
-    return { create: { networkId, name: '' } };
+    return { create: { networkId, } };
 }
 
 function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, siteNetworks, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
@@ -265,7 +265,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
 
 function planId(plan, access) {
     const changes = plan.entries.filter((e) => e.writePolicy || e.removePolicy || e.rename)
-        .map((e) => [e.address, e.ports, e.open, e.close, !!e.removePolicy, e.resource ? e.resource.id : '', e.create ? [e.create.networkId, e.create.name] : '', e.rename]);
+        .map((e) => [e.address, e.ports, e.open, e.close, !!e.writePolicy, !!e.removePolicy, e.resource ? e.resource.id : '', e.create ? [e.create.networkId, e.create.name] : '', e.rename]);
     return crypto.createHash('sha256').update(JSON.stringify([changes, plan.removeResources.filter((r) => !r.gone).map((r) => r.id).sort(), access])).digest('hex');
 }
 

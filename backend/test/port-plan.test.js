@@ -185,6 +185,8 @@ test('the reviewed plan id changes with any change it would make', () => {
     const id = (over, a = access) => planId(plan({ ...over, access: a }), a);
     assert.equal(id({}), id({}));
     assert.notEqual(id({}), id({ records: [rec(81)] }));
+    const named = { rows: [row()], created: [{ resource_id: 'r-1', network_id: 'n-farm', address: '203.0.113.10' }] };
+    assert.notEqual(id({ ...named, policies: [own([80])] }), id({ ...named, policies: [own([80], { enabled: false })] }));
     assert.notEqual(id({}), id({}, { ...access, sources: ['g-x'] }));
     assert.notEqual(id({}), id({}, { ...access, enabled: false }));
 });

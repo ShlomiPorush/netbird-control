@@ -10631,7 +10631,8 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
     const networkResources = new Map();
     for (const t of targets.filter(x => x.type === 'network')) {
         const rs = await netbirdGet('/api/networks/' + encodeURIComponent(t.id) + '/resources');
-        networkResources.set(t.id, (Array.isArray(rs) ? rs : []).filter(r => r && r.id));
+        if (!Array.isArray(rs)) throw new Error('could not read the resources of network ' + t.id);
+        networkResources.set(t.id, rs.filter(r => r && r.id));
     }
     if (refuseSharedAddresses) {
         const included = [...networkResources.values()].flat().map(r => ({ type: 'resource', id: r.id, name: r.name || r.address }));
@@ -10699,12 +10700,11 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
                 await setUserGroupMembership(userId, sourceGroupId, true);
                 assignedGroups.push(sourceGroupId);
 
-                const netResources = new Map();
                 for (const rr of resourceRefs) {
-                    if (netResources.has(rr.networkId)) continue;
+                    if (networkResources.has(rr.networkId)) continue;
                     const rs = await netbirdGet('/api/networks/' + encodeURIComponent(rr.networkId) + '/resources');
                     if (!Array.isArray(rs)) throw new Error('could not read the resources of network ' + rr.networkId);
-                    netResources.set(rr.networkId, rs);
+                    networkResources.set(rr.networkId, rs);
                 }
                 const rawPolicies = await netbirdGet('/api/policies');
                 if (resourceRefs.length && !Array.isArray(rawPolicies)) throw new Error('could not read the existing policies');
@@ -10712,7 +10712,7 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
                     .filter(p => p && p.enabled !== false && !/^Temporary access #\d+/.test(p.name || '')
                         && !isRemoteAccessManagedPolicy(p));
                 const combosFor = (rr) => {
-                    const res = (netResources.get(rr.networkId) || []).find(x => x && x.id === rr.resourceId);
+                    const res = (networkResources.get(rr.networkId) || []).find(x => x && x.id === rr.resourceId);
                     if (!res) throw new Error('resource ' + rr.resourceId + ' was not found in network ' + rr.networkId);
                     const rgroups = (Array.isArray(res.groups) ? res.groups : []).map(g => (g && g.id) || g);
                     const existing = combosForResource(polArr, rr.resourceId, rgroups);
@@ -11365,7 +11365,7 @@ function requestPortEntries(usage, serverNames) {
             const rid = (dr && (dr.id || dr)) || '';
             if (!rid) continue;
             const proto = String(rule.protocol || 'all').toLowerCase();
-            if (proto === 'all') continue; // full exposure - the plain resource entry covers it
+            if (proto === 'all') continue;
             const ports = [
                 ...(Array.isArray(rule.ports) ? rule.ports.map(String) : []),
                 ...(Array.isArray(rule.port_ranges) ? rule.port_ranges.map(x => x && `${x.start}-${x.end}`).filter(Boolean) : []),
@@ -11423,8 +11423,6 @@ async function searchRequestTargets(q, { forRequest = false } = {}) {
             results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
             hits++;
         }
-        // Sub-entries ride on a resource match, and ALSO surface on a policy-name match
-        // (searching "veeam" finds the Veeam port policy even if the resource is named "Host X").
         for (const s of (polByResource.get(r.id) || [])) {
             if (hits >= CAP) break;
             if (!resourceMatch && !has(s.label) && !has(s.portsLabel)) continue;

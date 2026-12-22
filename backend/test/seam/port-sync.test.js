@@ -388,3 +388,16 @@ test('a name changed in the source reaches the request search and a created reso
     assert.deepEqual(await search('web (17)'), []);
     assert.equal((await sync()).updated, 0);
 });
+
+test('a port that could not be closed keeps the name of its server in the search', seam, async (t) => {
+    const { nb, source, db, approve } = await setup(t);
+    source.data = [rec(80), rec(81)];
+    await approve();
+    source.data = [rec(80)];
+    const put = nb.hold('PUT', /^\/api\/policies\//);
+    const approving = approve();
+    await put.reached;
+    put.release('drop');
+    assert.equal((await approving).failed, 1);
+    assert.deepEqual((await db('searchRequestTargets', 'server 81', { forRequest: true })).results.map((r) => r.name), ['Server 81 - TCP 81']);
+});

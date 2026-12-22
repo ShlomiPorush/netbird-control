@@ -112,7 +112,7 @@ async function writePolicy(entry, access) {
 }
 
 async function saveServerNames(entries) {
-    for (const e of entries.filter((x) => x.serverNames)) {
+    for (const e of entries.filter((x) => x.serverNames && x.state !== 'blocked')) {
         await pool.query('UPDATE port_policies SET server_names=$3 WHERE tenant=$1 AND address=$2 AND server_names IS DISTINCT FROM $3::jsonb', [tnt(), e.address, JSON.stringify(e.serverNames)]);
     }
 }
@@ -131,7 +131,7 @@ async function removeCreatedResource(r) {
 }
 
 async function applyPlan(plan, access) {
-    const opened = [], closed = [], updated = [], failures = [];
+    const opened = [], closed = [], updated = [], failures = [], unwritten = new Set();
     const attempt = async (address, fn) => {
         try { await fn(); return true; } catch (e) {
             failures.push(`${address}: ${e.message}`);
@@ -145,15 +145,16 @@ async function applyPlan(plan, access) {
             opened.push(...endpointsOf(entry.address, entry.open));
             closed.push(...endpointsOf(entry.address, entry.close));
             if (entry.policyId && entry.writePolicy && !entry.open.length && !entry.close.length) updated.push(entry.address);
-        } else if (entry.writePolicy && entry.misplacedPolicyId) {
-            await attempt(entry.address, () => removePolicy(entry.address, entry.misplacedPolicyId));
+            continue;
         }
+        unwritten.add(entry);
+        if (entry.misplacedPolicyId) await attempt(entry.address, () => removePolicy(entry.address, entry.misplacedPolicyId));
     }
     for (const { address, resource, rename } of plan.entries.filter((e) => e.rename)) {
-        const done = await attempt(address, () => deps.renameResource(resource.networkId, resource.id, rename, ''));
+        const done = await attempt(address, () => deps.renameResource(resource.networkId, resource.id, rename));
         if (done && !updated.includes(address)) updated.push(address);
     }
-    await saveServerNames(plan.entries);
+    await saveServerNames(plan.entries.filter((e) => !unwritten.has(e)));
     for (const r of plan.removeResources) await attempt(r.address, () => removeCreatedResource(r));
     bustNbCaches('policies', 'gref', 'usage');
     return { opened, closed, updated, failures };
