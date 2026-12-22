@@ -10633,7 +10633,10 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
         const rs = await netbirdGet('/api/networks/' + encodeURIComponent(t.id) + '/resources');
         networkResources.set(t.id, (Array.isArray(rs) ? rs : []).filter(r => r && r.id));
     }
-    if (refuseSharedAddresses) await refuseWholeSharedAddresses(targets);
+    if (refuseSharedAddresses) {
+        const included = [...networkResources.values()].flat().map(r => ({ type: 'resource', id: r.id, name: r.name || r.address }));
+        await refuseWholeSharedAddresses([...targets, ...included]);
+    }
 
     const peers = await getUserPeers(userId);
     const label = String(cfg.userLabel || (peers[0] && (peers[0].owner_name || peers[0].owner_email)) || userId);

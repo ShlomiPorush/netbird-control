@@ -358,3 +358,14 @@ test('approving a network request is refused when a sync adds a shared address t
     const [stored] = await app.call('sql', { text: 'SELECT status FROM access_requests' });
     assert.equal(stored.status, 'pending');
 });
+
+test('approving a network request is refused when a shared address moved into it since the last sync', seam, async (t) => {
+    const { nb, source, db, app, approve } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    nb.state.networks.push({ id: 'n-new', name: 'New', resources: ['r-shared'] });
+    nb.state.resources.find((r) => r.id === 'r-shared').network_id = 'n-new';
+    const request = await db('createAccessRequest', { targets: [{ type: 'network', id: 'n-new', name: 'New' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', email: 'alice@example.com', groups: [] });
+    await assert.rejects(db('approveAccessRequest', request.id, { actor: { name: 'Bob' } }), /specific port/);
+    assert.deepEqual(await app.call('sql', { text: 'SELECT id FROM temporary_access_grants' }), []);
+});
