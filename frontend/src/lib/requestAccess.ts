@@ -1,4 +1,4 @@
-import type { AccessRequest, AccessRequestStatus, CreateAccessRequestResult, GrantTarget, Peer, RequestTargetResult } from '@/lib/types';
+import type { AccessRequest, AccessRequestStatus, CreateAccessRequestResult, GrantTarget, Peer } from '@/lib/types';
 import { droppedTargets } from './accessManagement.ts';
 import { durationPayload, type DurationState } from './duration.ts';
 
@@ -29,12 +29,6 @@ export function presetTargetFromParams(params: URLSearchParams): GrantTarget | n
     resourceType: params.get('resourceType') || undefined,
     access,
   };
-}
-
-export function needsSpecificPort(preset: GrantTarget | null, offered: RequestTargetResult[]): boolean {
-  if (!preset || preset.type !== 'resource' || preset.access) return false;
-  const entries = offered.filter((t) => t.type === 'resource' && t.id === preset.id);
-  return entries.length > 0 && entries.every((t) => t.access);
 }
 
 export function proposedMinutes(d: DurationState, now: number = Date.now()): number {

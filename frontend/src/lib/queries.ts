@@ -723,10 +723,10 @@ export function useResourceConflicts(enabled = true) {
 }
 
 // Any logged-in user.
-export function useRequestTargetSearch(q: string, enabled: boolean, forRequest = false) {
+export function useRequestTargetSearch(q: string, enabled: boolean) {
   return useQuery({
-    queryKey: ['request-targets', q, forRequest],
-    queryFn: () => api.get<{ results: RequestTargetResult[] }>('/api/request-targets', forRequest ? { q, for: 'request' } : { q }),
+    queryKey: ['request-targets', q],
+    queryFn: () => api.get<{ results: RequestTargetResult[] }>('/api/request-targets', { q }),
     enabled: enabled && q.trim().length >= 2,
     placeholderData: (prev) => prev,
   });

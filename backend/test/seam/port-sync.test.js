@@ -187,20 +187,6 @@ test('ports move back to the right address after its resource was edited', seam,
     assert.equal(target.address, IP);
 });
 
-test('the ledger follows a resource that was replaced in NetBird, so requests stay limited to ports', seam, async (t) => {
-    const { nb, source, db, approve, sync, policyOf } = await setup(t);
-    source.data = [rec(80), rec(81)];
-    await approve();
-    source.data = [rec(80)];
-    nb.state.resources = nb.state.resources.filter((r) => r.id !== 'r-shared');
-    nb.state.networks.push({ id: 'n-new', name: 'New', resources: ['r-moved'] });
-    nb.state.resources.push({ id: 'r-moved', name: 'Farm IP', address: IP, type: 'host', enabled: true, groups: [], network_id: 'n-new' });
-    policyOf(IP).rules[0].destinationResource.id = 'r-moved';
-    assert.match((await sync()).error, /more than the 20% limit/);
-    const submit = db('createAccessRequest', { targets: [{ type: 'resource', id: 'r-moved', name: 'x' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', groups: [] });
-    await assert.rejects(submit, /specific port/);
-});
-
 test('settings cannot change while an approval is running', seam, async (t) => {
     const { nb, source, db, id, cfg, approve } = await setup(t);
     source.data = [rec(80)];
@@ -251,18 +237,6 @@ test('a change of only the people is reported as an update', seam, async (t) => 
     assert.deepEqual(policyOf(IP).source_posture_checks, ['pc-2']);
 });
 
-test('a new address that NetBird refuses leaves its network open to requests', seam, async (t) => {
-    const { nb, source, db, approve } = await setup(t);
-    nb.state.resources = [];
-    const refuse = nb.hold('POST', /\/resources$/, { when: 'before' });
-    source.data = [rec(80)];
-    const approving = approve();
-    await refuse.reached;
-    refuse.release('drop');
-    assert.equal((await approving).failed, 1);
-    await db('createAccessRequest', { targets: [{ type: 'network', id: 'n-farm', name: 'Farm' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', groups: [] });
-});
-
 test('a close limit outside 1 to 100 is refused', seam, async (t) => {
     const { db, id, cfg } = await setup(t);
     for (const maxClosePercent of [0, 101, null, 'x']) await assert.rejects(db('updateAutomation', id, { ...cfg, maxClosePercent }), /close limit/);
@@ -278,61 +252,33 @@ test('one Ports integration per account, and an import brings it back turned off
     assert.deepEqual([back.id, back.kind, back.enabled], [id, 'ports', false]);
 });
 
-test('an access request on a shared address needs one open port, at submission and at approval', seam, async (t) => {
-    const { source, db, app, approve } = await setup(t);
+test('a shared address and its network are requested as before, and each port is offered by its server name', seam, async (t) => {
+    const { nb, source, db, app, approve } = await setup(t);
+    nb.state.users.push({ id: 'u-alice', name: 'Alice', email: 'alice@example.com', role: 'user', auto_groups: [] });
     const alice = { user_id: 'u-alice', name: 'Alice', email: 'alice@example.com', groups: [] };
     const submit = (target) => db('createAccessRequest', { targets: [target], reason: 'work', requestedMinutes: 60 }, alice);
-    const whole = { type: 'resource', id: 'r-shared', name: 'Farm IP' };
-    const early = await submit(whole);
     source.data = [rec(80), rec(81)];
     await approve();
-    await assert.rejects(db('approveAccessRequest', early.id, { actor: { name: 'Bob' } }), /specific port/);
-    await assert.rejects(submit(whole), /specific port/);
-    await assert.rejects(submit({ type: 'network', id: 'n-farm', name: 'Farm' }), /specific port/);
-    const offered = (await db('searchRequestTargets', 'farm', { forRequest: true })).results;
-    assert.deepEqual(offered.map((r) => r.name).sort(), ['Company Host', 'Server 80 - TCP 80', 'Server 81 - TCP 81']);
-    assert.ok((await db('searchRequestTargets', 'farm')).results.some((r) => r.type === 'network'));
+    const whole = { type: 'resource', id: 'r-shared', name: 'Farm IP' };
+    const network = { type: 'network', id: 'n-farm', name: 'Farm' };
+    for (const target of [whole, network]) {
+        const { id } = await submit(target);
+        const [stored] = await app.call('sql', { text: `SELECT status, targets FROM access_requests WHERE id=${Number(id)}` });
+        assert.deepEqual([stored.status, stored.targets[0].id, stored.targets[0].access], ['pending', target.id, undefined]);
+        await db('approveAccessRequest', id, { actor: { name: 'Bob' } });
+        const [approved] = await app.call('sql', { text: `SELECT status FROM access_requests WHERE id=${Number(id)}` });
+        assert.equal(approved.status, 'approved');
+        const granted = nb.state.policies.filter((p) => /^Temporary access #/.test(p.name)).pop();
+        assert.ok(granted, target.name);
+    }
+    const offered = (await db('searchRequestTargets', 'farm')).results.map((r) => r.name);
+    for (const name of ['Farm IP', 'Farm', 'Server 80 - TCP 80', 'Server 81 - TCP 81']) assert.ok(offered.includes(name), name);
     const port = await submit({ type: 'resource', id: 'r-shared', name: 'x', access: { tcp: ['81'] } });
     const [stored] = await app.call('sql', { text: `SELECT targets FROM access_requests WHERE id=${Number(port.id)}` });
     assert.equal(stored.targets[0].name, 'Server 81 - TCP 81');
     source.data = [rec(80)];
     await approve();
     await assert.rejects(db('approveAccessRequest', port.id, { actor: { name: 'Bob' } }), /no longer offered/);
-});
-
-function moveSharedPolicy(nb, policyOf) {
-    nb.state.networks.push({ id: 'n-new', name: 'New', resources: ['r-moved'] });
-    nb.state.resources.push({ id: 'r-moved', name: 'Other', address: '203.0.113.99', type: 'host', enabled: true, groups: [], network_id: 'n-new' });
-    policyOf(IP).rules[0].destinationResource.id = 'r-moved';
-}
-const ledgerTarget = async (app) => (await app.call('sql', { text: `SELECT resource_id, network_id FROM port_policies WHERE address='${IP}'` })).map((r) => [r.resource_id, r.network_id]);
-
-test('the ledger follows a moved policy when its address left the source and the sync stopped', seam, async (t) => {
-    const { nb, app, source, approve, sync, policyOf } = await setup(t);
-    source.data = [rec(80)];
-    await approve();
-    moveSharedPolicy(nb, policyOf);
-    source.data = [rec(80, { address: '203.0.113.60' })];
-    assert.match((await sync()).error, /more than the 20% limit/);
-    assert.deepEqual(await ledgerTarget(app), [['r-moved', 'n-new']]);
-});
-
-test('the ledger stays on the live target when moving a policy back and closing it both fail', seam, async (t) => {
-    const { nb, app, source, approve, sync, policyOf } = await setup(t);
-    source.data = [rec(80)];
-    await approve();
-    moveSharedPolicy(nb, policyOf);
-    const put = nb.hold('PUT', /^\/api\/policies\//);
-    const del = nb.hold('DELETE', /^\/api\/policies\//);
-    const syncing = sync();
-    await put.reached;
-    put.release('drop');
-    await del.reached;
-    del.release('drop');
-    assert.equal((await syncing).status, 'warning');
-    assert.deepEqual(await ledgerTarget(app), [['r-moved', 'n-new']]);
-    await sync();
-    assert.deepEqual(await ledgerTarget(app), [['r-shared', 'n-farm']]);
 });
 
 test('every failed delete says that the integration was turned off', seam, async (t) => {
@@ -342,32 +288,6 @@ test('every failed delete says that the integration was turned off', seam, async
     nb.state.fixed['GET /api/policies'] = { status: 500, body: { message: 'down' } };
     await assert.rejects(db('deleteAutomation', id), /turned off but not deleted/);
     assert.deepEqual((await db('listAutomations')).map((a) => a.enabled), [false]);
-});
-
-test('approving a network request is refused when a sync adds a shared address to it meanwhile', seam, async (t) => {
-    const { nb, source, db, app, approve } = await setup(t);
-    source.data = [rec(80)];
-    const request = await db('createAccessRequest', { targets: [{ type: 'network', id: 'n-farm', name: 'Farm' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', email: 'alice@example.com', groups: [] });
-    const reading = nb.hold('GET', /^\/api\/networks\/n-farm\/resources$/);
-    const approving = db('approveAccessRequest', request.id, { actor: { name: 'Bob' } });
-    await reading.reached;
-    await approve();
-    reading.release();
-    await assert.rejects(approving, /specific port/);
-    assert.deepEqual(await app.call('sql', { text: 'SELECT id FROM temporary_access_grants' }), []);
-    const [stored] = await app.call('sql', { text: 'SELECT status FROM access_requests' });
-    assert.equal(stored.status, 'pending');
-});
-
-test('approving a network request is refused when a shared address moved into it since the last sync', seam, async (t) => {
-    const { nb, source, db, app, approve } = await setup(t);
-    source.data = [rec(80)];
-    await approve();
-    nb.state.networks.push({ id: 'n-new', name: 'New', resources: ['r-shared'] });
-    nb.state.resources.find((r) => r.id === 'r-shared').network_id = 'n-new';
-    const request = await db('createAccessRequest', { targets: [{ type: 'network', id: 'n-new', name: 'New' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', email: 'alice@example.com', groups: [] });
-    await assert.rejects(db('approveAccessRequest', request.id, { actor: { name: 'Bob' } }), /specific port/);
-    assert.deepEqual(await app.call('sql', { text: 'SELECT id FROM temporary_access_grants' }), []);
 });
 
 test('a name changed in the source reaches the request search and a created resource, not one that was there before', seam, async (t) => {
@@ -382,9 +302,9 @@ test('a name changed in the source reaches the request search and a created reso
     const renamed = nb.state.resources.find((r) => r.id === made.id);
     assert.deepEqual([renamed.name, renamed.description, renamed.address], ['Post (18)', 'Kept', '203.0.113.50']);
     assert.equal(nb.state.resources.find((r) => r.id === 'r-shared').name, 'Farm IP');
-    const search = async (q) => (await db('searchRequestTargets', q, { forRequest: true })).results.map((r) => r.name);
+    const search = async (q) => (await db('searchRequestTargets', q)).results.map((r) => r.name);
     assert.deepEqual(await search('portal'), ['Portal (17) - TCP 80']);
-    assert.deepEqual(await search('(18)'), ['Post (18) - TCP 25']);
+    assert.deepEqual(await search('(18)'), ['Post (18)', 'Post (18) - TCP 25']);
     assert.deepEqual(await search('web (17)'), []);
     assert.equal((await sync()).updated, 0);
 });
@@ -399,28 +319,17 @@ test('a port that could not be closed keeps the name of its server in the search
     await put.reached;
     put.release('drop');
     assert.equal((await approving).failed, 1);
-    assert.deepEqual((await db('searchRequestTargets', 'server 81', { forRequest: true })).results.map((r) => r.name), ['Server 81 - TCP 81']);
+    assert.deepEqual((await db('searchRequestTargets', 'server 81')).results.map((r) => r.name), ['Server 81 - TCP 81']);
 });
 
-test('an address that is open on every port is requested like any other resource until it is shared', seam, async (t) => {
+test('an address that is open on every port is found by the name of its server', seam, async (t) => {
     const { nb, source, db, approve } = await setup(t);
-    const alice = { user_id: 'u-alice', name: 'Alice', email: 'alice@example.com', groups: [] };
-    const submit = (target) => db('createAccessRequest', { targets: [target], reason: 'work', requestedMinutes: 60 }, alice);
-    const search = async (q) => (await db('searchRequestTargets', q, { forRequest: true })).results.map((r) => [r.type, r.name]);
+    const search = async (q) => (await db('searchRequestTargets', q)).results.map((r) => [r.type, r.name]);
     nb.state.resources.push({ id: 'r-own', name: 'Own Host', address: '203.0.113.60', type: 'host', enabled: true, groups: [], network_id: 'n-farm' });
-    const own = (port) => rec(port, { id: '17', name: 'Mail (17)', address: '203.0.113.60' });
-    source.data = [own('all'), rec('all', { id: '18', name: 'Files (18)', address: '203.0.113.50' })];
+    source.data = [rec('all', { id: '17', name: 'Mail (17)', address: '203.0.113.60' }), rec('all', { id: '18', name: 'Files (18)', address: '203.0.113.50' })];
     await approve();
     assert.deepEqual(await search('mail (17)'), [['resource', 'Own Host']]);
     assert.deepEqual(await search('files (18)'), [['resource', 'Files (18)']]);
-    assert.deepEqual((await search('farm')).filter(([type]) => type === 'network'), [['network', 'Farm']]);
-    const whole = { type: 'resource', id: 'r-own', name: 'Own Host' };
-    const request = await submit(whole);
-    source.data = [own(25), rec('all', { id: '18', name: 'Files (18)', address: '203.0.113.50' })];
-    await approve();
-    await assert.rejects(db('approveAccessRequest', request.id, { actor: { name: 'Bob' } }), /specific port/);
-    await assert.rejects(submit(whole), /specific port/);
-    await assert.rejects(submit({ type: 'network', id: 'n-farm', name: 'Farm' }), /specific port/);
 });
 
 test('a resource keeps its name while its ports could not be changed', seam, async (t) => {

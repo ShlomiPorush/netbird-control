@@ -10617,7 +10617,7 @@ async function formatConfiguredDate(date) {
 // ALL_COMBO, comboKey and combosForResource (least-privilege combo logic) now live in
 // lib/pure.js (imported at the top).
 
-async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, refuseSharedAddresses = false } = {}) {
+async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId } = {}) {
     const userId = String((cfg && cfg.userId) || '').trim();
     if (!userId) throw new Error('a user is required');
     const targets = Array.isArray(cfg.targets) ? cfg.targets.filter(t => t && t.id && t.type) : [];
@@ -10628,16 +10628,6 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
     await refuseManagedGroupTargets(targets);
     await refuseLinkNetworkTargets(targets);
     await assertProfilesExist(profileTargetIds(targets), { sharedOnly: true });
-    const networkResources = new Map();
-    for (const t of targets.filter(x => x.type === 'network')) {
-        const rs = await netbirdGet('/api/networks/' + encodeURIComponent(t.id) + '/resources');
-        if (!Array.isArray(rs)) throw new Error('could not read the resources of network ' + t.id);
-        networkResources.set(t.id, rs.filter(r => r && r.id));
-    }
-    if (refuseSharedAddresses) {
-        const included = [...networkResources.values()].flat().map(r => ({ type: 'resource', id: r.id, name: r.name || r.address }));
-        await refuseWholeSharedAddresses([...targets, ...included]);
-    }
 
     const peers = await getUserPeers(userId);
     const label = String(cfg.userLabel || (peers[0] && (peers[0].owner_name || peers[0].owner_email)) || userId);
@@ -10679,7 +10669,10 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
                 continue;
             }
             if (t.type === 'network') {
-                for (const r of networkResources.get(t.id)) resourceRefs.push({ networkId: t.id, resourceId: r.id, access: acc });
+                const rs = await netbirdGet('/api/networks/' + encodeURIComponent(t.id) + '/resources');
+                for (const r of (Array.isArray(rs) ? rs : [])) {
+                    if (r && r.id) resourceRefs.push({ networkId: t.id, resourceId: r.id, access: acc });
+                }
                 continue;
             }
         }
@@ -10700,11 +10693,12 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
                 await setUserGroupMembership(userId, sourceGroupId, true);
                 assignedGroups.push(sourceGroupId);
 
+                const netResources = new Map();
                 for (const rr of resourceRefs) {
-                    if (networkResources.has(rr.networkId)) continue;
+                    if (netResources.has(rr.networkId)) continue;
                     const rs = await netbirdGet('/api/networks/' + encodeURIComponent(rr.networkId) + '/resources');
                     if (!Array.isArray(rs)) throw new Error('could not read the resources of network ' + rr.networkId);
-                    networkResources.set(rr.networkId, rs);
+                    netResources.set(rr.networkId, rs);
                 }
                 const rawPolicies = await netbirdGet('/api/policies');
                 if (resourceRefs.length && !Array.isArray(rawPolicies)) throw new Error('could not read the existing policies');
@@ -10712,7 +10706,7 @@ async function createTemporaryAccessGrant(cfg, actor, { grantId: reservedId, ref
                     .filter(p => p && p.enabled !== false && !/^Temporary access #\d+/.test(p.name || '')
                         && !isRemoteAccessManagedPolicy(p));
                 const combosFor = (rr) => {
-                    const res = (networkResources.get(rr.networkId) || []).find(x => x && x.id === rr.resourceId);
+                    const res = (netResources.get(rr.networkId) || []).find(x => x && x.id === rr.resourceId);
                     if (!res) throw new Error('resource ' + rr.resourceId + ' was not found in network ' + rr.networkId);
                     const rgroups = (Array.isArray(res.groups) ? res.groups : []).map(g => (g && g.id) || g);
                     const existing = combosForResource(polArr, rr.resourceId, rgroups);
@@ -11324,39 +11318,12 @@ function decisionVia(actor) {
 
 // humanDuration now lives in lib/pure.js (imported at the top).
 
-async function managedPortState() {
-    const [policies, resources] = await Promise.all([
-        pool.query('SELECT policy_id, resource_id, network_id, server_names FROM port_policies WHERE tenant=$1', [tnt()]),
-        pool.query('SELECT resource_id, network_id FROM port_resources WHERE tenant=$1', [tnt()]),
-    ]);
-    const names = (r) => r.server_names || {};
-    const isDedicated = (r) => WHOLE_ADDRESS in names(r);
-    const dedicated = new Map(policies.rows.filter(isDedicated).map(r => [r.resource_id, names(r)[WHOLE_ADDRESS]]));
-    const shared = [...policies.rows.filter(r => !isDedicated(r)), ...resources.rows.filter(r => !dedicated.has(r.resource_id))];
+async function managedPortNames() {
+    const { rows } = await pool.query('SELECT policy_id, resource_id, server_names FROM port_policies WHERE tenant=$1', [tnt()]);
     return {
-        dedicated,
-        serverNames: new Map(policies.rows.filter(r => r.policy_id).map(r => [r.policy_id, names(r)])),
-        resourceIds: new Set(shared.map(r => r.resource_id).filter(Boolean)),
-        networkIds: new Set(shared.map(r => r.network_id).filter(Boolean)),
+        byPolicy: new Map(rows.filter(r => r.policy_id).map(r => [r.policy_id, r.server_names])),
+        byResource: new Map(rows.filter(r => WHOLE_ADDRESS in r.server_names).map(r => [r.resource_id, r.server_names[WHOLE_ADDRESS]])),
     };
-}
-function wholeSharedAddress(target, state) {
-    if (target.type === 'network') return state.networkIds.has(String(target.id));
-    if (target.type !== 'resource' || !state.resourceIds.has(String(target.id))) return false;
-    const access = normAccessSpec(target.access);
-    if (!access || access.icmp) return true;
-    return [access.tcp, access.udp].some(ports => ports && !ports.length);
-}
-async function refuseWholeSharedAddresses(targets) {
-    const state = await managedPortState();
-    const refused = targets.filter(t => wholeSharedAddress(t, state));
-    if (!refused.length) return;
-    const names = refused.map(t => `"${t.name || t.id}"`).join(', ');
-    const e = new Error(refused.some(t => t.type === 'network')
-        ? `${names}: this network has addresses that several servers share. Remove it and search for the server, then request a specific port.`
-        : `${names}: several servers share this address, so request a specific port instead of all of it. If it isn't in the search, ask an administrator.`);
-    e.status = 400; e.code = 'PORT_REQUIRED';
-    throw e;
 }
 function requestPortEntries(usage, serverNames) {
     const resourceName = new Map((usage.resources || []).map(r => [r.id, r.name || r.address || r.id]));
@@ -11396,7 +11363,7 @@ function requestPortEntries(usage, serverNames) {
 
 // Typeahead over grantable things (resources / networks / shared profiles). NOT filtered by the
 // requester's own grants - they're asking for what they lack. Min 2 chars, capped.
-async function searchRequestTargets(q, { forRequest = false } = {}) {
+async function searchRequestTargets(q) {
     const query = String(q || '').trim().toLowerCase();
     if (query.length < 2) return { results: [] };
     // Cap PER TYPE, not overall - with a shared cap, resources (scanned first) exhausted it
@@ -11411,9 +11378,8 @@ async function searchRequestTargets(q, { forRequest = false } = {}) {
         netName.set(n.id, n.name || n.id);
         for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(rid, n.id);
     }
-    const shared = await managedPortState();
-    const offered = (t) => !forRequest || !wholeSharedAddress(t, shared);
-    const polByResource = requestPortEntries(usage, shared.serverNames);
+    const portNames = await managedPortNames();
+    const polByResource = requestPortEntries(usage, portNames.byPolicy);
     // The network launch links use, and its servers, can't be requested.
     const linkNets = await guardedLinkNetworks();
 
@@ -11422,16 +11388,15 @@ async function searchRequestTargets(q, { forRequest = false } = {}) {
         if (hits >= CAP) break;
         const nid = netOfResource.get(r.id) || '';
         if (linkNets.has(nid)) continue;
-        const serverName = shared.dedicated.get(r.id) || '';
+        const serverName = portNames.byResource.get(r.id) || '';
         const resourceMatch = has(r.name) || has(r.address) || has(r.description) || has(serverName);
-        if (resourceMatch && offered({ type: 'resource', id: r.id })) {
+        if (resourceMatch) {
             results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [serverName !== r.name && serverName, r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
             hits++;
         }
         for (const s of (polByResource.get(r.id) || [])) {
             if (hits >= CAP) break;
             if (!resourceMatch && !has(s.label) && !has(s.portsLabel)) continue;
-            if (!offered({ type: 'resource', id: r.id, access: s.access })) continue;
             results.push({
                 type: 'resource', id: r.id,
                 name: s.label || `${r.name || r.address || r.id} (${s.portsLabel})`,
@@ -11444,7 +11409,7 @@ async function searchRequestTargets(q, { forRequest = false } = {}) {
     hits = 0;
     for (const n of usage.networks || []) {
         if (hits >= CAP) break;
-        if (linkNets.has(n.id) || !offered({ type: 'network', id: n.id })) continue;
+        if (linkNets.has(n.id)) continue;
         if (has(n.name) || has(n.description)) {
             results.push({ type: 'network', id: n.id, name: n.name || n.id, subtitle: ['Whole network', n.description].filter(Boolean).join(' · ') });
             hits++;
@@ -11480,7 +11445,7 @@ async function resolveRequestTargets(targets, ruleSpecs = []) {
     const netOfResource = new Map();
     for (const [nid, n] of networks) for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(String(rid), nid);
     const resources = new Map((usage.resources || []).filter(r => r && r.id).map(r => [String(r.id), r]));
-    const portEntries = requestPortEntries(usage, (await managedPortState()).serverNames);
+    const portEntries = requestPortEntries(usage, (await managedPortNames()).byPolicy);
     let profiles = null;
     const out = [];
     for (const t of targets) {
@@ -11544,10 +11509,7 @@ async function createAccessRequest(cfg, requester) {
         const access = normAccessSpec(t.access);
         return { type: t.type, id: String(t.id), name: String(t.name || t.id), networkId: t.networkId, resourceType: t.resourceType, groupId: t.groupId, ...(access ? { access } : {}) };
     });
-    if (kind === 'access') {
-        await refuseLinkNetworkTargets(clean);
-        await refuseWholeSharedAddresses(clean);
-    }
+    if (kind === 'access') await refuseLinkNetworkTargets(clean);
 
     // Insert one access_requests row for a subset of targets, auditing request.create.
     // opts: tempDev overrides the requester's checkbox (extension inherits the current
@@ -11799,7 +11761,6 @@ async function approveRequestLocked(id, { durationMinutes, expiresAt, actor, tar
     }
     // Every path grants only what the catalogue offers now; a port scope an auto-approval
     // rule pinned on THIS row (ruleAccess, server-written) is kept as stored.
-    bustNbCaches('usage');
     effective = await resolveRequestTargets(effective, requested.filter(t => t && t.ruleAccess === true));
     const changed = effective.length !== requested.length ||
         effective.some(t => !requested.some(r => targetScopeKey(r) === targetScopeKey(t)));
@@ -11815,7 +11776,7 @@ async function approveRequestLocked(id, { durationMinutes, expiresAt, actor, tar
         userId: req.requester_id, userLabel: req.requester_name || req.requester_email, userEmail: req.requester_email,
         targets: effective,
         note: `Approved access request #${id}`, ...durCfg,
-    }, actor, { grantId, refuseSharedAddresses: true }).catch(async (e) => { await releaseApproving(id).catch(() => { }); throw e; });
+    }, actor, { grantId }).catch(async (e) => { await releaseApproving(id).catch(() => { }); throw e; });
     // The "access granted" email is sent by createTemporaryAccessGrant - it covers the approval.
     const decidedBy = (actor && (actor.name || actor.email)) || 'admin';
     await pool.query(

@@ -90,7 +90,7 @@ Only policies that this integration created are changed or deleted. Manual polic
 
 Turning the integration off keeps the open ports and stops the syncs. **Deleting it closes every port it opened.** An import brings a Ports integration back turned off.
 
-On an address where specific ports are open, people can request a specific port, not the whole address. An address that is open on every port can be requested like any other resource. See [Access Requests](access-requests.md).
+People can find each open port in the request search by the name of its server. See [Access Requests](access-requests.md).
 
 ## Diagnostics
 

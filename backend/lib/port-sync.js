@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { pool } = require('./core');
 const { netbirdReq, bustNbCaches, currentTenantAccount } = require('./netbird');
 const { nbListBody } = require('./pure');
-const { parseSource, planPorts, planId, profileAccess, settlePending, followPolicies, policyBody, WHOLE_ADDRESS } = require('./port-plan');
+const { parseSource, planPorts, planId, profileAccess, settlePending, policyBody, WHOLE_ADDRESS } = require('./port-plan');
 
 const tnt = () => currentTenantAccount() || '';
 const policyPath = (id) => '/api/policies/' + encodeURIComponent(id);
@@ -52,7 +52,7 @@ async function preparePlan(row, sourceBody) {
     const networks = new Map(networkList.map((n) => [String(n.id), n]));
     const linkNetworks = await deps.guardedLinkNetworks();
     const access = await readAccess((row.profile_ids || [])[0], policies);
-    const rows = followPolicies(settlePending(ledger.rows, policies), policies, inventory);
+    const rows = settlePending(ledger.rows, policies);
     const inputs = {
         records, issues, inventory, networks, policies, rows, created: ledger.created, access, linkNetworks,
         siteNetworks: row.site_networks || {}, ignoredPolicy: deps.isAppPolicy, maxClosePercent: row.max_close_percent,
@@ -69,17 +69,17 @@ async function previewPortSync(row, sourceBody) {
 }
 
 async function saveLedger(rows) {
-    for (const r of rows.filter((x) => x.settled || x.moved)) {
-        await pool.query(`UPDATE port_policies SET policy_id=$3, resource_id=$4, network_id=$5, pending_ref='', pending_at=NULL WHERE tenant=$1 AND address=$2`,
-            [tnt(), r.address, r.policy_id, r.resource_id, r.network_id]);
+    for (const r of rows.filter((x) => x.settled)) {
+        await pool.query(`UPDATE port_policies SET policy_id=$3, pending_ref='', pending_at=NULL WHERE tenant=$1 AND address=$2`,
+            [tnt(), r.address, r.policy_id]);
     }
 }
 
 async function saveTarget(address, resource) {
     await pool.query(
-        `INSERT INTO port_policies (tenant, address, network_id, resource_id) VALUES ($1,$2,$3,$4)
-         ON CONFLICT (tenant, address) DO UPDATE SET network_id=EXCLUDED.network_id, resource_id=EXCLUDED.resource_id`,
-        [tnt(), address, resource.networkId, resource.id]);
+        `INSERT INTO port_policies (tenant, address, resource_id) VALUES ($1,$2,$3)
+         ON CONFLICT (tenant, address) DO UPDATE SET resource_id=EXCLUDED.resource_id`,
+        [tnt(), address, resource.id]);
 }
 
 async function createResource(entry) {

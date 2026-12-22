@@ -176,7 +176,6 @@ const MIGRATIONS = [
                     columns: [
                         { name: 'tenant', type: 'TEXT', notNull: true, default: '' },
                         { name: 'address', type: 'TEXT', notNull: true },
-                        { name: 'network_id', type: 'TEXT', notNull: true, default: '' },
                         { name: 'resource_id', type: 'TEXT', notNull: true, default: '' },
                         { name: 'policy_id', type: 'TEXT', notNull: true, default: '' },
                         { name: 'server_names', type: 'JSONB', notNull: true, default: '{}' },

@@ -116,15 +116,14 @@ export function UserPicker({ users, value, onChange }: { users: UserChoice[]; va
   );
 }
 
-export function TargetSearchField({ chosen, onPick, placeholder, types, onEnterFree, forRequest }: {
+export function TargetSearchField({ chosen, onPick, placeholder, types, onEnterFree }: {
   chosen: GrantTarget[];
   onPick: (t: GrantTarget) => void;
   placeholder?: string;
   types?: string[];
   onEnterFree?: (text: string) => void;
-  forRequest?: boolean;
 }) {
-  return <TargetSearch chosen={chosen} onPick={onPick} placeholder={placeholder} types={types} onEnterFree={onEnterFree} forRequest={forRequest} />;
+  return <TargetSearch chosen={chosen} onPick={onPick} placeholder={placeholder} types={types} onEnterFree={onEnterFree} />;
 }
 
 export type ChipTone = 'default' | 'added' | 'blocked';

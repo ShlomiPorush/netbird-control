@@ -240,7 +240,7 @@ export function RequestReviewModal({ request, onClose }: { request: AccessReques
       <>
         <RequesterCard request={request} showTargets={false} />
         <FormField label="Granted Targets" help="Prefilled with the request - remove or add targets; removed items are simply not granted.">
-          <TargetSearchField forRequest chosen={targets} onPick={(t) => setTargets((p) => [...p, t])} />
+          <TargetSearchField chosen={targets} onPick={(t) => setTargets((p) => [...p, t])} />
           <TargetChipList
             targets={targets}
             onRemove={(i) => setTargets((p) => p.filter((_, idx) => idx !== i))}

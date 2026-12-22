@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { durationPayload, splitMinutes } from '../src/lib/duration.ts';
 import {
-  droppedCount, durationDiffers, durationLabel, hasPendingBypass, needsSpecificPort, ownDevices, presetTargetFromParams,
+  droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, presetTargetFromParams,
   proposedMinutes, requestAccessLink, shownTargets, splitBlockedDevices, submitOutcomeMessage,
 } from '../src/lib/requestAccess.ts';
 import type { AccessRequest, GrantTarget, Peer } from '../src/lib/types.ts';
@@ -112,14 +112,4 @@ test('granting one port of a host does not count its other requested port as gra
   const port = (n: string): GrantTarget => ({ type: 'resource', id: 'r1', name: `Host ${n}`, access: { tcp: [n] } });
   const r = request({ status: 'approved', targets: [port('80'), port('81')], approvedTargets: [port('80')] });
   assert.equal(droppedCount(r), 1);
-});
-
-test('a linked resource needs a port when only its ports are offered', () => {
-  const linked: GrantTarget = { type: 'resource', id: 'r1', name: 'Shared Host' };
-  const port = { ...linked, access: { tcp: ['80'] } };
-  assert.equal(needsSpecificPort(linked, [port]), true);
-  assert.equal(needsSpecificPort(linked, [linked, port]), false);
-  assert.equal(needsSpecificPort(linked, []), false);
-  assert.equal(needsSpecificPort(port, [port]), false);
-  assert.equal(needsSpecificPort(null, [port]), false);
 });

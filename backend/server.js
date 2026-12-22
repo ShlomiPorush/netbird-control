@@ -2381,7 +2381,7 @@ app.post('/api/integrations/smtp/test', requireAdmin, async (req, res) => {
 // Typeahead over grantable things - available to any logged-in user building a request.
 app.get('/api/request-targets', async (req, res) => {
     try {
-        res.json(await searchRequestTargets(req.query.q || '', { forRequest: req.query.for === 'request' }));
+        res.json(await searchRequestTargets(req.query.q || ''));
     } catch (e) {
         console.error('Error searching request targets:', e.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -2409,7 +2409,7 @@ app.post('/api/access-requests', async (req, res) => {
         res.json(await createAccessRequest(req.body || {}, viewer));
     } catch (e) {
         console.error('Error creating access request:', e.message);
-        res.status(400).json({ error: e.message || 'Failed to create request', code: e.code });
+        res.status(400).json({ error: e.message || 'Failed to create request' });
     }
 });
 
@@ -2456,7 +2456,7 @@ app.post('/api/access-requests/:id/approve', requireApprover, async (req, res) =
         res.json(await approveAccessRequest(parseInt(req.params.id, 10), { durationMinutes: b.durationMinutes, expiresAt: b.expiresAt, targets: b.targets, actor: await getViewer(req) }));
     } catch (e) {
         console.error('Error approving access request:', e.message);
-        res.status(400).json({ error: e.message || 'Failed to approve request', code: e.code });
+        res.status(400).json({ error: e.message || 'Failed to approve request' });
     }
 });
 app.post('/api/access-requests/:id/deny', requireApprover, async (req, res) => {

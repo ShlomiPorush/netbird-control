@@ -7,7 +7,7 @@ const networks = new Map([['n-farm', { id: 'n-farm', name: 'Farm' }], ['n-link',
 const shared = { id: 'r-1', name: 'Farm IP', address: '203.0.113.10', type: 'host', networkId: 'n-farm', groups: [{ id: 'g-res' }] };
 const rec = (port, over = {}) => ({ id: `vm-${port}`, name: `Server ${port}`, site: 'North', address: '203.0.113.10', port, ...over });
 const own = (ports, over = {}) => ({ id: 'pol-own', ...policyBody({ address: '203.0.113.10', ports, resource: shared, access }), ...over });
-const row = (over = {}) => ({ address: '203.0.113.10', network_id: 'n-farm', resource_id: 'r-1', policy_id: 'pol-own', pending_ref: '', ...over });
+const row = (over = {}) => ({ address: '203.0.113.10', resource_id: 'r-1', policy_id: 'pol-own', pending_ref: '', ...over });
 const manual = (over = {}, rule = {}) => ({
     id: 'pol-manual', name: 'Manual', enabled: true, source_posture_checks: [],
     rules: [{ enabled: true, action: 'accept', protocol: 'tcp', ports: ['22'], sources: [{ id: 'g-admins' }], destinationResource: { id: 'r-1' }, ...rule }], ...over,

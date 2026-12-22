@@ -13,7 +13,7 @@ import { Modal, ModalClose, ModalContent, ModalFooter, ModalOverlay, ModalPortal
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { Textarea } from '@nb/components/Textarea';
-import { useMyAccessRequests, usePeers, useRequestTargetSearch } from '@/lib/queries';
+import { useMyAccessRequests, usePeers } from '@/lib/queries';
 import { useCancelAccessRequest, useCreateAccessRequest, useNetbirdRefresh, useRevokeBypass } from '@/lib/mutations';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { useViewer } from '@/contexts/ViewerContext';
@@ -26,7 +26,7 @@ import { FLOW_BUTTON, FLOW_TEXTAREA, FlowCard, FlowField, FlowLoading, FlowTile,
 import { DEFAULT_DURATION, type DurationState } from '@/lib/duration';
 import { formatMaybeDate } from '@/lib/logfmt';
 import {
-  droppedCount, durationDiffers, durationLabel, hasPendingBypass, needsSpecificPort, ownDevices, peerLabel, presetTargetFromParams,
+  droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, peerLabel, presetTargetFromParams,
   proposedMinutes, REQUEST_STATUSES, shownTargets, splitBlockedDevices, submitOutcomeMessage,
 } from '@/lib/requestAccess';
 import { ucLabel } from '@/lib/str';
@@ -69,12 +69,6 @@ function RequestAccessPage() {
   useEffect(() => {
     if (presetTarget && searchParams.has('type')) setSearchParams({}, { replace: true });
   }, [presetTarget, searchParams, setSearchParams]);
-
-  const presetCheck = useRequestTargetSearch(presetTarget?.name || '', !!presetTarget, true);
-  const choosePort = needsSpecificPort(presetTarget, presetCheck.data?.results || []);
-  useEffect(() => {
-    if (choosePort) setTargets((prev) => prev.filter((t) => t !== presetTarget));
-  }, [choosePort, presetTarget]);
 
   useEffect(() => {
     refreshNetbird();
@@ -176,16 +170,7 @@ function RequestAccessPage() {
         <div className="flex flex-col gap-4">
           <FlowField label="What Do You Need Access To?" hint="Start typing - pick one or more resources, networks or access profiles.">
             <div className="flex flex-col gap-1.5">
-              {choosePort && presetTarget && (
-                <Callout variant="info">Several servers share {presetTarget.name}. Pick the port you need from the list.</Callout>
-              )}
-              <TargetSearch
-                key={choosePort ? 'choose-port' : 'search'}
-                forRequest
-                initialQuery={choosePort ? presetTarget?.name : ''}
-                chosen={targets}
-                onPick={(t) => setTargets((prev) => [...prev, t])}
-              />
+              <TargetSearch chosen={targets} onPick={(t) => setTargets((prev) => [...prev, t])} />
               {targets.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {targets.map((t, i) => (
