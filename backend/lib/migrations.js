@@ -163,6 +163,42 @@ const MIGRATIONS = [
             },
         }],
     },
+    {
+        id: 8,
+        overlapSafe: true,
+        ops: [
+            { addColumn: { table: 'automations', column: { name: 'kind', type: 'TEXT', notNull: true, default: 'addresses' } } },
+            { addColumn: { table: 'automations', column: { name: 'site_networks', type: 'JSONB', notNull: true, default: '{}' } } },
+            { addColumn: { table: 'automations', column: { name: 'max_close_percent', type: 'INTEGER', notNull: true, default: 20 } } },
+            {
+                createTable: {
+                    name: 'port_policies',
+                    columns: [
+                        { name: 'tenant', type: 'TEXT', notNull: true, default: '' },
+                        { name: 'address', type: 'TEXT', notNull: true },
+                        { name: 'resource_id', type: 'TEXT', notNull: true, default: '' },
+                        { name: 'policy_id', type: 'TEXT', notNull: true, default: '' },
+                        { name: 'server_names', type: 'JSONB', notNull: true, default: '{}' },
+                        { name: 'pending_ref', type: 'TEXT', notNull: true, default: '' },
+                        { name: 'pending_at', type: 'TIMESTAMPTZ' },
+                    ],
+                    primaryKey: ['tenant', 'address'],
+                },
+            },
+            {
+                createTable: {
+                    name: 'port_resources',
+                    columns: [
+                        { name: 'tenant', type: 'TEXT', notNull: true, default: '' },
+                        { name: 'resource_id', type: 'TEXT', notNull: true },
+                        { name: 'network_id', type: 'TEXT', notNull: true },
+                        { name: 'address', type: 'TEXT', notNull: true },
+                    ],
+                    primaryKey: ['tenant', 'resource_id'],
+                },
+            },
+        ],
+    },
 ];
 
 function literal(v) {

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { DnsNameserverGroup, DnsNameserverInput, DnsRecord, DnsRecordInput, DnsSettings, DnsZone, DnsZoneInput, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, EmailNotifications, EmailNotificationsInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { DnsNameserverGroup, DnsNameserverInput, DnsRecord, DnsRecordInput, DnsSettings, DnsZone, DnsZoneInput, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, PortSourceTest, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, EmailNotifications, EmailNotificationsInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -334,7 +334,7 @@ export function useSaveAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }: { id?: number; payload: AutomationInput }) =>
-      id ? api.put(`/api/automations/${id}`, payload) : api.post('/api/automations', payload),
+      id ? api.put<{ id?: number }>(`/api/automations/${id}`, payload) : api.post<{ id?: number }>('/api/automations', payload),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['automations'] }),
   });
 }
@@ -343,27 +343,38 @@ export function useDeleteAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.del(`/api/automations/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['automations'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['automations'] }),
   });
+}
+
+function refreshAfterRun(qc: QueryClient, id: number) {
+  qc.invalidateQueries({ queryKey: ['automations'] });
+  qc.invalidateQueries({ queryKey: ['automation-runs', id] });
+  qc.invalidateQueries({ queryKey: ['automation-managed', id] });
+  qc.invalidateQueries({ queryKey: ['network-detail'] });
 }
 
 export function useRunAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<AutomationRunResult>(`/api/automations/${id}/run`),
-    onSuccess: (_d, id) => {
-      qc.invalidateQueries({ queryKey: ['automations'] });
-      qc.invalidateQueries({ queryKey: ['automation-runs', id] });
-      qc.invalidateQueries({ queryKey: ['automation-managed', id] });
-      qc.invalidateQueries({ queryKey: ['network-detail'] });
-    },
+    onSuccess: (_d, id) => refreshAfterRun(qc, id),
+  });
+}
+
+export function useApprovePorts() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, planId }: { id: number; planId: string }) =>
+      api.post<AutomationRunResult>(`/api/automations/${id}/approve`, { planId }),
+    onSuccess: (_d, { id }) => refreshAfterRun(qc, id),
   });
 }
 
 export function useTestAutomation() {
   return useMutation({
     mutationFn: ({ id, payload }: { id?: number; payload: AutomationInput }) =>
-      api.post<AutomationTestResult>(id ? `/api/automations/${id}/test` : '/api/automations/test', payload),
+      api.post<AutomationTestResult | PortSourceTest>(id ? `/api/automations/${id}/test` : '/api/automations/test', payload),
   });
 }
 

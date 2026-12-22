@@ -37,6 +37,7 @@ const {
 // Pure, dependency-free helpers live in lib/pure.js (one-way dependency: db.js -> lib/pure.js,
 // never the reverse). Imported under their original names so all existing call sites are unchanged.
 const { splitPortTokens, mergeRulePorts, comboKey, combosForResource, ALL_COMBO, postureIds, postureChecksFor, stableStringify, humanDuration, normAccessSpec, mergeAccessSpecs, accessSpecCombos, mergeProxyTargets, peerNetworkAddresses, tgFirstLine, isPlausibleEmail, routingPeerName, nbListBody } = require('./lib/pure');
+const { policyUsesResource, WHOLE_ADDRESS } = require('./lib/port-plan');
 // Browser remote access (one-way: db.js -> lib/remote-access.js). Its standing policies and its
 // gateway and target groups are app-owned: exposure-mirroring code skips the policies, and resource
 // writes, grants and routers never add, remove or reuse the groups (helpers below).
@@ -7093,7 +7094,7 @@ async function readLiveAccessTargets() {
     const [recurring, grants, requests] = await Promise.all([
         pool.query('SELECT user_id, user_label, targets FROM recurring_access WHERE tenant = $1', [t]),
         pool.query(`SELECT user_id, user_label, targets FROM temporary_access_grants WHERE tenant = $1 AND status IN ('creating', 'active')`, [t]),
-        t ? { rows: [] } : pool.query(`SELECT requester_id, requester_name, requester_email, targets, approved_targets FROM access_requests WHERE status = 'pending'`),
+        t ? { rows: [] } : pool.query(`SELECT requester_id, requester_name, requester_email, targets, approved_targets FROM access_requests WHERE status IN ('pending', 'approving')`),
     ]);
     const of = (kind, label, ...lists) => ({ kind, label, targets: lists.flatMap(targetsOf) });
     return [
@@ -7106,7 +7107,8 @@ async function readLiveAccessTargets() {
 async function networkTargetUses(networkId) {
     const id = String(networkId);
     const named = (await readLiveAccessTargets()).filter(u => u.targets.some(x => x.type === 'network' && String(x.id) === id));
-    const autos = await pool.query(`SELECT name FROM automations WHERE tenant = '' AND network_id = $1 ORDER BY name`, [id]);
+    const autos = await pool.query(
+        `SELECT name FROM automations WHERE tenant = '' AND (network_id = $1 OR EXISTS (SELECT 1 FROM jsonb_each_text(site_networks) s WHERE s.value = $1)) ORDER BY name`, [id]);
     return [...new Set([...autos.rows.map(a => `automation "${a.name}"`), ...named.map(u => u.label)])];
 }
 const usesText = (labels) => {
@@ -7457,9 +7459,12 @@ function createOutcomeError(code, message, cause, resource) {
     return e;
 }
 
-// Create a resource: a NetBird group + a network resource in that group + one access
-// policy per provided entry (its source groups → the resource, with protocol/ports).
-// A resource with no policies is reachable by no one (NetBird's model).
+async function assertResourceCreatable(networkId, address) {
+    const blocked = addressBlockedForNetwork(address, networkId, await getBlocklist());
+    if (blocked) throw addressRefused(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
+    await assertAddressAllowed(networkId, address);
+}
+
 async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup } = {}) {
     let groupIds = Array.isArray(groups) ? groups.filter(Boolean) : [];
     // The managed Browser Gateway groups are never the caller's to set: dropped here, and the
@@ -9160,6 +9165,27 @@ async function resourceGoneConfirmed(networkId, resourceId) {
     const r = await netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
     return !!r && r.status === 404;
 }
+async function resourceInUse(networkId, resourceId) {
+    const [resource, policies, services] = await Promise.all([
+        getResourceInNetwork(networkId, resourceId),
+        netbirdReq('GET', '/api/policies').then(nbListBody),
+        netbirdReq('GET', '/api/reverse-proxies/services').then(nbListBody),
+    ]);
+    if (!policies || !services) throw new Error("Couldn't check in NetBird whether the resource is still used, so it was kept.");
+    if (policies.some(p => !(raMain() && isRemoteAccessManagedPolicy(p)) && policyUsesResource(p, resource))) return true;
+    if (services.some(s => proxyResourceTargetIds(s).includes(resourceId))) return true;
+    if ((await readLiveAccessTargets()).some(u => u.targets.some(t => t.type === 'resource' && String(t.id) === resourceId))) return true;
+    return (await pool.query('SELECT 1 FROM automation_resources WHERE tenant=$1 AND resource_id=$2', [tnt(), resourceId])).rows.length > 0;
+}
+async function deleteUnusedResource(networkId, resourceId) {
+    return withTargets(async () => {
+        if (await resourceGoneConfirmed(networkId, resourceId)) return true;
+        if (await resourceInUse(networkId, resourceId)) return false;
+        const resp = await resourceReq('DELETE', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
+        if (!nbWriteOk(resp, true)) throw new Error(`NetBird didn't confirm that the resource was deleted: ${resp.raw || resp.error || resp.status}`);
+        return true;
+    });
+}
 // Delete a resource and best-effort clean up its auto-created policy + group. In the network launch
 // links use, only with `linkAdminDelete` (an admin, from the Networks pages), and only the resource:
 // NetBird's refusal (a policy still uses it, say) is the answer. `linkWrite`: that network itself is
@@ -10440,9 +10466,9 @@ const {
     initAutomations,
     listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,
     getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
-    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation,
+    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation, approveAutomation,
 } = require('./lib/automations');
-initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork });
+initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork, guardedLinkNetworks, assertResourceCreatable, deleteUnusedResource, nbWriteOk, nbUnclear: (resp) => nbUnclear(resp), isAppPolicy: (p) => raMain() && isRemoteAccessManagedPolicy(p) });
 
 
 // ─── Temporary access grants: time-boxed user→resource access, auto-revoked on expiry ───
@@ -11292,12 +11318,15 @@ function decisionVia(actor) {
 
 // humanDuration now lives in lib/pure.js (imported at the top).
 
-// Per-resource PORT policies (destinationResource with a specific protocol) become
-// requestable sub-entries: "resource · policy (TCP 8006)". The policy already carries the
-// service's name and ports, so one merged resource with many port policies still offers
-// per-service requests - and the grant opens ONLY that policy's ports (target.access).
-// Shared by the typeahead and resolveRequestTargets, so both see the same entries.
-function requestPortEntries(usage) {
+async function managedPortNames() {
+    const { rows } = await pool.query('SELECT policy_id, resource_id, server_names FROM port_policies WHERE tenant=$1', [tnt()]);
+    return {
+        byPolicy: new Map(rows.filter(r => r.policy_id).map(r => [r.policy_id, r.server_names])),
+        byResource: new Map(rows.filter(r => WHOLE_ADDRESS in r.server_names).map(r => [r.resource_id, r.server_names[WHOLE_ADDRESS]])),
+    };
+}
+function requestPortEntries(usage, serverNames) {
+    const resourceName = new Map((usage.resources || []).map(r => [r.id, r.name || r.address || r.id]));
     const polByResource = new Map();
     for (const p of usage.policies || []) {
         if (!p || p.enabled === false) continue;
@@ -11307,7 +11336,7 @@ function requestPortEntries(usage) {
             const rid = (dr && (dr.id || dr)) || '';
             if (!rid) continue;
             const proto = String(rule.protocol || 'all').toLowerCase();
-            if (proto === 'all') continue; // full exposure - the plain resource entry covers it
+            if (proto === 'all') continue;
             const ports = [
                 ...(Array.isArray(rule.ports) ? rule.ports.map(String) : []),
                 ...(Array.isArray(rule.port_ranges) ? rule.port_ranges.map(x => x && `${x.start}-${x.end}`).filter(Boolean) : []),
@@ -11315,6 +11344,13 @@ function requestPortEntries(usage) {
             const access = proto === 'tcp' ? { tcp: ports } : proto === 'udp' ? { udp: ports } : proto === 'icmp' ? { icmp: true } : null;
             if (!access) continue;
             if (!polByResource.has(rid)) polByResource.set(rid, []);
+            if (serverNames.has(p.id)) {
+                for (const port of ports) {
+                    const name = serverNames.get(p.id)[port] || resourceName.get(rid) || rid;
+                    polByResource.get(rid).push({ label: `${name} - TCP ${port}`, portsLabel: `TCP ${port}`, access: { tcp: [port] } });
+                }
+                continue;
+            }
             polByResource.get(rid).push({
                 label: p.name || rule.name || '',
                 portsLabel: proto === 'icmp' ? 'ICMP' : `${proto.toUpperCase()} ${ports.length ? ports.join(', ') : 'all ports'}`,
@@ -11342,7 +11378,8 @@ async function searchRequestTargets(q) {
         netName.set(n.id, n.name || n.id);
         for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(rid, n.id);
     }
-    const polByResource = requestPortEntries(usage);
+    const portNames = await managedPortNames();
+    const polByResource = requestPortEntries(usage, portNames.byPolicy);
     // The network launch links use, and its servers, can't be requested.
     const linkNets = await guardedLinkNetworks();
 
@@ -11351,13 +11388,12 @@ async function searchRequestTargets(q) {
         if (hits >= CAP) break;
         const nid = netOfResource.get(r.id) || '';
         if (linkNets.has(nid)) continue;
-        const resourceMatch = has(r.name) || has(r.address) || has(r.description);
+        const serverName = portNames.byResource.get(r.id) || '';
+        const resourceMatch = has(r.name) || has(r.address) || has(r.description) || has(serverName);
         if (resourceMatch) {
-            results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
+            results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [serverName !== r.name && serverName, r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
             hits++;
         }
-        // Sub-entries ride on a resource match, and ALSO surface on a policy-name match
-        // (searching "veeam" finds the Veeam port policy even if the resource is named "Host X").
         for (const s of (polByResource.get(r.id) || [])) {
             if (hits >= CAP) break;
             if (!resourceMatch && !has(s.label) && !has(s.portsLabel)) continue;
@@ -11409,7 +11445,7 @@ async function resolveRequestTargets(targets, ruleSpecs = []) {
     const netOfResource = new Map();
     for (const [nid, n] of networks) for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(String(rid), nid);
     const resources = new Map((usage.resources || []).filter(r => r && r.id).map(r => [String(r.id), r]));
-    const portEntries = requestPortEntries(usage);
+    const portEntries = requestPortEntries(usage, (await managedPortNames()).byPolicy);
     let profiles = null;
     const out = [];
     for (const t of targets) {
@@ -11720,15 +11756,14 @@ async function approveRequestLocked(id, { durationMinutes, expiresAt, actor, tar
         effective = targets.filter(t => t && t.type && t.id);
         if (!effective.length) throw new Error('at least one target is required');
     } else if (Array.isArray(req.excluded_targets) && req.excluded_targets.length) {
-        const ex = new Set(req.excluded_targets.map(x => `${x.type}:${x.id}`));
-        effective = requested.filter(t => !ex.has(`${t.type}:${t.id}`));
+        effective = requested.filter(t => !isExcludedTarget(req.excluded_targets, t));
         if (!effective.length) throw new Error('all targets were removed - deny the request instead');
     }
     // Every path grants only what the catalogue offers now; a port scope an auto-approval
     // rule pinned on THIS row (ruleAccess, server-written) is kept as stored.
     effective = await resolveRequestTargets(effective, requested.filter(t => t && t.ruleAccess === true));
     const changed = effective.length !== requested.length ||
-        effective.some(t => !requested.some(r => r.type === t.type && r.id === t.id));
+        effective.some(t => !requested.some(r => targetScopeKey(r) === targetScopeKey(t)));
 
     const durCfg = expiresAt ? { expiresAt } : { durationMinutes: durationMinutes || req.requested_minutes || 60 };
     // The duration ACTUALLY granted (for the requester's "My Requests" display).
@@ -11872,12 +11907,12 @@ function reqKbApprove(id, requestedMin, canEditTargets) {
     rows.push([{ text: '⬅ Back', callback_data: `req:menu:${id}` }]);
     return { inline_keyboard: rows };
 }
-// Target-editing submenu: one toggle button per requested target (✅ granted / ❌ removed).
-// The exclusions persist on the request row, so the eventual approval honours them.
+const targetScopeKey = (t) => `${t.type}:${t.id}:${accessSpecKey(t.access)}`;
+const isExcludedTarget = (excluded, t) => (Array.isArray(excluded) ? excluded : [])
+    .some(x => ('access' in x ? targetScopeKey(x) === targetScopeKey(t) : x.type === t.type && x.id === t.id));
 function reqKbTargets(req) {
-    const excluded = new Set((Array.isArray(req.excluded_targets) ? req.excluded_targets : []).map(x => `${x.type}:${x.id}`));
     const rows = (Array.isArray(req.targets) ? req.targets : []).map((t, i) => ([{
-        text: `${excluded.has(`${t.type}:${t.id}`) ? '❌' : '✅'} ${String(t.name || t.id).slice(0, 48)}`,
+        text: `${isExcludedTarget(req.excluded_targets, t) ? '❌' : '✅'} ${String(t.name || t.id).slice(0, 48)}`,
         callback_data: `req:tgl:${req.id}:${i}`,
     }]));
     rows.push([{ text: '▶️ Approve Selected', callback_data: `req:approve:${req.id}` }, { text: '⬅ Back', callback_data: `req:menu:${req.id}` }]);
@@ -12257,6 +12292,7 @@ async function importConfigTables(client, tables, results, skipped, full = false
         try {
             if (!t.merge) await client.query(`DELETE FROM ${t.name}`); // REPLACE: the file's rows become the whole table (all tenants)
             for (const o of clean) {
+                if (t.name === 'automations' && o.kind === 'ports') o.enabled = false;
                 const keys = Object.keys(o);
                 const vals = keys.map(k => {
                     const v = o[k];
@@ -13270,13 +13306,12 @@ async function handleTelegramCallback(update) {
             const req = await getAccessRequestRow(id);
             const t = req && Array.isArray(req.targets) ? req.targets[arg] : null;
             if (!req || req.status !== 'pending' || !t) { await answerCallbackQuery(cq.id, 'Not available'); return; }
-            const key = (x) => `${x.type}:${x.id}`;
             let ex = Array.isArray(req.excluded_targets) ? req.excluded_targets : [];
-            if (ex.some(x => key(x) === key(t))) {
-                ex = ex.filter(x => key(x) !== key(t));
+            if (isExcludedTarget(ex, t)) {
+                ex = ex.filter(x => !isExcludedTarget([x], t));
             } else {
                 if (ex.length + 1 >= req.targets.length) { await answerCallbackQuery(cq.id, 'At least one target must stay - deny the request instead.'); return; }
-                ex = [...ex, { type: t.type, id: t.id, name: t.name || t.id }];
+                ex = [...ex, { type: t.type, id: t.id, name: t.name || t.id, access: t.access || null }];
             }
             await pool.query('UPDATE access_requests SET excluded_targets=$2 WHERE id=$1', [id, JSON.stringify(ex)]).catch(() => { });
             await editTelegramReplyMarkup(chatId, msgId, reqKbTargets({ ...req, excluded_targets: ex }));
@@ -13389,7 +13424,7 @@ module.exports = {
     runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, listBackupFiles, internalBackupTick,
     BACKUP_DIR,
     runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound,
-    isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation,
+    isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, approveAutomation,
     // Pure helpers exposed ONLY for unit tests (backend/test) - not part of the app API.
     _internal: { resourceGoneConfirmed, editorPolicyId, comboKey, combosForResource, ALL_COMBO, splitPortTokens, mergeRulePorts, normSecurityConfig, humanDuration, stableStringify, normDelegates, normEdrAutoBypass, edrOsKey, ruleForPut, carryRuleExtras, ruleHasUnmodeled, policiesSourcingResources, editorProtocol,
         normalizeTenantDefaults, nbShapeFromSettings, nbSettingsFromProfile, dropUnsupportedNbSettings, proxyAccessActionError,

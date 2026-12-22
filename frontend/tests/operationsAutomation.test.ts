@@ -10,7 +10,7 @@ import {
 import type { AccessProfile, Automation, AutomationRun, CleanupReport, DryRunAction, DryRunResult } from '../src/lib/types.ts';
 
 const automation = (patch: Partial<Automation> = {}): Automation => ({
-  id: 7, name: 'CMDB', enabled: true, endpointUrl: 'https://api.example.com/hosts', authType: 'bearer', authHeader: '', hasSecret: true,
+  id: 7, kind: 'addresses', siteNetworks: {}, maxClosePercent: 20, name: 'CMDB', enabled: true, endpointUrl: 'https://api.example.com/hosts', authType: 'bearer', authHeader: '', hasSecret: true,
   sourceFormat: 'json', namePrefix: '', itemsPath: 'data', addressField: 'ip', nameField: 'host', descriptionField: '', keyField: 'id',
   networkId: 'net1', profileIds: [1, 2], intervalMinutes: 120, removalMode: 'disable', minItems: 3,
   lastRunAt: null, lastStatus: '', lastError: '', ...patch,

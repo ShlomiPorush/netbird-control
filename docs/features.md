@@ -49,6 +49,7 @@ mechanics are in the other files of this folder (see [the index](README.md)).
 ## Automation (auto-provision resources)
 - Auto-create NetBird resources from an **external HTTP source** (JSON with field mapping, or IP-per-line text), on a schedule or on demand.
 - Full lifecycle (create / adopt existing / disable / delete), a safety floor against broken responses, per-run logs and repair tools.
+- **Ports integration** - keep exactly the ports on an external list open for the people of one Access Profile, also on an address many servers share, with a review before the first sync.
 - **Dry run** - a zero-write report of exactly what a sync would do, with per-item verdicts and CSV export.
 
 ## Notifications (Telegram & Email)

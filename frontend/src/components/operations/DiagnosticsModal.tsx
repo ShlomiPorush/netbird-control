@@ -13,7 +13,7 @@ import { Pending, RunHistory, TestReport, Tip } from '@/components/operations/Au
 import { relTime } from '@/lib/automationView';
 import { useForgetAutomation, useRepairAutomation } from '@/lib/mutations';
 import { useAutomationManaged } from '@/lib/queries';
-import type { Automation, AutomationManagedRow, AutomationTestResult } from '@/lib/types';
+import type { Automation, AutomationManagedRow, AutomationTestResult, PortSourceTest } from '@/lib/types';
 
 type DiagTab = 'connection' | 'resources' | 'runs';
 
@@ -130,7 +130,7 @@ function ResourcesTab({ managed, locked, confirming, setConfirming, onRepair, re
 export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose }: {
   automation: Automation;
   syncing: boolean;
-  test: { pending: boolean; result: AutomationTestResult | undefined; error: string };
+  test: { pending: boolean; result: AutomationTestResult | PortSourceTest | undefined; error: string };
   onRetest: () => void;
   onClose: () => void;
 }) {
@@ -139,7 +139,7 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
   const [tab, setTab] = useState<DiagTab>('connection');
   const [confirming, setConfirming] = useState(false);
   const resourcesTabRef = useRef<HTMLButtonElement>(null);
-  const managed = useAutomationManaged(automation.id);
+  const managed = useAutomationManaged(automation.id, automation.kind !== 'ports');
   const managedCount = managed.data?.resources.length || 0;
   const locked = syncing || managed.fetchStatus !== 'idle' || !!managed.error;
   const busy = repair.isPending || forget.isPending;
@@ -170,13 +170,13 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
         <ModalHeader
           icon={<Stethoscope size={18} />}
           title={`Diagnostics - ${automation.name}`}
-          description="Check the connection, inspect what's managed, and review the run log."
+          description={automation.kind === 'ports' ? 'Check the connection and review the run log.' : "Check the connection, inspect what's managed, and review the run log."}
           color="netbird"
         />
         <Tabs value={tab} onValueChange={switchTab}>
           <TabsList justify="start" className="px-8">
             <TabsTrigger value="connection" disabled={busy}><PlugZap size={14} /> Connection</TabsTrigger>
-            <TabsTrigger value="resources" ref={resourcesTabRef}><Boxes size={14} /> Resources{managedCount ? ` (${managedCount})` : ''}</TabsTrigger>
+            {automation.kind !== 'ports' && <TabsTrigger value="resources" ref={resourcesTabRef}><Boxes size={14} /> Resources{managedCount ? ` (${managedCount})` : ''}</TabsTrigger>}
             <TabsTrigger value="runs" disabled={busy}><ScrollText size={14} /> Runs</TabsTrigger>
           </TabsList>
           <TabsContent value="connection" className={TAB_PANEL}>
@@ -196,7 +196,7 @@ export function DiagnosticsModal({ automation, syncing, test, onRetest, onClose 
             />
           </TabsContent>
           <TabsContent value="runs" className={TAB_PANEL}>
-            <RunHistory id={automation.id} />
+            <RunHistory id={automation.id} kind={automation.kind} />
           </TabsContent>
         </Tabs>
         <ModalFooter className="items-center">

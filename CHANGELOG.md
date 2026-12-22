@@ -10,6 +10,18 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Automation can open ports from a list.** A new Ports integration reads servers with an address and
+  a port, and keeps exactly those ports open for the people of one Access Profile, also on an address
+  that many servers share. The first sync runs only after you review and approve what opens. New
+  addresses go to the network you chose for their site, records that need fixing are listed with the
+  reason, and a sync that would close too many ports stops until you review it. Policies you added by
+  hand are never changed.
+
+### Changed
+- **Find a port by its server.** The access request search shows each port that a Ports integration
+  opened with the name of its server.
+
 ---
 
 ## [1.18.0] - 2026-12-18
