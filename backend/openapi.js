@@ -201,7 +201,7 @@ const META = {
     'PUT /api/approver-config': 'Set who may approve access requests',
     'GET /api/auto-approval-config': 'Get auto-approval rules (trusted groups + per-target self-service)',
     'PUT /api/auto-approval-config': 'Set auto-approval rules',
-    'GET /api/request-targets': 'Typeahead search of grantable targets (for=request leaves out what an access request may not ask for)',
+    'GET /api/request-targets': 'Typeahead search of grantable targets for an access request',
     'POST /api/access-requests': 'Create an access request',
     'GET /api/access-requests/mine': 'List the current user’s own access requests',
     'POST /api/access-requests/:id/cancel': 'Cancel one’s own pending request',

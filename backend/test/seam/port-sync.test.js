@@ -265,10 +265,11 @@ test('a shared address and its network are requested as before, and each port is
         const { id } = await submit(target);
         const [stored] = await app.call('sql', { text: `SELECT status, targets FROM access_requests WHERE id=${Number(id)}` });
         assert.deepEqual([stored.status, stored.targets[0].id, stored.targets[0].access], ['pending', target.id, undefined]);
+        const earlier = nb.state.policies.map((p) => p.id);
         await db('approveAccessRequest', id, { actor: { name: 'Bob' } });
         const [approved] = await app.call('sql', { text: `SELECT status FROM access_requests WHERE id=${Number(id)}` });
         assert.equal(approved.status, 'approved');
-        const granted = nb.state.policies.filter((p) => /^Temporary access #/.test(p.name)).pop();
+        const granted = nb.state.policies.find((p) => /^Temporary access #/.test(p.name) && !earlier.includes(p.id));
         assert.ok(granted, target.name);
     }
     const offered = (await db('searchRequestTargets', 'farm')).results.map((r) => r.name);
@@ -279,6 +280,52 @@ test('a shared address and its network are requested as before, and each port is
     source.data = [rec(80)];
     await approve();
     await assert.rejects(db('approveAccessRequest', port.id, { actor: { name: 'Bob' } }), /no longer offered/);
+});
+
+function addHost(nb, id, address) {
+    nb.state.networks.push({ id: `n-${id}`, name: `Net ${id}`, resources: [id] });
+    nb.state.resources.push({ id, name: `Host ${id}`, address, type: 'host', enabled: true, groups: [], network_id: `n-${id}` });
+}
+const targetOf = (policy) => policy.rules[0].destinationResource.id;
+
+test('a policy moved by hand to another resource with its address stays there', seam, async (t) => {
+    const { nb, source, approve, sync, policyOf } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    addHost(nb, 'r-b', IP);
+    addHost(nb, 'r-c', IP);
+    policyOf(IP).rules[0].destinationResource.id = 'r-b';
+    assert.equal((await sync()).status, 'ok');
+    assert.equal(targetOf(policyOf(IP)), 'r-b');
+    nb.state.resources = nb.state.resources.filter((r) => r.id !== 'r-shared');
+    assert.equal((await sync()).status, 'ok');
+    assert.equal(targetOf(policyOf(IP)), 'r-b');
+});
+
+test('a server is still found by its name after its resource was replaced', seam, async (t) => {
+    const { nb, source, db, approve, sync, policyOf } = await setup(t);
+    const own = '203.0.113.60';
+    addHost(nb, 'r-old', own);
+    source.data = [rec('all', { name: 'Mail (17)', address: own })];
+    await approve();
+    nb.state.resources = nb.state.resources.filter((r) => r.id !== 'r-old');
+    addHost(nb, 'r-new', own);
+    policyOf(own).rules[0].destinationResource.id = 'r-new';
+    await sync();
+    assert.deepEqual((await db('searchRequestTargets', 'mail (17)')).results.map((r) => r.id), ['r-new']);
+});
+
+test('an approval to close is refused when the policy was moved after the review', seam, async (t) => {
+    const { nb, source, db, id, approve, policyOf } = await setup(t);
+    source.data = [rec(80), rec(25, { address: '203.0.113.60' })];
+    addHost(nb, 'r-own', '203.0.113.60');
+    addHost(nb, 'r-other', '203.0.113.99');
+    await approve();
+    source.data = [rec(25, { address: '203.0.113.60' })];
+    const { planId } = await db('dryRunAutomation', id);
+    policyOf(IP).rules[0].destinationResource.id = 'r-other';
+    await assert.rejects(db('approveAutomation', id, { planId }), /list changed/);
+    assert.ok(policyOf(IP));
 });
 
 test('every failed delete says that the integration was turned off', seam, async (t) => {

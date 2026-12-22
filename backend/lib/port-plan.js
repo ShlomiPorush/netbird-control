@@ -132,6 +132,15 @@ function settlePending(rows, policies, now = Date.now()) {
     });
 }
 
+function followPolicies(rows, policies, inventory) {
+    return rows.map((row) => {
+        const own = policies.find((p) => p.id === row.policy_id);
+        const targetId = own && refId((own.rules || [])[0]?.destinationResource);
+        if (!targetId || targetId === row.resource_id || !inventory.some((r) => r.id === targetId)) return row;
+        return { ...row, resource_id: targetId, moved: true };
+    });
+}
+
 function resourceFor(address, row, inventory) {
     const same = inventory.filter((r) => addressesEquivalent(address, String(r.address || '')));
     const known = row && same.find((r) => r.id === row.resource_id);
@@ -260,4 +269,4 @@ function planId(plan, access) {
     return crypto.createHash('sha256').update(JSON.stringify([changes, plan.removeResources.filter((r) => !r.gone).map((r) => r.id).sort(), access])).digest('hex');
 }
 
-module.exports = { WHOLE_ADDRESS, parseSource, planPorts, planId, profileAccess, settlePending, policyBody, policyUsesResource };
+module.exports = { WHOLE_ADDRESS, parseSource, planPorts, planId, profileAccess, settlePending, followPolicies, policyBody, policyUsesResource };
