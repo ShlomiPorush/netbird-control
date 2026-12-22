@@ -80,4 +80,5 @@ test('ports runs, sites and form errors', () => {
   const form = { ...EMPTY_AUTOMATION, kind: 'ports' as const, name: 'Ports', endpointUrl: 'https://example.com' };
   assert.equal(automationFormError(form), 'Choose who gets access.');
   assert.equal(automationFormError({ ...form, profileIds: [1] }), '');
+  assert.match(automationFormError({ ...form, profileIds: [1], maxClosePercent: 0 }), /close limit/);
 });

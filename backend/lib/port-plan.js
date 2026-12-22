@@ -149,7 +149,7 @@ function planNew(address, list, siteNetworks, networks, linkNetworks) {
     return { create: { networkId, name: `${list[0].name || list[0].id || 'Customer'} (${address})` } };
 }
 
-function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, siteNetworks, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20 }) {
+function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, siteNetworks, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
     const issues = [...sourceIssues];
     const wanted = groupByAddress(records, issues);
     const byId = new Map(policies.map((p) => [p.id, p]));
@@ -181,7 +181,8 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         if (resource && linkNetworks.has(resource.networkId)) { block('This address is in a network used by Remote Access launch links.'); continue; }
         if (!resource) {
             const next = planNew(address, list, siteNetworks, networks, linkNetworks);
-            if (next.problem) { block(next.problem); continue; }
+            const problem = next.problem || refusedAddresses.get(address);
+            if (problem) { block(problem); continue; }
             entry.create = next.create;
             entry.networkName = networks.get(next.create.networkId).name;
         }
@@ -216,7 +217,8 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         const resource = inventory.find((r) => r.id === c.resource_id);
         if (!resource) return [{ id: c.resource_id, networkId: c.network_id, address: c.address, gone: true }];
         const stillWanted = [...wanted.keys()].some((a) => addressesEquivalent(a, String(resource.address || '')));
-        if (stillWanted || others.some((p) => policyUsesResource(p, resource))) return [];
+        const pending = rows.some((r) => r.unresolved && r.resource_id === c.resource_id);
+        if (stillWanted || pending || others.some((p) => policyUsesResource(p, resource))) return [];
         return [{ id: resource.id, networkId: resource.networkId, name: resource.name, address: resource.address, gone: false }];
     });
 
@@ -224,12 +226,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
     const closeUnits = entries.reduce((n, e) => n + (e.misplaced ? 0 : e.close.length), 0);
     return {
         entries, issues, removeResources,
-        summary: {
-            open: entries.reduce((n, e) => n + e.open.length, 0), close: entries.reduce((n, e) => n + e.close.length, 0),
-            alreadyOpen: entries.filter((e) => e.state === 'alreadyOpen').reduce((n, e) => n + e.ports.length, 0),
-            wholeAddresses: entries.filter((e) => e.open.includes(WHOLE_ADDRESS)).length,
-            newAddresses: entries.filter((e) => e.create).length, issues: issues.length, openNow: openUnits,
-        },
+        alreadyOpen: entries.filter((e) => e.state === 'alreadyOpen').reduce((n, e) => n + e.ports.length, 0),
         overLimit: closeUnits * 100 > openUnits * maxClosePercent, closeUnits, openUnits,
     };
 }

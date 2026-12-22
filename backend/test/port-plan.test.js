@@ -155,6 +155,19 @@ test('an every-port policy does not move onto an address that has a manual polic
     assert.deepEqual([p.entries[0].state, p.entries[0].writePolicy, p.entries[0].removePolicy], ['blocked', undefined, true]);
 });
 
+test('a refused new address closes a policy left elsewhere and counts it', () => {
+    const p = plan({ inventory: [{ ...shared, address: '203.0.113.77' }], policies: [own([80])], rows: [row()], refusedAddresses: new Map([['203.0.113.10', 'Blocked.']]) });
+    assert.deepEqual([p.entries[0].state, p.entries[0].close, p.entries[0].removePolicy], ['blocked', [80], true]);
+    assert.equal(p.issues[0].reason, 'Blocked.');
+});
+
+test('a created resource stays while the policy of its address is unconfirmed', () => {
+    const created = [{ resource_id: 'r-1', network_id: 'n-farm', address: '203.0.113.10' }];
+    const away = { records: [rec(80, { address: '203.0.113.99' })], created };
+    assert.deepEqual(plan({ ...away, rows: [row({ unresolved: true })] }).removeResources, []);
+    assert.equal(plan({ ...away, rows: [] }).removeResources.length, 1);
+});
+
 test('an unconfirmed policy of an address that left the list is reported', () => {
     const p = plan({ records: [rec(80, { address: '203.0.113.99' })], rows: [row({ unresolved: true })], siteNetworks: { North: 'n-farm' } });
     assert.deepEqual(p.issues.map((i) => i.value), ['203.0.113.10']);

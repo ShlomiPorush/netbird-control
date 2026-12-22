@@ -121,7 +121,10 @@ export function automationPayload(form: AutomationInput, profileIds: number[], v
 export function automationFormError(f: AutomationInput): string {
   if (!f.name.trim()) return 'Name is required.';
   if (!f.endpointUrl.trim()) return 'Endpoint URL is required.';
-  if (f.kind === 'ports') return f.profileIds.length === 1 ? '' : 'Choose who gets access.';
+  if (f.kind === 'ports') {
+    if (f.profileIds.length !== 1) return 'Choose who gets access.';
+    return f.maxClosePercent >= 1 && f.maxClosePercent <= 100 ? '' : 'Set the close limit to a number from 1 to 100.';
+  }
   if (!f.networkId) return 'Choose a target network.';
   if (f.sourceFormat !== 'text' && !f.addressField.trim()) return 'Set the address field.';
   return '';

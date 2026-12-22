@@ -7459,9 +7459,6 @@ function createOutcomeError(code, message, cause, resource) {
     return e;
 }
 
-// Create a resource: a NetBird group + a network resource in that group + one access
-// policy per provided entry (its source groups → the resource, with protocol/ports).
-// A resource with no policies is reachable by no one (NetBird's model).
 async function assertResourceCreatable(networkId, address) {
     const blocked = addressBlockedForNetwork(address, networkId, await getBlocklist());
     if (blocked) throw addressRefused(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
@@ -11321,11 +11318,6 @@ function decisionVia(actor) {
 
 // humanDuration now lives in lib/pure.js (imported at the top).
 
-// Per-resource PORT policies (destinationResource with a specific protocol) become
-// requestable sub-entries: "resource · policy (TCP 8006)". The policy already carries the
-// service's name and ports, so one merged resource with many port policies still offers
-// per-service requests - and the grant opens ONLY that policy's ports (target.access).
-// Shared by the typeahead and resolveRequestTargets, so both see the same entries.
 async function customerPortState() {
     const [policies, resources] = await Promise.all([
         pool.query('SELECT policy_id, resource_id, network_id FROM port_policies WHERE tenant=$1', [tnt()]),
@@ -11352,7 +11344,7 @@ async function refuseWholeSharedAddresses(targets) {
     const names = refused.map(t => `"${t.name || t.id}"`).join(', ');
     const e = new Error(refused.some(t => t.type === 'network')
         ? `${names}: this network has addresses that several servers share. Remove it and search for the server, then request a specific port.`
-        : `${names}: several servers share this address, so request a specific port instead of all of it.`);
+        : `${names}: several servers share this address, so request a specific port instead of all of it. If it isn't in the search, ask an administrator.`);
     e.status = 400; e.code = 'PORT_REQUIRED';
     throw e;
 }
@@ -11945,8 +11937,6 @@ function reqKbApprove(id, requestedMin, canEditTargets) {
     rows.push([{ text: '⬅ Back', callback_data: `req:menu:${id}` }]);
     return { inline_keyboard: rows };
 }
-// Target-editing submenu: one toggle button per requested target (✅ granted / ❌ removed).
-// The exclusions persist on the request row, so the eventual approval honours them.
 const targetScopeKey = (t) => `${t.type}:${t.id}:${accessSpecKey(t.access)}`;
 const isExcludedTarget = (excluded, t) => (Array.isArray(excluded) ? excluded : [])
     .some(x => ('access' in x ? targetScopeKey(x) === targetScopeKey(t) : x.type === t.type && x.id === t.id));

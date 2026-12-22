@@ -171,7 +171,7 @@ test('deleting the integration closes its ports only, and keeps it when a delete
     await held.reached;
     held.release('drop');
     await assert.rejects(deleting, /kept/);
-    assert.equal((await db('listAutomations')).length, 1);
+    assert.deepEqual((await db('listAutomations')).map((a) => a.enabled), [false]);
     await db('deleteAutomation', id);
     assert.equal((await db('listAutomations')).length, 0);
     assert.deepEqual(nb.state.policies.map((p) => p.id).sort(), ['pol-copy', 'pol-manual', 'pol-prof']);
@@ -189,13 +189,14 @@ test('ports move back to the right address after its resource was edited', seam,
 
 test('the ledger follows a resource that was replaced in NetBird, so requests stay limited to ports', seam, async (t) => {
     const { nb, source, db, approve, sync, policyOf } = await setup(t);
-    source.data = [rec(80)];
+    source.data = [rec(80), rec(81)];
     await approve();
+    source.data = [rec(80)];
     nb.state.resources = nb.state.resources.filter((r) => r.id !== 'r-shared');
     nb.state.networks.push({ id: 'n-new', name: 'New', resources: ['r-moved'] });
     nb.state.resources.push({ id: 'r-moved', name: 'Farm IP', address: IP, type: 'host', enabled: true, groups: [], network_id: 'n-new' });
     policyOf(IP).rules[0].destinationResource.id = 'r-moved';
-    assert.equal((await sync()).status, 'ok');
+    assert.match((await sync()).error, /more than the 20% limit/);
     const submit = db('createAccessRequest', { targets: [{ type: 'resource', id: 'r-moved', name: 'x' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', groups: [] });
     await assert.rejects(submit, /specific port/);
 });
@@ -248,6 +249,23 @@ test('a change of only the people is reported as an update', seam, async (t) => 
     const out = await sync();
     assert.deepEqual([out.created, out.disabled, out.updated], [0, 0, 1]);
     assert.deepEqual(policyOf(IP).source_posture_checks, ['pc-2']);
+});
+
+test('a new address that NetBird refuses leaves its network open to requests', seam, async (t) => {
+    const { nb, source, db, approve } = await setup(t);
+    nb.state.resources = [];
+    const refuse = nb.hold('POST', /\/resources$/, { when: 'before' });
+    source.data = [rec(80)];
+    const approving = approve();
+    await refuse.reached;
+    refuse.release('drop');
+    assert.equal((await approving).failed, 1);
+    await db('createAccessRequest', { targets: [{ type: 'network', id: 'n-farm', name: 'Farm' }], reason: 'work', requestedMinutes: 60 }, { user_id: 'u-alice', name: 'Alice', groups: [] });
+});
+
+test('a close limit outside 1 to 100 is refused', seam, async (t) => {
+    const { db, id, cfg } = await setup(t);
+    for (const maxClosePercent of [0, 101, null, 'x']) await assert.rejects(db('updateAutomation', id, { ...cfg, maxClosePercent }), /close limit/);
 });
 
 test('one Ports integration per account, and an import brings it back turned off', seam, async (t) => {

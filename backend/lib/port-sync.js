@@ -32,19 +32,16 @@ async function readAccess(profileId, policies) {
     return profileAccess(policies.find((p) => p.id === policyId), groupId);
 }
 
-async function refuseUncreatable(plan) {
-    for (const entry of plan.entries.filter((e) => e.create)) {
-        try { await deps.assertResourceCreatable(entry.create.networkId, entry.address); }
+async function findRefusedAddresses(entries) {
+    const refused = new Map();
+    for (const { address, create } of entries.filter((e) => e.create)) {
+        try { await deps.assertResourceCreatable(create.networkId, address); }
         catch (e) {
             if (e.status !== 400) throw e;
-            for (const s of entry.servers) plan.issues.push({ id: s.id, name: s.name, value: endpointsOf(entry.address, [s.port])[0], reason: e.message });
-            plan.summary.open -= entry.open.length;
-            plan.summary.newAddresses--;
-            if (entry.open.includes(WHOLE_ADDRESS)) plan.summary.wholeAddresses--;
-            Object.assign(entry, { state: 'blocked', note: e.message, create: null, writePolicy: false, open: [], removePolicy: !!entry.policyId });
+            refused.set(address, e.message);
         }
     }
-    plan.summary.issues = plan.issues.length;
+    return refused;
 }
 
 async function preparePlan(row, sourceBody) {
@@ -56,11 +53,13 @@ async function preparePlan(row, sourceBody) {
     const linkNetworks = await deps.guardedLinkNetworks();
     const access = await readAccess((row.profile_ids || [])[0], policies);
     const rows = settlePending(ledger.rows, policies);
-    const plan = planPorts({
+    const inputs = {
         records, issues, inventory, networks, policies, rows, created: ledger.created, access, linkNetworks,
         siteNetworks: row.site_networks || {}, ignoredPolicy: deps.isAppPolicy, maxClosePercent: row.max_close_percent,
-    });
-    await refuseUncreatable(plan);
+    };
+    const draft = planPorts(inputs);
+    const refusedAddresses = await findRefusedAddresses(draft.entries);
+    const plan = refusedAddresses.size ? planPorts({ ...inputs, refusedAddresses }) : draft;
     return { plan, access, rows, id: planId(plan, access) };
 }
 
@@ -76,7 +75,7 @@ async function saveSettled(rows) {
 }
 
 async function followResources(entries) {
-    for (const { address, resource } of entries.filter((e) => e.resource && e.state !== 'blocked')) {
+    for (const { address, resource } of entries.filter((e) => e.resource && e.state !== 'blocked' && !e.misplacedPolicyId)) {
         await pool.query('UPDATE port_policies SET resource_id=$3, network_id=$4 WHERE tenant=$1 AND address=$2 AND (resource_id, network_id) IS DISTINCT FROM ($3, $4)',
             [tnt(), address, resource.id, resource.networkId]);
     }
@@ -94,11 +93,11 @@ async function createResource(entry) {
 }
 
 async function writePolicy(entry, access) {
-    await pool.query(
-        `INSERT INTO port_policies (tenant, address, network_id, resource_id) VALUES ($1,$2,$3,$4) ON CONFLICT (tenant, address) DO NOTHING`,
-        [tnt(), entry.address, entry.resource ? entry.resource.networkId : entry.create.networkId, entry.resource ? entry.resource.id : '']);
     const resource = entry.resource || await createResource(entry);
-    await pool.query('UPDATE port_policies SET network_id=$3, resource_id=$4 WHERE tenant=$1 AND address=$2', [tnt(), entry.address, resource.networkId, resource.id]);
+    await pool.query(
+        `INSERT INTO port_policies (tenant, address, network_id, resource_id) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (tenant, address) DO UPDATE SET network_id=EXCLUDED.network_id, resource_id=EXCLUDED.resource_id`,
+        [tnt(), entry.address, resource.networkId, resource.id]);
     if (entry.policyId) {
         const resp = await netbirdReq('PUT', policyPath(entry.policyId), policyBody({ ...entry, resource, access }));
         if (!deps.nbWriteOk(resp)) throw new Error(`NetBird didn't save the policy: ${resp.raw || resp.error || resp.status}`);
@@ -157,6 +156,8 @@ function staleReview() {
 async function runPortSync(row, sourceBody, { approvedPlanId = null } = {}) {
     const { plan, access, rows, id } = await preparePlan(row, sourceBody);
     if (approvedPlanId !== null && approvedPlanId !== id) throw staleReview();
+    await saveSettled(rows);
+    await followResources(plan.entries);
     if (approvedPlanId === null && plan.overLimit) {
         return {
             plan, opened: [], closed: [], updated: [], failures: [],
@@ -164,8 +165,6 @@ async function runPortSync(row, sourceBody, { approvedPlanId = null } = {}) {
         };
     }
     if (approvedPlanId !== null) await pool.query('UPDATE automations SET enabled=TRUE WHERE id=$1 AND tenant=$2', [row.id, tnt()]);
-    await saveSettled(rows);
-    await followResources(plan.entries);
     return { plan, ...(await applyPlan(plan, access)), stopped: '' };
 }
 
@@ -179,7 +178,7 @@ async function closeAllPorts() {
         for (const r of rows) await removePolicy(r.address, r.policy_id);
         for (const c of ledger.created) await removeCreatedResource({ id: c.resource_id, networkId: c.network_id });
     } catch (e) {
-        throw Object.assign(new Error(`Not everything was closed, so the integration was kept. Try again. (${e.message})`), { status: 502 });
+        throw Object.assign(new Error(`Not everything was closed, so the integration was kept and turned off. Try again. (${e.message})`), { status: 502 });
     } finally {
         bustNbCaches('policies', 'gref', 'usage');
     }

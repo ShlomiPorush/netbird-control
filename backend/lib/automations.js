@@ -93,6 +93,7 @@ function normalizeSiteNetworks(raw) {
 }
 
 async function assertPortsCfg(c) {
+    if (!Number.isInteger(c.maxClosePercent) || c.maxClosePercent < 1 || c.maxClosePercent > 100) throw badConfig('Set the close limit to a whole number from 1 to 100.');
     if (c.profileIds.length !== 1) throw badConfig('Choose the Access Profile whose people get the ports.');
     const profile = (await listAccessProfiles()).find((p) => p.id === c.profileIds[0]);
     if (!profile || !profile.shared) throw badConfig('Choose a shared Access Profile.');
@@ -102,7 +103,6 @@ async function assertPortsCfg(c) {
 function normalizeAutomationCfg(cfg) {
     const c = cfg || {};
     const kind = c.kind === 'ports' ? 'ports' : 'addresses';
-    const closePercent = parseInt(c.maxClosePercent, 10);
     const authType = ['none', 'bearer', 'header'].includes(c.authType) ? c.authType : 'none';
     const removalMode = ['disable', 'none', 'delete'].includes(c.removalMode) ? c.removalMode : 'disable';
     let iv = parseInt(c.intervalMinutes, 10); if (!Number.isFinite(iv) || iv < 0) iv = 0;
@@ -110,7 +110,7 @@ function normalizeAutomationCfg(cfg) {
     return {
         kind,
         siteNetworks: normalizeSiteNetworks(c.siteNetworks),
-        maxClosePercent: closePercent >= 1 && closePercent <= 100 ? closePercent : 20,
+        maxClosePercent: c.maxClosePercent === undefined ? 20 : Number(c.maxClosePercent),
         name: String(c.name || '').trim(),
         enabled: c.enabled !== false,
         endpointUrl: String(c.endpointUrl || '').trim(),
@@ -222,6 +222,7 @@ async function updateAutomation(id, cfg) {
 async function deleteAutomation(id) {
     if (!isPorts(await getAutomationRow(id))) return deleteAutomationRows(id);
     const out = await tryLock('automation', [tnt(), String(id)], async () => {
+        await pool.query('UPDATE automations SET enabled=FALSE WHERE id=$1 AND tenant=$2', [id, tnt()]);
         await closeAllPorts();
         await deleteAutomationRows(id);
     });
@@ -639,7 +640,7 @@ async function runPortsLocked(row, { trigger, actor, approvedPlanId }) {
     }
     const counts = {
         created: result ? result.opened.length : 0, updated: result ? result.updated.length : 0, disabled: result ? result.closed.length : 0,
-        skipped: result ? result.plan.summary.alreadyOpen : 0, conflicts: result ? result.plan.issues.length : 0, failed: result ? result.failures.length : 0,
+        skipped: result ? result.plan.alreadyOpen : 0, conflicts: result ? result.plan.issues.length : 0, failed: result ? result.failures.length : 0,
     };
     await pool.query(
         `INSERT INTO automation_runs (automation_id, finished_at, status, trigger, created, disabled, skipped, conflicts, failed, error, errors, tenant, updated)
