@@ -4801,7 +4801,7 @@ app.put('/api/networks/:id/resources/:rid', async (req, res) => {
         const viewer = await getViewer(req);
         const grants = await getAllGrants();
         if (!canEditNetwork(viewer, req.params.id, grants)) return res.status(403).json({ error: 'Forbidden' });
-        const { name, address, description, groups, policies, enabled } = req.body || {};
+        const { name, address, description, groups, policies } = req.body || {};
         if (!name || !address) return res.status(400).json({ error: 'name and address are required' });
         // The resource must belong to this network before anything below reads or changes it.
         await getResourceInNetwork(req.params.id, req.params.rid);
@@ -4812,7 +4812,7 @@ app.put('/api/networks/:id/resources/:rid', async (req, res) => {
         // The policy replacement below must not change access it can't reproduce - check it BEFORE
         // saving anything, so a refusal leaves the resource and its policies untouched.
         if (policies !== undefined) await checkResourcePolicySync(req.params.rid, policies, { isAdmin: !!viewer.isAdmin, resourceName: name });
-        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, enabled, allowBlocked: viewer.isAdmin, wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
+        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, allowBlocked: viewer.isAdmin, wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
         // Replace the resource's access policies (source groups / protocol / ports) if provided
         let policyError = null;
         if (policies !== undefined) {

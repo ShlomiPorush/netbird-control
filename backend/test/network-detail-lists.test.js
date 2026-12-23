@@ -137,6 +137,8 @@ test('a conflict lists the real address of each resource next to the normalised 
     const conflicts = await scanResourceConflicts();
     assert.equal(conflicts.length, 1);
     assert.deepEqual(conflicts[0].resources.map((r) => [r.id, r.address]), [['r-a', '10.0.0.5'], ['r-b', '10.0.0.5/32']]);
+    usage.resources[0].enabled = false;
+    assert.deepEqual(await scanResourceConflicts(), []);
 });
 
 test('a routing peer delete NetBird never answered is a failure, not a removal', async () => {

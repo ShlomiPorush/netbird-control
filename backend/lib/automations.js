@@ -3,7 +3,7 @@ const { pool } = require('./core');
 const { tryLock, withLock, LOCK_BUSY } = require('./locks');
 const { httpJson } = require('./http');
 const { netbirdApiConfigured, currentTenantAccount, netbirdReq } = require('./netbird');
-const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent } = require('./blocklist');
+const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent, isOffAt, isOnAt } = require('./blocklist');
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
 const { initPortSync, previewPortSync, runPortSync, closeAllPorts, staleReview } = require('./port-sync');
@@ -32,7 +32,12 @@ async function refuseLinkNetworkTarget(networkId) {
 
 function findAdoptable(address, resources, ownResourceIds) {
     const free = resources.filter((r) => r.address && !ownResourceIds.has(r.id));
-    return free.find((r) => String(r.address) === address) || free.find((r) => addressesEquivalent(address, String(r.address))) || null;
+    const isExact = (r) => String(r.address) === address;
+    for (const matches of [isOnAt, isOffAt]) {
+        const found = free.filter((r) => matches(r, address));
+        if (found.length) return found.find(isExact) || found[0];
+    }
+    return null;
 }
 
 const groupIdsOf = (res) => (res.groups || []).map((g) => (g && g.id) || g);
@@ -510,29 +515,40 @@ async function readSharedResources(id, inventory) {
     return shared;
 }
 
-function planRemovals(row, { rows, live }, sourceKeys, moved, shared) {
+function planRemovals(row, { rows, live }, sourceKeys, shared) {
     const existing = rows.filter((own) => live.has(own.resource_id));
-    const isOn = (own) => live.get(own.resource_id).enabled !== false;
     const gone = existing.filter((own) => !sourceKeys.has(own.external_key));
     const removes = row.removal_mode !== 'none', deletes = row.removal_mode === 'delete';
     const wanted = gone.filter((own) => removes && (deletes || !ledgerRowOff(own, live.get(own.resource_id))));
     const inUse = wanted.filter((own) => shared.get(own.resource_id) === PORTS_SHARE);
-    const remove = wanted.filter((own) => !inUse.includes(own));
-    const removing = !removes ? 0 : (deletes ? remove.length : remove.filter(isOn).length) + moved.filter(isOn).length;
-    const removable = deletes ? existing.length : existing.filter(isOn).length;
     return {
-        keep: removes ? inUse : gone, remove, removing, removable,
+        keep: removes ? inUse : gone, remove: wanted.filter((own) => !inUse.includes(own)),
+        vacated: new Set(gone.map((own) => own.resource_id).filter((id) => !shared.has(id))),
         unconfirmed: rows.filter((own) => removes && !own.deleted && !live.has(own.resource_id) && !sourceKeys.has(own.external_key)),
         forget: rows.filter((own) => own.deleted && !sourceKeys.has(own.external_key)),
-        overLimit: removing * 100 > removable * row.max_close_percent,
     };
+}
+
+function removalShare(row, { rows, live }, remove, moved) {
+    const isOn = (own) => live.get(own.resource_id).enabled !== false;
+    const existing = rows.filter((own) => live.has(own.resource_id));
+    const deletes = row.removal_mode === 'delete';
+    const removing = row.removal_mode === 'none' ? 0 : (deletes ? remove.length : remove.filter(isOn).length) + moved.filter(isOn).length;
+    const removable = deletes ? existing.length : existing.filter(isOn).length;
+    return { removing, removable, overLimit: removing * 100 > removable * row.max_close_percent };
+}
+
+function inventoryAfterRemovals(row, inventory, remove) {
+    const removed = new Set(remove.map((own) => own.resource_id));
+    if (row.removal_mode === 'delete') return inventory.filter((r) => !removed.has(r.id));
+    return inventory.map((r) => (removed.has(r.id) ? { ...r, enabled: false } : r));
 }
 
 const UNCONFIRMED = "NetBird didn't confirm whether this resource still exists";
 const EMPTY_SOURCE = 'The source returned no usable addresses, so nothing was changed.';
 const removalVerb = (row) => (row.removal_mode === 'delete' ? 'delete' : 'disable');
 
-function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetworks, shared, managed, lookup }) {
+function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetworks, shared, managed, vacated, lookup }) {
     const targetNetwork = String(row.network_id);
     const world = inventory.map((r) => ({ ...r }));
     const worldById = new Map(world.map((r) => [r.id, r]));
@@ -548,7 +564,8 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
                 if (elsewhere) return { action: 'blocked', note: `address overlaps, or resolves to, "${elsewhere.name || elsewhere.address}" (${elsewhere.address}) in another network` };
             } catch (e) { return { action: 'overlap', note: e.message }; }
         }
-        const overlapping = !dupNetworks.includes(networkId) && inNetwork(networkId).find((r) => r.id !== exceptId && r.address && addressesOverlap(address, String(r.address)));
+        const overlapping = !dupNetworks.includes(networkId) && inNetwork(networkId).find((r) => r.id !== exceptId && r.address
+            && addressesOverlap(address, String(r.address)) && !(vacated.has(r.id) && isOffAt(r, address)));
         return overlapping
             ? { action: 'overlap', note: `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address})`, current: { ...overlapping } }
             : null;
@@ -559,6 +576,12 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
         if (addressBlockedForNetwork(m.address, own.network_id, blocklist)) return 'the new address is on the blocklist';
         const taken = await addressTaken(m.address, own.network_id, own.resource_id);
         return taken ? taken.note : '';
+    };
+
+    const returnProblem = (own, res) => {
+        if (own.status !== 'disabled' || dupNetworks.includes(own.network_id)) return '';
+        const user = inNetwork(own.network_id).find((r) => r.id !== res.id && isOnAt(r, res.address));
+        return user ? `can't turn it on again: "${user.name || user.address}" now uses ${res.address}` : '';
     };
 
     const nextName = (wanted, res) => {
@@ -573,13 +596,13 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
         if (!res) return { action: 'overlap', note: UNCONFIRMED };
         const current = { ...res };
         const moves = !addressesEquivalent(m.address, res.address);
-        const problem = moves ? await moveProblem(m, own) : '';
-        if (problem) return { action: 'overlap', current, note: `can't move to ${m.address}: ${problem}` };
+        const problem = moves ? await moveProblem(m, own) : returnProblem(own, res);
+        if (problem) return { action: 'overlap', current, note: moves ? `can't move to ${m.address}: ${problem}` : problem };
         const followsAddress = moves && addressesEquivalent(res.name, res.address) ? m.address : '';
         const { name, note } = nextName(m.sourceName || followsAddress, res);
         const changes = { ...(moves && { address: m.address }), ...(name !== res.name && { name }) };
         const changed = Object.keys(changes).length > 0;
-        Object.assign(res, changes);
+        Object.assign(res, changes, own.status === 'disabled' && { enabled: true });
         const notes = [
             changes.address && `address ${current.address} → ${changes.address}`,
             changes.name && `name "${current.name}" → "${changes.name}"`, note,
@@ -604,7 +627,7 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
                 note: `takes over existing "${current.name || current.address}"${renamed ? ` and renames it to "${name}"` : ''}${note ? `, ${note}` : ''}`,
             };
         }
-        if (nameTaken(m.name, '', here)) return { action: 'conflict', note: 'name is taken by a different resource (different address)' };
+        if (nameTaken(m.name, '', here)) return { action: 'conflict', note: 'name is taken by a different resource' };
         const taken = await addressTaken(m.address, targetNetwork, '');
         if (taken) return taken;
         ownIds.add(`new:${m.key}`);
@@ -655,8 +678,10 @@ async function planAddresses(row) {
         return { ...base, emptySource: true, steps: [], remove: [], keep: [], forget: [], removing: 0, removable: 0, overLimit: false, updating: 0, firstUpdate: false, planId: '' };
     }
     const shared = await readSharedResources(row.id, inventory);
+    const sourceKeys = new Set(usable.map((m) => m.key));
+    const { unconfirmed, ...removals } = planRemovals(row, managed, sourceKeys, shared);
     const planItem = itemPlanner({
-        row, inventory, managed, shared, groups: base.groups, lookup: base.lookup, blocklist: await getBlocklist(),
+        row, inventory: inventoryAfterRemovals(row, inventory, removals.remove), managed, vacated: removals.vacated, shared, groups: base.groups, lookup: base.lookup, blocklist: await getBlocklist(),
         dupNetworks: await getDupAllowedNetworkIds(), crossNetworks: await getCrossAllowedNetworkIds(),
     });
     const steps = [], seen = new Set();
@@ -666,10 +691,10 @@ async function planAddresses(row) {
         seen.add(m.key);
         steps.push(await planItem(m));
     }
-    const { unconfirmed, ...removals } = planRemovals(row, managed, seen, steps.filter((s) => s.moves).map((s) => s.own), shared);
     for (const own of unconfirmed) steps.push({ m: { key: own.external_key, address: own.address }, action: 'overlap', note: UNCONFIRMED });
     const updating = steps.filter(changesExisting).length;
-    return { ...base, emptySource: false, steps, ...removals, updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, removals, steps, base.groups, managed.live) };
+    const share = removalShare(row, managed, removals.remove, steps.filter((s) => s.moves).map((s) => s.own));
+    return { ...base, emptySource: false, steps, ...removals, ...share, updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, removals, steps, base.groups, managed.live) };
 }
 
 function stopReason(row, plan) {
@@ -730,8 +755,8 @@ async function attachProfiles(networkId, resource, attach, counts) {
 }
 
 async function applyManaged(row, { action, m, own, current, changes, changed, attach }, plan, counts) {
-    if (action === 're-enable') await updateResource(own.network_id, own.resource_id, { ...changes, enabled: true }, { lookup: plan.lookup });
-    else if (changed) await updateResource(own.network_id, own.resource_id, changes, { lookup: plan.lookup });
+    if (action === 're-enable') await updateResource(own.network_id, own.resource_id, { ...changes, enabled: true }, { lookup: plan.lookup, vacated: plan.vacated });
+    else if (changed) await updateResource(own.network_id, own.resource_id, changes, { lookup: plan.lookup, vacated: plan.vacated });
     if (action === 're-enable' || changed) counts.updated++;
     const status = own.status === 'adopted-disabled' && current.enabled === false ? 'adopted-disabled' : 'active';
     await saveOwned(row.id, { ...own, address: m.address, status });
@@ -746,12 +771,12 @@ async function applyAdopt(row, { m, current, changes, attach }, counts) {
     await attachProfiles(row.network_id, current, attach, counts);
 }
 
-async function applyCreate(row, { m }, { groups, lookup }, counts) {
+async function applyCreate(row, { m }, { groups, lookup, vacated }, counts) {
     const beforeWrite = () => pool.query(
         `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
         [tnt(), row.id, m.key, row.network_id, m.address, m.name]);
-    const out = await createClientResource(row.network_id, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite, wildcardAllowed: true, lookup });
+    const out = await createClientResource(row.network_id, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite, wildcardAllowed: true, lookup, vacated });
     const resourceId = out && out.resource && out.resource.id;
     if (!resourceId) throw new Error('no resource id returned');
     await saveOwned(row.id, { external_key: m.key, address: m.address, resource_id: resourceId, network_id: row.network_id, status: 'active' });
@@ -871,8 +896,8 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     console.error('[automation %s] %s failed:', id, label, e.message);
                 }
             };
-            for (const step of plan.steps) await attempt(`"${step.m.name || step.m.address || step.m.key}"`, () => applyStep(row, step, plan, counts));
             for (const own of plan.remove) await attempt(`removal "${own.address || own.external_key}"`, () => removeOwned(row, own, counts));
+            for (const step of plan.steps) await attempt(`"${step.m.name || step.m.address || step.m.key}"`, () => applyStep(row, step, plan, counts));
             for (const own of plan.forget) await attempt(`removal "${own.address || own.external_key}"`, () => dropOwned(id, own.external_key));
         }
     } catch (e) {

@@ -8,8 +8,6 @@ export interface ResourcePayload {
   description?: string;
   groups: string[];
   policies?: PolicyInput[]; // omitted on edit when unchanged - the server then leaves the policies alone
-  /** Preserved on edit so saving a disabled resource doesn't silently re-enable it. */
-  enabled?: boolean;
 }
 
 export function useToggleResource(networkId: string) {
@@ -20,6 +18,7 @@ export function useToggleResource(networkId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
+      qc.invalidateQueries({ queryKey: ['resource-conflicts'] });
     },
   });
 }
