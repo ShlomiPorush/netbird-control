@@ -163,7 +163,7 @@ test('leave open keeps the ports of entries that disappeared, and still opens ne
     const [entry] = keep({ records: [rec(80), rec(82)] }).entries;
     assert.deepEqual([entry.ports, entry.open, entry.close], [[80, 81, 82], [82], []]);
     assert.deepEqual(entry.serverNames, { 80: 'Server 80', 81: 'Mail', 82: 'Server 82' });
-    const same = { records: [rec(80), rec(81)], policies: [own(['all'])] };
+    const same = { records: [rec(80), rec(81)], policies: [own(['all'])], rows: [row({ server_names: { all: 'Web' } })] };
     assert.deepEqual(keep(same).entries.map((e) => [e.state, e.ports, e.open, e.close]), [['unchanged', ['all'], [], []]]);
 });
 
@@ -184,18 +184,12 @@ test('leave open never widens a rule that is not TCP ports', () => {
     }
 });
 
-test('leave open keeps a rule added for the same people and resource, and never opens a rule of others', () => {
-    const policy = own([80]);
-    const portsWith = (rules) => keep({ records: [rec(80, { address: '203.0.113.99' })], policies: [{ ...policy, rules }] }).entries.find((e) => e.address === '203.0.113.10').ports;
-    const withRule = (over) => {
-        const added = { ...policy.rules[0], ports: ['22'], ...over };
-        const kept = portsWith([...policy.rules, added]);
-        assert.deepEqual(portsWith([added, ...policy.rules]), kept);
-        return kept;
-    };
-    assert.deepEqual(portsWith([{ ...policy.rules[0], ports: ['22', '80'], sources: [{ id: 'g-admins' }] }]), [80]);
-    assert.deepEqual(withRule({}), [22, 80]);
-    for (const other of [{ destinationResource: { id: 'r-2' } }, { sources: [{ id: 'g-admins' }] }, { enabled: false }]) assert.deepEqual(withRule(other), [80]);
+test('leave open keeps only ports that came from the list, never one added by hand', () => {
+    const policy = own([80, 81]);
+    const ports = (rules) => keep({ policies: [{ ...policy, rules }] }).entries[0].ports;
+    const added = { ...policy.rules[0], ports: ['22'], sources: [{ id: 'g-admins' }] };
+    assert.deepEqual(ports([{ ...policy.rules[0], ports: ['22', '80', '81'] }]), [80, 81]);
+    assert.deepEqual([ports([...policy.rules, added]), ports([added, ...policy.rules])], [[80, 81], [80, 81]]);
 });
 
 test('an every-port policy does not move onto an address that has a manual policy', () => {

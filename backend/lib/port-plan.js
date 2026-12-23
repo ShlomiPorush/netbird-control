@@ -82,19 +82,15 @@ function openPorts(policy) {
 const canKeepOpen = (rule) => (rule.action || 'accept') === 'accept' && ((rule.protocol || 'all') === 'all'
     || (rule.protocol === 'tcp' && [rule.ports, rule.port_ranges].some((list) => list && list.length)));
 
-function keepOpenPorts(wanted, rows, policiesById, inventory, access) {
+function keepOpenPorts(wanted, rows, policiesById, inventory) {
     for (const row of rows) {
         const own = policiesById.get(row.policy_id);
-        const { resource } = resourceFor(row.address, row, inventory);
-        if (!own || !resource) continue;
+        if (!own || !resourceFor(row.address, row, inventory).resource) continue;
         const names = row.server_names || {};
-        const grantsSame = (rule) => rule.enabled !== false && refId(rule.destinationResource) === resource.id
-            && JSON.stringify(sorted(refIds(rule.sources))) === JSON.stringify(access.sources);
         const list = wanted.get(row.address) || [];
-        const kept = sortPorts((own.rules || []).filter(canKeepOpen)
-            .flatMap((rule) => openPorts({ rules: [rule] }).filter((port) => port in names || grantsSame(rule))))
-            .filter((port) => !list.some((r) => r.port === port))
-            .map((port) => ({ id: '', name: names[port] || '', site: '', address: row.address, port, kept: true }));
+        const kept = openPorts({ rules: (own.rules || []).filter(canKeepOpen) })
+            .filter((port) => port in names && !list.some((r) => r.port === port))
+            .map((port) => ({ id: '', name: names[port], site: '', address: row.address, port, kept: true }));
         if (kept.length) wanted.set(row.address, [...list, ...kept]);
     }
 }
@@ -204,7 +200,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
     const issues = [...sourceIssues];
     const wanted = groupByAddress(records, issues);
     const byId = new Map(policies.map((p) => [p.id, p]));
-    if (keepOpen) keepOpenPorts(wanted, rows, byId, inventory, access);
+    if (keepOpen) keepOpenPorts(wanted, rows, byId, inventory);
     const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
     const others = policies.filter((p) => !ownIds.has(p.id) && !ignoredPolicy(p));
     const rowOf = new Map(rows.map((r) => [r.address, r]));

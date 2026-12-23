@@ -70,7 +70,7 @@ The source decides what is on the list. Send only what should be open to everyon
 
 - **Access Profile** - its people and posture checks apply to every port on the list.
 - **Network For New Addresses** - one network, or a network per site when the mapping has a site field. **Test** loads the sites from the list. An address that NetBird already has stays in its network.
-- **Leave it open**, under When An Entry Disappears - ports are only added. A port that leaves the list stays open, and so does a TCP port that someone added by hand to a managed policy.
+- **Leave it open**, under When An Entry Disappears - a port that leaves the list stays open. This covers only ports that came from the list; a port added by hand to a managed policy is closed.
 - **Run Every** - 15 minutes by default.
 
 ### First sync and review
