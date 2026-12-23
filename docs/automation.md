@@ -16,21 +16,26 @@ Both types use the same form. A type shows only the fields it needs.
 - **Connection** - endpoint URL + auth (`none` / `bearer` / custom `header`; the secret is **write-only**).
   The source must send its **complete response within 30 seconds** and **at most 10 MiB** (10,485,760 bytes). A slower or larger response stops the request, and the run (or the test) fails with an error before any resource changes.
 - **Response mapping** - tells the app where each value is in your response, so the source can use its own field names.
-  - **JSON**: an *items path* (dot-path to the array, blank when the response is the array itself) and a field for the **key**, **name** and **address** of each record. Addresses integrations also map an optional **description**; Ports integrations map the **port** and an optional **site**. The key is a stable external id; without one, an Addresses integration uses the address.
+  - **JSON**: an *items path* (dot-path to the array, blank when the response is the array itself) and a field for the **key**, **name** and **address** of each record. Addresses integrations also map an optional **description**; Ports integrations map the **port** and an optional **site**. The key is a stable external id; without one, an Addresses integration uses the address, so a changed address is a new record. Map a key to have address changes update the resource.
   - **Text**: one record per line, with an optional name after a space or a comma, and an optional name prefix. Lines that start with `#` are ignored. A line is an address, such as `10.0.0.5 db1`, or for a Ports integration an address with a port, such as `10.0.0.5:443 web1` or `10.0.0.6:all`.
 - **Target** - the network and the shared [Access Profiles](access-profiles.md). Resources that an Addresses integration creates join the groups of its profiles and inherit their policy. A Ports integration uses one profile.
 - **Schedule** - `interval_minutes` (0 = manual only) + a manual **Sync Now**.
 - **When An Entry Disappears** - for addresses: disable the resource (default, reversible), leave it, or delete it. For ports: close the port (default) or leave it open.
-- **Stop If More Than This Would Be Removed** - a sync that would remove a larger share of what the integration manages stops until someone reviews it (default 20%). An Addresses integration then changes nothing and shows a warning: open **Dry Run** and press **Apply Now** if you expect the change. For a Ports integration, open **Review Changes** and approve.
+- **Stop If More Than This Would Be Removed** - a sync that would remove a larger share of what the integration manages stops until someone reviews it (default 20%). An Addresses integration then changes nothing and shows a warning: open **Dry Run** and press **Apply Now** if you expect the change. A resource that would move to another address counts as removed, because access to its old address ends. For a Ports integration, open **Review Changes** and approve.
 
 An empty list never removes anything: an Addresses sync is skipped, and a Ports sync fails.
 
 ## The sync engine (per run)
 
 1. Fetch + parse the source; map each item to `{ key, address, name, description }`.
-2. Check what the sync would remove - stop if the list is empty while resources are managed, or if the removals are over the limit.
+2. Plan the whole sync without writing. **Dry Run** shows this same plan. The sync stops, with the status **Warning**, if the list is empty while resources are managed, if the removals are over the limit, or if this is the [first update](#the-first-update).
 3. Diff against the **ownership ledger** (`automation_resources` - every resource this automation created or adopted):
-   - **Known key** → keep in sync; re-enable if the removal mode had disabled it.
+   - **Known key** → update the address and the name in NetBird when they differ from the source, and re-enable the resource if the removal mode had disabled it. Its groups and description stay, and a resource that someone disabled in NetBird stays disabled.
+     - When the source gives no name, a resource keeps its name. A resource named by its old address gets the new address as its name.
+     - A name that another resource uses is not applied; the dry run says so.
+     - A new address that is on the blocklist, or that another resource uses, is not applied. The item fails and the resource keeps its address.
+     - A resource that a Ports integration or another Addresses integration also manages is not moved or renamed.
+   - **Known key, but the resource was deleted in NetBird** → create it again. To stop managing an address, remove it from the source.
    - **New key, address already exists (not ours)** → **adopt** it into management (from now on its lifecycle is managed). A resource that is already disabled stays disabled until someone enables it in NetBird; after that, it is managed like any other.
    - **New key, new address** → **create** the resource (joined to the profile groups).
    - **On the blocklist** for the target network → **skip** (counted `blocked`).
@@ -40,6 +45,10 @@ An empty list never removes anything: an Addresses sync is skipped, and a Ports 
 4. Write an `automation_runs` row (created/adopted/updated/disabled/skipped/conflicts/blocked/failed) + audit `automation.run` (→ Telegram).
 
 **Key guarantee:** the automation only ever mutates resources in its **own ledger**, so it never touches manually-added resources it didn't create/adopt.
+
+### The first update
+
+An integration that was created by version 1.19.0 or earlier, or restored from a backup or a settings import, asks once before it changes resources it already manages. The first sync that would update or recreate one changes nothing and shows a warning. Open **Dry Run** to see each old and new value, and press **Apply Now**. Later syncs apply such changes on their own. New integrations don't ask.
 
 ## Ports integrations
 
@@ -97,7 +106,7 @@ People can find each open port in the request search by the name of its server. 
 - **Test connection & mapping** - fetches + maps **without** creating anything; shows a preview of mapped items, marks invalid addresses and **blocklisted** ones, and flags duplicate keys.
 - **Sync Now** - runs immediately and reports counts.
 - **Repair / Forget** - reconcile the ledger against reality / stop managing everything (leaves resources in NetBird as-is). The tracking list marks a row as an orphan the same way (an unreadable network shows as unknown, not orphan). Repair checks each row in the network it recorded; if a network's resource list can't be read, it changes nothing. Rows of a network that was deleted are removed as orphans.
-- While a sync of an integration runs, editing it, deleting it, Repair and Forget are refused with "A sync is running. Try again in a minute."
+- One sync runs at a time in an account. While it runs, another sync, and editing, deleting, Repair and Forget of any integration, are refused with "A sync is running. Try again in a minute."
 - An automation can only be saved with Access Profiles that exist, and a profile an automation uses can't be deleted.
 - Per-run history is kept for observability.
 

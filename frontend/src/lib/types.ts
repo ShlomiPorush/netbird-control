@@ -112,12 +112,12 @@ export interface DryRunResult {
   removing: number;
   removable: number;
   overLimit: boolean;
+  updating: number;
+  firstUpdate: boolean;
   planId: string;
   warn?: string;
   summary: Record<string, number>;
   actions: DryRunAction[];
-  /** True when the plan exceeded the row cap (summary still counts everything). */
-  truncated?: boolean;
 }
 
 // ─── Access recertification ───

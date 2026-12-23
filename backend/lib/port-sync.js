@@ -152,7 +152,7 @@ async function applyPlan(plan, access, policies) {
     }
     const written = plan.entries.filter((e) => !unwritten.has(e));
     for (const { address, resource, rename } of written.filter((e) => e.rename)) {
-        const done = await attempt(address, () => deps.renameResource(resource.networkId, resource.id, rename));
+        const done = await attempt(address, () => deps.updateResource(resource.networkId, resource.id, { name: rename }));
         if (done && !updated.includes(address)) updated.push(address);
     }
     await saveServerNames(written);

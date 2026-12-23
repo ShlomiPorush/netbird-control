@@ -1,11 +1,11 @@
 // Automations engine, extracted verbatim from db.js: external HTTP source → auto-provisioned
 // NetBird resources. Owns the automations CRUD, the source poller (fetch/map/validate), the
 // test + dry-run diagnostics, and the sync engine (runAutomation / runDueAutomations), plus the
-// two resource helpers used exclusively by automations (resourceHasGroups, setResourceNameFrom).
+// resource helper used exclusively by automations (resourceHasGroups).
 //
 // Dependencies are one-way: lib/automations.js -> lib/{core,http,netbird,blocklist}.js, never
 // db.js. The domain functions the sync engine needs (createClientResource, deleteResource,
-// setResourceEnabled, addResourceGroups, getNetworkDetail, listAccessProfiles, recordAudit) stay
+// setResourceEnabled, addResourceGroups, listAccessProfiles, recordAudit) stay
 // in db.js and are injected once via initAutomations(deps), called from db.js at load time before
 // any automation runs. Hoisted function declarations make those bindings safe to reference at
 // runtime even though they're assigned after this module is required.
@@ -19,19 +19,20 @@ const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquiv
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
 const { initPortSync, previewPortSync, runPortSync, closeAllPorts, staleReview } = require('./port-sync');
-const { parseRecords } = require('./port-plan');
+const { parseRecords, followPolicies } = require('./port-plan');
 
 // DB scope of the current context: '' = main account, else the active tenant. Every automations
 // table carries a `tenant` column; each query filters on tnt() so a tenant's automations, their
 // managed-resource ledger and run history can never surface under - or be mutated by - another.
 const tnt = () => currentTenantAccount() || '';
+const lower = (v) => String(v || '').toLowerCase();
 
-// Domain functions that stay in db.js (they call setResourceEnabled/deleteResource/getNetworkDetail
+// Domain functions that stay in db.js (they call setResourceEnabled/deleteResource
 // /createClientResource/addResourceGroups/listAccessProfiles/recordAudit, which are domain-coupled).
 // db.js injects them once via initAutomations; the sync engine references them by these bindings.
-let listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
+let listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
-    ({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
+    ({ listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
     initPortSync(deps);
 }
 
@@ -48,13 +49,9 @@ async function refuseLinkNetworkTarget(networkId) {
 // first, then an EQUIVALENT one - the same host written differently (1.2.3.4 vs
 // 1.2.3.4/32). Without the equivalence pass, such items tried to CREATE and died on the
 // uniqueness guard instead of adopting.
-function findAdoptable(address, existingByAddr, ownResourceIds) {
-    const exact = existingByAddr.get(address);
-    if (exact && !ownResourceIds.has(exact.id)) return exact;
-    for (const r of existingByAddr.values()) {
-        if (r && r.address && !ownResourceIds.has(r.id) && addressesEquivalent(address, String(r.address))) return r;
-    }
-    return null;
+function findAdoptable(address, resources, ownResourceIds) {
+    const free = resources.filter((r) => r.address && !ownResourceIds.has(r.id));
+    return free.find((r) => String(r.address) === address) || free.find((r) => addressesEquivalent(address, String(r.address))) || null;
 }
 
 function resourceHasGroups(res, wantGroupIds) {
@@ -63,19 +60,11 @@ function resourceHasGroups(res, wantGroupIds) {
 }
 
 // True if a ledger row's resource is off: the removal mode disabled it ('disabled'), or it was
-// already disabled when adopted ('adopted-disabled') and still is (`live` = the resource from
-// getNetworkDetail, missing if it's gone).
+// already disabled when adopted ('adopted-disabled') and still is (`live` = the resource in
+// NetBird, missing if it's gone).
 function ledgerRowOff(own, live) {
     if (own.status === 'disabled') return true;
     return own.status === 'adopted-disabled' && !(live && live.enabled !== false);
-}
-
-// Update an existing resource's name/description from the source, preserving its
-// address, groups and enabled state. `current` is the resource as returned by getNetworkDetail.
-// The write itself is db.js renameResource: it reads the resource again under the Browser
-// Gateway target lock, so an older read never puts back or drops a managed target group.
-function setResourceNameFrom(networkId, current, name, description) {
-    return renameResource(networkId, current.id, name, description);
 }
 
 // ─── Automations: external HTTP source → auto-provisioned NetBird resources ───
@@ -220,7 +209,7 @@ async function createAutomation(cfg) {
     const c = normalizeAutomationCfg(cfg);
     if (!isPorts(c)) {
         await assertAddressesCfg(c);
-        return insertAutomation({ ...settingColumns(c), enabled: c.enabled, tenant: tnt() });
+        return insertAutomation({ ...settingColumns(c), enabled: c.enabled, updates_approved: true, tenant: tnt() });
     }
     const ports = portsConfig(c);
     await assertPortsCfg(ports);
@@ -232,7 +221,7 @@ async function createAutomation(cfg) {
 }
 
 async function whenNotSyncing(id, change) {
-    const out = await tryLock('automation', [tnt(), String(id)], change);
+    const out = await tryLock('automation', [tnt(), 'sync'], change);
     if (out === LOCK_BUSY) throw syncBusy();
     return out;
 }
@@ -358,13 +347,14 @@ async function testPortSource(row) {
 function mapAutomationItem(row, item) {
     if (row.source_format === 'text') {
         const { value: address, name } = splitTextLine(item);
-        return { key: address, address, name: (row.name_prefix || '') + (name || address), description: '' };
+        const prefix = row.name_prefix || '';
+        return { key: address, address, sourceName: name && prefix + name, name: prefix + (name || address), description: '' };
     }
     const address = String(dig(item, row.address_field) ?? '').trim();
-    const name = (row.name_field ? String(dig(item, row.name_field) ?? '').trim() : '') || address;
+    const sourceName = row.name_field ? String(dig(item, row.name_field) ?? '').trim() : '';
     const description = row.description_field ? String(dig(item, row.description_field) ?? '').trim() : '';
     const key = (row.key_field ? String(dig(item, row.key_field) ?? '').trim() : '') || address;
-    return { key, address, name, description };
+    return { key, address, sourceName, name: sourceName || address, description };
 }
 
 // Basic address sanity check (NetBird is the final arbiter; this flags obvious problems).
@@ -494,171 +484,314 @@ function forgetAutomation(id) {
     });
 }
 
-async function readManaged(id, networkId, existing) {
+async function readManaged(row, inventory) {
     const [ours, pending] = await Promise.all([
-        pool.query('SELECT * FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]),
-        pool.query('SELECT * FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2', [tnt(), id]),
+        pool.query('SELECT * FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [row.id, tnt()]),
+        pool.query('SELECT * FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2', [tnt(), row.id]),
     ]);
-    const rows = ours.rows.map((r) => ({ ...r, network_id: r.network_id || networkId }));
-    const confirmed = confirmedCreates(pending.rows, rows, networkId, existing);
-    const live = new Map(existing.map((r) => [r.id, r]));
-    for (const list of (await liveResourcesOfRows(rows.filter((r) => r.network_id !== networkId))).values()) {
-        if (!list) throw new Error('could not read existing network resources');
-        for (const [resourceId, resource] of list) live.set(resourceId, resource);
+    const live = new Map(inventory.map((r) => [r.id, r]));
+    const rows = [];
+    for (const r of ours.rows) {
+        const own = { ...r, network_id: r.network_id || row.network_id };
+        rows.push({ ...own, deleted: !live.has(own.resource_id) && await resourceGoneConfirmed(own.network_id, own.resource_id) });
     }
-    return { rows: [...rows, ...confirmed], confirmed, pending: pending.rows, live };
+    const confirmed = confirmedCreates(pending.rows, rows.filter((own) => !own.deleted), inventory);
+    const settled = new Set(confirmed.map((own) => own.external_key));
+    return { rows: [...rows.filter((own) => !settled.has(own.external_key)), ...confirmed], confirmed, pending: pending.rows, live };
 }
 
-function confirmedCreates(pending, rows, networkId, existing) {
-    const byAddress = new Map(existing.map((r) => [String(r.address), r]));
+function confirmedCreates(pending, rows, inventory) {
     const ownedIds = new Set(rows.map((r) => r.resource_id));
     const ownedKeys = new Set(rows.map((r) => r.external_key));
     const confirmed = [];
     for (const p of pending) {
-        const res = p.network_id === String(networkId) ? byAddress.get(p.address) : null;
-        if (!res || ownedIds.has(res.id) || ownedKeys.has(p.external_key) || String(res.name || '').toLowerCase() !== p.name.toLowerCase()) continue;
+        if (ownedKeys.has(p.external_key)) continue;
+        const res = inventory.find((r) => r.networkId === p.network_id && !ownedIds.has(r.id)
+            && addressesEquivalent(p.address, r.address) && lower(r.name) === lower(p.name));
+        if (!res) continue;
         ownedIds.add(res.id);
         confirmed.push({ external_key: p.external_key, address: p.address, resource_id: res.id, network_id: p.network_id, status: 'active' });
     }
     return confirmed;
 }
 
-function planRemovals(row, managed, sourceKeys) {
+async function readSharedResources(id, inventory) {
+    const [others, ports] = await Promise.all([
+        pool.query('SELECT resource_id FROM automation_resources WHERE tenant=$1 AND automation_id<>$2', [tnt(), id]),
+        pool.query('SELECT * FROM port_policies WHERE tenant=$1', [tnt()]),
+    ]);
+    const shared = new Map(others.rows.map((r) => [r.resource_id, 'another integration also manages this resource']));
+    if (!ports.rows.length) return shared;
+    const policies = nbListBody(await netbirdReq('GET', '/api/policies'));
+    if (!policies) throw new Error("Couldn't read the policies from NetBird, so nothing was changed.");
+    for (const r of followPolicies(ports.rows, policies, inventory)) shared.set(r.resource_id, 'a Ports integration opens ports on this resource');
+    return shared;
+}
+
+function planRemovals(row, managed, sourceKeys, moved) {
     const { rows, live } = managed;
+    const existing = rows.filter((own) => !own.deleted);
     const isOn = (own) => !ledgerRowOff(own, live.get(own.resource_id)) && !!live.get(own.resource_id) && live.get(own.resource_id).enabled !== false;
-    const gone = rows.filter((own) => !sourceKeys.has(own.external_key));
+    const gone = existing.filter((own) => !sourceKeys.has(own.external_key));
     const deletes = row.removal_mode === 'delete';
     const remove = deletes ? gone : row.removal_mode === 'disable' ? gone.filter((own) => !ledgerRowOff(own, live.get(own.resource_id))) : [];
-    const removing = deletes ? remove.length : remove.filter(isOn).length;
-    const removable = deletes ? rows.length : rows.filter(isOn).length;
-    const emptySource = !sourceKeys.size && rows.length > 0;
-    const set = remove.map((own) => [own.external_key, own.resource_id, own.network_id]).sort();
+    const removing = row.removal_mode === 'none' ? 0 : (deletes ? remove.length : remove.filter(isOn).length) + moved.filter(isOn).length;
+    const removable = deletes ? existing.length : existing.filter(isOn).length;
     return {
-        gone, remove, removing, removable, emptySource,
-        overLimit: !emptySource && removing * 100 > removable * row.max_close_percent,
-        planId: crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, set])).digest('hex'),
+        gone, remove, removing, removable,
+        forget: rows.filter((own) => own.deleted && !sourceKeys.has(own.external_key)),
+        overLimit: removing * 100 > removable * row.max_close_percent,
     };
 }
 
 const EMPTY_SOURCE = 'The source returned no usable addresses, so nothing was changed.';
 const removalVerb = (row) => (row.removal_mode === 'delete' ? 'delete' : 'disable');
 
+function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetworks, shared, managed, lookup }) {
+    const targetNetwork = String(row.network_id);
+    const world = inventory.map((r) => ({ ...r }));
+    const worldById = new Map(world.map((r) => [r.id, r]));
+    const ownByKey = new Map(managed.rows.map((own) => [own.external_key, own]));
+    const ownIds = new Set(managed.rows.map((own) => own.resource_id));
+    const nameTaken = (name, exceptId, scope = world) => scope.some((r) => r.id !== exceptId && lower(r.name) === lower(name));
+    const inNetwork = (networkId) => world.filter((r) => r.networkId === networkId);
+
+    const addressTaken = async (address, networkId, exceptId) => {
+        if (!crossNetworks.includes(networkId)) {
+            try {
+                const elsewhere = await otherNetworkConflict(address, world.filter((r) => r.networkId !== networkId && r.id !== exceptId), lookup);
+                if (elsewhere) return { action: 'blocked', note: `address overlaps, or resolves to, "${elsewhere.name || elsewhere.address}" (${elsewhere.address}) in another network` };
+            } catch (e) { return { action: 'overlap', note: e.message }; }
+        }
+        const overlapping = !dupNetworks.includes(networkId) && inNetwork(networkId).find((r) => r.id !== exceptId && r.address && addressesOverlap(address, String(r.address)));
+        return overlapping
+            ? { action: 'overlap', note: `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address})`, current: { ...overlapping } }
+            : null;
+    };
+
+    const moveProblem = async (m, own) => {
+        if (shared.has(own.resource_id)) return shared.get(own.resource_id);
+        if (addressBlockedForNetwork(m.address, own.network_id, blocklist)) return 'the new address is on the blocklist';
+        const taken = await addressTaken(m.address, own.network_id, own.resource_id);
+        return taken ? taken.note : '';
+    };
+
+    const nextName = (wanted, res) => {
+        if (!wanted || wanted === res.name) return { name: res.name, note: '' };
+        if (shared.has(res.id)) return { name: res.name, note: `keeps its name: ${shared.get(res.id)}` };
+        if (nameTaken(wanted, res.id)) return { name: res.name, note: `keeps its name: "${wanted}" is taken by another resource` };
+        return { name: wanted, note: '' };
+    };
+
+    const planManaged = async (m, own) => {
+        const res = worldById.get(own.resource_id);
+        if (!res) return { action: 'overlap', note: "NetBird didn't confirm whether this resource still exists" };
+        const current = { ...res };
+        const moves = !addressesEquivalent(m.address, res.address);
+        const problem = moves ? await moveProblem(m, own) : '';
+        if (problem) return { action: 'overlap', current, note: `can't move to ${m.address}: ${problem}` };
+        const followsAddress = moves && addressesEquivalent(res.name, res.address) ? m.address : '';
+        const { name, note } = nextName(m.sourceName || followsAddress, res);
+        const changes = { ...(moves && { address: m.address }), ...(name !== res.name && { name }) };
+        const changed = Object.keys(changes).length > 0;
+        Object.assign(res, changes);
+        const notes = [
+            changes.address && `address ${current.address} → ${changes.address}`,
+            changes.name && `name "${current.name}" → "${changes.name}"`, note,
+        ];
+        if (own.status === 'disabled') return { action: 're-enable', current, changes, changed, moves, note: ['managed resource returned to the source', ...notes].filter(Boolean).join(', ') };
+        if (changed) return { action: 'update', current, changes, changed, moves, note: notes.filter(Boolean).join(', ') };
+        if (groups.length && !resourceHasGroups(current, groups)) return { action: 'profile', current, note: ['will attach the configured Access Profile', note].filter(Boolean).join(', ') };
+        return { action: 'unchanged', current, note };
+    };
+
+    const planNewItem = async (m) => {
+        if (addressBlockedForNetwork(m.address, targetNetwork, blocklist)) return { action: 'blocked', note: 'address is on the blocklist' };
+        const here = inNetwork(targetNetwork);
+        const adoptable = findAdoptable(m.address, here, ownIds);
+        if (adoptable) {
+            const current = { ...adoptable };
+            const { name, note } = nextName(m.sourceName, adoptable);
+            const renamed = name !== current.name;
+            adoptable.name = name;
+            ownIds.add(adoptable.id);
+            return {
+                action: 'adopt', current, changes: renamed ? { name, ...(m.description && { description: m.description }) } : {},
+                note: `takes over existing "${current.name || current.address}"${renamed ? ` and renames it to "${name}"` : ''}${note ? `, ${note}` : ''}`,
+            };
+        }
+        if (nameTaken(m.name, '', here)) return { action: 'conflict', note: 'name is taken by a different resource (different address)' };
+        const taken = await addressTaken(m.address, targetNetwork, '');
+        if (taken) return taken;
+        world.push({ id: `new:${m.key}`, name: m.name, address: m.address, networkId: targetNetwork });
+        return { action: 'create', note: '' };
+    };
+
+    return async (m) => {
+        const own = ownByKey.get(m.key);
+        if (own && !own.deleted) return { m, own, ...await planManaged(m, own) };
+        const step = await planNewItem(m);
+        if (!own) return { m, ...step };
+        return { m, ...step, replaced: own, note: ['the managed resource was deleted in NetBird', step.note].filter(Boolean).join(', ') };
+    };
+}
+
+const changesExisting = (step) => !!step.changed || (!!step.replaced && ['create', 'adopt'].includes(step.action));
+
+function reviewId(row, removals, steps) {
+    const removed = removals.remove.map((own) => [own.external_key, own.resource_id, own.network_id]).sort();
+    const changed = steps.filter(changesExisting).map(({ action, m, own, replaced, current, changes }) => [
+        action, m.key, own ? own.network_id : row.network_id, replaced ? replaced.resource_id : '',
+        current ? [current.id, current.address, current.name] : [], own ? changes : { address: m.address, name: m.name, ...changes },
+    ]);
+    return crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, removed, changed])).digest('hex');
+}
+
+async function planAddresses(row) {
+    const networkId = row.network_id;
+    if (!networkId) throw new Error('no target network configured');
+    const { items } = await readSource(row);
+    const mapped = items.map((it) => mapAutomationItem(row, it));
+    const usable = mapped.filter((m) => m.address);
+    const [target, inventory] = await Promise.all([netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}`), readResourceInventory()]);
+    if (!target || !(target.status >= 200 && target.status < 300)) throw new Error("Couldn't read the target network from NetBird, so nothing was changed.");
+    const managed = await readManaged(row, inventory);
+    const base = { itemsFound: items.length, validCount: usable.length, managed, groups: await getProfileGroupIds(row.profile_ids), lookup: domainLookup() };
+    if (!usable.length && managed.rows.length) {
+        return { ...base, emptySource: true, steps: [], remove: [], gone: [], forget: [], removing: 0, removable: 0, overLimit: false, updating: 0, firstUpdate: false, planId: '' };
+    }
+    const planItem = itemPlanner({
+        row, inventory, managed, groups: base.groups, lookup: base.lookup, blocklist: await getBlocklist(), shared: await readSharedResources(row.id, inventory),
+        dupNetworks: await getDupAllowedNetworkIds(), crossNetworks: await getCrossAllowedNetworkIds(),
+    });
+    const steps = [], seen = new Set();
+    for (const m of mapped) {
+        if (!m.address) { steps.push({ m, action: 'skip', note: 'no usable address' }); continue; }
+        if (seen.has(m.key)) continue;
+        seen.add(m.key);
+        steps.push(await planItem(m));
+    }
+    const removals = planRemovals(row, managed, seen, steps.filter((s) => s.moves).map((s) => s.own));
+    const updating = steps.filter(changesExisting).length;
+    return { ...base, emptySource: false, steps, ...removals, updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, removals, steps) };
+}
+
+function stopReason(row, plan) {
+    if (plan.emptySource) return EMPTY_SOURCE;
+    const verb = plan.steps.some((s) => s.moves) ? `${removalVerb(row)} or move` : removalVerb(row);
+    if (plan.overLimit) return `This sync would ${verb} ${plan.removing} of ${plan.removable} resources, more than the ${row.max_close_percent}% limit, so nothing was changed. Open Dry Run to review and apply it`;
+    if (plan.firstUpdate) return `This sync would update or recreate ${plan.updating} existing resource(s) for the first time, so nothing was changed. Open Dry Run to review and apply it`;
+    return '';
+}
+
 async function dryRunAutomation(id) {
     const row = await getAutomationRow(id);
     if (!row) throw new Error('automation not found');
     if (isPorts(row)) return previewPortSync(row, await readPortSource(row));
-    const networkId = row.network_id;
-    if (!networkId) throw new Error('no target network configured');
-    const { items } = await readSource(row);
-    const groups = await getProfileGroupIds(row.profile_ids);
-    const blocklist = await getBlocklist();
-    const dupAllowed = (await getDupAllowedNetworkIds().catch(() => [])).includes(String(networkId));
-    const otherNetworks = (await getCrossAllowedNetworkIds()).includes(String(networkId))
-        ? null
-        : (await readResourceInventory()).filter(r => r.networkId !== String(networkId));
-    const lookup = domainLookup();
-    const detail = await getNetworkDetail(networkId).catch(() => null);
-    if (!detail || detail.resourcesListed === false) throw new Error('could not read existing network resources');
-    const existing = Array.isArray(detail.resources) ? detail.resources : [];
-    const existingByAddr = new Map(existing.map(r => [String(r.address), r]));
-    const existingByName = new Set(existing.map(r => String(r.name || '').toLowerCase()));
-    const managed = await readManaged(id, networkId, existing);
-    const ownByKey = new Map(managed.rows.map(x => [x.external_key, x]));
-    const ownResourceIds = new Set(managed.rows.map(x => x.resource_id));
+    const plan = await planAddresses(row);
+    const { itemsFound, validCount, managed, emptySource, removing, removable, overLimit, updating, firstUpdate, planId } = plan;
+    const base = { ok: true, itemsFound, validCount, managed: managed.rows.length, emptySource, removing, removable, overLimit, updating, firstUpdate, planId };
+    if (emptySource) return { ...base, summary: {}, actions: [], warn: EMPTY_SOURCE };
 
-    const mapped = items.map(it => mapAutomationItem(row, it));
-    const usable = mapped.filter(m => m.address);
-    const removals = planRemovals(row, managed, new Set(usable.map(m => m.key)));
-    const { removing, removable, overLimit, planId, emptySource } = removals;
-    const base = { itemsFound: items.length, validCount: usable.length, managed: managed.rows.length, emptySource, removing, removable, overLimit, planId };
-    if (emptySource) return { ok: true, ...base, summary: {}, actions: [], warn: EMPTY_SOURCE };
-
-    const actions = [];
-    const summary = {};
-    const snap = (res, ownRow) => (res || ownRow) ? {
-        id: (ownRow && ownRow.resource_id) || (res && res.id) || '',
-        name: (res && res.name) || '',
-        address: (res && res.address) || (ownRow && ownRow.address) || '',
-        enabled: res ? res.enabled !== false : undefined,
-    } : undefined;
-    const add = (action, m, note, current) => {
-        summary[action] = (summary[action] || 0) + 1;
-        if (actions.length < 20000) {
-            actions.push({
-                action, key: m.key || '', name: m.name || '', address: m.address || '',
-                description: m.description || '', note: note || '', current,
-            });
-        }
+    const show = (r) => r && { id: r.id, name: r.name || '', address: r.address || '', enabled: r.enabled !== false };
+    const entry = (action, m, note, current) => ({ action, key: m.key, name: m.name || '', address: m.address || '', description: m.description || '', note, current: show(current) });
+    const ledgerEntry = (action, own, note) => {
+        const current = managed.live.get(own.resource_id);
+        return entry(action, { key: own.external_key, name: current && current.name, address: own.address }, note, current);
     };
-    const removed = new Set(removals.remove);
-    for (const own of removals.gone) {
-        const cur = snap(managed.live.get(own.resource_id), own);
-        const m = { key: own.external_key, name: (cur && cur.name) || '', address: own.address };
-        if (removed.has(own)) add(removalVerb(row), m, row.removal_mode === 'delete' ? 'gone from the source - the resource will be DELETED' : 'gone from the source', cur);
-        else if (row.removal_mode === 'none') add('keep', m, 'gone from the source - stays as it is', cur);
-    }
-    const seen = new Set();
-    for (const m of mapped) {
-        if (!m.address) { add('skip', m, 'no usable address'); continue; }
-        if (seen.has(m.key)) continue;
-        seen.add(m.key);
-        const own = ownByKey.get(m.key);
-        if (own) {
-            const cur = snap(managed.live.get(own.resource_id), own);
-            if (own.status === 'disabled') { add('re-enable', m, 'managed resource returned to the source', cur); continue; }
-            if (groups.length && !resourceHasGroups(managed.live.get(own.resource_id), groups)) {
-                add('profile', m, 'will attach the configured Access Profile', cur);
-                continue;
-            }
-            add('unchanged', m, '', cur);
-            continue;
-        }
-        if (addressBlockedForNetwork(m.address, networkId, blocklist)) { add('blocked', m, 'address is on the blocklist'); continue; }
-        const existingRes = findAdoptable(m.address, existingByAddr, ownResourceIds);
-        if (existingRes) {
-            const rename = m.name && m.name.toLowerCase() !== String(existingRes.name || '').toLowerCase() && !existingByName.has(m.name.toLowerCase());
-            add('adopt', m, `takes over existing "${existingRes.name || existingRes.address}"${rename ? ` and renames it to "${m.name}"` : ''}`, snap(existingRes));
-            ownResourceIds.add(existingRes.id);
-        } else if (existingByName.has(m.name.toLowerCase())) {
-            add('conflict', m, 'name is taken by a different resource (different address)');
-        } else {
-            let elsewhere;
-            try { elsewhere = otherNetworks && await otherNetworkConflict(m.address, otherNetworks, lookup); }
-            catch (e) { add('overlap', m, `${e.message} - a real run fails on this item`); continue; }
-            if (elsewhere) {
-                add('blocked', m, `address overlaps, or resolves to, "${elsewhere.name || elsewhere.address}" (${elsewhere.address}) in another network`);
-                continue;
-            }
-            const overlapping = !dupAllowed && [...existingByAddr.values()].find(r => r && r.address && addressesOverlap(m.address, String(r.address)));
-            if (overlapping) {
-                add('overlap', m, `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address}) - a real run fails on this item`, snap(overlapping));
-                continue;
-            }
-            add('create', m, '');
-            existingByAddr.set(m.address, { id: `dry:${m.key}`, name: m.name, address: m.address, enabled: true });
-            existingByName.add(m.name.toLowerCase());
-        }
-    }
-
-    const totalPlanned = Object.values(summary).reduce((a, b) => a + b, 0);
-    return { ok: true, ...base, summary, actions, truncated: totalPlanned > actions.length };
+    const removed = new Set(plan.remove);
+    const actions = [
+        ...plan.remove.map((own) => ledgerEntry(removalVerb(row), own, row.removal_mode === 'delete' ? 'gone from the source - the resource will be DELETED' : 'gone from the source')),
+        ...(row.removal_mode === 'none' ? plan.gone.filter((own) => !removed.has(own)).map((own) => ledgerEntry('keep', own, 'gone from the source - stays as it is')) : []),
+        ...plan.forget.map((own) => ledgerEntry('skip', own, 'gone from the source and already deleted in NetBird')),
+        ...plan.steps.map((s) => entry(s.action, s.m, s.note, s.current)),
+    ];
+    const summary = {};
+    for (const a of actions) summary[a.action] = (summary[a.action] || 0) + 1;
+    return { ...base, summary, actions };
 }
 
 async function runAutomation(id, opts = {}) {
-    const out = await tryLock('automation', [tnt(), String(id)], () => runAutomationLocked(id, opts));
+    const out = await tryLock('automation', [tnt(), 'sync'], () => runAutomationLocked(id, opts));
     return out === LOCK_BUSY ? { skipped: true, reason: 'already running' } : out;
 }
 
 const dropPendingCreate = (id, key) => pool.query('DELETE FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2 AND external_key=$3', [tnt(), id, key]);
+const dropOwned = (id, key) => pool.query('DELETE FROM automation_resources WHERE automation_id=$1 AND external_key=$2 AND tenant=$3', [id, key, tnt()]);
+
+const saveOwned = (id, own) => pool.query(
+    `INSERT INTO automation_resources (automation_id, external_key, address, resource_id, network_id, status, last_seen_at, tenant)
+     VALUES ($1,$2,$3,$4,$5,$6,NOW(),$7)
+     ON CONFLICT (automation_id, external_key) DO UPDATE SET address=EXCLUDED.address, resource_id=EXCLUDED.resource_id, network_id=EXCLUDED.network_id, status=EXCLUDED.status, last_seen_at=NOW()`,
+    [id, own.external_key, own.address, own.resource_id, own.network_id, own.status, tnt()]);
 
 async function savePendingCreates(id, { pending, confirmed }) {
-    for (const own of confirmed) {
-        await pool.query(
-            `INSERT INTO automation_resources (automation_id, external_key, address, resource_id, network_id, status, last_seen_at, tenant)
-             VALUES ($1,$2,$3,$4,$5,'active',NOW(),$6) ON CONFLICT (automation_id, external_key) DO NOTHING`,
-            [id, own.external_key, own.address, own.resource_id, own.network_id, tnt()]);
-    }
+    for (const own of confirmed) await saveOwned(id, own);
     for (const p of pending) await dropPendingCreate(id, p.external_key);
+}
+
+async function attachProfiles({ groups }, networkId, resource, counts) {
+    if (!groups.length || resourceHasGroups(resource, groups)) return;
+    try { if (await addResourceGroups(networkId, resource.id, groups)) counts.profiled++; }
+    catch (e) { console.error('[automation] access-profile assign "%s" failed:', resource.id, e.message); }
+}
+
+async function applyManaged(row, { action, m, own, current, changes, changed }, plan, counts) {
+    if (action === 're-enable') await updateResource(own.network_id, own.resource_id, { ...changes, enabled: true }, { lookup: plan.lookup });
+    else if (changed) await updateResource(own.network_id, own.resource_id, changes, { lookup: plan.lookup });
+    if (action === 're-enable' || changed) counts.updated++;
+    const status = own.status === 'adopted-disabled' && current.enabled === false ? 'adopted-disabled' : 'active';
+    await saveOwned(row.id, { ...own, address: m.address, status });
+    await attachProfiles(plan, own.network_id, current, counts);
+}
+
+async function applyAdopt(row, { m, current, changes }, plan, counts) {
+    const status = current.enabled === false ? 'adopted-disabled' : 'active';
+    await saveOwned(row.id, { external_key: m.key, address: m.address, resource_id: current.id, network_id: row.network_id, status });
+    counts.adopted++;
+    if (changes.name) await updateResource(row.network_id, current.id, changes);
+    await attachProfiles(plan, row.network_id, current, counts);
+}
+
+async function applyCreate(row, { m }, { groups, lookup }, counts) {
+    const beforeWrite = () => pool.query(
+        `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
+        [tnt(), row.id, m.key, row.network_id, m.address, m.name]);
+    const out = await createClientResource(row.network_id, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite, wildcardAllowed: true, lookup });
+    const resourceId = out && out.resource && out.resource.id;
+    if (!resourceId) throw new Error('no resource id returned');
+    await saveOwned(row.id, { external_key: m.key, address: m.address, resource_id: resourceId, network_id: row.network_id, status: 'active' });
+    await dropPendingCreate(row.id, m.key);
+    counts.created++;
+}
+
+async function applyStep(row, step, plan, counts) {
+    switch (step.action) {
+        case 'skip': counts.skipped++; return;
+        case 'blocked': counts.blocked++; return;
+        case 'conflict': counts.conflicts++; return;
+        case 'overlap': throw new Error(step.note);
+        case 'adopt': return applyAdopt(row, step, plan, counts);
+        case 'create': return applyCreate(row, step, plan, counts);
+        default: return applyManaged(row, step, plan, counts);
+    }
+}
+
+async function removeOwned(row, own, counts) {
+    const setStatus = (status) => pool.query('UPDATE automation_resources SET status=$4 WHERE automation_id=$1 AND external_key=$2 AND tenant=$3', [row.id, own.external_key, tnt(), status]);
+    if (row.removal_mode === 'delete') {
+        await deleteResource(own.network_id, own.resource_id).catch(async (e) => {
+            if (!(await resourceGoneConfirmed(own.network_id, own.resource_id))) throw e;
+        });
+        await dropOwned(row.id, own.external_key);
+    } else {
+        // Mark it active first: a failure before the last write must leave a row the next sync disables again, not one it skips.
+        if (own.status === 'adopted-disabled') await setStatus('active');
+        await setResourceEnabled(own.network_id, own.resource_id, false);
+        await setStatus('disabled');
+    }
+    counts.disabled++;
 }
 
 async function approveAutomation(id, { planId, actor }) {
@@ -732,165 +865,23 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
     let runErr = '';
     let warn = '';
     try {
-        const networkId = row.network_id;
-        if (!networkId) throw new Error('no target network configured');
-        const { items } = await readSource(row);
-        const groups = await getProfileGroupIds(row.profile_ids);
-        const blocklist = await getBlocklist();
-
-        const detail = await getNetworkDetail(networkId).catch(() => null);
-        if (!detail || detail.resourcesListed === false) throw new Error('could not read existing network resources - aborting to avoid duplicates');
-        const existing = Array.isArray(detail.resources) ? detail.resources : [];
-        const existingByAddr = new Map(existing.map(r => [String(r.address), r]));
-        const existingByName = new Set(existing.map(r => String(r.name || '').toLowerCase()));
-        let otherNetworks;
-        const otherNetworkResources = async () => {
-            if (otherNetworks === undefined) {
-                otherNetworks = (await getCrossAllowedNetworkIds()).includes(String(networkId))
-                    ? null
-                    : (await readResourceInventory()).filter(r => r.networkId !== String(networkId));
-            }
-            return otherNetworks;
-        };
-        const lookup = domainLookup();
-
-        const ensureProfile = async (resourceId, snapshot, label, inNetwork = networkId) => {
-            if (!groups.length || resourceHasGroups(snapshot, groups)) return;
-            try { if (await addResourceGroups(inNetwork, resourceId, groups)) counts.profiled++; }
-            catch (e) { console.error('[automation %s] access-profile assign %s "%s" failed:', id, label, resourceId, e.message); }
-        };
-
-        const managed = await readManaged(id, networkId, existing);
-        const ownByKey = new Map(managed.rows.map(x => [x.external_key, x]));
-        const ownResourceIds = new Set(managed.rows.map(x => x.resource_id));
-        const seen = new Set();
-
-        const mapped = items.map(it => mapAutomationItem(row, it));
-        const removals = planRemovals(row, managed, new Set(mapped.filter(m => m.address).map(m => m.key)));
-        if (approvedPlanId !== null && (removals.emptySource || approvedPlanId !== removals.planId)) throw staleReview();
-        if (removals.emptySource) {
-            warn = EMPTY_SOURCE;
-        } else if (approvedPlanId === null && removals.overLimit) {
-            warn = `This sync would ${removalVerb(row)} ${removals.removing} of ${removals.removable} resources, more than the ${row.max_close_percent}% limit, so nothing was changed. Open Dry Run to review and apply it`;
-        } else {
-        await savePendingCreates(id, managed);
-        counts.adopted += managed.confirmed.length;
-        for (const m of mapped) {
-            if (!m.address) { counts.skipped++; continue; }
-            if (seen.has(m.key)) continue;
-            seen.add(m.key);
-            try {
-                const own = ownByKey.get(m.key);
-                if (own) {
-                    // Already managed by us → keep it in sync (re-enable if the removal mode disabled it).
-                    if (own.status === 'disabled') {
-                        await setResourceEnabled(own.network_id, own.resource_id, true);
-                        await pool.query(`UPDATE automation_resources SET status='active', address=$3, last_seen_at=NOW() WHERE automation_id=$1 AND external_key=$2 AND tenant=$4`, [id, m.key, m.address, tnt()]);
-                        counts.updated++;
-                    } else if (own.status === 'adopted-disabled') {
-                        // Already disabled when adopted: never enable it here. Once it's enabled
-                        // in NetBird, manage it like any active row.
-                        const enabled = !ledgerRowOff(own, managed.live.get(own.resource_id));
-                        await pool.query(`UPDATE automation_resources SET ${enabled ? "status='active', " : ''}address=$3, last_seen_at=NOW() WHERE automation_id=$1 AND external_key=$2 AND tenant=$4 AND status='adopted-disabled'`, [id, m.key, m.address, tnt()]);
-                    } else {
-                        await pool.query(`UPDATE automation_resources SET address=$3, last_seen_at=NOW() WHERE automation_id=$1 AND external_key=$2 AND tenant=$4`, [id, m.key, m.address, tnt()]);
-                    }
-                    // Reconcile the Access Profile (e.g. one added to the automation after this
-                    // resource was first created/adopted).
-                    await ensureProfile(own.resource_id, managed.live.get(own.resource_id), 'managed', own.network_id);
-                    continue;
-                }
-                // Blocklist applies to NEW creates/adopts only (already-managed ones above are untouched).
-                if (addressBlockedForNetwork(m.address, networkId, blocklist)) { counts.blocked++; continue; }
-                const existingRes = findAdoptable(m.address, existingByAddr, ownResourceIds);
-                if (existingRes) {
-                    // A resource with this address exists but we don't manage it yet (e.g. a
-                    // manually-added IP). Adopt it - from now on its lifecycle is managed, so
-                    // it'll be disabled when it disappears from the source. One that's already
-                    // disabled stays disabled until it's enabled in NetBird.
-                    const adoptStatus = existingRes.enabled === false ? 'adopted-disabled' : 'active';
-                    await pool.query(
-                        `INSERT INTO automation_resources (automation_id, external_key, address, resource_id, network_id, status, last_seen_at, tenant)
-                         VALUES ($1,$2,$3,$4,$5,$6,NOW(),$7)
-                         ON CONFLICT (automation_id, external_key) DO UPDATE SET address=EXCLUDED.address, resource_id=EXCLUDED.resource_id, status=EXCLUDED.status, last_seen_at=NOW()`,
-                        [id, m.key, m.address, existingRes.id, networkId, adoptStatus, tnt()]
-                    );
-                    ownResourceIds.add(existingRes.id);
-                    counts.adopted++;
-                    // Bring the resource's name in line with the source (skip if the name is
-                    // already taken by a different resource, to avoid a duplicate-name error).
-                    const curName = String(existingRes.name || '');
-                    if (m.name && m.name.toLowerCase() !== curName.toLowerCase() && !existingByName.has(m.name.toLowerCase())) {
-                        try {
-                            await setResourceNameFrom(networkId, existingRes, m.name, m.description);
-                            existingByName.delete(curName.toLowerCase());
-                            existingByName.add(m.name.toLowerCase());
-                            existingRes.name = m.name;
-                        } catch (e) {
-                            console.error('[automation %s] adopt-rename "%s" failed:', id, m.key, e.message);
-                        }
-                    }
-                    await ensureProfile(existingRes.id, existingRes, 'adopt');
-                } else if (existingByName.has(m.name.toLowerCase())) {
-                    // The name is taken by a different resource (different address) - NetBird
-                    // won't allow a duplicate name, and we can't safely adopt. Real conflict.
-                    counts.conflicts++;
-                } else if (await otherNetworkResources().then(others => others && otherNetworkConflict(m.address, others, lookup))) {
-                    counts.blocked++;
-                } else {
-                    const recordPending = () => pool.query(
-                        `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
-                         ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
-                        [tnt(), id, m.key, networkId, m.address, m.name]);
-                    const out = await createClientResource(networkId, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite: recordPending, wildcardAllowed: true, lookup });
-                    const rid = out && out.resource && out.resource.id;
-                    if (!rid) throw new Error('no resource id returned');
-                    await pool.query(
-                        `INSERT INTO automation_resources (automation_id, external_key, address, resource_id, network_id, status, last_seen_at, tenant)
-                         VALUES ($1,$2,$3,$4,$5,'active',NOW(),$6)
-                         ON CONFLICT (automation_id, external_key) DO UPDATE SET address=EXCLUDED.address, resource_id=EXCLUDED.resource_id, status='active', last_seen_at=NOW()`,
-                        [id, m.key, m.address, rid, networkId, tnt()]
-                    );
-                    await dropPendingCreate(id, m.key);
-                    // Track within this run so two source items can't collide with each other.
-                    existingByAddr.set(m.address, { id: rid, name: m.name, address: m.address, enabled: true });
-                    existingByName.add(m.name.toLowerCase());
-                    ownResourceIds.add(rid);
-                    counts.created++;
-                }
-            } catch (e) {
-                counts.failed++;
-                if (itemErrors.length < 10) itemErrors.push(`"${m.name || m.address || m.key}": ${e.message}`);
-                console.error('[automation %s] item "%s" failed:', id, m.key, e.message);
-            }
-        }
-
-            for (const own of removals.remove) {
-                try {
-                    if (row.removal_mode === 'delete') {
-                        // In the network the row recorded. Keep tracking the resource (retried on the next run)
-                        // unless it was deleted or NetBird confirms it is gone.
-                        await deleteResource(own.network_id, own.resource_id).catch(async (e) => {
-                            if (!(await resourceGoneConfirmed(own.network_id, own.resource_id))) throw e;
-                        });
-                        await pool.query('DELETE FROM automation_resources WHERE automation_id=$1 AND external_key=$2 AND tenant=$3', [id, own.external_key, tnt()]);
-                        counts.disabled++;
-                    } else {
-                        // Mark it active first, so a failure before the 'disabled' write below
-                        // leaves a row the next sync disables again rather than one it skips.
-                        if (own.status === 'adopted-disabled') {
-                            await pool.query(`UPDATE automation_resources SET status='active' WHERE automation_id=$1 AND external_key=$2 AND tenant=$3 AND status='adopted-disabled'`, [id, own.external_key, tnt()]);
-                        }
-                        await setResourceEnabled(own.network_id, own.resource_id, false);
-                        await pool.query(`UPDATE automation_resources SET status='disabled' WHERE automation_id=$1 AND external_key=$2 AND tenant=$3`, [id, own.external_key, tnt()]);
-                        counts.disabled++;
-                    }
-                } catch (e) {
+        const plan = await planAddresses(row);
+        if (approvedPlanId !== null && (plan.emptySource || approvedPlanId !== plan.planId)) throw staleReview();
+        if (approvedPlanId === null || plan.emptySource) warn = stopReason(row, plan);
+        if (!warn) {
+            if (approvedPlanId !== null && plan.firstUpdate) await pool.query('UPDATE automations SET updates_approved=TRUE WHERE id=$1 AND tenant=$2', [id, tnt()]);
+            await savePendingCreates(id, plan.managed);
+            counts.adopted += plan.managed.confirmed.length;
+            const attempt = async (label, change) => {
+                try { await change(); } catch (e) {
                     counts.failed++;
-                    if (itemErrors.length < 10) itemErrors.push(`removal "${own.address || own.external_key}": ${e.message}`);
-                    console.error('[automation %s] removal of "%s" failed:', id, own.external_key, e.message);
+                    if (itemErrors.length < 10) itemErrors.push(`${label}: ${e.message}`);
+                    console.error('[automation %s] %s failed:', id, label, e.message);
                 }
-            }
+            };
+            for (const step of plan.steps) await attempt(`"${step.m.name || step.m.address || step.m.key}"`, () => applyStep(row, step, plan, counts));
+            for (const own of plan.remove) await attempt(`removal "${own.address || own.external_key}"`, () => removeOwned(row, own, counts));
+            for (const own of plan.forget) await attempt(`removal "${own.address || own.external_key}"`, () => dropOwned(id, own.external_key));
         }
     } catch (e) {
         if (approvedPlanId !== null) {

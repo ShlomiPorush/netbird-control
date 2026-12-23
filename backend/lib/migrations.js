@@ -212,6 +212,11 @@ const MIGRATIONS = [
             },
         }],
     },
+    {
+        id: 10,
+        overlapSafe: true,
+        ops: [{ addColumn: { table: 'automations', column: { name: 'updates_approved', type: 'BOOLEAN', notNull: true, default: false } } }],
+    },
 ];
 
 function literal(v) {
