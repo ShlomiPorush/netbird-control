@@ -526,3 +526,102 @@ test('an empty list never deletes, even when everything it manages is already di
     assert.equal((await db('runAutomation', id, { trigger: 'manual' })).status, 'warning');
     assert.ok(nb.state.resources.some((r) => r.address.startsWith('203.0.113.100')));
 });
+
+async function setupHosts(t, over = {}) {
+    const world = await setup(t);
+    const { nb, app, db, source, cfg } = world;
+    const hosts = { kind: 'addresses', name: 'Hosts', endpointUrl: cfg.endpointUrl, itemsPath: 'data', keyField: 'id', nameField: 'name', addressField: 'address', networkId: 'n-farm', removalMode: 'disable', maxClosePercent: 100, ...over };
+    source.data = [{ id: 'h1', name: 'web', address: '203.0.113.101' }, { id: 'h2', name: 'db', address: '203.0.113.102' }];
+    const { id } = await db('createAutomation', hosts);
+    const run = () => db('runAutomation', id, { trigger: 'manual' });
+    assert.equal((await run()).created, 2);
+    const ledger = async (key) => (await app.call('sql', { text: 'SELECT * FROM automation_resources WHERE external_key = $1', params: [key] }))[0];
+    const resource = async (key) => { const { resource_id } = await ledger(key); return nb.state.resources.find((r) => r.id === resource_id); };
+    const approved = async () => (await app.call('sql', { text: 'SELECT updates_approved FROM automations WHERE id = $1', params: [id] }))[0].updates_approved;
+    return { ...world, id, run, ledger, resource, approved, approve: async () => db('approveAutomation', id, { planId: (await db('dryRunAutomation', id)).planId }) };
+}
+const describeResource = ({ id, name, address, description, enabled, groups }) => ({ id, name, address, description, enabled, groups });
+
+test('an address and a name that change in the source reach NetBird, and everything else on the resource stays', seam, async (t) => {
+    const { source, run, resource, ledger, writes } = await setupHosts(t);
+    const before = await resource('h1');
+    Object.assign(before, { description: 'written by hand', groups: [{ id: 'g-tech', name: 'Tech' }], enabled: false });
+    source.data = [{ ...source.data[0], name: 'web-2', address: '203.0.113.150' }, source.data[1]];
+    const out = await run();
+    assert.deepEqual([out.status, out.updated], ['ok', 1]);
+    assert.deepEqual(describeResource(await resource('h1')), { id: before.id, name: 'web-2', address: '203.0.113.150', description: 'written by hand', enabled: false, groups: ['g-tech'] });
+    assert.equal((await ledger('h1')).address, '203.0.113.150');
+    const settled = writes();
+    assert.equal((await run()).updated, 0);
+    assert.equal(writes(), settled);
+});
+
+test('an integration that 1.19.0 left out of step is corrected after one approval, and asks again after a restore', seam, async (t) => {
+    const { app, db, id, run, resource, approve, approved, writes, source } = await setupHosts(t);
+    assert.equal(await approved(), true);
+    await app.call('sql', { text: `UPDATE automations SET updates_approved = FALSE` });
+    await app.call('sql', { text: `UPDATE automation_resources SET address = '203.0.113.150' WHERE external_key = 'h1'` });
+    source.data = [{ ...source.data[0], address: '203.0.113.150' }, source.data[1], { id: 'h3', name: 'new', address: '203.0.113.103' }];
+    const before = writes();
+    const stopped = await run();
+    assert.deepEqual([stopped.status, stopped.created, writes()], ['warning', 0, before]);
+    const review = await db('dryRunAutomation', id);
+    assert.deepEqual([review.firstUpdate, review.updating, review.overLimit, review.actions.map((a) => a.action)], [true, 1, false, ['update', 'unchanged', 'create']]);
+    assert.deepEqual([review.actions[0].current.address, review.actions[0].address], ['203.0.113.101', '203.0.113.150']);
+    const done = await approve();
+    assert.deepEqual([done.status, done.updated, done.created, (await resource('h1')).address, await approved()], ['ok', 1, 1, '203.0.113.150', true]);
+    await db('importAppSettings', await db('exportAppSettings'));
+    assert.equal(await approved(), false);
+});
+
+test('a resource deleted by hand in NetBird is created again on the next sync', seam, async (t) => {
+    const { nb, run, resource, ledger } = await setupHosts(t);
+    const old = await resource('h1');
+    nb.state.resources.splice(nb.state.resources.indexOf(old), 1);
+    const out = await run();
+    assert.deepEqual([out.status, out.created, out.updated], ['ok', 1, 0]);
+    const made = await resource('h1');
+    assert.deepEqual([made.name, made.address, made.id !== old.id], ['web', '203.0.113.101', true]);
+    assert.equal((await ledger('h1')).status, 'active');
+    assert.equal((await run()).created, 0);
+});
+
+test('a resource that a Ports integration opens ports on is not moved, renamed or removed by an Addresses integration', seam, async (t) => {
+    const world = await setup(t);
+    const { db, source, approve, nb, portsOf } = world;
+    source.data = [rec(80)];
+    await approve();
+    source.body = () => ({ data: [rec(80)], hosts: source.hosts });
+    source.hosts = [{ id: 'h1', name: 'taken over', address: IP }];
+    const hosts = { kind: 'addresses', name: 'Hosts', endpointUrl: source.url, itemsPath: 'hosts', keyField: 'id', nameField: 'name', addressField: 'address', networkId: 'n-farm', removalMode: 'disable', maxClosePercent: 100 };
+    const { id } = await db('createAutomation', hosts);
+    const shared = nb.state.resources.find((r) => r.id === 'r-shared');
+    const nameBefore = shared.name;
+    assert.equal((await db('runAutomation', id, { trigger: 'manual' })).adopted, 1);
+    source.hosts = [{ ...source.hosts[0], address: '203.0.113.150' }];
+    const out = await db('runAutomation', id, { trigger: 'manual' });
+    assert.equal(out.failed, 1);
+    assert.match(out.error, /Ports integration/);
+    const now = nb.state.resources.find((r) => r.id === 'r-shared');
+    assert.deepEqual([now.name, now.address, portsOf(IP)], [nameBefore, IP, ['80']]);
+    source.hosts = [{ id: 'h2', name: 'other', address: '203.0.113.160' }];
+    for (const removalMode of ['disable', 'delete']) {
+        await db('updateAutomation', id, { ...hosts, removalMode });
+        assert.equal((await db('dryRunAutomation', id)).actions[0].action, 'keep');
+        assert.deepEqual([(await db('runAutomation', id, { trigger: 'manual' })).disabled, portsOf(IP)], [0, ['80']]);
+        assert.notEqual(nb.state.resources.find((r) => r.id === 'r-shared').enabled, false);
+    }
+});
+
+test('a moved resource leaves the Browser Gateway group that allowed its old address', seam, async (t) => {
+    const { nb, db, source, run, resource } = await setupHosts(t);
+    nb.state.groups.push({ id: 'g-gwt', name: 'Browser Gateway Targets', resources: [] }, { id: 'g-gw', name: 'Browser Gateway', peers: [] });
+    await db('setSetting', 'remote_access_nb', JSON.stringify({ gatewayGroupId: 'g-gw', targetGroupId: 'g-gwt', policyId: 'pol-gw' }));
+    await db('setSetting', 'remote_access_config', JSON.stringify({ enabled: true, networks: ['n-farm'] }));
+    await db('ensureSettingsCurrent');
+    (await resource('h1')).groups = [{ id: 'g-tech' }, { id: 'g-gwt' }];
+    (await resource('h2')).groups = [{ id: 'g-tech' }, { id: 'g-gwt' }];
+    source.data = [{ ...source.data[0], address: '203.0.113.150' }, { ...source.data[1], name: 'db-2' }];
+    assert.equal((await run()).updated, 2);
+    assert.deepEqual([(await resource('h1')).groups, (await resource('h2')).groups], [['g-tech'], ['g-tech', 'g-gwt']]);
+});

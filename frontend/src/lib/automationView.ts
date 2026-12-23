@@ -3,7 +3,7 @@ import type {
 } from './types';
 
 export type Tone = 'ok' | 'warn' | 'err';
-export type BadgeVariant = 'gray' | 'green' | 'red' | 'yellow' | 'blue';
+export type BadgeVariant = 'gray' | 'green' | 'red' | 'yellow' | 'blue' | 'blue-darker';
 export type IntervalUnit = 'm' | 'h' | 'd';
 
 export function relTime(iso: string | null, now = Date.now()): string {
@@ -41,8 +41,10 @@ export function statusSortKey(a: Automation): string {
   return `${a.enabled ? 'a' : 'b'}:${a.lastStatus || ''}`;
 }
 
+const ALREADY_RUNNING: { text: string; tone: Tone } = { text: 'A sync is already running. Try again in a minute.', tone: 'warn' };
+
 export function portRunSummary(r: AutomationRunResult): { text: string; tone: Tone } {
-  if (!r.status) return { text: 'A sync is already running. Try again in a minute.', tone: 'warn' };
+  if (!r.status) return ALREADY_RUNNING;
   if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
   const changed = r.created || r.disabled || r.updated;
   const counts = changed ? `Opened ${r.created ?? 0}, closed ${r.disabled ?? 0}, updated ${r.updated ?? 0}` : 'No changes';
@@ -61,6 +63,7 @@ export function portRunChips(r: AutomationRun): { label: string; variant: BadgeV
 }
 
 export function runSummary(r: AutomationRunResult): { text: string; tone: Tone } {
+  if (!r.status) return ALREADY_RUNNING;
   if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
   const counts = `Created ${r.created ?? 0}, adopted ${r.adopted ?? 0}, updated ${r.updated ?? 0}, disabled ${r.disabled ?? 0}, conflicts ${r.conflicts ?? 0}, blocked ${r.blocked ?? 0}, failed ${r.failed ?? 0}`
     + ((r.profiled ?? 0) > 0 ? `, profiled ${r.profiled}` : '');
@@ -72,7 +75,7 @@ export function runChips(r: AutomationRun): { label: string; variant: BadgeVaria
   const chips: { label: string; variant: BadgeVariant }[] = [];
   if (r.created) chips.push({ label: `${r.created} Created`, variant: 'green' });
   if (r.adopted) chips.push({ label: `${r.adopted} Adopted`, variant: 'blue' });
-  if (r.updated) chips.push({ label: `${r.updated} Re-Enabled`, variant: 'green' });
+  if (r.updated) chips.push({ label: `${r.updated} Updated`, variant: 'green' });
   if (r.disabled) chips.push({ label: `${r.disabled} Disabled`, variant: 'gray' });
   if (r.conflicts) chips.push({ label: `${r.conflicts} Conflicts`, variant: 'yellow' });
   if (r.blocked) chips.push({ label: `${r.blocked} Blocked`, variant: 'yellow' });
@@ -142,9 +145,10 @@ export function automationFormError(f: AutomationInput): string {
 
 export const DRY_ACTION_META: Record<string, { label: string; variant: BadgeVariant }> = {
   create: { label: 'Create', variant: 'green' },
-  adopt: { label: 'Adopt', variant: 'blue' },
+  adopt: { label: 'Adopt', variant: 'blue-darker' },
+  update: { label: 'Update', variant: 'blue-darker' },
   're-enable': { label: 'Re-Enable', variant: 'green' },
-  profile: { label: 'Attach Profile', variant: 'blue' },
+  profile: { label: 'Attach Profile', variant: 'blue-darker' },
   delete: { label: 'Delete', variant: 'red' },
   disable: { label: 'Disable', variant: 'yellow' },
   conflict: { label: 'Conflict', variant: 'red' },
@@ -155,7 +159,7 @@ export const DRY_ACTION_META: Record<string, { label: string; variant: BadgeVari
   unchanged: { label: 'Unchanged', variant: 'gray' },
 };
 
-export const DRY_ACTION_ORDER = ['create', 'adopt', 're-enable', 'profile', 'delete', 'disable', 'conflict', 'overlap', 'blocked', 'skip', 'keep', 'unchanged'];
+export const DRY_ACTION_ORDER = ['update', 'create', 'adopt', 're-enable', 'profile', 'delete', 'disable', 'conflict', 'overlap', 'blocked', 'skip', 'keep', 'unchanged'];
 
 const NO_CHANGE_ACTIONS = new Set(['skip', 'keep', 'unchanged']);
 

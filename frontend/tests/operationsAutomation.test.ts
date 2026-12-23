@@ -19,7 +19,7 @@ const automation = (patch: Partial<Automation> = {}): Automation => ({
 const action = (a: string, patch: Partial<DryRunAction> = {}): DryRunAction => ({ action: a, key: `k-${a}`, name: `n-${a}`, address: '10.0.0.1', note: '', ...patch });
 
 const dryResult = (patch: Partial<DryRunResult> = {}): DryRunResult => ({
-  ok: true, itemsFound: 3, validCount: 3, managed: 2, emptySource: false, removing: 0, removable: 2, overLimit: false, planId: 'p', summary: {}, actions: [], ...patch,
+  ok: true, itemsFound: 3, validCount: 3, managed: 2, emptySource: false, removing: 0, removable: 2, overLimit: false, updating: 0, firstUpdate: false, planId: 'p', summary: {}, actions: [], ...patch,
 });
 
 test('editing an integration never prefills the stored secret', () => {
@@ -69,6 +69,7 @@ test('integration form errors match the old page', () => {
 });
 
 test('sync now summary text and tone', () => {
+  assert.equal(runSummary({ skipped: true }).tone, 'warn');
   assert.deepEqual(runSummary({ status: 'error', error: 'boom' }), { text: 'Error: boom', tone: 'err' });
   assert.deepEqual(runSummary({ status: 'ok', created: 2 }), {
     text: 'Created 2, adopted 0, updated 0, disabled 0, conflicts 0, blocked 0, failed 0', tone: 'ok',
@@ -90,12 +91,11 @@ test('labels for schedule, last run, status sort and run chips', () => {
   assert.equal(relTime('bad', now), '-');
   assert.ok(statusSortKey(automation({ enabled: true, lastStatus: 'error' })) < statusSortKey(automation({ enabled: false, lastStatus: 'ok' })));
   const run = { created: 1, adopted: 0, updated: 2, disabled: 0, skipped: 0, conflicts: 0, blocked: 0, failed: 1 } as AutomationRun;
-  assert.deepEqual(runChips(run).map((c) => c.label), ['1 Created', '2 Re-Enabled', '1 Failed']);
+  assert.deepEqual(runChips(run).map((c) => c.label), ['1 Created', '2 Updated', '1 Failed']);
 });
 
-test('in sync is judged from the full summary, not the capped rows', () => {
-  const capped = dryResult({ truncated: true, summary: { unchanged: 20000, delete: 4 }, actions: [action('unchanged')] });
-  assert.equal(dryRunNoChanges(capped), false);
+test('in sync means that nothing would be written', () => {
+  assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, delete: 4 } })), false);
   assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, keep: 1, delete: 0 } })), true);
   assert.equal(dryRunNoChanges(dryResult({ emptySource: true, summary: { unchanged: 5 } })), false);
 });

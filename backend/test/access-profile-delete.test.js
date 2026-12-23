@@ -727,6 +727,7 @@ const deleted = [];
 function automationFixture({ realDelete = false } = {}) {
     baseline();
     deleted.length = 0;
+    NB.networks.netB = { id: 'netB', name: 'B' };
     NB.resources['netB/r-keep'] = { id: 'r-keep', name: '10.0.0.1', address: '10.0.0.1', groups: [] };
     NB.resources['netA/r-old'] = { id: 'r-old', name: '10.0.0.2', address: '10.0.0.2', groups: [] };
     T.automationRow = { id: 1, name: 'Source', endpoint_url: 'https://source.test/list', source_format: 'text', network_id: 'netB', removal_mode: 'delete', min_items: 0, profile_ids: [], name_prefix: '' };
@@ -737,10 +738,11 @@ function automationFixture({ realDelete = false } = {}) {
     sourceText = '10.0.0.1';
     automations.initAutomations({
         listAccessProfiles: async () => [],
-        getNetworkDetail: async () => ({ resources: [{ id: 'r-keep', name: '10.0.0.1', address: '10.0.0.1', enabled: true, groups: [] }] }),
+        readResourceInventory: async () => Object.entries(NB.resources).map(([path, r]) => ({ ...r, networkId: path.split('/')[0] })),
+        getCrossAllowedNetworkIds: async () => [],
         addResourceGroups: async () => false,
         setResourceEnabled: async () => { },
-        renameResource: async () => { },
+        updateResource: async () => { throw new Error('not expected'); },
         createClientResource: async () => { throw new Error('not expected'); },
         deleteResource: realDelete
             ? (networkId, rid) => { deleted.push(`${networkId}/${rid}`); return db.deleteResource(networkId, rid); }

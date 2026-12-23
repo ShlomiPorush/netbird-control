@@ -38,7 +38,12 @@ function DryRunReport({ result }: { result: DryRunResult }) {
     <div className="flex flex-col gap-3 min-w-0">
       {result.overLimit && (
         <Callout variant="warning">
-          This removes {result.removing} of {result.removable} resources, more than the limit of this integration. Apply only if you expect it.
+          This removes or moves {result.removing} of {result.removable} resources, more than the limit of this integration. Apply only if you expect it.
+        </Callout>
+      )}
+      {result.firstUpdate && (
+        <Callout variant="warning">
+          This updates or recreates {result.updating} existing resource(s) for the first time. Nothing changes until you press Apply Now.
         </Callout>
       )}
       {dryRunNoChanges(result) && (
@@ -117,7 +122,7 @@ function DryRunReport({ result }: { result: DryRunResult }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-nb-gray-400">
         <p>
-          {rows.length} item(s){filter || q ? ` (of ${result.actions.length})` : ''}{result.truncated ? ' · plan capped at 20,000 rows' : ''}
+          {rows.length} item(s){filter || q ? ` (of ${result.actions.length})` : ''}
         </p>
         {totalPages > 1 && (
           <span className="inline-flex items-center gap-2">
@@ -179,7 +184,7 @@ export function DryRunModal({ automation, result, pending, error, onApproved, on
               </Button>
             )}
             <Button variant="secondary" onClick={onClose} disabled={approve.isPending}>Close</Button>
-            {result?.overLimit && !pending && !error && (
+            {(result?.overLimit || result?.firstUpdate) && !pending && !error && (
               <Button variant="primary" onClick={() => void submit(result.planId)} disabled={approve.isPending} data-testid="dry-run-apply">
                 {approve.isPending ? 'Applying...' : 'Apply Now'}
               </Button>

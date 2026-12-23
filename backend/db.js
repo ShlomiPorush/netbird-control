@@ -7421,10 +7421,10 @@ function createOutcomeError(code, message, cause, resource) {
     return e;
 }
 
-async function assertResourceCreatable(networkId, address) {
+async function assertResourceCreatable(networkId, address, options) {
     const blocked = addressBlockedForNetwork(address, networkId, await getBlocklist());
     if (blocked) throw addressRefused(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
-    await assertAddressAllowed(networkId, address);
+    await assertAddressAllowed(networkId, address, options);
 }
 
 async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup } = {}) {
@@ -9001,27 +9001,16 @@ async function setResourceEnabled(networkId, resourceId, enabled) {
     });
 }
 
-// Rename a resource from an automation's source, keeping its address, enabled state and groups
-// (the managed target groups by the rule). Read fresh under the target lock.
-async function renameResource(networkId, resourceId, name, description) {
+async function updateResource(networkId, resourceId, changes, { lookup } = {}) {
+    if (changes.address) await assertResourceCreatable(networkId, changes.address, { editedId: resourceId, wildcardAllowed: true, lookup });
     return withTargets(async () => {
         const r = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
         if (!r || !r.id) throw new Error('Resource not found');
-        const body = {
-            name, address: r.address, description: description || r.description || '',
-            enabled: r.enabled !== false, groups: targetsFor(r.address, networkId, r.address, groupIdsOf(r.groups)),
-        };
-        const resp = await resourceReq('PUT', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`, body);
-        if (!nbWriteOk(resp)) throw new Error('Failed to rename resource: ' + (resp && (resp.raw || resp.error || resp.status)));
-        bustNbCaches('policies');
-        return resp.body;
+        const next = { name: r.name, address: r.address, description: r.description || '', enabled: r.enabled !== false, ...changes };
+        const body = { ...next, groups: targetsFor(r.address, networkId, next.address, groupIdsOf(r.groups)) };
+        return putEditedResource(networkId, resourceId, body);
     });
 }
-
-// resourceHasGroups (pure "already in every wanted group?" check) and setResourceNameFrom (rename
-// from an automation's source) are used exclusively by the automations engine and now live in
-// lib/automations.js. addResourceGroups below stays here - it is also used by temporary-access
-// grants - and is injected into lib/automations.js via initAutomations.
 
 // Ensure a resource belongs to every group in `wantGroupIds` (e.g. its automation's Access
 // Profile groups). GET-then-PUT unions with the resource's current groups so name/address/
@@ -10427,19 +10416,13 @@ async function enforceBlockedResources(ids) {
 }
 
 // ─── Automations: external HTTP source → auto-provisioned NetBird resources ───
-// The whole automation engine (CRUD, source poller, test + dry-run diagnostics, the sync engine
-// runAutomation/runDueAutomations, plus the automation-only helpers resourceHasGroups and
-// setResourceNameFrom) now lives in lib/automations.js (one-way dependency: db.js ->
-// lib/automations.js -> lib/{core,http,netbird,blocklist}.js). The domain functions the sync
-// engine calls stay in db.js and are injected once via initAutomations() below - they are all
-// hoisted function declarations, so the mid-file init call captures live references safely.
 const {
     initAutomations,
     listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,
     getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
     getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation, approveAutomation,
 } = require('./lib/automations');
-initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork, guardedLinkNetworks, assertResourceCreatable, deleteUnusedResource, nbWriteOk, nbUnclear: (resp) => nbUnclear(resp), isAppPolicy: (p) => raMain() && isRemoteAccessManagedPolicy(p) });
+initAutomations({ listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork, guardedLinkNetworks, assertResourceCreatable, deleteUnusedResource, nbWriteOk, nbUnclear: (resp) => nbUnclear(resp), isAppPolicy: (p) => raMain() && isRemoteAccessManagedPolicy(p) });
 
 
 // ─── Temporary access grants: time-boxed user→resource access, auto-revoked on expiry ───
@@ -12285,6 +12268,7 @@ async function importConfigTables(client, tables, results, skipped, full = false
         try {
             if (!t.merge) await client.query(`DELETE FROM ${t.name}`); // REPLACE: the file's rows become the whole table (all tenants)
             for (const o of clean) {
+                if (t.name === 'automations') o.updates_approved = false;
                 if (t.name === 'automations' && o.kind === 'ports') o.enabled = false;
                 const keys = Object.keys(o);
                 const vals = keys.map(k => {

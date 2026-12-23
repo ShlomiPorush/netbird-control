@@ -15,6 +15,11 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   `address:port` per line. An existing Ports integration keeps working as it is.
 - **Choose what happens to a port that leaves the list.** Close it, or leave it open. New addresses can
   go to one network when the list has no sites.
+- **Addresses integrations keep resources up to date.** When the address or the name of a record changes
+  in the source, the next sync updates the resource in NetBird. A resource that someone deleted in
+  NetBird is created again while it is still in the source.
+- **Existing integrations ask before their first update.** The first sync that would update or recreate
+  resources stops with a warning. Open Dry Run to see every change, and press Apply Now.
 
 ### Changed
 - **One form for both types of integration.** Addresses and Ports show the same settings in the same
