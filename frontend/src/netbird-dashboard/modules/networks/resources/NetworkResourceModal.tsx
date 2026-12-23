@@ -289,10 +289,10 @@ function ResourceForm({
   const keepsAddress = isEdit && address.trim() === (resource?.address || "").trim();
   const addressConflict = useMemo(() => {
     const candidate = address.trim();
-    if (!candidate || keepsAddress) return null;
+    if (!candidate) return null;
     return otherResources.find((r) => r.address && addressesOverlap(candidate, r.address)) || null;
-  }, [address, keepsAddress, otherResources]);
-  const addressExists = !!addressConflict && !allowDuplicates;
+  }, [address, otherResources]);
+  const addressExists = !!addressConflict && !allowDuplicates && !keepsAddress;
   const blocklist = useBlocklist().data;
   const blockedBy = address.trim()
     ? addressBlockedForNetwork(address.trim(), networkId, blocklist || [])

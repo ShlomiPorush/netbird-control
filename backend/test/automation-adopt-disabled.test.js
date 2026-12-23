@@ -709,4 +709,9 @@ test('of two unmanaged resources with one address, the one that is on is taken o
     settings = { ...json };
     await syncItems([web]);
     assert.equal(ledger.get('k1').resource_id, 'now');
+
+    reset([{ id: 'same', name: 'same', address: '10.1.0.1/32' }, { id: 'exact', name: 'exact', address: '10.1.0.1' }]);
+    settings = { ...json };
+    await syncItems([web]);
+    assert.equal(ledger.get('k1').resource_id, 'exact');
 });

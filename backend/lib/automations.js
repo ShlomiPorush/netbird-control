@@ -32,7 +32,12 @@ async function refuseLinkNetworkTarget(networkId) {
 
 function findAdoptable(address, resources, ownResourceIds) {
     const free = resources.filter((r) => r.address && !ownResourceIds.has(r.id));
-    return free.find((r) => isOnAt(r, address)) || free.find((r) => isOffAt(r, address)) || null;
+    const isExact = (r) => String(r.address) === address;
+    for (const matches of [isOnAt, isOffAt]) {
+        const found = free.filter((r) => matches(r, address));
+        if (found.length) return found.find(isExact) || found[0];
+    }
+    return null;
 }
 
 const groupIdsOf = (res) => (res.groups || []).map((g) => (g && g.id) || g);
