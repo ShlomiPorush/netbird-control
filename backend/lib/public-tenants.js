@@ -2,7 +2,7 @@
 
 const { pool } = require('./core');
 const { apiError, writeAuditStrict, keyActor, QUERY_TIMEOUT_MS } = require('./api-keys');
-const { netbirdApiConfigured, netbirdReq, getMspStatus, runWithTenant, tenantAccessError } = require('./netbird');
+const { netbirdApiConfigured, netbirdReq, readMspStatus, runWithTenant, tenantAccessError } = require('./netbird');
 
 const OWN_ACCOUNT = Object.freeze({ ownAccountOnly: true });
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
@@ -36,7 +36,7 @@ function planOf(answer) {
 
 async function readTenantRows() {
     const answer = await netbirdReq('GET', '/api/integrations/msp/tenants');
-    if (!isOk(answer) || !Array.isArray(answer.body)) throw listFailed(`no list (HTTP ${(answer && answer.status) || 0})`);
+    if (!answer || answer.status !== 200 || !Array.isArray(answer.body)) throw listFailed(`no list (HTTP ${(answer && answer.status) || 0})`);
     const rows = answer.body;
     if (!rows.every((t) => t && isText(t.id))) throw listFailed('a row has no id');
     if (new Set(rows.map((t) => t.id)).size !== rows.length) throw listFailed('an id is repeated');
@@ -65,7 +65,7 @@ async function readUsageAndPlan(tenant) {
 
 async function readTenants() {
     if (!netbirdApiConfigured()) throw listFailed('the NetBird API is not connected');
-    const msp = await getMspStatus({ fresh: true }).catch((e) => { throw listFailed(e.message); });
+    const msp = await readMspStatus().catch((e) => { throw listFailed(e.message); });
     if (!msp.available) throw apiError(403, 'NOT_MSP_ACCOUNT', 'The connected NetBird account is not an activated MSP account, so it has no tenants.');
     const rows = await readTenantRows();
     return Promise.all(rows.map(async (t) => ({

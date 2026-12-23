@@ -20,9 +20,6 @@ const { nbListBody } = require('./pure');
 // per-tenant slot so tenant data NEVER mixes with the main account's caches. Scheduler jobs run
 // outside any context → always the main account.
 const _tenantAls = new AsyncLocalStorage();
-// opts.authToken: the MSP provisioning token, for the few actions the tenant's own token cannot do
-// (its first token, an invitation). It is a user of the main account, so in a tenant it is sent with
-// ?account=<tenantId>, as the official dashboard does.
 function runWithTenant(accountId, fn, opts) {
     return _tenantAls.run({ account: String(accountId), authToken: (opts && opts.authToken) || '', ownAccountOnly: !!(opts && opts.ownAccountOnly) }, fn);
 }
@@ -68,7 +65,6 @@ function forgetTenantToken(recordId) {
     }
 }
 function hasTenantToken(id) { return _tenantTokens.has(String(id)); }
-// Read in one step and used for the whole call, so a setting saved meanwhile never mixes credentials.
 function contextCredentials() {
     const { account = '', authToken = '', ownAccountOnly = false } = _tenantAls.getStore() || {};
     return {
@@ -83,11 +79,6 @@ function contextUrl(cred, apiPath) {
     return url;
 }
 
-// ─── Tenant account check ───
-// A call in a tenant context is sent only once its very credentials were seen to answer from another
-// account than the main one. A tenant's own token always belongs to one account, so its answer is
-// kept. A switched call is checked every time, right before it is sent: NetBird decides the switch
-// anew on every request, and when it refuses it, it silently answers from the main account.
 const _tenantTokenChecks = new Map();
 async function readAccountId(cred) {
     const url = contextUrl(cred, '/api/accounts');
@@ -102,7 +93,6 @@ async function checkTenantAccount(cred) {
     const known = _tenantTokenChecks.get(cred.account);
     const allowed = (id) => !cred.ownAccountOnly || id === cred.account;
     if (!cred.switched && known && known.by === by) return { ok: known.ok && allowed(known.id) };
-    // The tenant's answer comes last, so nothing is waited for between it and the call it allows.
     const main = await readAccountId({ ...cred, token: cred.mainToken, switched: false });
     if (!main.id) return { ...main, ok: false };
     const here = await readAccountId(cred);
@@ -126,7 +116,6 @@ function sendChecked(cred, method, label, attempt, from429, refused) {
     };
     return withNbRateLimitRetry(label, nbWaitFor(method), cred.account ? checked : attempt, from429);
 }
-// Why the tenant's own calls would not be sent, or '' when they are.
 function tenantAccessError(tenantId, opts) {
     if (!netbirdApiConfigured()) return Promise.resolve('The NetBird API is not connected');
     return runWithTenant(tenantId, () => {
@@ -374,15 +363,12 @@ function netbirdGet(apiPath) {
     }), (a) => a.body, () => null);
 }
 
-// One write call (POST/PUT/DELETE, or a GET through netbirdReq) → { status, retryAfter,
-// value: { status, body, raw } or { status: 0, error } }
 function netbirdWriteOnce(transport, url, method, headers, body) {
     return new Promise((resolve) => {
         const req = transport.request(url, { method, headers, timeout: 15000 }, (res) => {
             let d = '';
             res.setEncoding('utf8');
             res.on('data', c => d += c);
-            // The connection closed in the middle of the body: a network error, not an answer.
             res.on('error', e => resolve({ status: 0, value: { status: 0, error: e.message } }));
             res.on('end', () => {
                 let j = null; try { j = JSON.parse(d); } catch (e) { }
@@ -782,10 +768,13 @@ function mspStatusOf(r) {
     if (status === 403 || status === 404) return { available: false };
     throw new Error(`NetBird did not answer the MSP status (HTTP ${status})`);
 }
-async function getMspStatus({ fresh = false } = {}) {
+async function readMspStatus() {
+    return mspStatusOf(await netbirdReq('GET', '/api/integrations/msp'));
+}
+async function getMspStatus() {
     if (!netbirdApiConfigured()) return { available: false };
-    if (!fresh && _msp.data && Date.now() - _msp.at < 5 * 60_000) return _msp.data;
-    const data = mspStatusOf(await netbirdReq('GET', '/api/integrations/msp'));
+    if (_msp.data && Date.now() - _msp.at < 5 * 60_000) return _msp.data;
+    const data = await readMspStatus();
     _msp = { at: Date.now(), data };
     return data;
 }
@@ -817,7 +806,7 @@ module.exports = {
     ensureGroupsFresh, ensurePoliciesFresh, getGroupsMap, getPoliciesMap,
     getGroupRefMap, getUsageData, invalidateUsage, nbDirectGet, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
-    runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
+    runWithTenant, currentTenantAccount, readMspStatus, getMspStatus, bustMspCache,
     loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 };

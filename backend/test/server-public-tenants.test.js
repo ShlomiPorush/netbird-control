@@ -146,6 +146,7 @@ test('a tenant list that is unreadable or malformed fails the whole request', as
     const cases = {
         'HTTP 401': json(401, { message: 'token invalid' }),
         'HTTP 500 with a list': json(500, [good]),
+        'HTTP 206 with a list': json(206, [good]),
         'an object': json(200, { tenants: [good] }),
         'null': json(200, null),
         'a row without an id': json(200, [good, { name: 'No id' }]),
@@ -173,6 +174,14 @@ test('an account that is not an MSP account is refused by name, and a change of 
     assert.equal(refused.json.code, 'NOT_MSP_ACCOUNT');
     msp = json(200, { activated_at: '2026-01-01T00:00:00Z' });
     assert.equal((await read()).status, 200);
+});
+
+test('a public read neither uses nor changes the MSP status the screens keep', async () => {
+    nb.bustMspCache();
+    assert.equal((await nb.getMspStatus()).available, true);
+    msp = json(403, { message: 'forbidden' });
+    assert.equal((await read()).json.code, 'NOT_MSP_ACCOUNT');
+    assert.equal((await nb.getMspStatus()).available, true);
 });
 
 test('an unreadable MSP status, or no NetBird connection, is a failed list and not "not an MSP account"', async () => {
