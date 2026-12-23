@@ -13,6 +13,8 @@ import { Modal, ModalClose, ModalContent, ModalFooter, ModalOverlay, ModalPortal
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { Textarea } from '@nb/components/Textarea';
+import { addUniqueTarget } from '@/lib/accessManagement';
+import { api } from '@/lib/api';
 import { useMyAccessRequests, usePeers } from '@/lib/queries';
 import { useCancelAccessRequest, useCreateAccessRequest, useNetbirdRefresh, useRevokeBypass } from '@/lib/mutations';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -55,7 +57,8 @@ function RequestAccessPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [presetTarget] = useState(() => presetTargetFromParams(searchParams));
-  const [targets, setTargets] = useState<GrantTarget[]>(presetTarget ? [presetTarget] : []);
+  const [targets, setTargets] = useState<GrantTarget[]>([]);
+  const [presetLimit, setPresetLimit] = useState('');
   const [reason, setReason] = useState('');
   const [duration, setDuration] = useState<DurationState>(DEFAULT_DURATION);
   const [formKey, setFormKey] = useState(0);
@@ -69,6 +72,18 @@ function RequestAccessPage() {
   useEffect(() => {
     if (presetTarget && searchParams.has('type')) setSearchParams({}, { replace: true });
   }, [presetTarget, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (!presetTarget) return;
+    let current = true;
+    const { type, id } = presetTarget;
+    api.get<{ message: string }>('/api/access-requests/limit', { type, id }).then((r) => r.message, () => '').then((message) => {
+      if (!current) return;
+      setPresetLimit(message);
+      if (!message) setTargets((prev) => addUniqueTarget(prev, presetTarget));
+    });
+    return () => { current = false; };
+  }, [presetTarget]);
 
   useEffect(() => {
     refreshNetbird();
@@ -170,7 +185,8 @@ function RequestAccessPage() {
         <div className="flex flex-col gap-4">
           <FlowField label="What Do You Need Access To?" hint="Start typing - pick one or more resources, networks or access profiles.">
             <div className="flex flex-col gap-1.5">
-              <TargetSearch chosen={targets} onPick={(t) => setTargets((prev) => [...prev, t])} />
+              <TargetSearch forRequest chosen={targets} onPick={(t) => setTargets((prev) => [...prev, t])} />
+              {presetLimit && <div role="status" className="mt-1"><Callout variant="warning">{presetLimit}</Callout></div>}
               {targets.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {targets.map((t, i) => (

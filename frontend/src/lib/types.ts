@@ -1915,6 +1915,16 @@ export interface AutoApprovalConfigInput {
   trusted: AutoApprovalTrusted[];
   rules: AutoApprovalRule[];
 }
+export interface RequestLimits {
+  networks: boolean;
+  ranges: boolean;
+  profiles: boolean;
+  blocked: AutoApprovalRuleTarget[];
+}
+export type RequestLimitsChange = Partial<Omit<RequestLimits, 'blocked'>> & {
+  block?: AutoApprovalRuleTarget[];
+  unblock?: AutoApprovalRuleTarget[];
+};
 export interface RequestTargetResult {
   type: GrantTargetType;
   id: string;

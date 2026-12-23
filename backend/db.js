@@ -38,6 +38,7 @@ const {
 // never the reverse). Imported under their original names so all existing call sites are unchanged.
 const { splitPortTokens, mergeRulePorts, comboKey, combosForResource, ALL_COMBO, postureIds, postureChecksFor, stableStringify, humanDuration, normAccessSpec, mergeAccessSpecs, accessSpecCombos, mergeProxyTargets, peerNetworkAddresses, tgFirstLine, isPlausibleEmail, routingPeerName, nbListBody } = require('./lib/pure');
 const { policyUsesResource, WHOLE_ADDRESS } = require('./lib/port-plan');
+const { buildInventory, blockedCoverage, parseRequestLimits, changeRequestLimits, needsInventory, requestLimitOf, requestLimitMessage } = require('./lib/request-limits');
 // Browser remote access (one-way: db.js -> lib/remote-access.js). Its standing policies and its
 // gateway and target groups are app-owned: exposure-mirroring code skips the policies, and resource
 // writes, grants and routers never add, remove or reuse the groups (helpers below).
@@ -918,54 +919,17 @@ async function refreshAutoApprovalInventory() {
         netbirdGet('/api/networks').catch(() => null),
         netbirdGet('/api/networks/resources').catch(() => null),
     ]);
-    let next = null;
-    // Both lists must be readable and agree on the same resource ids. NetBird sends null for an
-    // empty list (a network without resources, a resource without groups).
-    const list = (v) => v == null ? [] : v;
-    if (Array.isArray(networks) && Array.isArray(resources) && resources.every(r => r && r.id && Array.isArray(list(r.groups)))
-        && networks.every(n => n && n.id && Array.isArray(list(n.resources)))) {
-        const networkIds = new Set(networks.map(n => String(n.id)));
-        const netOfResource = new Map();
-        for (const n of networks) for (const rid of list(n.resources)) netOfResource.set(String(rid), String(n.id));
-        // All-null groups can also mean group data wasn't readable - then profile membership is unknown.
-        const groupsKnown = resources.every(r => Array.isArray(r.groups)) || resources.some(r => Array.isArray(r.groups) && r.groups.length);
-        const resourcesOfGroup = new Map();
-        for (const r of resources) {
-            for (const g of list(r.groups)) {
-                const gid = String((g && g.id) || g || '');
-                if (!gid) continue;
-                if (!resourcesOfGroup.has(gid)) resourcesOfGroup.set(gid, []);
-                resourcesOfGroup.get(gid).push(String(r.id));
-            }
-        }
-        const resourceIds = new Set(resources.map(r => String(r.id)));
-        if (resourceIds.size === netOfResource.size && [...resourceIds].every(id => netOfResource.has(id))) {
-            next = { startedAt, tenant: currentTenantAccount(), networkIds, netOfResource, resourcesOfGroup: groupsKnown ? resourcesOfGroup : null };
-        }
-    }
+    const inventory = buildInventory(networks, resources);
+    const next = inventory && { ...inventory, startedAt, tenant: currentTenantAccount() };
     // A newer attempt's outcome (success or failure) is never overwritten by an older one.
     if (seq > _aaApplied) { _aaApplied = seq; _aaInventory = next; }
 }
 // Whether trusted entry `tr` must leave target `t` to review: an exact match, or (via the
 // inventory) a network/resource/profile that contains or is inside a blocked resource or network.
 function isBlockedForEntry(tr, t) {
-    const ex = tr.excludedTargets;
-    if (!ex.length) return false;
-    if (ex.some(x => x.type === t.type && x.id === String(t.id))) return true;
-    if (!['network', 'resource', 'profile'].includes(t.type)) return false;
     const inv = _aaInventory;
-    if (!inv || inv.tenant !== currentTenantAccount() || Date.now() - inv.startedAt > AA_INVENTORY_MAX_AGE_MS) return true;
-    const blockedRes = new Set(ex.filter(x => x.type === 'resource').map(x => x.id));
-    const blockedNet = new Set(ex.filter(x => x.type === 'network').map(x => x.id));
-    const id = String(t.id);
-    if (t.type === 'resource') return !inv.netOfResource.has(id) || blockedNet.has(inv.netOfResource.get(id));
-    if (t.type === 'network') {
-        if (!inv.networkIds.has(id)) return true;
-        for (const [rid, nid] of inv.netOfResource) if (nid === id && blockedRes.has(rid)) return true;
-        return false;
-    }
-    if (!t.groupId || !inv.resourcesOfGroup) return true;
-    return (inv.resourcesOfGroup.get(String(t.groupId)) || []).some(rid => blockedRes.has(rid) || blockedNet.has(inv.netOfResource.get(rid)));
+    const current = inv && inv.tenant === currentTenantAccount() && Date.now() - inv.startedAt <= AA_INVENTORY_MAX_AGE_MS;
+    return blockedCoverage(tr.excludedTargets, current ? inv : null, t) !== '';
 }
 
 // Per-target decision for a requester with Entra groups `groups`:
@@ -1135,6 +1099,7 @@ const TG_ACTION_LABELS = {
     'settings.permissions': 'Updated feature permissions', 'settings.security': 'Updated security settings',
     'settings.edr_auto_bypass': 'Updated automatic EDR bypass rules',
     'settings.auto_approval': 'Updated auto-approval rules',
+    'settings.request_limits': 'Updated request limits',
     'settings.invite_defaults': 'Updated the default invitation groups',
     'user.invite': 'Invited a user', 'user.invite.resend': 'Re-sent a user invitation',
     'user.delete': 'Deleted a user',
@@ -11361,9 +11326,26 @@ function requestPortEntries(usage, serverNames) {
     return polByResource;
 }
 
+const REQUEST_LIMITS_KEY = 'request_limits';
+async function getRequestLimits() {
+    return parseRequestLimits(await getSetting(REQUEST_LIMITS_KEY));
+}
+async function setRequestLimits(change) {
+    return parseRequestLimits(await updateSetting(REQUEST_LIMITS_KEY, (stored) => JSON.stringify(changeRequestLimits(parseRequestLimits(stored), change || {}))));
+}
+async function requestLimitFor(targets) {
+    const limits = await getRequestLimits();
+    const inventory = needsInventory(limits)
+        ? buildInventory(...await Promise.all(['/api/networks', '/api/networks/resources'].map(path => netbirdGet(path).catch(() => null))))
+        : null;
+    return requestLimitMessage(limits, inventory, targets);
+}
+async function requestTargetLimit(target) {
+    return { message: await requestLimitFor(await resolveRequestTargets([target])) };
+}
 // Typeahead over grantable things (resources / networks / shared profiles). NOT filtered by the
 // requester's own grants - they're asking for what they lack. Min 2 chars, capped.
-async function searchRequestTargets(q) {
+async function searchRequestTargets(q, { forRequest = false } = {}) {
     const query = String(q || '').trim().toLowerCase();
     if (query.length < 2) return { results: [] };
     // Cap PER TYPE, not overall - with a shared cap, resources (scanned first) exhausted it
@@ -11382,12 +11364,15 @@ async function searchRequestTargets(q) {
     const polByResource = requestPortEntries(usage, portNames.byPolicy);
     // The network launch links use, and its servers, can't be requested.
     const linkNets = await guardedLinkNetworks();
+    const limits = forRequest && !tnt() ? await getRequestLimits() : null;
+    const inventory = limits && buildInventory(usage.networks, usage.resources);
+    const limited = (t) => !!limits && requestLimitOf(limits, inventory, t) === 'blocked';
 
     let hits = 0;
     for (const r of usage.resources || []) {
         if (hits >= CAP) break;
         const nid = netOfResource.get(r.id) || '';
-        if (linkNets.has(nid)) continue;
+        if (linkNets.has(nid) || limited({ type: 'resource', id: r.id })) continue;
         const serverName = portNames.byResource.get(r.id) || '';
         const resourceMatch = has(r.name) || has(r.address) || has(r.description) || has(serverName);
         if (resourceMatch) {
@@ -11409,7 +11394,7 @@ async function searchRequestTargets(q) {
     hits = 0;
     for (const n of usage.networks || []) {
         if (hits >= CAP) break;
-        if (linkNets.has(n.id)) continue;
+        if (linkNets.has(n.id) || limited({ type: 'network', id: n.id })) continue;
         if (has(n.name) || has(n.description)) {
             results.push({ type: 'network', id: n.id, name: n.name || n.id, subtitle: ['Whole network', n.description].filter(Boolean).join(' · ') });
             hits++;
@@ -11418,7 +11403,7 @@ async function searchRequestTargets(q) {
     hits = 0;
     for (const p of await listAccessProfiles().catch(() => [])) {
         if (hits >= CAP) break;
-        if (p.shared && (has(p.name) || has(p.description))) {
+        if (p.shared && (has(p.name) || has(p.description)) && !limited({ type: 'profile', id: p.id, groupId: p.groupId })) {
             results.push({ type: 'profile', id: String(p.id), name: p.name, subtitle: 'Access profile', groupId: p.groupId });
             hits++;
         }
@@ -11509,7 +11494,11 @@ async function createAccessRequest(cfg, requester) {
         const access = normAccessSpec(t.access);
         return { type: t.type, id: String(t.id), name: String(t.name || t.id), networkId: t.networkId, resourceType: t.resourceType, groupId: t.groupId, ...(access ? { access } : {}) };
     });
-    if (kind === 'access') await refuseLinkNetworkTargets(clean);
+    if (kind === 'access') {
+        await refuseLinkNetworkTargets(clean);
+        const limit = await requestLimitFor(clean);
+        if (limit) throw Object.assign(new Error(limit), { code: 'REQUEST_LIMITED' });
+    }
 
     // Insert one access_requests row for a subset of targets, auditing request.create.
     // opts: tempDev overrides the requester's checkbox (extension inherits the current
@@ -13391,7 +13380,7 @@ module.exports = {
     getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms,
     getApproverConfig, setApproverConfig, getApproverGroupIds, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback,
     getAutoApprovalConfig, setAutoApprovalConfig,
-    searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests,
+    searchRequestTargets, requestTargetLimit, getRequestLimits, setRequestLimits, createAccessRequest, listAccessRequests, countPendingRequests,
     approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations,
     recordAudit, getAuditLog, getOutboundLog, getOutboundBody, notifySchedJobAlert,
     diagHosts, diagWhoAmI, diagnoseDevice, diagnoseTarget, diagnoseAddress,

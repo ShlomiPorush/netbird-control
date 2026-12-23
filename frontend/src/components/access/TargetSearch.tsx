@@ -13,7 +13,7 @@ import { TARGET_META } from '@/components/access/targets';
  * `GET /api/request-targets`, which any logged-in user may call.
  */
 export function TargetSearch({
-  chosen, onPick, placeholder = 'Search resources, networks or access profiles…', types, onEnterFree,
+  chosen, onPick, placeholder = 'Search resources, networks or access profiles…', types, onEnterFree, forRequest = false, wholeOnly = false,
 }: {
   chosen: GrantTarget[];
   onPick: (t: GrantTarget) => void;
@@ -23,15 +23,18 @@ export function TargetSearch({
   /** When set, pressing Enter hands the RAW typed text to the caller (Troubleshoot's
    *  free address check for things that aren't a listed resource). */
   onEnterFree?: (text: string) => void;
+  forRequest?: boolean;
+  wholeOnly?: boolean;
 }) {
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
-  const { data, isFetching } = useRequestTargetSearch(dq, true);
+  const { data, isFetching } = useRequestTargetSearch(dq, true, forRequest);
   // A resource and its port-policy sub-entries share the same id - dedupe against the chosen
   // list by (type, id, access scope) so picking "Host · Veeam (TCP 9392)" still leaves the
   // other port entries (and the whole-resource entry) pickable.
   const sig = (t: { type: string; id: string; access?: unknown }) => `${t.type}:${t.id}:${JSON.stringify(t.access ?? null)}`;
   const results = (data?.results || [])
+    .filter((r) => !wholeOnly || !r.access)
     .filter((r) => !types || types.includes(r.type))
     .filter((r) => !chosen.some((c) => sig(c) === sig(r)));
   const open = dq.trim().length >= 2;

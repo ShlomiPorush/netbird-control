@@ -1,7 +1,8 @@
-import { Inbox, Zap } from 'lucide-react';
+import { Inbox, SlidersHorizontal, Zap } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nb/components/Tabs';
 import { AccessPageHeader } from '@/components/access/AccessPageHeader';
 import { AutoApprovalPanel } from '@/components/access/AutoApprovalPanel';
+import { RequestLimitsPanel } from '@/components/access/RequestLimitsPanel';
 import { RequestsTable } from '@/components/access/RequestsTable';
 import { useViewer } from '@/contexts/ViewerContext';
 import { requestsTabs, type RequestsTab } from '@/lib/accessManagement';
@@ -28,12 +29,19 @@ export default function AccessRequestsPage() {
               <Zap size={14} />
               Auto-Approval
             </TabsTrigger>
+            <TabsTrigger value="limits" data-testid="access-requests-tab-limits">
+              <SlidersHorizontal size={14} />
+              Request Limits
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="requests" className="pb-8">
             <RequestsTable />
           </TabsContent>
           <TabsContent value="auto" className="pb-8">
             <AutoApprovalPanel />
+          </TabsContent>
+          <TabsContent value="limits" className="pb-8">
+            <RequestLimitsPanel />
           </TabsContent>
         </Tabs>
       ) : (
