@@ -673,7 +673,7 @@ test('an existing resource can move to the address of a record that left', async
     assert.deepEqual([out.status, resourceOf('k2').address, resourceOf('k1').enabled], ['ok', '10.1.0.1', false]);
 });
 
-test('the old resource keeps the address while it is on or is wider than the address', async () => {
+test('the old resource keeps the address while it is on, is wider than the address, or is used by another integration', async () => {
     const blocked = async (rest = db2) => {
         const out = await syncItems([replacement, rest]);
         assert.deepEqual([out.created, out.failed, ledger.has('k9')], [0, 1, false]);
@@ -687,11 +687,31 @@ test('the old resource keeps the address while it is on or is wider than the add
     const far = { ...db2, ip: '10.1.9.9' };
     await managing([{ ...web, ip: '10.1.0.0/30' }, far]);
     await blocked(far);
+
+    await managing([web, db2]);
+    await syncItems([db2]);
+    alsoManagedElsewhere = [ledger.get('k1').resource_id];
+    await blocked();
+});
+
+test('a sync that waits too long for another one is skipped without a failed run', async () => {
+    const { inProcessBackend } = require('./helpers/in-process-locks');
+    const { _setLockBackendForTest } = require('../lib/locks');
+    await managing([web, db2]);
+    failQuery = /INSERT INTO automation_runs|last_run_at=NOW/;
+    _setLockBackendForTest({ ...inProcessBackend, lock: async () => { throw Object.assign(new Error('canceling statement due to lock timeout'), { code: '55P03' }); } });
+    try {
+        assert.deepEqual(await runAutomation(1), { skipped: true, reason: 'already running' });
+        await assert.rejects(approveAutomation(1, { planId: 'p' }), { status: 409, message: /A sync is running/ });
+        assert.notEqual(failQuery, null);
+    } finally {
+        _setLockBackendForTest(inProcessBackend);
+        failQuery = null;
+    }
 });
 
 test('a new record on the address of a resource that another integration also manages keeps that resource', async () => {
     await managing([web, db2]);
-    await syncItems([db2]);
     const shared = ledger.get('k1').resource_id;
     alsoManagedElsewhere = [shared];
     const out = await syncItems([replacement, db2]);

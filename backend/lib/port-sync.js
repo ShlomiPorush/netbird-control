@@ -49,7 +49,8 @@ async function readLedger() {
     return { rows, created: created.rows, addressesIds: addresses.rows.map((r) => r.resource_id) };
 }
 
-const syncBusy = () => Object.assign(new Error('A sync is running. Try again in a minute.'), { status: 409 });
+const SYNC_BUSY = 'SYNC_BUSY';
+const syncBusy = () => Object.assign(new Error('A sync is running. Try again in a minute.'), { status: 409, code: SYNC_BUSY });
 
 const PG_LOCK_TIMEOUT = '55P03';
 const oneSyncAtATime = (fn) => withLock('automation', [tnt(), 'resources'], fn).catch((e) => { throw e.code === PG_LOCK_TIMEOUT ? syncBusy() : e; });
@@ -226,4 +227,4 @@ const closeIntegrationPorts = (id) => oneSyncAtATime(async () => {
     }
 });
 
-module.exports = { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady };
+module.exports = { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, SYNC_BUSY, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady };

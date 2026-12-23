@@ -6,7 +6,7 @@ const { netbirdApiConfigured, currentTenantAccount, netbirdReq } = require('./ne
 const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent, isOffAt, isOnAt } = require('./blocklist');
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
-const { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady } = require('./port-sync');
+const { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, SYNC_BUSY, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady } = require('./port-sync');
 const { parseRecords, followPolicies } = require('./port-plan');
 
 // DB scope of the current context: '' = main account, else the active tenant. Every automations
@@ -523,7 +523,7 @@ function followNewKeys(row, { rows, live, ...managed }, usable, keepers) {
         ...managed, live,
         rows: rows.map((own) => {
             const res = live.get(own.resource_id);
-            if (!res || listed.has(own.external_key) || own.network_id !== row.network_id || !keepers.some((k) => k.resource_id === res.id)) return own;
+            if (!res || own.status === 'disabled' || listed.has(own.external_key) || own.network_id !== row.network_id || !keepers.some((k) => k.resource_id === res.id)) return own;
             const renamed = usable.find((m) => !keys.has(m.key) && addressesEquivalent(m.address, res.address));
             if (!renamed) return own;
             keys.add(renamed.key);
@@ -775,7 +775,10 @@ async function dryRunAutomation(id) {
 }
 
 async function runAutomation(id, opts = {}) {
-    const out = await tryLock('automation', [tnt(), String(id)], () => runAutomationLocked(id, opts));
+    const out = await tryLock('automation', [tnt(), String(id)], () => runAutomationLocked(id, opts)).catch((e) => {
+        if (e.code === SYNC_BUSY) return LOCK_BUSY;
+        throw e;
+    });
     return out === LOCK_BUSY ? { skipped: true, reason: 'already running' } : out;
 }
 
@@ -888,7 +891,7 @@ async function runPortsLocked(row, { trigger, actor, approvedPlanId }) {
         result = await runPortSync(row, await readPortSource(row), { approvedPlanId });
         outcome = portsOutcome(result);
     } catch (e) {
-        if (approvedPlanId !== null) {
+        if (approvedPlanId !== null || e.code === SYNC_BUSY) {
             await restoreStatus(row);
             throw e;
         }
@@ -955,7 +958,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
             }
         });
     } catch (e) {
-        if (approvedPlanId !== null) {
+        if (approvedPlanId !== null || e.code === SYNC_BUSY) {
             await restoreStatus(row);
             throw e;
         }
