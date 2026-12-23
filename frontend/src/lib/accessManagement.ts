@@ -38,10 +38,10 @@ export function legacyAccessPath(search: string, allowed: AccessPage[], section?
   return rest ? `${ACCESS_PATHS[page]}?${rest}` : ACCESS_PATHS[page];
 }
 
-export type RequestsTab = 'requests' | 'auto';
+export type RequestsTab = 'requests' | 'auto' | 'limits';
 
 export function requestsTabs(isAdmin: boolean): RequestsTab[] {
-  return isAdmin ? ['requests', 'auto'] : ['requests'];
+  return isAdmin ? ['requests', 'auto', 'limits'] : ['requests'];
 }
 
 export function durationText(min: number): string {
@@ -126,8 +126,10 @@ export function initialBypassMinutes(requestedMinutes: number): number {
   return requestedMinutes > 0 ? requestedMinutes : 1440;
 }
 
-export function sameTarget(a: Pick<GrantTarget, 'type' | 'id'>, b: Pick<GrantTarget, 'type' | 'id'>): boolean {
-  return a.type === b.type && a.id === b.id;
+type ScopedTarget = Pick<GrantTarget, 'type' | 'id' | 'access'>;
+
+export function sameTarget(a: ScopedTarget, b: ScopedTarget): boolean {
+  return targetScopeKey(a) === targetScopeKey(b);
 }
 
 export function removedTargets(requested: GrantTarget[], granted: GrantTarget[]): GrantTarget[] {
@@ -139,13 +141,19 @@ export function droppedTargets(r: AccessRequest): GrantTarget[] {
   return removedTargets(r.targets, r.approvedTargets);
 }
 
-export function targetScopeKey(t: Pick<GrantTarget, 'type' | 'id' | 'access'>): string {
+export function targetScopeKey(t: ScopedTarget): string {
   return `${t.type}:${t.id}:${JSON.stringify(t.access ?? null)}`;
 }
 
 export function addUniqueTarget(list: GrantTarget[], t: GrantTarget): GrantTarget[] {
   const key = targetScopeKey(t);
   return list.some((x) => targetScopeKey(x) === key) ? list : [...list, t];
+}
+
+export function alsoBlocks(type: GrantTarget['type']): string {
+  if (type === 'network') return 'Its resources, and profiles that contain them';
+  if (type === 'resource') return 'Its network, and profiles that contain it';
+  return '';
 }
 
 export function timeLeftText(expiresAt: string, now: number): string {

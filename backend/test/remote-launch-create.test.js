@@ -52,7 +52,7 @@ function dbQuery(sql, params = []) {
     if (/remote_sessions/.test(s) && !/ra_created_resources/.test(s)) return { rows: [] };
     if (/^SELECT id, group_id, policy_id, shared FROM access_profiles WHERE id = \$1 AND tenant = ''/.test(s)) return { rows: clone(profileRows.filter(p => p.id === Number(params[0]) && (p.tenant || '') === '')) };
     if (/^SELECT name, group_id, policy_id FROM access_profiles WHERE shared IS NOT FALSE/.test(s)) return { rows: clone(profileRows.filter(p => p.shared !== false)) };
-    if (/^SELECT name FROM automations WHERE tenant = '' AND network_id = \$1/.test(s)) return { rows: clone(automationRows.filter(a => a.network_id === params[0])) };
+    if (/^SELECT name FROM automations WHERE tenant = '' AND \(network_id = \$1/.test(s)) return { rows: clone(automationRows.filter(a => a.network_id === params[0])) };
     if (/^SELECT \* FROM recurring_access WHERE id=\$1/.test(s)) return { rows: recurringRule ? [clone(recurringRule)] : [] };
     if (/^UPDATE recurring_access SET user_id=\$2/.test(s)) {
         if (!recurringRule) return { rows: [] };

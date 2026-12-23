@@ -73,8 +73,8 @@ test('the old standalone pages name their section explicitly', () => {
   assert.equal(legacyAccessPath('', accessPages(tempManager), 'requests'), '/access/temporary');
 });
 
-test('only admins get the Auto-Approval tab', () => {
-  assert.deepEqual(requestsTabs(true), ['requests', 'auto']);
+test('only admins get the Auto-Approval and Request Limits tabs', () => {
+  assert.deepEqual(requestsTabs(true), ['requests', 'auto', 'limits']);
   assert.deepEqual(requestsTabs(false), ['requests']);
 });
 

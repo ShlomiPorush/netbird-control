@@ -12,6 +12,8 @@ The requester uses a **typeahead** to find what they need - resources, networks,
 
 **Targets are checked against the catalogue.** Only resources, networks and shared access profiles can be requested. The server takes each target's details from the same catalogue the typeahead uses, both when the request is submitted and again when it is approved (in-app, from Telegram, or by auto-approval). These details are the name shown to approvers and in the audit log, the resource's network, the profile's destination group, and the port scope. A port scope must be one of the resource's port-policy entries. The only exception is a scope that an auto-approval rule pinned on the request itself. A target or port scope that the catalogue no longer offers is rejected with "no longer offered - pick it again from search". The approver can then pick it again in the review modal or deny the request.
 
+**Names from a Ports integration.** Each port that a [Ports integration](automation.md#ports-integrations) opened is offered as its own entry, with the name of its server from the source, and can be found by that name. An address that the integration opened on every port can also be found by the name of its server.
+
 ## Who can approve
 
 Approving is **not** limited to full admins. An **approver** is either an admin **or** a member of a configured **Entra (Azure AD) approver group** - so you can give people the ability to approve requests **without** granting them admin. Approvers see the **Access Requests** page (with a pending-count badge) and can act on the Telegram buttons, but nothing else admin-only. Configured in **Settings → Approvals** (admin-only). Entra-group approval relies on the app's Microsoft Graph group-read permission (see [Permissions & Security](permissions-and-security.md)).
@@ -50,6 +52,18 @@ Everything about *who can approve and where* lives on the **Approvals** tab (adm
 - **Approver Telegram users** - a list mapping each approver's **Telegram user ID** (from `@userinfobot`) to a **system user**. Only mapped IDs may act on the buttons, and each approval is logged under the mapped system user. No rows = nobody can approve from Telegram. A row whose system user is blocked in NetBird or no longer exists cannot act.
 
 The **webhook** registers automatically when Telegram is enabled with a bot token and a public **`BASE_URL`**; its status is shown on the tab.
+
+## Request limits
+
+In the **Request Limits** tab on the **Access Requests** page (admin-only) you choose what can be requested. Everything can be requested until you change it.
+
+- **Whole Networks**, **Address Ranges** (resources that are a subnet) and **Access Profiles** can each be turned off. Single resources can always be requested, unless you block them.
+- **Blocked Targets** lists networks, resources and access profiles that nobody can request. A blocked network also blocks its resources and the profiles that contain them. A blocked resource also blocks its ports, its whole network and the profiles that contain it.
+- An address range that covers a blocked server is not blocked with it. Turn off **Address Ranges** to close that way in.
+
+The limits apply to everyone who submits a request, admins included, and they come before auto-approval. Request Access doesn't offer limited targets in its search. If a request contains one, the whole request is refused and the message names it. When a limit depends on what is in NetBird and NetBird can't be read, the request is refused with a message to try again.
+
+The limits don't affect requests that are already pending, targets that an approver adds, Temporary Access, recurring access, or device bypass requests.
 
 ## Auto-approval (skip human review)
 

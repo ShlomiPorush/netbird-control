@@ -14,7 +14,7 @@ import { apiKeysApi, type ApiKey } from '@/lib/remoteAccess';
 import { expiryToSend, keyStatus, localDay, replaceDraft, type KeyDraft } from '@/lib/settingsView';
 import { CheckRow, Intro, SettingsLoading, SettingsModal, ShownOnceValue } from './SettingsParts';
 
-const SCOPE_NAMES: Record<string, string> = { 'remote-access:launch': 'Open Remote Sessions', 'remote-access:create-resource': 'Create Missing Resources' };
+const SCOPE_NAMES: Record<string, string> = { 'remote-access:launch': 'Open Remote Sessions', 'remote-access:create-resource': 'Create Missing Resources', 'tenants:read': 'Read Tenants' };
 const DEFAULT_SCOPES = ['remote-access:launch'];
 const FORM_ID = 'api-key-form';
 
@@ -77,7 +77,7 @@ export function ApiKeys() {
       </a>
       <Intro>
         Keys let another system, such as the customer file, call the NetBird Control API. Each key can do only what its permissions allow.
-        Creating and revoking a key, and every connection link a key makes or that is opened, are recorded in the audit log.
+        Creating and revoking a key, every connection link a key makes or that is opened, and every time a key reads the tenants, are recorded in the audit log.
         The key is shown once when you create it, so store it in that system's secret store.
       </Intro>
 

@@ -107,3 +107,9 @@ test('a device has a pending bypass only while its bypass request is pending', (
   assert.equal(hasPendingBypass([request({ kind: 'bypass', status: 'denied', targets: [device] })], 'p1'), false);
   assert.equal(hasPendingBypass([request({ kind: 'access', targets: [device] })], 'p1'), false);
 });
+
+test('granting one port of a host does not count its other requested port as granted', () => {
+  const port = (n: string): GrantTarget => ({ type: 'resource', id: 'r1', name: `Host ${n}`, access: { tcp: [n] } });
+  const r = request({ status: 'approved', targets: [port('80'), port('81')], approvedTargets: [port('80')] });
+  assert.equal(droppedCount(r), 1);
+});

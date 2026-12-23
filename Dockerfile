@@ -19,7 +19,7 @@ FROM node:24-alpine AS base
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json* ./
 
-# ── Dev: backend deps + nodemon. Serves the built SPA (no frontend HMR in Docker;
+# ── Dev: backend deps, restarts on changes. Serves the built SPA (no frontend HMR in Docker;
 #    for HMR run `cd frontend && npm run dev`). Built as netbird-control:dev ──
 FROM base AS dev
 RUN npm install

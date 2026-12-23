@@ -468,6 +468,41 @@ test('deleting a resource keeps the profile group and policy even when emptied; 
     assert.ok(!w.includes(`DELETE /api/policies/${PID}`), 'profile policy kept');
 });
 
+test('a group that could not be read is never emptied out of its policies, in the main account or a tenant', async () => {
+    for (const ctx of [(fn) => fn(), (fn) => nb.runWithTenant('t1', fn)]) {
+        resourceFixture();
+        NB.answers['GET /api/groups/grp-priv'] = [{ status: 503, body: { message: 'unavailable', code: 503 } }];
+        await ctx(() => db.deleteResource('net1', 'r1'));
+        assert.deepEqual(writes(), ['DELETE /api/policies/pol-direct', 'DELETE /api/networks/net1/resources/r1']);
+    }
+});
+
+test('deleting a resource keeps what its policies allow to other destinations', async () => {
+    resourceFixture();
+    const ssh = { name: 'SSH', description: 'keep', enabled: true, action: 'accept', bidirectional: false, protocol: 'netbird-ssh', ports: [], authorized_groups: { a: ['root'] }, sources: ['a'] };
+    NB.policies['pol-shared'] = {
+        id: 'pol-shared', name: 'Shared', description: 'Two servers', enabled: false, source_posture_checks: ['pc1'],
+        rules: [
+            { ...ssh, sources: [g('a')], destinations: [g('grp-priv'), g('grp-other')] },
+            { name: 'Only NAS', sources: [g('b')], destinations: [g('grp-priv')] },
+        ],
+    };
+    NB.policies['pol-two'] = {
+        id: 'pol-two', name: 'Two Resources', enabled: true,
+        rules: [{ sources: [g('a')], destinationResource: { id: 'r1', type: 'host' } }, { ...ssh, sources: [g('a')], destinationResource: { id: 'r2', type: 'host' } }],
+    };
+    NB.policies['pol-else'] = { id: 'pol-else', name: 'Elsewhere', enabled: true, rules: [{ sources: [g('grp-priv')], destinations: [g('grp-other')] }] };
+    await db.deleteResource('net1', 'r1');
+    const put = (id) => calls.filter(c => c.method === 'PUT' && c.path === `/api/policies/${id}`).map(c => c.body);
+    assert.deepEqual(put('pol-shared'), [{
+        name: 'Shared', description: 'Two servers', enabled: false, source_posture_checks: ['pc1'], rules: [{ ...ssh, destinations: ['grp-other'] }],
+    }]);
+    assert.deepEqual(put('pol-two').map(b => b.rules), [[{ ...ssh, destinationResource: { id: 'r2', type: 'host' } }]]);
+    assert.deepEqual(writes().filter(w => /^DELETE .*policies/.test(w)), ['DELETE /api/policies/pol-direct', 'DELETE /api/policies/pol-priv']);
+    assert.ok(!writes().some(w => w.includes('pol-else')));
+    assert.ok(writes().indexOf('PUT /api/policies/pol-shared') < writes().indexOf('DELETE /api/groups/grp-priv'));
+});
+
 test('a profile policy that targets the resource directly is never deleted with it', async () => {
     resourceFixture();
     NB.policies[PID].rules = [{ sources: [g('staff')], destinationResource: { id: 'r1', type: 'host' } }];
@@ -727,6 +762,7 @@ const deleted = [];
 function automationFixture({ realDelete = false } = {}) {
     baseline();
     deleted.length = 0;
+    NB.networks.netB = { id: 'netB', name: 'B' };
     NB.resources['netB/r-keep'] = { id: 'r-keep', name: '10.0.0.1', address: '10.0.0.1', groups: [] };
     NB.resources['netA/r-old'] = { id: 'r-old', name: '10.0.0.2', address: '10.0.0.2', groups: [] };
     T.automationRow = { id: 1, name: 'Source', endpoint_url: 'https://source.test/list', source_format: 'text', network_id: 'netB', removal_mode: 'delete', min_items: 0, profile_ids: [], name_prefix: '' };
@@ -737,10 +773,11 @@ function automationFixture({ realDelete = false } = {}) {
     sourceText = '10.0.0.1';
     automations.initAutomations({
         listAccessProfiles: async () => [],
-        getNetworkDetail: async () => ({ resources: [{ id: 'r-keep', name: '10.0.0.1', address: '10.0.0.1', enabled: true, groups: [] }] }),
+        readResourceInventory: async () => Object.entries(NB.resources).map(([path, r]) => ({ ...r, networkId: path.split('/')[0] })),
+        getCrossAllowedNetworkIds: async () => [],
         addResourceGroups: async () => false,
         setResourceEnabled: async () => { },
-        renameResource: async () => { },
+        updateResource: async () => { throw new Error('not expected'); },
         createClientResource: async () => { throw new Error('not expected'); },
         deleteResource: realDelete
             ? (networkId, rid) => { deleted.push(`${networkId}/${rid}`); return db.deleteResource(networkId, rid); }
