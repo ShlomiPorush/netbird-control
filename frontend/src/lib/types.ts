@@ -107,9 +107,12 @@ export interface DryRunResult {
   ok: boolean;
   itemsFound: number;
   validCount: number;
-  floor: number;
   managed: number;
-  belowFloor: boolean;
+  emptySource: boolean;
+  removing: number;
+  removable: number;
+  overLimit: boolean;
+  planId: string;
   warn?: string;
   summary: Record<string, number>;
   actions: DryRunAction[];
@@ -1646,11 +1649,12 @@ export interface Automation {
   nameField: string;
   descriptionField: string;
   keyField: string;
+  portField: string;
+  siteField: string;
   networkId: string;
   profileIds: number[];
   intervalMinutes: number;
   removalMode: 'disable' | 'none' | 'delete';
-  minItems: number;
   siteNetworks: Record<string, string>;
   maxClosePercent: number;
   lastRunAt: string | null;
@@ -1673,11 +1677,12 @@ export interface AutomationInput {
   nameField: string;
   descriptionField: string;
   keyField: string;
+  portField: string;
+  siteField: string;
   networkId: string;
   profileIds: number[];
   intervalMinutes: number;
   removalMode: string;
-  minItems: number;
   siteNetworks: Record<string, string>;
   maxClosePercent: number;
 }
@@ -1729,6 +1734,8 @@ export interface PortSourceTest {
   addresses?: number;
   sites?: string[];
   issues?: PortSourceIssue[];
+  availableFields?: string[];
+  rawSnippet?: string;
 }
 
 export type PortValue = number | 'all';

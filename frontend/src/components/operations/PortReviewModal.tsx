@@ -11,7 +11,7 @@ import { Pending } from '@/components/operations/AutomationReports';
 import { ApiError } from '@/lib/api';
 import { dryRunFileName } from '@/lib/automationView';
 import { downloadCsvText } from '@/lib/downloadCsv';
-import { useApprovePorts } from '@/lib/mutations';
+import { useApproveAutomation } from '@/lib/mutations';
 import {
   PORT_ACTIONS, filterPortRows, hasPortChanges, portActionCounts, portCountText, portReviewCsv, portReviewRows, portsText,
   type PortAction, type PortReviewRow,
@@ -113,7 +113,7 @@ export function PortReviewModal({ automation, onApproved, onClose }: {
   onClose: () => void;
 }) {
   const { data: plan, error, isFetching, refetch } = usePortPlan(automation.id);
-  const approve = useApprovePorts();
+  const approve = useApproveAutomation();
   const [problem, setProblem] = useState('');
   const rows = useMemo(() => (plan ? portReviewRows(plan) : []), [plan]);
   const ready = !!plan && !isFetching && !error;

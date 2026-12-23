@@ -362,7 +362,7 @@ export function useRunAutomation() {
   });
 }
 
-export function useApprovePorts() {
+export function useApproveAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, planId }: { id: number; planId: string }) =>

@@ -1,5 +1,5 @@
 import type {
-  AccessProfile, Automation, AutomationInput, AutomationRun, AutomationRunResult, AutomationTestResult, DryRunAction, DryRunResult, PortSourceTest,
+  AccessProfile, Automation, AutomationInput, AutomationKind, AutomationRun, AutomationRunResult, AutomationTestResult, DryRunAction, DryRunResult, PortSourceTest,
 } from './types';
 
 export type Tone = 'ok' | 'warn' | 'err';
@@ -82,9 +82,9 @@ export function runChips(r: AutomationRun): { label: string; variant: BadgeVaria
 }
 
 export const EMPTY_AUTOMATION: AutomationInput = {
-  kind: 'addresses',   name: '', enabled: true, endpointUrl: '', authType: 'none', authHeader: '', secret: '', sourceFormat: 'json', namePrefix: '',
-  itemsPath: '', addressField: '', nameField: '', descriptionField: '', keyField: '',
-  networkId: '', profileIds: [], intervalMinutes: 60, removalMode: 'disable', minItems: 0,
+  kind: 'addresses', name: '', enabled: true, endpointUrl: '', authType: 'none', authHeader: '', secret: '', sourceFormat: 'json', namePrefix: '',
+  itemsPath: '', addressField: '', nameField: '', descriptionField: '', keyField: '', portField: '', siteField: '',
+  networkId: '', profileIds: [], intervalMinutes: 60, removalMode: 'disable',
   siteNetworks: {}, maxClosePercent: 20,
 };
 
@@ -92,8 +92,8 @@ export function toInput(a: Automation): AutomationInput {
   return {
     kind: a.kind, name: a.name, enabled: a.enabled, endpointUrl: a.endpointUrl, authType: a.authType, authHeader: a.authHeader, secret: '',
     sourceFormat: a.sourceFormat, namePrefix: a.namePrefix, itemsPath: a.itemsPath, addressField: a.addressField, nameField: a.nameField,
-    descriptionField: a.descriptionField, keyField: a.keyField, networkId: a.networkId, profileIds: a.profileIds,
-    intervalMinutes: a.intervalMinutes, removalMode: a.removalMode, minItems: a.minItems,
+    descriptionField: a.descriptionField, keyField: a.keyField, portField: a.portField, siteField: a.siteField, networkId: a.networkId, profileIds: a.profileIds,
+    intervalMinutes: a.intervalMinutes, removalMode: a.removalMode,
     siteNetworks: a.siteNetworks, maxClosePercent: a.maxClosePercent,
   };
 }
@@ -114,20 +114,30 @@ export function liveProfileIds(ids: number[], current: AccessProfile[] | null): 
   return current ? ids.filter((id) => current.some((p) => p.id === id)) : ids;
 }
 
+export const DEFAULT_INTERVAL: Record<AutomationKind, number> = { addresses: 60, ports: 15 };
+
+export function usesSites(f: Pick<AutomationInput, 'kind' | 'sourceFormat' | 'siteField'>): boolean {
+  return f.kind === 'ports' && f.sourceFormat !== 'text' && !!f.siteField.trim();
+}
+
 export function automationPayload(form: AutomationInput, profileIds: number[], value: number, unit: IntervalUnit): AutomationInput {
-  return { ...form, profileIds, intervalMinutes: intervalMinutes(value, unit) };
+  return {
+    ...form,
+    profileIds: form.kind === 'ports' ? profileIds.slice(0, 1) : profileIds,
+    maxClosePercent: form.removalMode === 'none' ? EMPTY_AUTOMATION.maxClosePercent : form.maxClosePercent,
+    intervalMinutes: intervalMinutes(value, unit),
+  };
 }
 
 export function automationFormError(f: AutomationInput): string {
   if (!f.name.trim()) return 'Name is required.';
   if (!f.endpointUrl.trim()) return 'Endpoint URL is required.';
-  if (f.kind === 'ports') {
-    if (f.profileIds.length !== 1) return 'Choose who gets access.';
-    return Number.isInteger(f.maxClosePercent) && f.maxClosePercent >= 1 && f.maxClosePercent <= 100 ? '' : 'Set the close limit to a whole number from 1 to 100.';
-  }
-  if (!f.networkId) return 'Choose a target network.';
   if (f.sourceFormat !== 'text' && !f.addressField.trim()) return 'Set the address field.';
-  return '';
+  if (f.kind === 'ports' && f.sourceFormat !== 'text' && !f.portField.trim()) return 'Set the port field.';
+  if (f.kind === 'addresses' && !f.networkId) return 'Choose a target network.';
+  if (f.kind === 'ports' && !f.profileIds.length) return 'Choose an Access Profile.';
+  const limitOk = Number.isInteger(f.maxClosePercent) && f.maxClosePercent >= 1 && f.maxClosePercent <= 100;
+  return f.removalMode === 'none' || limitOk ? '' : 'Set the removal limit to a whole number from 1 to 100.';
 }
 
 export const DRY_ACTION_META: Record<string, { label: string; variant: BadgeVariant }> = {
@@ -154,7 +164,7 @@ export function dryActionLabel(action: string): string {
 }
 
 export function dryRunNoChanges(result: DryRunResult): boolean {
-  return !result.belowFloor && Object.entries(result.summary).every(([action, n]) => !n || NO_CHANGE_ACTIONS.has(action));
+  return !result.emptySource && Object.entries(result.summary).every(([action, n]) => !n || NO_CHANGE_ACTIONS.has(action));
 }
 
 export function dryRunRows(result: DryRunResult, filter: string | null, q: string): DryRunAction[] {
@@ -186,6 +196,14 @@ export function dryRunFileName(automationName: string, now = new Date()): string
 
 export function showDryRunKey(a: DryRunAction): boolean {
   return !!a.key && a.key !== a.name && !(a.name || '').includes(a.key);
+}
+
+export function sourceSettings(f: AutomationInput): string {
+  return JSON.stringify([
+    f.kind, f.endpointUrl, f.authType, f.authHeader, f.secret, f.sourceFormat, f.namePrefix, f.itemsPath,
+    f.keyField, f.nameField, f.addressField, f.descriptionField, f.portField, f.siteField,
+    f.kind === 'addresses' && f.networkId,
+  ]);
 }
 
 export function siteNames(siteNetworks: Record<string, string>, test: PortSourceTest | null): string[] {

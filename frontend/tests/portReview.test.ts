@@ -4,7 +4,7 @@ import {
   filterPortRows, hasPortChanges, portActionCounts, portCountText, portReviewCsv, portReviewRows, portsText,
 } from '../src/lib/portReview.ts';
 import {
-  EMPTY_AUTOMATION, automationFormError, portRunChips, portRunSummary, siteNames,
+  EMPTY_AUTOMATION, automationFormError, portRunChips, portRunSummary, siteNames, usesSites,
 } from '../src/lib/automationView.ts';
 import type { AutomationRun, PortPlan, PortPlanEntry } from '../src/lib/types.ts';
 
@@ -78,10 +78,15 @@ test('ports runs, sites and form errors', () => {
   assert.deepEqual(portRunChips({ created: 1, disabled: 2, skipped: 3, conflicts: 4, failed: 0 } as AutomationRun).map((c) => c.label), ['1 Opened', '2 Closed', '3 Already Open', '4 Need Fixing']);
   assert.deepEqual(siteNames({ B: 'n1' }, { kind: 'ports', ok: true, sites: ['A', 'B'] }), ['A', 'B']);
   const form = { ...EMPTY_AUTOMATION, kind: 'ports' as const, name: 'Ports', endpointUrl: 'https://example.com' };
-  assert.equal(automationFormError(form), 'Choose who gets access.');
-  assert.equal(automationFormError({ ...form, profileIds: [1] }), '');
-  assert.match(automationFormError({ ...form, profileIds: [1], maxClosePercent: 0 }), /close limit/);
-  assert.match(automationFormError({ ...form, profileIds: [1], maxClosePercent: 25.9 }), /whole number/);
+  assert.equal(automationFormError(form), 'Set the address field.');
+  assert.equal(automationFormError({ ...form, addressField: 'ip' }), 'Set the port field.');
+  const mapped = { ...form, addressField: 'ip', portField: 'port' };
+  for (const f of [mapped, { ...form, sourceFormat: 'text' }]) assert.equal(automationFormError(f), 'Choose an Access Profile.');
+  assert.equal(automationFormError({ ...mapped, profileIds: [1] }), '');
+  for (const maxClosePercent of [0, 25.9]) assert.match(automationFormError({ ...mapped, profileIds: [1], maxClosePercent }), /removal limit to a whole number/);
+  assert.equal(automationFormError({ ...mapped, profileIds: [1], maxClosePercent: 0, removalMode: 'none' }), '');
+  assert.deepEqual([{ siteField: 'site' }, { siteField: ' ' }, { siteField: 'site', sourceFormat: 'text' }, { siteField: 'site', kind: 'addresses' as const }]
+    .map((over) => usesSites({ ...mapped, ...over })), [true, false, false, false]);
 });
 
 test('a renamed resource is a change of its own', () => {

@@ -7,13 +7,14 @@ import { Input } from '@nb/components/Input';
 import { PeerGroupSelector } from '@nb/components/PeerGroupSelector';
 import { SegmentedTabs } from '@nb/components/SegmentedTabs';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
-import { FormField } from '@/components/access/AccessFormParts';
+import { FieldWithHint } from '@/components/access/AccessFormParts';
 import { EditorModal, type NamedRef, useIdSelection } from '@/components/forms/EditorModal';
 import { TestReport } from '@/components/operations/AutomationReports';
 import type { ReviewTarget } from '@/components/operations/PortReviewModal';
-import { PortsAccessFields } from '@/components/operations/PortsFields';
+import { SiteNetworks } from '@/components/operations/PortsFields';
 import {
-  EMPTY_AUTOMATION, automationFormError, automationPayload, isPortTest, liveProfileIds, siteNames, splitInterval, toInput, type IntervalUnit,
+  DEFAULT_INTERVAL, EMPTY_AUTOMATION, automationFormError, automationPayload, intervalMinutes, isPortTest, liveProfileIds, siteNames, sourceSettings,
+  splitInterval, toInput, usesSites, type IntervalUnit,
 } from '@/lib/automationView';
 import { useSaveAutomation, useTestAutomation } from '@/lib/mutations';
 import { useAccessProfiles, useNetworks } from '@/lib/queries';
@@ -26,18 +27,41 @@ const AUTH_OPTIONS = [
 ];
 const FORMAT_OPTIONS = [
   { value: 'json', label: 'JSON (array of objects)' },
-  { value: 'text', label: 'Text file (one IP per line)' },
+  { value: 'text', label: 'Text file (one entry per line)' },
 ];
 const UNIT_OPTIONS = [
   { value: 'm', label: 'Minutes' },
   { value: 'h', label: 'Hours' },
   { value: 'd', label: 'Days' },
 ];
-const REMOVAL_OPTIONS = [
-  { value: 'disable', label: 'Disable the resource' },
-  { value: 'none', label: 'Add & update only (leave it)' },
-  { value: 'delete', label: 'Delete the resource' },
+const REMOVAL_OPTIONS: Record<AutomationKind, { value: string; label: string }[]> = {
+  addresses: [
+    { value: 'disable', label: 'Disable the resource' },
+    { value: 'none', label: 'Add & update only (leave it)' },
+    { value: 'delete', label: 'Delete the resource' },
+  ],
+  ports: [
+    { value: 'disable', label: 'Close the port' },
+    { value: 'none', label: 'Leave it open' },
+  ],
+};
+
+type TextSetting = 'itemsPath' | 'keyField' | 'nameField' | 'addressField' | 'portField' | 'siteField' | 'descriptionField';
+type MappingField = { key: TextSetting; label: string; placeholder: string; hint?: string };
+const COMMON_FIELDS: MappingField[] = [
+  { key: 'itemsPath', label: 'Items Path', placeholder: 'e.g. data.results', hint: 'Blank if the response is the array.' },
+  { key: 'keyField', label: 'Key Field', placeholder: 'e.g. id', hint: 'A stable ID for each record.' },
+  { key: 'nameField', label: 'Name Field', placeholder: 'e.g. name' },
+  { key: 'addressField', label: 'Address Field', placeholder: 'e.g. ip' },
 ];
+const MAPPING_FIELDS: Record<AutomationKind, MappingField[]> = {
+  addresses: [...COMMON_FIELDS, { key: 'descriptionField', label: 'Description Field (Optional)', placeholder: 'e.g. notes' }],
+  ports: [
+    ...COMMON_FIELDS,
+    { key: 'portField', label: 'Port Field', placeholder: 'e.g. port', hint: 'A number, or "all" for the whole address.' },
+    { key: 'siteField', label: 'Site Field (Optional)', placeholder: 'e.g. site', hint: 'Blank to use one network.' },
+  ],
+};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -76,17 +100,17 @@ export function IntegrationModal({ automation, onReview, onClose }: {
   const networks = useNetworks().data;
   const profilesQ = useAccessProfiles();
   const [f, setF] = useState<AutomationInput>(() => (automation ? toInput(automation) : EMPTY_AUTOMATION));
-  const [runEvery, setRunEvery] = useState(() => splitInterval(automation?.intervalMinutes ?? 60));
+  const [runEvery, setRunEvery] = useState(() => splitInterval(automation?.intervalMinutes ?? DEFAULT_INTERVAL.addresses));
   const [error, setError] = useState('');
-  const [preview, setPreview] = useState<AutomationTestResult | PortSourceTest | null>(null);
+  const [tested, setTested] = useState<{ source: string; result: AutomationTestResult | PortSourceTest } | null>(null);
+  const preview = tested?.source === sourceSettings(f) ? tested.result : null;
   const ports = f.kind === 'ports';
   const reviewAfterSave = ports && !automation?.enabled;
   const set = <K extends keyof AutomationInput>(k: K, v: AutomationInput[K]) => setF((p) => ({ ...p, [k]: v }));
 
   const switchKind = (kind: AutomationKind) => {
-    setF({ ...EMPTY_AUTOMATION, kind, name: f.name, endpointUrl: f.endpointUrl, authType: f.authType, authHeader: f.authHeader, secret: f.secret });
-    setRunEvery(splitInterval(kind === 'ports' ? 15 : 60));
-    setPreview(null);
+    set('kind', kind);
+    if (intervalMinutes(runEvery.value, runEvery.unit) === DEFAULT_INTERVAL[f.kind]) setRunEvery(splitInterval(DEFAULT_INTERVAL[kind]));
     setError('');
   };
 
@@ -100,9 +124,9 @@ export function IntegrationModal({ automation, onReview, onClose }: {
 
   const runTest = async () => {
     setError('');
-    setPreview(null);
+    setTested(null);
     try {
-      setPreview(await test.mutateAsync({ id: automation?.id, payload: payload() }));
+      setTested({ source: sourceSettings(f), result: await test.mutateAsync({ id: automation?.id, payload: payload() }) });
     } catch (e) {
       setError('Test failed: ' + (e as Error).message);
     }
@@ -122,41 +146,14 @@ export function IntegrationModal({ automation, onReview, onClose }: {
     }
   };
 
-  const nameHint = `The resource name becomes prefix + address${f.namePrefix ? `, e.g. "${f.namePrefix}10.0.0.5"` : ' (e.g. "Client-10.0.0.5")'}.`;
-
-  const testBlock = (
-    <>
-      <div>
-        <Button variant="secondary" size="xs" onClick={() => void runTest()} disabled={test.isPending} data-testid="integration-test">
-          <FlaskConical size={14} /> {test.isPending ? 'Testing...' : 'Test'}
-        </Button>
-      </div>
-      {preview && <TestReport result={preview} />}
-    </>
-  );
-  const runEveryField = (
-    <FormField label="Run Every" help="Set 0 for manual-only.">
-      <div className="flex gap-2">
-        <Input
-          type="number"
-          min={0}
-          value={runEvery.value}
-          onChange={(e) => setRunEvery((iv) => ({ ...iv, value: parseInt(e.target.value, 10) || 0 }))}
-          maxWidthClass="w-24"
-          aria-label="Run every"
-        />
-        <div className="grow">
-          <SelectDropdown value={runEvery.unit} onChange={(v) => setRunEvery((iv) => ({ ...iv, unit: v as IntervalUnit }))} options={UNIT_OPTIONS} />
-        </div>
-      </div>
-    </FormField>
-  );
+  const text = f.sourceFormat === 'text';
+  const networkOptions = networkRefs.map((n) => ({ value: n.id, label: n.name }));
 
   return (
     <EditorModal
       icon={<Workflow size={18} />}
       title={automation ? 'Edit Integration' : 'Add Integration'}
-      description={ports ? 'Open ports for people from an external list.' : 'Poll an external JSON API and provision resources into a network.'}
+      description="Read a list from an external source and keep NetBird up to date with it."
       busy={save.isPending}
       error={error}
       submitLabel={reviewAfterSave ? 'Save And Preview' : 'Save'}
@@ -165,48 +162,24 @@ export function IntegrationModal({ automation, onReview, onClose }: {
       onClose={onClose}
       testId="integration-modal"
     >
-      {!automation && (
-        <Section title="Type">
-          <SegmentedTabs value={f.kind} onChange={(v) => switchKind(v as AutomationKind)}>
-            <SegmentedTabs.List className="rounded-lg border-b">
-              <SegmentedTabs.Trigger value="addresses" data-testid="integration-kind-addresses">Addresses</SegmentedTabs.Trigger>
-              <SegmentedTabs.Trigger value="ports" data-testid="integration-kind-ports">Ports</SegmentedTabs.Trigger>
-            </SegmentedTabs.List>
-          </SegmentedTabs>
-          <HelpText margin={false}>
-            {ports
-              ? 'Opens only the ports on the list, also on addresses that several servers share.'
-              : 'Adds the addresses on the list to a network as resources.'}
-          </HelpText>
-        </Section>
-      )}
-
       <Section title="Connection">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormField label="Name">
-            <Input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. CMDB hosts" maxLength={60} aria-label="Name" />
-          </FormField>
-          {(!ports || automation?.enabled) && (
-            <label className="flex items-center gap-2.5 self-end pb-3 cursor-pointer">
-              <Checkbox checked={f.enabled} onCheckedChange={(v) => set('enabled', v === true)} aria-label="Enabled" />
-              <span className="text-sm text-nb-gray-200">Enabled (allow scheduled runs)</span>
-            </label>
-          )}
-        </div>
-        <FormField label="Endpoint URL" help={ports ? 'A GET endpoint returning the list of servers and their ports.' : 'A GET endpoint returning JSON.'}>
+        <FieldWithHint label="Name">
+          <Input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. CMDB hosts" maxLength={60} aria-label="Name" />
+        </FieldWithHint>
+        <FieldWithHint label="Endpoint URL">
           <Input value={f.endpointUrl} onChange={(e) => set('endpointUrl', e.target.value)} placeholder="https://api.example.com/hosts" aria-label="Endpoint URL" />
-        </FormField>
+        </FieldWithHint>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <FormField label="Auth">
+          <FieldWithHint label="Auth">
             <SelectDropdown value={f.authType} onChange={(v) => set('authType', v)} options={AUTH_OPTIONS} />
-          </FormField>
+          </FieldWithHint>
           {f.authType === 'header' && (
-            <FormField label="Header Name">
+            <FieldWithHint label="Header Name">
               <Input value={f.authHeader} onChange={(e) => set('authHeader', e.target.value)} placeholder="X-API-Key" aria-label="Header Name" />
-            </FormField>
+            </FieldWithHint>
           )}
           {f.authType !== 'none' && (
-            <FormField label="Secret" help={automation?.hasSecret ? 'Leave blank to keep current.' : undefined}>
+            <FieldWithHint label="Secret" hint={automation?.hasSecret ? 'Leave blank to keep current.' : undefined}>
               <Input
                 type="password"
                 autoComplete="new-password"
@@ -215,126 +188,131 @@ export function IntegrationModal({ automation, onReview, onClose }: {
                 placeholder={automation?.hasSecret ? '•••••••• (configured)' : 'token / key'}
                 aria-label="Secret"
               />
-            </FormField>
+            </FieldWithHint>
           )}
         </div>
-        {ports && testBlock}
       </Section>
 
-      {ports ? (
-        <>
-          <Section title="Access">
-            <PortsAccessFields
-              profiles={profileRefs}
-              profileId={f.profileIds.length ? String(f.profileIds[0]) : ''}
-              onProfile={(id) => set('profileIds', [Number(id)])}
+      {!automation && (
+        <Section title="What To Open">
+          <SegmentedTabs value={f.kind} onChange={(v) => switchKind(v as AutomationKind)}>
+            <SegmentedTabs.List className="rounded-lg border-b">
+              <SegmentedTabs.Trigger value="addresses" data-testid="integration-kind-addresses">Addresses</SegmentedTabs.Trigger>
+              <SegmentedTabs.Trigger value="ports" data-testid="integration-kind-ports">Ports</SegmentedTabs.Trigger>
+            </SegmentedTabs.List>
+          </SegmentedTabs>
+        </Section>
+      )}
+
+      <Section title="Response Mapping">
+        <FieldWithHint label="Source Format">
+          <SelectDropdown value={f.sourceFormat} onChange={(v) => set('sourceFormat', v)} options={FORMAT_OPTIONS} />
+        </FieldWithHint>
+        {text ? (
+          <>
+            <HelpText margin={false}>
+              {ports
+                ? <>One <InlineCode>address:port</InlineCode> per line, or <InlineCode>address:all</InlineCode> for the whole address.</>
+                : 'One address per line (IP, CIDR or domain).'}
+              {' '}Lines starting with <InlineCode>#</InlineCode> are ignored. A name can follow after a space or comma,
+              e.g. <InlineCode>{ports ? '10.0.0.5:443 web1' : '10.0.0.5 db1'}</InlineCode>.
+            </HelpText>
+            <FieldWithHint label="Name Prefix (Optional)" hint="Added before the name, or before the address when there is no name.">
+              <Input value={f.namePrefix} onChange={(e) => set('namePrefix', e.target.value)} placeholder="e.g. Client-" maxLength={40} aria-label="Name Prefix" />
+            </FieldWithHint>
+          </>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {MAPPING_FIELDS[f.kind].map(({ key, label, placeholder, hint }) => (
+              <FieldWithHint key={key} label={label} hint={hint}>
+                <Input value={f[key]} onChange={(e) => set(key, e.target.value)} placeholder={placeholder} aria-label={label} />
+              </FieldWithHint>
+            ))}
+          </div>
+        )}
+        <div>
+          <Button variant="secondary" size="xs" onClick={() => void runTest()} disabled={test.isPending} data-testid="integration-test">
+            <FlaskConical size={14} /> {test.isPending ? 'Testing...' : 'Test'}
+          </Button>
+        </div>
+        {preview && <TestReport result={preview} />}
+      </Section>
+
+      <Section title="Target">
+        <FieldWithHint label={ports ? 'Network For New Addresses' : 'Network'}>
+          {usesSites(f) ? (
+            <SiteNetworks
               sites={siteNames(f.siteNetworks, preview && isPortTest(preview) ? preview : null)}
               siteNetworks={f.siteNetworks}
-              networks={networkRefs}
-              onSiteNetworks={(next) => set('siteNetworks', next)}
+              networkOptions={networkOptions}
+              onChange={(next) => set('siteNetworks', next)}
             />
-          </Section>
-          <Section title="Schedule & Safety">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {runEveryField}
-              <FormField label="Stop If More Than This Would Close" help="Percent of the open ports. Protects against a broken list.">
-                <Input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={f.maxClosePercent || ''}
-                  onChange={(e) => set('maxClosePercent', Number(e.target.value))}
-                  customSuffix="%"
-                  maxWidthClass="w-32"
-                  aria-label="Stop if more than this percent would close"
-                />
-              </FormField>
-            </div>
-          </Section>
-        </>
-      ) : (
-        <>
-          <Section title="Response Mapping">
-            <FormField label="Source Format" help="How the endpoint returns the addresses.">
-              <SelectDropdown value={f.sourceFormat} onChange={(v) => set('sourceFormat', v)} options={FORMAT_OPTIONS} />
-            </FormField>
-            {f.sourceFormat === 'text' ? (
-              <>
-                <HelpText>
-                  Each non-empty line is one address (IP, CIDR or domain). Lines starting with <InlineCode>#</InlineCode> are ignored.
-                  Optionally add a name after a space or comma, e.g. <InlineCode>10.0.0.5 db1</InlineCode>.
-                </HelpText>
-                <FormField label="Name Prefix (Optional)" help={nameHint}>
-                  <Input value={f.namePrefix} onChange={(e) => set('namePrefix', e.target.value)} placeholder="e.g. Client-" maxLength={40} aria-label="Name Prefix" />
-                </FormField>
-              </>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField label="Items Path" help="Dot-path to the array; blank = response is the array.">
-                  <Input value={f.itemsPath} onChange={(e) => set('itemsPath', e.target.value)} placeholder="e.g. data.results" aria-label="Items Path" />
-                </FormField>
-                <FormField label="Address Field *" help="IP / CIDR / domain.">
-                  <Input value={f.addressField} onChange={(e) => set('addressField', e.target.value)} placeholder="e.g. ip" aria-label="Address Field" />
-                </FormField>
-                <FormField label="Name Field" help="Falls back to the address.">
-                  <Input value={f.nameField} onChange={(e) => set('nameField', e.target.value)} placeholder="e.g. hostname" aria-label="Name Field" />
-                </FormField>
-                <FormField label="Description Field">
-                  <Input value={f.descriptionField} onChange={(e) => set('descriptionField', e.target.value)} placeholder="optional" aria-label="Description Field" />
-                </FormField>
-                <FormField label="Key Field" help="Stable id for dedupe; falls back to the address.">
-                  <Input value={f.keyField} onChange={(e) => set('keyField', e.target.value)} placeholder="e.g. id" aria-label="Key Field" />
-                </FormField>
-              </div>
-            )}
-            {testBlock}
-          </Section>
+          ) : (
+            <SelectDropdown value={f.networkId} onChange={(v) => set('networkId', v)} options={networkOptions} placeholder="Select network..." showSearch />
+          )}
+        </FieldWithHint>
+        <FieldWithHint label={ports ? 'Access Profile' : 'Access Profiles'}>
+          {!profileRefs.length ? (
+            <HelpText margin={false}>No shared Access Profiles yet - create one in Operations → Access Profiles.</HelpText>
+          ) : ports ? (
+            <SelectDropdown
+              value={f.profileIds.length ? String(f.profileIds[0]) : ''}
+              onChange={(id) => set('profileIds', [Number(id)])}
+              options={profileRefs.map((p) => ({ value: p.id, label: p.name }))}
+              placeholder="Select an Access Profile..."
+              showSearch
+            />
+          ) : (
+            <ProfilePicker options={profileRefs} ids={f.profileIds.map(String)} onChange={(ids) => set('profileIds', ids.map(Number))} />
+          )}
+        </FieldWithHint>
+      </Section>
 
-          <Section title="Target">
-            <FormField label="Network">
-              <SelectDropdown
-                value={f.networkId}
-                onChange={(v) => set('networkId', v)}
-                options={networkRefs.map((n) => ({ value: n.id, label: n.name }))}
-                placeholder="Select network..."
-                showSearch
-              />
-            </FormField>
-            <FormField
-              label="Access Profiles"
-              help="Resources this integration creates or adopts join these shared profiles' groups and inherit their policy - reconciled on every sync."
-            >
-              {profileRefs.length ? (
-                <ProfilePicker options={profileRefs} ids={f.profileIds.map(String)} onChange={(ids) => set('profileIds', ids.map(Number))} />
-              ) : (
-                <HelpText>No shared Access Profiles yet - create one in Operations → Access Profiles.</HelpText>
-              )}
-            </FormField>
-          </Section>
-
-          <Section title="Schedule & Removal">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {runEveryField}
-              <FormField label="When A Source Entry Disappears" help="Applies to managed resources (created or adopted by this integration).">
-                <SelectDropdown value={f.removalMode} onChange={(v) => set('removalMode', v)} options={REMOVAL_OPTIONS} />
-              </FormField>
+      <Section title="Schedule & Removal">
+        <FieldWithHint label="Run Every" hint="Set 0 for manual-only.">
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              min={0}
+              value={runEvery.value}
+              onChange={(e) => setRunEvery((iv) => ({ ...iv, value: parseInt(e.target.value, 10) || 0 }))}
+              maxWidthClass="w-24"
+              aria-label="Run every"
+            />
+            <div className="grow">
+              <SelectDropdown value={runEvery.unit} onChange={(v) => setRunEvery((iv) => ({ ...iv, unit: v as IntervalUnit }))} options={UNIT_OPTIONS} />
             </div>
-            <FormField
-              label="Safety: Minimum Items"
-              help="If the source returns fewer than this many items, skip removing/disabling resources - protects against a broken or empty API wiping the inventory. 0 = only skip when the source returns nothing."
-            >
+          </div>
+        </FieldWithHint>
+        <div className="grid grid-cols-1 sm:grid-cols-2 sm:items-end gap-4">
+          <FieldWithHint label="When An Entry Disappears">
+            <SelectDropdown
+              value={ports && f.removalMode === 'delete' ? 'disable' : f.removalMode}
+              onChange={(v) => set('removalMode', v)}
+              options={REMOVAL_OPTIONS[f.kind]}
+            />
+          </FieldWithHint>
+          {f.removalMode !== 'none' && (
+            <FieldWithHint label="Stop If More Than This Would Be Removed">
               <Input
                 type="number"
-                min={0}
-                value={f.minItems}
-                onChange={(e) => set('minItems', parseInt(e.target.value, 10) || 0)}
-                maxWidthClass="w-32"
-                aria-label="Minimum items"
+                min={1}
+                max={100}
+                value={f.maxClosePercent || ''}
+                onChange={(e) => set('maxClosePercent', Number(e.target.value))}
+                customSuffix="%"
+                aria-label="Stop if more than this percent would be removed"
               />
-            </FormField>
-          </Section>
-        </>
-      )}
+            </FieldWithHint>
+          )}
+        </div>
+        {(!ports || automation?.enabled) && (
+          <label className="flex items-center gap-2.5 cursor-pointer">
+            <Checkbox checked={f.enabled} onCheckedChange={(v) => set('enabled', v === true)} aria-label="Enabled" />
+            <span className="text-sm text-nb-gray-200">Enabled (allow scheduled runs)</span>
+          </label>
+        )}
+      </Section>
     </EditorModal>
   );
 }

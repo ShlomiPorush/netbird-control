@@ -10,6 +10,7 @@
 // any automation runs. Hoisted function declarations make those bindings safe to reference at
 // runtime even though they're assigned after this module is required.
 
+const crypto = require('crypto');
 const { pool } = require('./core');
 const { tryLock, withLock, LOCK_BUSY } = require('./locks');
 const { httpJson } = require('./http');
@@ -17,7 +18,8 @@ const { netbirdApiConfigured, currentTenantAccount, netbirdReq } = require('./ne
 const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent } = require('./blocklist');
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
-const { initPortSync, previewPortSync, runPortSync, closeAllPorts, describeSource } = require('./port-sync');
+const { initPortSync, previewPortSync, runPortSync, closeAllPorts, staleReview } = require('./port-sync');
+const { parseRecords } = require('./port-plan');
 
 // DB scope of the current context: '' = main account, else the active tenant. Every automations
 // table carries a `tenant` column; each query filters on tnt() so a tenant's automations, their
@@ -92,12 +94,33 @@ function normalizeSiteNetworks(raw) {
     return Object.fromEntries(entries.map(([site, id]) => [site.trim(), String(id || '').trim()]).filter(([site, id]) => site && id));
 }
 
+function assertLimit(c) {
+    if (!Number.isInteger(c.maxClosePercent) || c.maxClosePercent < 1 || c.maxClosePercent > 100) throw badConfig('Set the removal limit to a whole number from 1 to 100.');
+}
+
+function portsConfig(c) {
+    const siteField = c.sourceFormat === 'text' ? '' : c.siteField;
+    return {
+        ...c, siteField,
+        networkId: siteField ? '' : c.networkId,
+        siteNetworks: siteField ? c.siteNetworks : {},
+        removalMode: c.removalMode === 'none' ? 'none' : 'disable',
+    };
+}
+
 async function assertPortsCfg(c) {
-    if (!Number.isInteger(c.maxClosePercent) || c.maxClosePercent < 1 || c.maxClosePercent > 100) throw badConfig('Set the close limit to a whole number from 1 to 100.');
+    assertLimit(c);
+    if (c.sourceFormat !== 'text' && !(c.addressField && c.portField)) throw badConfig('Set the address field and the port field.');
     if (c.profileIds.length !== 1) throw badConfig('Choose the Access Profile whose people get the ports.');
     const profile = (await listAccessProfiles()).find((p) => p.id === c.profileIds[0]);
     if (!profile || !profile.shared) throw badConfig('Choose a shared Access Profile.');
-    for (const id of new Set(Object.values(c.siteNetworks))) await refuseLinkNetworkTarget(id);
+    for (const id of new Set([c.networkId, ...Object.values(c.siteNetworks)])) await refuseLinkNetworkTarget(id);
+}
+
+async function assertAddressesCfg(c) {
+    assertLimit(c);
+    await refuseLinkNetworkTarget(c.networkId);
+    await assertProfilesExist(c.profileIds);
 }
 
 function normalizeAutomationCfg(cfg) {
@@ -106,7 +129,6 @@ function normalizeAutomationCfg(cfg) {
     const authType = ['none', 'bearer', 'header'].includes(c.authType) ? c.authType : 'none';
     const removalMode = ['disable', 'none', 'delete'].includes(c.removalMode) ? c.removalMode : 'disable';
     let iv = parseInt(c.intervalMinutes, 10); if (!Number.isFinite(iv) || iv < 0) iv = 0;
-    let mi = parseInt(c.minItems, 10); if (!Number.isFinite(mi) || mi < 0) mi = 0;
     return {
         kind,
         siteNetworks: normalizeSiteNetworks(c.siteNetworks),
@@ -123,27 +145,28 @@ function normalizeAutomationCfg(cfg) {
         nameField: String(c.nameField || '').trim(),
         descriptionField: String(c.descriptionField || '').trim(),
         keyField: String(c.keyField || '').trim(),
+        portField: String(c.portField || '').trim(),
+        siteField: String(c.siteField || '').trim(),
         networkId: String(c.networkId || '').trim(),
         profileIds: Array.isArray(c.profileIds) ? c.profileIds.map(Number).filter(n => Number.isInteger(n)) : [],
         intervalMinutes: iv,
         removalMode,
-        minItems: mi,
     };
 }
 
-// DB row → client-safe shape (never exposes auth_secret).
 function automationToApi(row) {
+    const mapping = mappingOf(row);
     return {
         id: row.id, kind: isPorts(row) ? 'ports' : 'addresses', name: row.name, enabled: row.enabled !== false,
         endpointUrl: row.endpoint_url || '', authType: row.auth_type || 'none', authHeader: row.auth_header || '',
         hasSecret: !!row.auth_secret,
         sourceFormat: row.source_format === 'text' ? 'text' : 'json',
         namePrefix: row.name_prefix || '',
-        itemsPath: row.items_path || '', addressField: row.address_field || '', nameField: row.name_field || '',
-        descriptionField: row.description_field || '', keyField: row.key_field || '',
+        itemsPath: mapping.itemsPath || '', addressField: mapping.addressField || '', nameField: mapping.nameField || '',
+        descriptionField: mapping.descriptionField || '', keyField: mapping.keyField || '',
+        portField: mapping.portField || '', siteField: mapping.siteField || '',
         networkId: row.network_id || '', profileIds: Array.isArray(row.profile_ids) ? row.profile_ids : [],
         intervalMinutes: row.interval_minutes == null ? 60 : row.interval_minutes, removalMode: row.removal_mode || 'disable',
-        minItems: row.min_items || 0,
         siteNetworks: row.site_networks || {}, maxClosePercent: row.max_close_percent ?? 20,
         lastRunAt: row.last_run_at, lastStatus: row.last_status || '', lastError: row.last_error || '',
     };
@@ -159,69 +182,77 @@ async function listAutomations() {
     return r.rows.map(automationToApi);
 }
 
-async function createPortsAutomation(c) {
-    await assertPortsCfg(c);
-    return withLock('automation', [tnt(), 'ports-create'], async () => {
-        const existing = await pool.query(`SELECT name FROM automations WHERE tenant=$1 AND kind='ports'`, [tnt()]);
-        if (existing.rows.length) throw badConfig(`This account already has a Ports integration: "${existing.rows[0].name}".`);
-        const r = await pool.query(
-            `INSERT INTO automations (kind, name, enabled, endpoint_url, auth_type, auth_header, auth_secret, profile_ids, interval_minutes, site_networks, max_close_percent, tenant)
-             VALUES ('ports',$1,FALSE,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-            [c.name, c.endpointUrl, c.authType, c.authHeader, c.secret ? String(c.secret).trim() : '', JSON.stringify(c.profileIds), c.intervalMinutes, JSON.stringify(c.siteNetworks), c.maxClosePercent, tnt()]);
-        return { id: r.rows[0].id };
-    });
+function mappingOf(row) {
+    if (isPorts(row)) return row.port_mapping;
+    return {
+        itemsPath: row.items_path, keyField: row.key_field, nameField: row.name_field,
+        addressField: row.address_field, descriptionField: row.description_field,
+    };
 }
 
-async function updatePortsAutomation(id, c) {
-    await assertPortsCfg(c);
-    await pool.query(
-        `UPDATE automations SET name=$3, enabled=(enabled AND $4), endpoint_url=$5, auth_type=$6, auth_header=$7, auth_secret=COALESCE($8, auth_secret),
-            profile_ids=$9, interval_minutes=$10, site_networks=$11, max_close_percent=$12
-         WHERE id=$1 AND tenant=$2`,
-        [id, tnt(), c.name, c.enabled, c.endpointUrl, c.authType, c.authHeader, String(c.secret || '').trim() || null,
-            JSON.stringify(c.profileIds), c.intervalMinutes, JSON.stringify(c.siteNetworks), c.maxClosePercent]);
+function mappingColumns(c) {
+    if (!isPorts(c)) {
+        return { items_path: c.itemsPath, address_field: c.addressField, name_field: c.nameField, description_field: c.descriptionField, key_field: c.keyField };
+    }
+    const { itemsPath, keyField, nameField, addressField, portField, siteField } = c;
+    return { port_mapping: { itemsPath, keyField, nameField, addressField, portField, siteField }, site_networks: c.siteNetworks };
+}
+
+function settingColumns(c) {
+    const secret = String(c.secret || '').trim();
+    return {
+        name: c.name, endpoint_url: c.endpointUrl, auth_type: c.authType, auth_header: c.authHeader, ...(secret && { auth_secret: secret }),
+        source_format: c.sourceFormat, name_prefix: c.namePrefix, ...mappingColumns(c),
+        network_id: c.networkId, profile_ids: c.profileIds, interval_minutes: c.intervalMinutes,
+        removal_mode: c.removalMode, max_close_percent: c.maxClosePercent,
+    };
+}
+
+const sqlValues = (columns) => Object.values(columns).map((v) => (v && typeof v === 'object' ? JSON.stringify(v) : v));
+
+async function insertAutomation(columns) {
+    const names = Object.keys(columns);
+    const r = await pool.query(`INSERT INTO automations (${names.join(', ')}) VALUES (${names.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, sqlValues(columns));
+    return { id: r.rows[0].id };
 }
 
 async function createAutomation(cfg) {
     const c = normalizeAutomationCfg(cfg);
-    if (isPorts(c)) return createPortsAutomation(c);
-    await refuseLinkNetworkTarget(c.networkId);
-    await assertProfilesExist(c.profileIds);
-    const r = await pool.query(
-        `INSERT INTO automations (name, enabled, endpoint_url, auth_type, auth_header, auth_secret, items_path, address_field, name_field, description_field, key_field, network_id, profile_ids, interval_minutes, removal_mode, min_items, source_format, name_prefix, tenant)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
-        [c.name, c.enabled, c.endpointUrl, c.authType, c.authHeader, c.secret ? String(c.secret).trim() : '', c.itemsPath, c.addressField, c.nameField, c.descriptionField, c.keyField, c.networkId, JSON.stringify(c.profileIds), c.intervalMinutes, c.removalMode, c.minItems, c.sourceFormat, c.namePrefix, tnt()]
-    );
-    return { id: r.rows[0].id };
+    if (!isPorts(c)) {
+        await assertAddressesCfg(c);
+        return insertAutomation({ ...settingColumns(c), enabled: c.enabled, tenant: tnt() });
+    }
+    const ports = portsConfig(c);
+    await assertPortsCfg(ports);
+    return withLock('automation', [tnt(), 'ports-create'], async () => {
+        const existing = await pool.query(`SELECT name FROM automations WHERE tenant=$1 AND kind='ports'`, [tnt()]);
+        if (existing.rows.length) throw badConfig(`This account already has a Ports integration: "${existing.rows[0].name}".`);
+        return insertAutomation({ ...settingColumns(ports), kind: 'ports', enabled: false, tenant: tnt() });
+    });
+}
+
+async function whenNotSyncing(id, change) {
+    const out = await tryLock('automation', [tnt(), String(id)], change);
+    if (out === LOCK_BUSY) throw syncBusy();
+    return out;
 }
 
 async function updateAutomation(id, cfg) {
-    const c = normalizeAutomationCfg(cfg);
-    if (isPorts(await getAutomationRow(id))) {
-        const out = await tryLock('automation', [tnt(), String(id)], () => updatePortsAutomation(id, c));
-        if (out === LOCK_BUSY) throw syncBusy();
-        return;
-    }
-    await refuseLinkNetworkTarget(c.networkId);
-    await assertProfilesExist(c.profileIds);
-    // Secret is write-only: overwrite only when a non-empty value is provided.
-    const setSecret = c.secret !== undefined && String(c.secret).trim() !== '';
-    const base = [id, c.name, c.enabled, c.endpointUrl, c.authType, c.authHeader, c.itemsPath, c.addressField, c.nameField, c.descriptionField, c.keyField, c.networkId, JSON.stringify(c.profileIds), c.intervalMinutes, c.removalMode, c.minItems, c.sourceFormat, c.namePrefix];
-    const params = setSecret ? [...base, String(c.secret).trim()] : base;
-    const tenantIdx = params.length + 1; // scope the write to the current account (after the optional secret param)
-    params.push(tnt());
-    await pool.query(
-        `UPDATE automations SET name=$2, enabled=$3, endpoint_url=$4, auth_type=$5, auth_header=$6,
-            items_path=$7, address_field=$8, name_field=$9, description_field=$10, key_field=$11,
-            network_id=$12, profile_ids=$13, interval_minutes=$14, removal_mode=$15, min_items=$16, source_format=$17, name_prefix=$18${setSecret ? ', auth_secret=$19' : ''}
-         WHERE id=$1 AND tenant=$${tenantIdx}`,
-        params
-    );
+    const ports = isPorts(await getAutomationRow(id));
+    const c = normalizeAutomationCfg({ ...cfg, kind: ports ? 'ports' : 'addresses' });
+    const stored = ports ? portsConfig(c) : c;
+    await (ports ? assertPortsCfg : assertAddressesCfg)(stored);
+    const columns = settingColumns(stored);
+    const sets = Object.keys(columns).map((name, i) => `${name}=$${i + 4}`);
+    await whenNotSyncing(id, () => pool.query(
+        `UPDATE automations SET enabled=${ports ? '(enabled AND $3)' : '$3'}, ${sets.join(', ')} WHERE id=$1 AND tenant=$2`,
+        [id, tnt(), stored.enabled, ...sqlValues(columns)]));
 }
 
 async function deleteAutomation(id) {
-    if (!isPorts(await getAutomationRow(id))) return deleteAutomationRows(id);
-    const out = await tryLock('automation', [tnt(), String(id)], async () => {
+    const ports = isPorts(await getAutomationRow(id));
+    await whenNotSyncing(id, async () => {
+        if (!ports) return deleteAutomationRows(id);
         await pool.query('UPDATE automations SET enabled=FALSE WHERE id=$1 AND tenant=$2', [id, tnt()]);
         try {
             await closeAllPorts();
@@ -230,7 +261,6 @@ async function deleteAutomation(id) {
             throw Object.assign(new Error(`The integration was turned off but not deleted. Delete it again in a few minutes. (${e.message})`), { status: e.status || 502 });
         }
     });
-    if (out === LOCK_BUSY) throw syncBusy();
 }
 
 const syncBusy = () => Object.assign(new Error('A sync is running. Try again in a minute.'), { status: 409 });
@@ -271,42 +301,64 @@ function parseTextLines(raw) {
     return String(raw || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
 }
 
-async function fetchPortSource(row) {
-    if (!row.endpoint_url) throw new Error('no endpoint URL configured');
+function sourceError(stage, message, details = {}) {
+    return Object.assign(new Error(message), { report: { ok: false, stage, error: message, ...details } });
+}
+
+async function readSource(row) {
+    if (!row.endpoint_url) throw sourceError('request', 'no endpoint URL configured');
     const resp = await httpJson('GET', row.endpoint_url, { headers: automationAuthHeaders(row) });
-    if (!resp || resp.status === 0) throw new Error((resp && resp.error) || 'request failed');
-    if (resp.status >= 300) throw new Error(`HTTP ${resp.status}${resp.status === 401 || resp.status === 403 ? ' - check the secret' : ''}`);
-    return resp.body;
+    if (!resp || resp.status === 0) throw sourceError('request', (resp && resp.error) || 'request failed');
+    const answer = { httpStatus: resp.status, rawSnippet: String(resp.raw || '').slice(0, 600) };
+    if (resp.status >= 300) throw sourceError('request', `HTTP ${resp.status}${resp.status === 401 || resp.status === 403 ? ' - check the secret' : ''}`, answer);
+    if (row.source_format === 'text') return { ...answer, items: parseTextLines(resp.raw), availableFields: [] };
+    if (resp.body == null) throw sourceError('parse', 'response is not valid JSON', answer);
+    const { itemsPath } = mappingOf(row);
+    const items = dig(resp.body, itemsPath);
+    if (!Array.isArray(items)) {
+        const availableFields = typeof resp.body === 'object' && !Array.isArray(resp.body) ? Object.keys(resp.body).slice(0, 40) : [];
+        throw sourceError('items', itemsPath ? `path "${itemsPath}" is not an array` : 'response is not a JSON array - set an items path', { ...answer, availableFields });
+    }
+    return { ...answer, items, availableFields: items[0] && typeof items[0] === 'object' ? Object.keys(items[0]).slice(0, 40) : [] };
+}
+
+function splitTextLine(line) {
+    const [, value, name] = /^([^\s,]*)[\s,]*(.*)$/.exec(String(line || '').trim());
+    return { value, name };
+}
+
+function mapPortItem(row, item) {
+    if (row.source_format === 'text') {
+        const { value, name } = splitTextLine(item);
+        const colon = value.lastIndexOf(':');
+        const [address, port] = colon === -1 ? [value, ''] : [value.slice(0, colon), value.slice(colon + 1)];
+        return { id: '', name: `${row.name_prefix || ''}${name || address}`, site: '', address, port };
+    }
+    const field = (name) => (name ? dig(item, name) : undefined) ?? '';
+    const m = mappingOf(row);
+    return { id: field(m.keyField), name: field(m.nameField), site: field(m.siteField), address: field(m.addressField), port: field(m.portField) };
+}
+
+async function readPortSource(row) {
+    const { items, ...answer } = await readSource(row);
+    const source = parseRecords(items.map((item) => mapPortItem(row, item)));
+    if (!source.records.length) throw sourceError('map', 'The source returned no usable records, so nothing was changed.', { ...answer, issues: source.issues });
+    return { ...answer, ...source };
 }
 
 async function testPortSource(row) {
-    try { return { ok: true, kind: 'ports', ...describeSource(await fetchPortSource(row)) }; }
-    catch (e) { return { ok: false, kind: 'ports', error: e.message }; }
-}
-
-async function fetchAutomationItems(row) {
-    if (!row.endpoint_url) return { error: 'no endpoint URL configured' };
-    const resp = await httpJson('GET', row.endpoint_url, { headers: automationAuthHeaders(row) });
-    if (!resp || resp.status === 0) return { error: (resp && resp.error) || 'request failed' };
-    if (resp.status >= 300) return { error: `HTTP ${resp.status}` };
-    if (row.source_format === 'text') {
-        return { items: parseTextLines(resp.raw) };
-    }
-    if (resp.body == null) return { error: 'response is not JSON' };
-    const arr = dig(resp.body, row.items_path);
-    if (!Array.isArray(arr)) return { error: row.items_path ? `path "${row.items_path}" is not an array` : 'response is not a JSON array (set an items path)' };
-    return { items: arr };
+    const { records, issues, availableFields } = await readPortSource(row);
+    return {
+        ok: true, availableFields, issues, records: records.length,
+        addresses: new Set(records.map((r) => r.address)).size,
+        sites: [...new Set(records.map((r) => r.site).filter(Boolean))].sort(),
+    };
 }
 
 function mapAutomationItem(row, item) {
-    // Text format: each item is a line - "address" or "address <name>" / "address,name".
     if (row.source_format === 'text') {
-        const line = String(item || '').trim();
-        const sep = line.search(/[\s,]/);
-        const address = (sep === -1 ? line : line.slice(0, sep)).trim();
-        const baseName = (sep === -1 ? '' : line.slice(sep + 1).trim()) || address;
-        const name = (row.name_prefix || '') + baseName;
-        return { key: address, address, name, description: '' };
+        const { value: address, name } = splitTextLine(item);
+        return { key: address, address, name: (row.name_prefix || '') + (name || address), description: '' };
     }
     const address = String(dig(item, row.address_field) ?? '').trim();
     const name = (row.name_field ? String(dig(item, row.name_field) ?? '').trim() : '') || address;
@@ -332,40 +384,21 @@ function addressIssue(addr) {
     return 'not a valid IP, CIDR or domain';
 }
 
-// Fetch + map without creating anything - full stage-by-stage diagnostics for the UI.
 async function testAutomation(cfg) {
     const c = normalizeAutomationCfg(cfg);
-    let secret = (c.secret !== undefined && String(c.secret).trim() !== '') ? String(c.secret).trim() : '';
-    if (!secret && cfg && cfg.id) { const saved = await getAutomationRow(cfg.id); if (saved) secret = saved.auth_secret || ''; }
-    const row = {
-        endpoint_url: c.endpointUrl, auth_type: c.authType, auth_header: c.authHeader, auth_secret: secret,
-        source_format: c.sourceFormat, name_prefix: c.namePrefix,
-        items_path: c.itemsPath, address_field: c.addressField, name_field: c.nameField,
-        description_field: c.descriptionField, key_field: c.keyField,
-    };
-    if (isPorts(c)) return testPortSource(row);
-    if (!row.endpoint_url) return { ok: false, stage: 'request', error: 'no endpoint URL configured' };
-    const resp = await httpJson('GET', row.endpoint_url, { headers: automationAuthHeaders(row) });
-    if (!resp || resp.status === 0) return { ok: false, stage: 'request', error: (resp && resp.error) || 'request failed' };
-    const httpStatus = resp.status;
-    const rawSnippet = String(resp.raw || '').slice(0, 600);
-    if (httpStatus >= 300) return { ok: false, stage: 'request', error: `HTTP ${httpStatus}${httpStatus === 401 || httpStatus === 403 ? ' - check the auth token/header' : ''}`, httpStatus, rawSnippet };
-    let mappedAll, availableFields = [], itemsFound;
-    if (row.source_format === 'text') {
-        const lines = parseTextLines(resp.raw);
-        itemsFound = lines.length;
-        mappedAll = lines.map(l => mapAutomationItem(row, l));
-    } else {
-        if (resp.body == null) return { ok: false, stage: 'parse', error: 'response is not valid JSON', httpStatus, rawSnippet };
-        const arr = dig(resp.body, row.items_path);
-        if (!Array.isArray(arr)) {
-            const topFields = (resp.body && typeof resp.body === 'object' && !Array.isArray(resp.body)) ? Object.keys(resp.body).slice(0, 40) : [];
-            return { ok: false, stage: 'items', error: row.items_path ? `path "${row.items_path}" is not an array` : 'response is not a JSON array - set an items path', httpStatus, rawSnippet, availableFields: topFields };
-        }
-        availableFields = (arr.length && arr[0] && typeof arr[0] === 'object') ? Object.keys(arr[0]).slice(0, 40) : [];
-        itemsFound = arr.length;
-        mappedAll = arr.map(it => mapAutomationItem(row, it));
+    const saved = !String(c.secret || '').trim() && cfg && cfg.id ? await getAutomationRow(cfg.id) : null;
+    const row = { kind: c.kind, auth_secret: saved ? saved.auth_secret : '', ...settingColumns(isPorts(c) ? portsConfig(c) : c) };
+    try {
+        return isPorts(c) ? { kind: 'ports', ...await testPortSource(row) } : await testAddressSource(row);
+    } catch (e) {
+        if (!e.report) throw e;
+        return isPorts(c) ? { kind: 'ports', ...e.report } : e.report;
     }
+}
+
+async function testAddressSource(row) {
+    const { items, httpStatus, availableFields } = await readSource(row);
+    const mappedAll = items.map(it => mapAutomationItem(row, it));
     const keyCount = new Map(), addrCount = new Map();
     for (const m of mappedAll) {
         if (m.key) keyCount.set(m.key, (keyCount.get(m.key) || 0) + 1);
@@ -382,12 +415,12 @@ async function testAutomation(cfg) {
         const m = mappedAll[i];
         const reason = addressIssue(m.address);
         if (reason) invalid++;
-        const blockedBy = (!reason && m.address) ? addressBlockedForNetwork(m.address, c.networkId, blocklist) : null;
+        const blockedBy = (!reason && m.address) ? addressBlockedForNetwork(m.address, row.network_id, blocklist) : null;
         if (blockedBy) blocked++;
         if (preview.length < 15) preview.push({ key: m.key, address: m.address, name: m.name, description: m.description, valid: !reason, blocked: !!blockedBy, blockedBy: blockedBy || undefined, reason: reason || undefined });
     }
     return {
-        ok: true, stage: 'ok', httpStatus, itemsFound, total: mappedAll.length,
+        ok: true, stage: 'ok', httpStatus, itemsFound: items.length, total: mappedAll.length,
         valid: mappedAll.length - invalid, invalid, blocked,
         duplicates: { keys: dupKeys, addresses: dupAddrs },
         availableFields, preview,
@@ -417,9 +450,11 @@ async function getAutomationManaged(id) {
     };
 }
 
-// Reconcile the ledger: drop rows whose NetBird resource no longer exists (orphans),
-// so the next sync re-creates/re-evaluates them. A list that can't be read changes nothing.
-async function repairAutomation(id) {
+function repairAutomation(id) {
+    return whenNotSyncing(id, () => dropOrphans(id));
+}
+
+async function dropOrphans(id) {
     const row = await getAutomationRow(id);
     if (!row) throw new Error('not found');
     const rows = await pool.query('SELECT external_key, resource_id, network_id FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
@@ -451,26 +486,70 @@ async function liveResourcesOfRows(rows) {
     return out;
 }
 
-// Stop managing everything (clears the ownership ledger). Resources stay in NetBird as-is.
-async function forgetAutomation(id) {
-    const r = await pool.query('DELETE FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
-    return { forgotten: r.rowCount || 0 };
+function forgetAutomation(id) {
+    return whenNotSyncing(id, async () => {
+        await pool.query('DELETE FROM automation_pending_creates WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
+        const r = await pool.query('DELETE FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
+        return { forgotten: r.rowCount || 0 };
+    });
 }
 
-// ─── Dry-run: runAutomation's exact decision walk with every write replaced by a plan
-// entry. Answers "what would happen if this ran right now": create / re-enable / adopt
-// (incl. rename) / conflict / blocked / skip per source item, plus what the removal
-// mode would do to managed rows that vanished from the source. Read-only by
-// construction - the only outbound calls are GETs; no DB writes, no NetBird writes.
-// Must be kept in lockstep with runAutomation's decision order.
+async function readManaged(id, networkId, existing) {
+    const [ours, pending] = await Promise.all([
+        pool.query('SELECT * FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]),
+        pool.query('SELECT * FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2', [tnt(), id]),
+    ]);
+    const rows = ours.rows.map((r) => ({ ...r, network_id: r.network_id || networkId }));
+    const confirmed = confirmedCreates(pending.rows, rows, networkId, existing);
+    const live = new Map(existing.map((r) => [r.id, r]));
+    for (const list of (await liveResourcesOfRows(rows.filter((r) => r.network_id !== networkId))).values()) {
+        if (!list) throw new Error('could not read existing network resources');
+        for (const [resourceId, resource] of list) live.set(resourceId, resource);
+    }
+    return { rows: [...rows, ...confirmed], confirmed, pending: pending.rows, live };
+}
+
+function confirmedCreates(pending, rows, networkId, existing) {
+    const byAddress = new Map(existing.map((r) => [String(r.address), r]));
+    const ownedIds = new Set(rows.map((r) => r.resource_id));
+    const ownedKeys = new Set(rows.map((r) => r.external_key));
+    const confirmed = [];
+    for (const p of pending) {
+        const res = p.network_id === String(networkId) ? byAddress.get(p.address) : null;
+        if (!res || ownedIds.has(res.id) || ownedKeys.has(p.external_key) || String(res.name || '').toLowerCase() !== p.name.toLowerCase()) continue;
+        ownedIds.add(res.id);
+        confirmed.push({ external_key: p.external_key, address: p.address, resource_id: res.id, network_id: p.network_id, status: 'active' });
+    }
+    return confirmed;
+}
+
+function planRemovals(row, managed, sourceKeys) {
+    const { rows, live } = managed;
+    const isOn = (own) => !ledgerRowOff(own, live.get(own.resource_id)) && !!live.get(own.resource_id) && live.get(own.resource_id).enabled !== false;
+    const gone = rows.filter((own) => !sourceKeys.has(own.external_key));
+    const deletes = row.removal_mode === 'delete';
+    const remove = deletes ? gone : row.removal_mode === 'disable' ? gone.filter((own) => !ledgerRowOff(own, live.get(own.resource_id))) : [];
+    const removing = deletes ? remove.length : remove.filter(isOn).length;
+    const removable = deletes ? rows.length : rows.filter(isOn).length;
+    const emptySource = !sourceKeys.size && rows.length > 0;
+    const set = remove.map((own) => [own.external_key, own.resource_id, own.network_id]).sort();
+    return {
+        gone, remove, removing, removable, emptySource,
+        overLimit: !emptySource && removing * 100 > removable * row.max_close_percent,
+        planId: crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, set])).digest('hex'),
+    };
+}
+
+const EMPTY_SOURCE = 'The source returned no usable addresses, so nothing was changed.';
+const removalVerb = (row) => (row.removal_mode === 'delete' ? 'delete' : 'disable');
+
 async function dryRunAutomation(id) {
     const row = await getAutomationRow(id);
     if (!row) throw new Error('automation not found');
-    if (isPorts(row)) return previewPortSync(row, await fetchPortSource(row));
+    if (isPorts(row)) return previewPortSync(row, await readPortSource(row));
     const networkId = row.network_id;
     if (!networkId) throw new Error('no target network configured');
-    const res = await fetchAutomationItems(row);
-    if (res.error) throw new Error(res.error);
+    const { items } = await readSource(row);
     const groups = await getProfileGroupIds(row.profile_ids);
     const blocklist = await getBlocklist();
     const dupAllowed = (await getDupAllowedNetworkIds().catch(() => [])).includes(String(networkId));
@@ -482,30 +561,18 @@ async function dryRunAutomation(id) {
     if (!detail || detail.resourcesListed === false) throw new Error('could not read existing network resources');
     const existing = Array.isArray(detail.resources) ? detail.resources : [];
     const existingByAddr = new Map(existing.map(r => [String(r.address), r]));
-    const existingById = new Map(existing.map(r => [r.id, r]));
     const existingByName = new Set(existing.map(r => String(r.name || '').toLowerCase()));
-    const ours = await pool.query('SELECT * FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
-    const ownByKey = new Map(ours.rows.map(x => [x.external_key, x]));
-    const ownResourceIds = new Set(ours.rows.map(x => x.resource_id));
+    const managed = await readManaged(id, networkId, existing);
+    const ownByKey = new Map(managed.rows.map(x => [x.external_key, x]));
+    const ownResourceIds = new Set(managed.rows.map(x => x.resource_id));
 
-    const mapped = res.items.map(it => mapAutomationItem(row, it));
-    const validCount = mapped.filter(m => m.address).length;
-    const managedActive = ours.rows.filter(r => r.status !== 'disabled').length;
-    const floor = Math.max(parseInt(row.min_items, 10) || 0, 0);
-    const belowFloor = (floor > 0 && validCount < floor) || (validCount === 0 && managedActive > 0);
+    const mapped = items.map(it => mapAutomationItem(row, it));
+    const usable = mapped.filter(m => m.address);
+    const removals = planRemovals(row, managed, new Set(usable.map(m => m.key)));
+    const { removing, removable, overLimit, planId, emptySource } = removals;
+    const base = { itemsFound: items.length, validCount: usable.length, managed: managed.rows.length, emptySource, removing, removable, overLimit, planId };
+    if (emptySource) return { ok: true, ...base, summary: {}, actions: [], warn: EMPTY_SOURCE };
 
-    const base = { itemsFound: res.items.length, validCount, floor, managed: ours.rows.length };
-    if (belowFloor) {
-        return {
-            ok: true, ...base, belowFloor: true, summary: {}, actions: [],
-            warn: `source returned ${validCount} valid item(s)${floor ? ` (below the safety minimum of ${floor})` : ''} - a real run would skip the entire sync (nothing created, updated or disabled)`,
-        };
-    }
-
-    // The plan is a FULL report, not just the deltas: every item appears with BOTH sides -
-    // what the source wants (name/address/description) and what exists right now (current
-    // resource name/address/enabled). A very high row cap only protects the browser from
-    // pathological sources; summary counts everything regardless.
     const actions = [];
     const summary = {};
     const snap = (res, ownRow) => (res || ownRow) ? {
@@ -523,6 +590,13 @@ async function dryRunAutomation(id) {
             });
         }
     };
+    const removed = new Set(removals.remove);
+    for (const own of removals.gone) {
+        const cur = snap(managed.live.get(own.resource_id), own);
+        const m = { key: own.external_key, name: (cur && cur.name) || '', address: own.address };
+        if (removed.has(own)) add(removalVerb(row), m, row.removal_mode === 'delete' ? 'gone from the source - the resource will be DELETED' : 'gone from the source', cur);
+        else if (row.removal_mode === 'none') add('keep', m, 'gone from the source - stays as it is', cur);
+    }
     const seen = new Set();
     for (const m of mapped) {
         if (!m.address) { add('skip', m, 'no usable address'); continue; }
@@ -530,9 +604,9 @@ async function dryRunAutomation(id) {
         seen.add(m.key);
         const own = ownByKey.get(m.key);
         if (own) {
-            const cur = snap(existingById.get(own.resource_id), own);
+            const cur = snap(managed.live.get(own.resource_id), own);
             if (own.status === 'disabled') { add('re-enable', m, 'managed resource returned to the source', cur); continue; }
-            if (groups.length && !resourceHasGroups(existingById.get(own.resource_id), groups)) {
+            if (groups.length && !resourceHasGroups(managed.live.get(own.resource_id), groups)) {
                 add('profile', m, 'will attach the configured Access Profile', cur);
                 continue;
             }
@@ -561,23 +635,13 @@ async function dryRunAutomation(id) {
                 continue;
             }
             add('create', m, '');
-            // Track within the walk so two source items can't both claim the same name/address
-            // - exactly like the real run does.
             existingByAddr.set(m.address, { id: `dry:${m.key}`, name: m.name, address: m.address, enabled: true });
             existingByName.add(m.name.toLowerCase());
         }
     }
-    for (const own of ours.rows) {
-        if (seen.has(own.external_key)) continue;
-        const cur = snap(existingById.get(own.resource_id), own);
-        const m = { key: own.external_key, name: (cur && cur.name) || '', address: own.address };
-        if (row.removal_mode === 'delete') add('delete', m, 'gone from the source - the resource will be DELETED', cur);
-        else if (row.removal_mode === 'disable') { if (!ledgerRowOff(own, existingById.get(own.resource_id))) add('disable', m, 'gone from the source', cur); }
-        else add('keep', m, 'gone from the source - removal mode keeps it untouched', cur);
-    }
 
     const totalPlanned = Object.values(summary).reduce((a, b) => a + b, 0);
-    return { ok: true, ...base, belowFloor: false, summary, actions, truncated: totalPlanned > actions.length };
+    return { ok: true, ...base, summary, actions, truncated: totalPlanned > actions.length };
 }
 
 async function runAutomation(id, opts = {}) {
@@ -587,30 +651,17 @@ async function runAutomation(id, opts = {}) {
 
 const dropPendingCreate = (id, key) => pool.query('DELETE FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2 AND external_key=$3', [tnt(), id, key]);
 
-async function settlePendingCreates(id, networkId, existingByAddr) {
-    const pending = (await pool.query('SELECT * FROM automation_pending_creates WHERE tenant=$1 AND automation_id=$2', [tnt(), id])).rows;
-    if (!pending.length) return 0;
-    let adopted = 0;
-    const owned = (await pool.query('SELECT external_key, resource_id FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()])).rows;
-    const ownedIds = new Set(owned.map(r => r.resource_id));
-    const ownedKeys = new Set(owned.map(r => r.external_key));
-    for (const p of pending) {
-        const res = p.network_id === String(networkId) ? existingByAddr.get(p.address) : null;
-        if (res && !ownedIds.has(res.id) && !ownedKeys.has(p.external_key) && String(res.name || '').toLowerCase() === p.name.toLowerCase()) {
-            await pool.query(
-                `INSERT INTO automation_resources (automation_id, external_key, address, resource_id, network_id, status, last_seen_at, tenant)
-                 VALUES ($1,$2,$3,$4,$5,'active',NOW(),$6) ON CONFLICT (automation_id, external_key) DO NOTHING`,
-                [id, p.external_key, p.address, res.id, p.network_id, tnt()]);
-            ownedIds.add(res.id);
-            adopted++;
-        }
-        await dropPendingCreate(id, p.external_key);
+async function savePendingCreates(id, { pending, confirmed }) {
+    for (const own of confirmed) {
+        await pool.query(
+            `INSERT INTO automation_resources (automation_id, external_key, address, resource_id, network_id, status, last_seen_at, tenant)
+             VALUES ($1,$2,$3,$4,$5,'active',NOW(),$6) ON CONFLICT (automation_id, external_key) DO NOTHING`,
+            [id, own.external_key, own.address, own.resource_id, own.network_id, tnt()]);
     }
-    return adopted;
+    for (const p of pending) await dropPendingCreate(id, p.external_key);
 }
 
 async function approveAutomation(id, { planId, actor }) {
-    if (!isPorts(await getAutomationRow(id))) throw badConfig('Only a Ports integration needs approval.');
     if (!planId) throw badConfig('Review the changes first.');
     const out = await runAutomation(id, { trigger: 'approval', actor, approvedPlanId: String(planId) });
     if (out.skipped === true) throw syncBusy();
@@ -628,16 +679,18 @@ function portsOutcome(result) {
     return { status: parts.length ? 'warning' : 'ok', note: parts.join('. '), errors: [...failures, ...problems] };
 }
 
+const restoreStatus = (row) => pool.query('UPDATE automations SET last_status=$3 WHERE id=$1 AND tenant=$2', [row.id, tnt(), row.last_status || '']);
+
 async function runPortsLocked(row, { trigger, actor, approvedPlanId }) {
     if (!row.enabled && approvedPlanId === null) throw badConfig('Review and approve this integration before it can sync.');
     await pool.query(`UPDATE automations SET last_status='running' WHERE id=$1 AND tenant=$2`, [row.id, tnt()]);
     let result = null, outcome;
     try {
-        result = await runPortSync(row, await fetchPortSource(row), { approvedPlanId });
+        result = await runPortSync(row, await readPortSource(row), { approvedPlanId });
         outcome = portsOutcome(result);
     } catch (e) {
         if (approvedPlanId !== null) {
-            await pool.query('UPDATE automations SET last_status=$3 WHERE id=$1 AND tenant=$2', [row.id, tnt(), row.last_status || '']);
+            await restoreStatus(row);
             throw e;
         }
         outcome = { status: 'error', note: e.message, errors: [] };
@@ -681,19 +734,14 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
     try {
         const networkId = row.network_id;
         if (!networkId) throw new Error('no target network configured');
-        const res = await fetchAutomationItems(row);
-        if (res.error) throw new Error(res.error);
+        const { items } = await readSource(row);
         const groups = await getProfileGroupIds(row.profile_ids);
         const blocklist = await getBlocklist();
 
-        // Existing resources in the network - used to avoid colliding with a resource we
-        // didn't create (e.g. a manually-added IP, or a name already taken). Fail safe:
-        // if we can't read the current state, abort rather than risk duplicates.
         const detail = await getNetworkDetail(networkId).catch(() => null);
         if (!detail || detail.resourcesListed === false) throw new Error('could not read existing network resources - aborting to avoid duplicates');
         const existing = Array.isArray(detail.resources) ? detail.resources : [];
         const existingByAddr = new Map(existing.map(r => [String(r.address), r]));
-        const existingById = new Map(existing.map(r => [r.id, r]));
         const existingByName = new Set(existing.map(r => String(r.name || '').toLowerCase()));
         let otherNetworks;
         const otherNetworkResources = async () => {
@@ -706,32 +754,27 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
         };
         const lookup = domainLookup();
 
-        const ensureProfile = async (resourceId, snapshot, label) => {
+        const ensureProfile = async (resourceId, snapshot, label, inNetwork = networkId) => {
             if (!groups.length || resourceHasGroups(snapshot, groups)) return;
-            try { if (await addResourceGroups(networkId, resourceId, groups)) counts.profiled++; }
+            try { if (await addResourceGroups(inNetwork, resourceId, groups)) counts.profiled++; }
             catch (e) { console.error('[automation %s] access-profile assign %s "%s" failed:', id, label, resourceId, e.message); }
         };
 
-        counts.adopted += await settlePendingCreates(id, networkId, existingByAddr);
-        const ours = await pool.query('SELECT * FROM automation_resources WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
-        const ownByKey = new Map(ours.rows.map(x => [x.external_key, x]));
-        const ownResourceIds = new Set(ours.rows.map(x => x.resource_id));
+        const managed = await readManaged(id, networkId, existing);
+        const ownByKey = new Map(managed.rows.map(x => [x.external_key, x]));
+        const ownResourceIds = new Set(managed.rows.map(x => x.resource_id));
         const seen = new Set();
 
-        const mapped = res.items.map(it => mapAutomationItem(row, it));
-        const validCount = mapped.filter(m => m.address).length;
-
-        // Safety gate: treat a response below the configured minimum (or empty while we
-        // manage resources) as broken/partial, and skip the ENTIRE sync - create nothing,
-        // update nothing, disable nothing - so a flaky API can't corrupt the inventory.
-        const managedActive = ours.rows.filter(r => r.status !== 'disabled').length;
-        const floor = Math.max(parseInt(row.min_items, 10) || 0, 0);
-        const belowFloor = (floor > 0 && validCount < floor) || (validCount === 0 && managedActive > 0);
-
-        if (belowFloor) {
-            warn = `source returned ${validCount} valid item(s)${floor ? ` (below the safety minimum of ${floor})` : ''} - skipped this sync entirely; nothing was created, updated or disabled.`;
-            console.warn(`[automation ${id}] ${warn}`);
+        const mapped = items.map(it => mapAutomationItem(row, it));
+        const removals = planRemovals(row, managed, new Set(mapped.filter(m => m.address).map(m => m.key)));
+        if (approvedPlanId !== null && (removals.emptySource || approvedPlanId !== removals.planId)) throw staleReview();
+        if (removals.emptySource) {
+            warn = EMPTY_SOURCE;
+        } else if (approvedPlanId === null && removals.overLimit) {
+            warn = `This sync would ${removalVerb(row)} ${removals.removing} of ${removals.removable} resources, more than the ${row.max_close_percent}% limit, so nothing was changed. Open Dry Run to review and apply it`;
         } else {
+        await savePendingCreates(id, managed);
+        counts.adopted += managed.confirmed.length;
         for (const m of mapped) {
             if (!m.address) { counts.skipped++; continue; }
             if (seen.has(m.key)) continue;
@@ -741,20 +784,20 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                 if (own) {
                     // Already managed by us → keep it in sync (re-enable if the removal mode disabled it).
                     if (own.status === 'disabled') {
-                        await setResourceEnabled(networkId, own.resource_id, true);
+                        await setResourceEnabled(own.network_id, own.resource_id, true);
                         await pool.query(`UPDATE automation_resources SET status='active', address=$3, last_seen_at=NOW() WHERE automation_id=$1 AND external_key=$2 AND tenant=$4`, [id, m.key, m.address, tnt()]);
                         counts.updated++;
                     } else if (own.status === 'adopted-disabled') {
                         // Already disabled when adopted: never enable it here. Once it's enabled
                         // in NetBird, manage it like any active row.
-                        const enabled = !ledgerRowOff(own, existingById.get(own.resource_id));
+                        const enabled = !ledgerRowOff(own, managed.live.get(own.resource_id));
                         await pool.query(`UPDATE automation_resources SET ${enabled ? "status='active', " : ''}address=$3, last_seen_at=NOW() WHERE automation_id=$1 AND external_key=$2 AND tenant=$4 AND status='adopted-disabled'`, [id, m.key, m.address, tnt()]);
                     } else {
                         await pool.query(`UPDATE automation_resources SET address=$3, last_seen_at=NOW() WHERE automation_id=$1 AND external_key=$2 AND tenant=$4`, [id, m.key, m.address, tnt()]);
                     }
                     // Reconcile the Access Profile (e.g. one added to the automation after this
                     // resource was first created/adopted).
-                    await ensureProfile(own.resource_id, existingById.get(own.resource_id), 'managed');
+                    await ensureProfile(own.resource_id, managed.live.get(own.resource_id), 'managed', own.network_id);
                     continue;
                 }
                 // Blocklist applies to NEW creates/adopts only (already-managed ones above are untouched).
@@ -822,8 +865,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
             }
         }
 
-            for (const own of ours.rows) {
-                if (seen.has(own.external_key)) continue;
+            for (const own of removals.remove) {
                 try {
                     if (row.removal_mode === 'delete') {
                         // In the network the row recorded. Keep tracking the resource (retried on the next run)
@@ -833,13 +875,13 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                         });
                         await pool.query('DELETE FROM automation_resources WHERE automation_id=$1 AND external_key=$2 AND tenant=$3', [id, own.external_key, tnt()]);
                         counts.disabled++;
-                    } else if (row.removal_mode === 'disable' && !ledgerRowOff(own, existingById.get(own.resource_id))) {
+                    } else {
                         // Mark it active first, so a failure before the 'disabled' write below
                         // leaves a row the next sync disables again rather than one it skips.
                         if (own.status === 'adopted-disabled') {
                             await pool.query(`UPDATE automation_resources SET status='active' WHERE automation_id=$1 AND external_key=$2 AND tenant=$3 AND status='adopted-disabled'`, [id, own.external_key, tnt()]);
                         }
-                        await setResourceEnabled(networkId, own.resource_id, false);
+                        await setResourceEnabled(own.network_id, own.resource_id, false);
                         await pool.query(`UPDATE automation_resources SET status='disabled' WHERE automation_id=$1 AND external_key=$2 AND tenant=$3`, [id, own.external_key, tnt()]);
                         counts.disabled++;
                     }
@@ -851,6 +893,10 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
             }
         }
     } catch (e) {
+        if (approvedPlanId !== null) {
+            await restoreStatus(row);
+            throw e;
+        }
         runErr = e.message || String(e);
     }
     const failNote = itemErrors.length ? `${counts.failed} item(s) failed: ${itemErrors.slice(0, 3).join(' | ')}` : '';

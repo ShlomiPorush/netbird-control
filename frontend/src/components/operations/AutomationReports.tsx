@@ -43,26 +43,41 @@ export function Pending({ children }: { children: string }) {
   );
 }
 
+function SourceFields({ fields }: { fields?: string[] }) {
+  if (!fields?.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-xs text-nb-gray-400">Fields in the source:</span>
+      {fields.map((f) => <Code key={f}>{f}</Code>)}
+    </div>
+  );
+}
+
+function RawResponse({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <details className="text-xs">
+      <summary className="cursor-pointer text-nb-gray-400 hover:text-nb-gray-200">Show Raw Response</summary>
+      <pre className="mt-1.5 max-h-32 overflow-auto rounded-sm bg-nb-gray-930 p-2 font-mono whitespace-pre-wrap text-nb-gray-300">{text}</pre>
+    </details>
+  );
+}
+
 function PortSourceReport({ result }: { result: PortSourceTest }) {
-  if (!result.ok) {
-    return (
-      <Callout variant="error" icon={BANNER_ICON.error} data-testid="automation-test-report">
-        <div className="min-w-0">
-          <div className="font-medium">Couldn't read the source</div>
-          <div className="break-words">{result.error}</div>
-        </div>
-      </Callout>
-    );
-  }
   const issues = result.issues || [];
+  const tone = !result.ok ? 'error' : issues.length ? 'warning' : 'success';
+  const title = !result.ok ? "Couldn't read the source" : issues.length ? 'Connected - some records need fixing' : 'All good!';
   return (
     <div className="flex flex-col gap-3 min-w-0" data-testid="automation-test-report">
-      <Callout variant={issues.length ? 'warning' : 'success'} icon={BANNER_ICON[issues.length ? 'warning' : 'success']}>
+      <Callout variant={tone} icon={BANNER_ICON[tone]}>
         <div className="min-w-0">
-          <div className="font-medium">{issues.length ? 'Connected - some records need fixing' : 'All good!'}</div>
-          <div>{result.records} record(s) on {result.addresses} address(es) are ready to sync.</div>
+          <div className="font-medium">{title}</div>
+          <div className="break-words">
+            {result.ok ? `${result.records} record(s) on ${result.addresses} address(es) are ready to sync.` : result.error}
+          </div>
         </div>
       </Callout>
+      <SourceFields fields={result.availableFields} />
       {issues.length > 0 && (
         <ul className="max-h-48 overflow-auto rounded-md border border-nb-gray-900 divide-y divide-nb-gray-900">
           {issues.map((i, n) => (
@@ -74,6 +89,7 @@ function PortSourceReport({ result }: { result: PortSourceTest }) {
           ))}
         </ul>
       )}
+      {!result.ok && <RawResponse text={result.rawSnippet} />}
     </div>
   );
 }
@@ -106,12 +122,7 @@ function AddressTestReport({ result }: { result: AutomationTestResult }) {
         ))}
       </div>
 
-      {!!result.availableFields?.length && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-nb-gray-400">Fields in the source:</span>
-          {result.availableFields.map((f) => <Code key={f}>{f}</Code>)}
-        </div>
-      )}
+      <SourceFields fields={result.availableFields} />
 
       {!!suggestions.length && (
         <Tip>
@@ -161,12 +172,7 @@ function AddressTestReport({ result }: { result: AutomationTestResult }) {
           <b>Heads up:</b> {result.duplicates.keys} duplicate key value(s). Pick a Key field that's unique per item, or resources may churn (disable + recreate) each sync.
         </Tip>
       )}
-      {result.rawSnippet && result.error && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-nb-gray-400 hover:text-nb-gray-200">Show Raw Response</summary>
-          <pre className="mt-1.5 max-h-32 overflow-auto rounded-sm bg-nb-gray-930 p-2 font-mono whitespace-pre-wrap text-nb-gray-300">{result.rawSnippet}</pre>
-        </details>
-      )}
+      {result.error && <RawResponse text={result.rawSnippet} />}
     </div>
   );
 }

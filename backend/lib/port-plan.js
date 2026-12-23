@@ -3,14 +3,6 @@ const net = require('net');
 const { addressesEquivalent } = require('./blocklist');
 
 const WHOLE_ADDRESS = 'all';
-const REJECT_REASONS = {
-    HOSTNAME: 'The address is a hostname, not an IP address.',
-    HOSTNAME_NOT_FOUND: "The hostname doesn't exist in DNS.",
-    HOSTNAME_HAS_SEVERAL_ADDRESSES: 'The hostname has several IP addresses.',
-    HOSTNAME_IS_PRIVATE: 'The hostname leads to an internal IP address.',
-    INVALID_ADDRESS: "The address or port isn't valid.",
-};
-
 const UNCONFIRMED = "NetBird didn't confirm the last change to this address. It is checked again on the next sync.";
 
 const refId = (x) => (x && typeof x === 'object' ? x.id : x) || '';
@@ -19,31 +11,37 @@ const sorted = (list) => [...new Set(list)].sort();
 const sortPorts = (list) => [...new Set(list)].sort((a, b) => (a === WHOLE_ADDRESS ? -1 : b === WHOLE_ADDRESS ? 1 : a - b));
 const isTemporaryPolicy = (p) => /^Temporary access #\d+/.test(p.name || '');
 const issue = (record, reason) => ({
-    id: String(record.id ?? ''), name: String(record.name ?? ''),
-    value: String(record.value ?? (record.address ? `${record.address}${record.port === WHOLE_ADDRESS ? '' : `:${record.port}`}` : '')),
-    reason,
+    id: record.id, name: record.name, reason,
+    value: record.port === WHOLE_ADDRESS || record.port === '' ? record.address : `${record.address}:${record.port}`,
 });
-const validPort = (p) => p === WHOLE_ADDRESS || (Number.isInteger(p) && p >= 1 && p <= 65535);
+const text = (v) => (typeof v === 'object' ? '' : String(v ?? '').trim());
+
+function readPort(raw) {
+    const port = text(raw);
+    if (port.toLowerCase() === WHOLE_ADDRESS) return WHOLE_ADDRESS;
+    return /^\d{1,5}$/.test(port) ? Number(port) : port;
+}
+
+function recordProblem({ address, port }) {
+    if (!address) return 'The address is missing.';
+    if (/[a-z]/i.test(address) && !address.includes(':')) return 'The address is a hostname, not an IP address.';
+    if (!net.isIPv4(address) || address.startsWith('0.')) return "The address isn't a valid IPv4 address.";
+    if (port === '') return 'The port is missing.';
+    if (port !== WHOLE_ADDRESS && !(Number.isInteger(port) && port >= 1 && port <= 65535)) return "The port isn't valid.";
+    return '';
+}
 
 const sourceOrder = (r) => JSON.stringify([r.address, r.id, r.name, r.site, r.port]);
 
-function parseSource(body) {
-    if (!body || body.status !== 'OK' || !Array.isArray(body.data)) throw new Error('The source did not return the expected format ({"status":"OK","data":[...]}).');
+function parseRecords(items) {
     const records = [], issues = [];
-    for (const raw of body.data) {
-        const r = raw && typeof raw === 'object' ? raw : {};
-        const record = {
-            id: String(r.id ?? ''), name: String(r.name ?? '').trim(), site: String(r.site ?? '').trim(),
-            address: String(r.address ?? '').trim(), port: r.port,
-        };
-        if (net.isIPv4(record.address) && !record.address.startsWith('0.') && validPort(record.port)) records.push(record);
-        else issues.push(issue(record, REJECT_REASONS.INVALID_ADDRESS));
-    }
-    for (const r of Array.isArray(body.rejected) ? body.rejected : []) {
-        if (r && typeof r === 'object') issues.push(issue(r, REJECT_REASONS[r.reason] || String(r.reason || REJECT_REASONS.INVALID_ADDRESS)));
+    for (const item of items) {
+        const record = { id: text(item.id), name: text(item.name), site: text(item.site), address: text(item.address), port: readPort(item.port) };
+        const problem = recordProblem(record);
+        if (problem) issues.push(issue(record, problem));
+        else records.push(record);
     }
     records.sort((a, b) => sourceOrder(a).localeCompare(sourceOrder(b)));
-    if (!records.length) throw new Error('The source returned no usable records, so nothing was changed.');
     return { records, issues };
 }
 
@@ -81,6 +79,22 @@ function openPorts(policy) {
     }));
 }
 
+const canKeepOpen = (rule) => (rule.action || 'accept') === 'accept' && ((rule.protocol || 'all') === 'all'
+    || (rule.protocol === 'tcp' && [rule.ports, rule.port_ranges].some((list) => list && list.length)));
+
+function keepOpenPorts(wanted, rows, policiesById, inventory) {
+    for (const row of rows) {
+        const own = policiesById.get(row.policy_id);
+        if (!own || !resourceFor(row.address, row, inventory).resource) continue;
+        const names = row.server_names || {};
+        const list = wanted.get(row.address) || [];
+        const kept = openPorts({ rules: (own.rules || []).filter(canKeepOpen) })
+            .filter((port) => port in names && !list.some((r) => r.port === port))
+            .map((port) => ({ id: '', name: names[port], site: '', address: row.address, port, kept: true }));
+        if (kept.length) wanted.set(row.address, [...list, ...kept]);
+    }
+}
+
 const targetsResource = (rule, resource) => refId(rule.destinationResource) === resource.id
     || refIds(rule.destinations).some((g) => refIds(resource.groups).includes(g));
 
@@ -96,12 +110,11 @@ function alreadyOpen(policies, resource, access) {
             && targetsResource(rule, resource) && access.sources.every((s) => refIds(rule.sources).includes(s))));
 }
 
-function policyBody({ address, ports, resource, access, ref }) {
+function policyBody({ address, ports, resource, access, description = '' }) {
     const whole = ports.includes(WHOLE_ADDRESS);
     const name = `Managed Ports - ${address}`;
     return {
-        name, enabled: access.enabled, source_posture_checks: access.checks,
-        description: `Managed by an integration in NetBird Control. Changes made here are overwritten.${ref ? ` [ref ${ref}]` : ''}`,
+        name, description, enabled: access.enabled, source_posture_checks: access.checks,
         rules: [{
             name, enabled: access.enabled, action: 'accept', bidirectional: false,
             protocol: whole ? 'all' : 'tcp', ports: whole ? [] : ports.map(String),
@@ -121,11 +134,14 @@ function policyShape(policy) {
     ]);
 }
 
+const policyFingerprint = (policy) => crypto.createHash('sha256').update(JSON.stringify([policy.name, policyShape(policy)])).digest('hex');
+
 const PENDING_GRACE_MS = 5 * 60 * 1000;
 function settlePending(rows, policies, now = Date.now()) {
+    const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
     return rows.map((row) => {
         if (!row.pending_ref) return row;
-        const found = policies.filter((p) => String(p.description || '').includes(`[ref ${row.pending_ref}]`));
+        const found = policies.filter((p) => !ownIds.has(p.id) && policyFingerprint(p) === row.pending_ref);
         if (found.length === 1) return { ...row, policy_id: found[0].id, pending_ref: '', settled: true };
         if (found.length > 1 || now - new Date(row.pending_at).getTime() < PENDING_GRACE_MS) return { ...row, unresolved: true };
         return { ...row, pending_ref: '', settled: true };
@@ -163,21 +179,28 @@ function resourceNamer(inventory) {
     };
 }
 
-function planNew(address, list, siteNetworks, networks, linkNetworks) {
+function networkForNew(list, { bySite, siteNetworks, networkId }) {
+    if (!bySite) return networkId ? { networkId } : { problem: 'This is a new address and no network is set for new addresses.' };
     const sites = sorted(list.map((r) => r.site).filter(Boolean));
     if (!sites.length) return { problem: 'This is a new address and the source gave no site for it.' };
     if (sites.length > 1) return { problem: `The records of this address name different sites: ${sites.join(', ')}.` };
-    const networkId = siteNetworks[sites[0]];
-    if (!networkId) return { problem: `No network is set for the site "${sites[0]}".` };
-    if (!networks.has(networkId)) return { problem: `The network set for the site "${sites[0]}" no longer exists.` };
-    if (linkNetworks.has(networkId)) return { problem: 'The network set for this site is used by Remote Access launch links.' };
+    const siteNetwork = siteNetworks[sites[0]];
+    return siteNetwork ? { networkId: siteNetwork } : { problem: `No network is set for the site "${sites[0]}".` };
+}
+
+function planNew(list, target, networks, linkNetworks) {
+    const { networkId, problem } = networkForNew(list, target);
+    if (problem) return { problem };
+    if (!networks.has(networkId)) return { problem: 'The network set for this new address no longer exists.' };
+    if (linkNetworks.has(networkId)) return { problem: 'The network set for this new address is used by Remote Access launch links.' };
     return { create: { networkId } };
 }
 
-function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, siteNetworks, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
+function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, target, keepOpen = false, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
     const issues = [...sourceIssues];
     const wanted = groupByAddress(records, issues);
     const byId = new Map(policies.map((p) => [p.id, p]));
+    if (keepOpen) keepOpenPorts(wanted, rows, byId, inventory);
     const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
     const others = policies.filter((p) => !ownIds.has(p.id) && !ignoredPolicy(p));
     const rowOf = new Map(rows.map((r) => [r.address, r]));
@@ -188,7 +211,8 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
     for (const [address, list] of wanted) {
         const row = rowOf.get(address) || null;
         const own = row ? byId.get(row.policy_id) || null : null;
-        const ports = sortPorts(list.map((r) => r.port));
+        const listed = sortPorts(list.map((r) => r.port));
+        const ports = listed.includes(WHOLE_ADDRESS) ? [WHOLE_ADDRESS] : listed;
         const { resource, several } = resourceFor(address, row, inventory);
         const place = resource && networks.get(resource.networkId);
         const entry = {
@@ -196,7 +220,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
             resource: resource ? { id: resource.id, name: resource.name || address, type: resource.type, networkId: resource.networkId } : null,
             networkName: place ? place.name : '', servers: list.map((r) => ({ id: r.id, name: r.name, port: r.port })), serverNames: namesByPort(list), rename: '',
         };
-        const names = serverNames(list);
+        const names = serverNames(list.filter((r) => !r.kept));
         const misplaced = !!own && (!resource || refId((own.rules || [])[0]?.destinationResource) !== resource.id);
         const live = misplaced ? [] : openPorts(own);
         entries.push(entry);
@@ -208,7 +232,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         if (several) { block('This address exists more than once in NetBird.'); continue; }
         if (resource && linkNetworks.has(resource.networkId)) { block('This address is in a network used by Remote Access launch links.'); continue; }
         if (!resource) {
-            const next = planNew(address, list, siteNetworks, networks, linkNetworks);
+            const next = planNew(list, target, networks, linkNetworks);
             const problem = next.problem || refusedAddresses.get(address);
             if (problem) { block(problem); continue; }
             entry.create = { ...next.create, name: freeName(names.length === 1 ? names[0] : address, address) };
@@ -269,4 +293,4 @@ function planId(plan, access) {
     return crypto.createHash('sha256').update(JSON.stringify([changes, plan.removeResources.filter((r) => !r.gone).map((r) => r.id).sort(), access])).digest('hex');
 }
 
-module.exports = { WHOLE_ADDRESS, parseSource, planPorts, planId, profileAccess, settlePending, followPolicies, policyBody, policyUsesResource };
+module.exports = { WHOLE_ADDRESS, parseRecords, policyFingerprint, planPorts, planId, profileAccess, settlePending, followPolicies, policyBody, policyUsesResource };
