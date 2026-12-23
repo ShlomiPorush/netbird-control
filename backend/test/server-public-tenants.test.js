@@ -81,7 +81,7 @@ function tenant(fields = {}, { token = newToken(), answersAs } = {}) {
     const id = `tenant-${++lastTenant}`;
     if (token) {
         accountOf.set(token, answersAs || id);
-        nb.setTenantTokenInMemory([id], token);
+        nb.setTenantTokenInMemory(id, token);
     }
     const row = { id, name: `Name ${id}`, domain: `${id}.example.com`, status: 'active', created_at: '2026-01-02T03:04:05Z', ...fields };
     list.body.push(row);
@@ -240,20 +240,17 @@ test("a token of another tenant or of the main account never supplies a tenant's
     assert.equal(billingReads().length, 2);
 });
 
-test('the own-account rule and tenant mode each keep their own answer, whichever asked first', async () => {
+test('tenant mode refuses a token of another tenant just as the public read does, whichever asked first', async () => {
     const other = tenant();
     for (const tenantModeFirst of [true, false]) {
         const id = tenant({}, { answersAs: other });
-        const tenantMode = async () => assert.equal((await nb.runWithTenant(id, () => nb.netbirdReq('GET', '/api/groups'))).status, 200);
+        const tenantMode = async () => {
+            assert.notEqual(await nb.tenantAccessError(id), '');
+            assert.equal((await nb.runWithTenant(id, () => nb.netbirdReq('GET', '/api/groups'))).status, 502);
+        };
         const publicRead = async () => assert.equal((await read()).json.tenants.find((t) => t.id === id).usage, null);
         for (const step of tenantModeFirst ? [tenantMode, publicRead] : [publicRead, tenantMode]) await step();
     }
-});
-
-test('the very first call under the own-account rule is already refused for a token of another tenant', async () => {
-    const id = tenant({}, { answersAs: tenant() });
-    assert.notEqual(await nb.tenantAccessError(id, { ownAccountOnly: true }), '');
-    assert.equal(await nb.tenantAccessError(id), '');
 });
 
 test('when the account check fails, usage and plan are both null and neither is read', async () => {

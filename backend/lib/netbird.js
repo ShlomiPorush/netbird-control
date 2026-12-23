@@ -21,7 +21,7 @@ const { nbListBody } = require('./pure');
 // outside any context → always the main account.
 const _tenantAls = new AsyncLocalStorage();
 function runWithTenant(accountId, fn, opts) {
-    return _tenantAls.run({ account: String(accountId), authToken: (opts && opts.authToken) || '', ownAccountOnly: !!(opts && opts.ownAccountOnly) }, fn);
+    return _tenantAls.run({ account: String(accountId), authToken: (opts && opts.authToken) || '' }, fn);
 }
 function currentTenantAccount() { const s = _tenantAls.getStore(); return (s && s.account) || ''; }
 
@@ -33,44 +33,32 @@ const _tenantTokens = new Map(); // tenant/account id → PAT
 const _mspProv = { token: '' };
 function getMspProvisioningToken() { return _mspProv.token; }
 function setMspProvisioningTokenInMemory(token) { _mspProv.token = String(token || ''); }
-const _tenantTokenOwners = new Map();
 async function loadTenantTokens({ strict = false } = {}) {
     try {
         const r = await pool.query(`SELECT key, value FROM app_settings WHERE key LIKE 'msp_tenant_token:%' OR key = 'msp_provisioning_token'`);
         _tenantTokens.clear();
-        _tenantTokenOwners.clear();
         _mspProv.token = '';
         for (const row of r.rows) {
             if (row.key === 'msp_provisioning_token') { _mspProv.token = row.value || ''; continue; }
             const id = row.key.slice('msp_tenant_token:'.length);
-            if (id && row.value) { _tenantTokens.set(id, row.value); _tenantTokenOwners.set(id, id); }
+            if (id && row.value) _tenantTokens.set(id, row.value);
         }
     } catch (e) {
         if (strict && !(e instanceof SyntaxError)) throw e;
         console.error('[MSP] tenant token load error:', e.message);
     }
 }
-function setTenantTokenInMemory([recordId, ...aliases], token) {
-    for (const id of [recordId, ...aliases]) {
-        if (!id) continue;
-        if (token) { _tenantTokens.set(id, token); _tenantTokenOwners.set(id, recordId); }
-        else { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
-    }
-}
-function forgetTenantToken(recordId) {
-    _tenantTokens.delete(recordId);
-    _tenantTokenOwners.delete(recordId);
-    for (const [id, owner] of _tenantTokenOwners) {
-        if (owner === recordId) { _tenantTokens.delete(id); _tenantTokenOwners.delete(id); }
-    }
+function setTenantTokenInMemory(id, token) {
+    if (token) _tenantTokens.set(id, token);
+    else _tenantTokens.delete(id);
 }
 function hasTenantToken(id) { return _tenantTokens.has(String(id)); }
 function contextCredentials() {
-    const { account = '', authToken = '', ownAccountOnly = false } = _tenantAls.getStore() || {};
+    const { account = '', authToken = '' } = _tenantAls.getStore() || {};
     return {
         account, base: _nbApi.url, mainToken: _nbApi.token,
         token: authToken || (account ? _tenantTokens.get(account) || '' : _nbApi.token),
-        switched: !!(account && authToken), ownAccountOnly,
+        switched: !!(account && authToken),
     };
 }
 function contextUrl(cred, apiPath) {
@@ -87,41 +75,66 @@ async function readAccountId(cred) {
     const list = r.status >= 200 && r.status < 300 ? r.value.body : null;
     return { status: r.status, retryAfter: r.retryAfter, id: (Array.isArray(list) && list[0] && String(list[0].id || '')) || '' };
 }
+const REFUSED = Object.freeze({ otherAccount: 'other-account', tokenRejected: 'token-rejected', mainTokenRejected: 'main-token-rejected' });
+const isRejected = (status) => status === 401 || status === 403;
+async function compareAccounts(cred) {
+    const main = await readAccountId({ ...cred, token: cred.mainToken, switched: false });
+    if (!main.id) return { ...main, ok: false, reason: isRejected(main.status) ? REFUSED.mainTokenRejected : '' };
+    const here = await readAccountId(cred).catch((e) => {
+        if (e.code === 'ERR_INVALID_CHAR') return { status: 401 };
+        throw e;
+    });
+    if (!here.id) return { ...here, ok: false, reason: isRejected(here.status) ? REFUSED.tokenRejected : '' };
+    const ok = here.id === cred.account && here.id !== main.id;
+    return { ok, reason: ok ? '' : REFUSED.otherAccount };
+}
 async function checkTenantAccount(cred) {
     if (!cred.token) return { ok: false };
+    if (cred.switched) return compareAccounts(cred);
     const by = JSON.stringify([cred.base, cred.mainToken, cred.token]);
     const known = _tenantTokenChecks.get(cred.account);
-    const allowed = (id) => !cred.ownAccountOnly || id === cred.account;
-    if (!cred.switched && known && known.by === by) return { ok: known.ok && allowed(known.id) };
-    const main = await readAccountId({ ...cred, token: cred.mainToken, switched: false });
-    if (!main.id) return { ...main, ok: false };
-    const here = await readAccountId(cred);
-    if (!here.id) return { ...here, ok: false };
-    const ok = here.id !== main.id;
-    if (!cred.switched) _tenantTokenChecks.set(cred.account, { by, ok, id: here.id });
-    if (!ok) console.warn('[MSP] tenant %s: NetBird answered from the main account - the call was not sent', cred.account);
-    return { ok: ok && allowed(here.id) };
+    if (known && known.by === by) return known.result;
+    const result = await compareAccounts(cred);
+    if (result.ok || result.reason === REFUSED.otherAccount) _tenantTokenChecks.set(cred.account, { by, result });
+    if (result.reason === REFUSED.otherAccount) console.warn('[MSP] tenant %s: its API token belongs to another account - the call was not sent', cred.account);
+    return result;
 }
-function refusalOf(cred) {
+const REPLACE_TOKEN = 'An administrator can replace it in Tenant API Access on the Tenants page.';
+function refusalOf(cred, { reason }) {
     if (cred.switched) return "NetBird did not confirm that the MSP Provisioning Token works in this tenant, so nothing was sent. Its user must be in one of the tenant's permission groups.";
     if (!cred.token) return 'This tenant has no API token, so nothing was sent. An administrator can create one in Tenant API Access on the Tenants page.';
-    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can replace the token in Tenant API Access on the Tenants page.';
+    if (reason === REFUSED.otherAccount) return `The API token saved for this tenant belongs to another account, so nothing was sent. ${REPLACE_TOKEN}`;
+    if (reason === REFUSED.tokenRejected) return `NetBird did not accept the API token saved for this tenant, so nothing was sent. ${REPLACE_TOKEN}`;
+    return 'NetBird did not confirm that the API token of this tenant belongs to it, so nothing was sent. Try again. If this continues, an administrator can check the connection in Settings - NetBird API and replace the token in Tenant API Access on the Tenants page.';
 }
-function sendChecked(cred, method, label, attempt, from429, refused) {
+function sendChecked(cred, method, label, attempt, from429, refused, check = checkTenantAccount) {
     const checked = async () => {
-        const c = await checkTenantAccount(cred);
+        const c = await check(cred);
         if (c.ok) return attempt();
         if (c.status === 429) return { status: 429, retryAfter: c.retryAfter, value: from429(nb429Answer()) };
-        return { status: 502, value: refused(refusalOf(cred)) };
+        return { status: 502, value: refused(refusalOf(cred, c), c) };
     };
     return withNbRateLimitRetry(label, nbWaitFor(method), cred.account ? checked : attempt, from429);
 }
-function tenantAccessError(tenantId, opts) {
+const SAVED_TOKEN_KEPT = 'Any token already saved for this tenant was not changed.';
+const saveRefusal = (status, what, next) => ({ status, error: `${what}, so it was not saved. ${SAVED_TOKEN_KEPT} ${next}` });
+function saveRefusalOf({ reason } = {}) {
+    if (reason === REFUSED.otherAccount) return saveRefusal(400, 'This token belongs to another account', 'Create a token inside this tenant and save it here.');
+    if (reason === REFUSED.tokenRejected) return saveRefusal(400, 'NetBird did not accept this token', 'Check that you copied all of it, that it has not expired and that its user is an admin in this tenant.');
+    if (reason === REFUSED.mainTokenRejected) return saveRefusal(502, 'This token could not be checked, because NetBird did not accept the main API token', 'Check the connection in Settings - NetBird API.');
+    return saveRefusal(502, 'This token could not be checked with NetBird', 'Try again.');
+}
+function tenantTokenRefusal(tenantId, token) {
+    if (!netbirdApiConfigured()) return Promise.resolve(saveRefusal(502, 'This token could not be checked, because the NetBird API is not connected', 'Set the connection in Settings - NetBird API.'));
+    const cred = { account: tenantId, base: _nbApi.url, mainToken: _nbApi.token, token, switched: false };
+    return sendChecked(cred, 'GET', 'tenant token check', async () => ({ status: 200, value: null }), () => saveRefusalOf(), (_, c) => saveRefusalOf(c), compareAccounts);
+}
+function tenantAccessError(tenantId) {
     if (!netbirdApiConfigured()) return Promise.resolve('The NetBird API is not connected');
     return runWithTenant(tenantId, () => {
         const cred = contextCredentials();
-        return sendChecked(cred, 'GET', 'account check', async () => ({ status: 200, value: '' }), () => refusalOf(cred), (error) => error);
-    }, opts);
+        return sendChecked(cred, 'GET', 'account check', async () => ({ status: 200, value: '' }), () => refusalOf(cred, {}), (error) => error);
+    });
 }
 // Per-tenant cache slots (groups/policies/gref/usage), 60s TTL - tenant admin views are
 // low-traffic, and short freshness beats cross-tenant staleness.
@@ -807,6 +820,6 @@ module.exports = {
     getGroupRefMap, getUsageData, invalidateUsage, nbDirectGet, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, readMspStatus, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError, tenantTokenRefusal,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 };

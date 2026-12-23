@@ -57,7 +57,7 @@ before(async () => {
             core.pool.connect = async () => ({ query: core.pool.query, release() { } });
         },
     });
-    nb.setTenantTokenInMemory([TENANT], T.tenant);
+    nb.setTenantTokenInMemory(TENANT, T.tenant);
 });
 after(async () => {
     await h.stop();

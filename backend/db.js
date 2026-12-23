@@ -102,7 +102,7 @@ const {
     getGroupRefMap, getUsageData, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError, tenantTokenRefusal,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 } = require('./lib/netbird');
 // The tenant scope of the CURRENT request for DB queries: '' = the main account. Every
@@ -3275,11 +3275,11 @@ async function issueTenantServiceUserToken(id, appName) {
     const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
     const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
     if (!Array.isArray(listed)) {
-        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
+        await storeTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
         throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
     }
     const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
-    await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
+    await storeTenantToken(id, plain, { ...meta, pendingRevoke: olds });
     const left = [];
     for (const tid of olds) {
         const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
@@ -3314,10 +3314,17 @@ async function rotateTenantTokens() {
 function dropTenantCredentials(id) {
     return withLock('tenant', [id], async () => {
         await pool.query(`DELETE FROM app_settings WHERE key = ANY($1)`, [[`msp_tenant_token:${id}`, `msp_tenant_su:${id}`]]);
-        forgetTenantToken(id);
+        setTenantTokenInMemory(id, '');
     });
 }
-async function setMspTenantToken(tenantId, token, serviceUserMeta) {
+async function storeTenantToken(id, token, serviceUserMeta) {
+    await inOneTransaction(async (client) => {
+        await putSetting(client, `msp_tenant_token:${id}`, token);
+        if (serviceUserMeta) await putSetting(client, `msp_tenant_su:${id}`, JSON.stringify(serviceUserMeta));
+    });
+    setTenantTokenInMemory(id, token);
+}
+async function setMspTenantToken(tenantId, token) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
     const tok = String(token || '').trim();
@@ -3325,15 +3332,10 @@ async function setMspTenantToken(tenantId, token, serviceUserMeta) {
         await dropTenantCredentials(id);
         return { hasApiToken: false };
     }
-    const sw = await listMspSwitcher().catch(() => []);
-    const match = sw.find(s => s.id === id || s.accountId === id);
-    const ids = [id, match && match.id, match && match.accountId].filter(Boolean);
     return withLock('tenant', [id], async () => {
-        await inOneTransaction(async (client) => {
-            await putSetting(client, `msp_tenant_token:${id}`, tok);
-            if (serviceUserMeta) await putSetting(client, `msp_tenant_su:${id}`, JSON.stringify(serviceUserMeta));
-        });
-        setTenantTokenInMemory(ids, tok);
+        const refusal = await tenantTokenRefusal(id, tok);
+        if (refusal) throw Object.assign(new Error(refusal.error), { status: refusal.status });
+        await storeTenantToken(id, tok);
         return { hasApiToken: true };
     });
 }
