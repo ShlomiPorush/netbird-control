@@ -71,7 +71,10 @@ const _tenantTokenChecks = new Map();
 async function readAccountId(cred) {
     const url = contextUrl(cred, '/api/accounts');
     const headers = { 'Authorization': `Token ${cred.token}`, 'Accept': 'application/json' };
-    const r = await netbirdWriteOnce(url.protocol === 'https:' ? https : http, url, 'GET', headers, null);
+    const r = await netbirdWriteOnce(url.protocol === 'https:' ? https : http, url, 'GET', headers, null).catch((e) => {
+        if (e.code === 'ERR_INVALID_CHAR') return { status: 401 };
+        throw e;
+    });
     const list = r.status >= 200 && r.status < 300 ? r.value.body : null;
     return { status: r.status, retryAfter: r.retryAfter, id: (Array.isArray(list) && list[0] && String(list[0].id || '')) || '' };
 }
@@ -80,10 +83,7 @@ const isRejected = (status) => status === 401 || status === 403;
 async function compareAccounts(cred) {
     const main = await readAccountId({ ...cred, token: cred.mainToken, switched: false });
     if (!main.id) return { ...main, ok: false, reason: isRejected(main.status) ? REFUSED.mainTokenRejected : '' };
-    const here = await readAccountId(cred).catch((e) => {
-        if (e.code === 'ERR_INVALID_CHAR') return { status: 401 };
-        throw e;
-    });
+    const here = await readAccountId(cred);
     if (!here.id) return { ...here, ok: false, reason: isRejected(here.status) ? REFUSED.tokenRejected : '' };
     const ok = here.id === cred.account && here.id !== main.id;
     return { ok, reason: ok ? '' : REFUSED.otherAccount };

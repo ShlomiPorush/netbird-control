@@ -19,9 +19,9 @@ const owner = new Map([[T.main, MAIN], [T.provisioning, MAIN], [T.otherTenant, O
 const tenants = Array.from({ length: 40 }, (_, i) => `account-tenant-${i}`);
 let TENANT = '';
 let honored = new Set();
-let writes = []; // { account, method, path } that NetBird applied
-let reads = []; // the account and path of each read
-let senders = []; // the token of each applied write
+let writes = [];
+let reads = [];
+let senders = [];
 let failAccountReads = false;
 let failMainAccountRead = false;
 let limitNextWrite = false;
@@ -203,19 +203,16 @@ test('a peers sync and a write of a background job do not use a token of another
 
 test('saving a token of another tenant or of the main account is refused and stores nothing', async () => {
     await refusedSave(T.otherTenant, 400, /belongs to another account, so it was not saved.*inside this tenant/);
-    writes = [];
     await refusedSave(T.main, 400, /belongs to another account, so it was not saved/);
 });
 
 test('saving a token that NetBird rejects or that cannot be sent is refused and stores nothing', async () => {
     await refusedSave(token(), 400, /did not accept this token, so it was not saved/);
-    writes = [];
     await refusedSave(`${token()}\n${token()}`, 400, /did not accept this token, so it was not saved/);
 });
 
 test('when NetBird cannot be reached to check it, a token is not saved, not even one that was accepted before', async () => {
     await verifiedWrite();
-    writes = [];
     failAccountReads = true;
     await refusedSave(T.tenant, 502, /could not be checked with NetBird, so it was not saved.*Try again/);
 });
@@ -249,6 +246,15 @@ test('when NetBird rejects the main API token, a save points to the NetBird API 
         assert.equal(r.status, 502, r.text);
         assert.match(r.json.error, /Settings - NetBird API/);
     } finally { owner.set(T.main, MAIN); }
+});
+
+test('when the main API token cannot be sent, a save points to the NetBird API settings', async () => {
+    nb._nbApi.token = `${token()}\n${token()}`;
+    try {
+        const r = await tryToken(T.tenant);
+        assert.equal(r.status, 502, r.text);
+        assert.match(r.json.error, /Settings - NetBird API/);
+    } finally { nb._nbApi.token = T.main; }
 });
 
 test('the right token is saved and works, and clearing it works while NetBird is down', async () => {

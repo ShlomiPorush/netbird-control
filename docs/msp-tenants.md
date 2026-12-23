@@ -70,10 +70,10 @@ The main API token belongs to a **service user**, and NetBird's permission group
 
 A manual token paste remains available as an advanced option (not auto-rotated). Without a token of its own, a tenant can't be managed and its background jobs are skipped, except the data-retention purge.
 
-A tenant's token is accepted only for that tenant. The app asks NetBird which account the token belongs to:
+A tenant's token is accepted only for that tenant. The app checks with NetBird which account the token belongs to:
 
 - **When you save a token by hand.** A token of another account, or one that NetBird does not accept, is refused. When NetBird can't be reached for the check, the token is refused too. A refused token is not stored, and the token that was already saved stays.
-- **When a token is used**, on every page, change, sync and background job of the tenant. A saved token that belongs to another account is not used: nothing is sent, and the tenant can't be managed until an administrator replaces the token in **Tenant API Access**.
+- **Before a token is used** for any page, change, sync or background job of the tenant. The answer for a saved token is remembered until the token or the connection changes, or the app restarts. A saved token that belongs to another account is not used: nothing is sent, and the tenant can't be managed until an administrator replaces the token in **Tenant API Access**.
 
 The MSP Provisioning Token is checked again right before each use in a tenant, because NetBird can ignore an account switch without an error. When a check fails, nothing is sent and the action says why.
 

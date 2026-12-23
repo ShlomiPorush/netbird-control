@@ -3272,14 +3272,13 @@ async function issueTenantServiceUserToken(id, appName) {
     const plain = tr && tr.body && tr.body.plain_token;
     const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
     if (!tr || tr.status >= 300 || !plain) throw new Error(`Failed to issue the tenant token ${nbStatusOf(tr)}`);
-    const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
     const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
+    await storeTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
+    const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
     if (!Array.isArray(listed)) {
-        await storeTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
         throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
     }
     const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
-    await storeTenantToken(id, plain, { ...meta, pendingRevoke: olds });
     const left = [];
     for (const tid of olds) {
         const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
