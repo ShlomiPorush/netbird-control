@@ -288,7 +288,7 @@ export function AutomationTable() {
       const ok = await confirm({
         title: 'Delete Automation',
         message: a.kind === 'ports'
-          ? `Delete “${a.name}”? Every port it opened closes, and people lose that access right away. Addresses it added that nothing else uses are deleted. To keep the ports open, turn the integration off instead.`
+          ? `Delete “${a.name}”? Every port it opened closes right away, unless another integration or policy also opens it. Addresses it added that nothing else uses are deleted. To keep the ports open, turn the integration off instead.`
           : `Delete “${a.name}”? Resources it already created stay in NetBird, but will no longer be synced.`,
         confirmText: 'Delete',
       });

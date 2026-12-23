@@ -34,7 +34,6 @@ async function assertLedgerReady() {
 }
 
 async function readPortPolicies() {
-    await assertLedgerReady();
     const found = await pool.query(
         `SELECT p.* FROM integration_port_policies p JOIN automations a ON a.id = p.automation_id AND a.tenant = p.tenant AND a.kind = 'ports'
          WHERE p.tenant=$1 ORDER BY p.address`, [tnt()]);

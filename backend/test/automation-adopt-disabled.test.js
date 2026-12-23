@@ -42,6 +42,7 @@ function ledgerQuery(sql, params) {
         ledger.set(key, { automation_id: 1, external_key: key, address, resource_id, network_id, status: params[5] });
         return { rows: [], rowCount: 1 };
     }
+    if (s.startsWith('UPDATE automation_resources SET external_key')) { ledger.set(params[3], { ...ledger.get(params[1]), external_key: params[3] }); ledger.delete(params[1]); return { rows: [], rowCount: 1 }; }
     if (s.startsWith('UPDATE automation_resources')) {
         const [, set, where] = s.match(/SET (.*) WHERE (.*)$/);
         const row = ledger.get(params[Number(where.match(/external_key=\$(\d+)/)[1]) - 1]);
@@ -688,13 +689,13 @@ test('the old resource keeps the address while it is on or is wider than the add
     await blocked(far);
 });
 
-test('a new record on the address of a resource that another integration also manages takes over that resource', async () => {
+test('a new record on the address of a resource that another integration also manages keeps that resource', async () => {
     await managing([web, db2]);
     await syncItems([db2]);
     const shared = ledger.get('k1').resource_id;
     alsoManagedElsewhere = [shared];
     const out = await syncItems([replacement, db2]);
-    assert.deepEqual([out.created, out.adopted, out.failed, ledger.get('k9').resource_id, ledger.has('k1')], [0, 1, 0, shared, false]);
+    assert.deepEqual([out.created, out.adopted, out.failed, ledger.get('k9').resource_id, ledger.has('k1'), resources.get(shared).enabled], [0, 0, 0, shared, false, true]);
 });
 
 test('a record that returns stays off while another resource uses its address, and only one of two comes back', async () => {

@@ -141,13 +141,13 @@ test('a policy whose create answer was lost is found by its name and content', (
     const now = Date.now();
     const found = { ...own([80]), id: 'pol-9' };
     const pending = row({ policy_id: '', pending_ref: policyFingerprint(found), pending_at: new Date(now - 60000) });
-    assert.equal(settlePending([pending], [found], { now })[0].policy_id, 'pol-9');
-    assert.equal(settlePending([pending], [], { now })[0].unresolved, true);
-    assert.equal(settlePending([pending], [], { now: now + 10 * 60000 })[0].pending_ref, '');
-    assert.equal(settlePending([pending], [found, { ...found, id: 'copy' }], { now })[0].unresolved, true);
+    assert.equal(settlePending([pending], [found], now)[0].policy_id, 'pol-9');
+    assert.equal(settlePending([pending], [], now)[0].unresolved, true);
+    assert.equal(settlePending([pending], [], now + 10 * 60000)[0].pending_ref, '');
+    assert.equal(settlePending([pending], [found, { ...found, id: 'copy' }], now)[0].unresolved, true);
     const otherPeople = { ...found, rules: [{ ...found.rules[0], sources: ['g-admins'] }] };
-    for (const other of [otherPeople, own([80, 81]), { ...found, name: 'Mine' }]) assert.equal(settlePending([pending], [other], { now })[0].unresolved, true);
-    assert.equal(settlePending([pending, row({ address: '203.0.113.11', policy_id: 'pol-9' })], [found], { now })[0].unresolved, true);
+    for (const other of [otherPeople, own([80, 81]), { ...found, name: 'Mine' }]) assert.equal(settlePending([pending], [other], now)[0].unresolved, true);
+    assert.equal(settlePending([pending, row({ address: '203.0.113.11', policy_id: 'pol-9' })], [found], now)[0].unresolved, true);
 });
 
 test('without a site field every new address goes to one network', () => {
@@ -291,6 +291,6 @@ test('a created resource is neither renamed nor removed while another integratio
 test('one found policy settles the lost answer of only one integration', () => {
     const now = Date.now();
     const pending = row({ policy_id: '', pending_ref: policyFingerprint(own([80])), pending_at: new Date(now) });
-    const settle = (...rows) => settlePending(rows, [theirs([80])], { now }).map((r) => r.policy_id || !!r.unresolved);
+    const settle = (...rows) => settlePending(rows, [theirs([80])], now).map((r) => r.policy_id || !!r.unresolved);
     assert.deepEqual([settle(pending), settle(pending, theirRow()), settle(pending, pending)], [['pol-theirs'], [true, 'pol-theirs'], ['pol-theirs', true]]);
 });

@@ -137,7 +137,7 @@ function policyShape(policy) {
 const policyFingerprint = (policy) => crypto.createHash('sha256').update(JSON.stringify([policy.name, policyShape(policy)])).digest('hex');
 
 const PENDING_GRACE_MS = 5 * 60 * 1000;
-function settlePending(rows, policies, { now = Date.now() } = {}) {
+function settlePending(rows, policies, now = Date.now()) {
     const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
     return rows.map((row) => {
         if (!row.pending_ref) return row;
