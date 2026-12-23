@@ -599,7 +599,21 @@ test('a server replaced on the same address gets a new resource that can be edit
     assert.notEqual(made.id, old.id);
     await db('editResource', 'n-farm', made.id, { ...describeResource(made), description: 'edited' });
     assert.equal((await resource('h9')).description, 'edited');
+    await assert.rejects(db('editResource', 'n-farm', old.id, { ...describeResource(before), enabled: true }), /already exists in this network/);
     await assert.rejects(db('createClientResource', 'n-farm', { name: 'by hand', address: made.address }), /already exists in this network/);
+});
+
+test('a returning record stays off when the resource that took its address could not be turned off', seam, async (t) => {
+    const { nb, source, run, resource } = await setupHosts(t);
+    const [first, second] = source.data;
+    const other = { id: 'h9', name: 'web new', address: first.address };
+    source.data = [other, second];
+    assert.equal((await run()).status, 'ok');
+    nb.state.fixed[`PUT /api/networks/n-farm/resources/${(await resource('h9')).id}`] = { status: 422, body: { message: 'refused' } };
+    source.data = [first, second];
+    const out = await run();
+    assert.deepEqual([out.status, out.failed, (await resource('h1')).enabled, (await resource('h9')).enabled], ['warning', 2, false, true]);
+    assert.match(out.error, /"web new" now uses/);
 });
 
 test('a resource that a Ports integration opens ports on is not moved, renamed or removed by an Addresses integration', seam, async (t) => {

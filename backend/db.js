@@ -7379,8 +7379,9 @@ async function assertAddressAllowed(networkId, address, { movedId = null, edited
     const candidates = (await readInventory()).filter(r => !skip.has(String(r.id)));
     const edited = await editedNow();
     const addressUnchanged = !!edited && addressesEquivalent(edited.address, cand);
-    if (checkInNetwork && !addressUnchanged) {
-        const dup = candidates.find(r => r.networkId === net && addressesOverlap(cand, r.address) && !leavesAddressFree(r, cand, vacated));
+    if (checkInNetwork) {
+        const dup = candidates.find(r => r.networkId === net && addressesOverlap(cand, r.address)
+            && !((addressUnchanged || vacated.has(r.id)) && isOffAt(r, cand)));
         if (dup) {
             const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
             throw addressRefused(exact
@@ -8996,13 +8997,22 @@ async function setResourceEnabled(networkId, resourceId, enabled) {
         const body = { name: r.name, address: r.address, description: r.description || '', enabled: !!enabled, groups };
         const resp = await resourceReq('PUT', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`, body);
         if (!nbWriteOk(resp)) throw new Error('Failed to set resource enabled: ' + (resp && (resp.raw || resp.error || resp.status)));
-        bustNbCaches('policies');
+        bustNbCaches('policies', 'usage');
         return resp.body;
     });
 }
 
+async function assertAddressNotInUse(networkId, resourceId) {
+    if ((await getDupAllowedNetworkIds()).includes(String(networkId))) return;
+    const inNetwork = (await readResourceInventory()).filter(r => r.networkId === String(networkId));
+    const resource = inNetwork.find(r => r.id === resourceId);
+    const user = resource && inNetwork.find(r => r.id !== resourceId && isOnAt(r, resource.address));
+    if (user) throw addressRefused(`"${user.name || user.address}" now uses ${resource.address}, so this resource can't be turned on again.`);
+}
+
 async function updateResource(networkId, resourceId, changes, { lookup, vacated } = {}) {
     if (changes.address) await assertResourceCreatable(networkId, changes.address, { editedId: resourceId, wildcardAllowed: true, lookup, vacated });
+    else if (changes.enabled) await assertAddressNotInUse(networkId, resourceId);
     return withTargets(async () => {
         const r = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
         if (!r || !r.id) throw new Error('Resource not found');
@@ -9150,11 +9160,11 @@ async function withdrawFromPolicy(policy, withdraw) {
     if (after.every((rule, i) => rule === before[i])) return;
     const path = '/api/policies/' + encodeURIComponent(policy.id);
     const rules = after.filter(Boolean);
-    if (!rules.length) await netbirdReq('DELETE', path);
-    else await netbirdReq('PUT', path, {
+    const resp = !rules.length ? await netbirdReq('DELETE', path) : await netbirdReq('PUT', path, {
         name: policy.name, description: policy.description || '', enabled: policy.enabled !== false,
         source_posture_checks: postureIds(policy.source_posture_checks), rules: rules.map(ruleForPut),
     });
+    if (!nbWriteOk(resp, true)) console.error('[deleteResource] policy "%s" was not changed:', policy.name, (resp && (resp.raw || resp.error || resp.status)) || 'no answer');
 }
 
 // Delete a resource and best-effort clean up its auto-created policy + group. In the network launch
@@ -9191,8 +9201,6 @@ async function deleteResource(networkId, resourceId, { linkAdminDelete = false, 
     const profileGroups = new Set(profiles.map(x => x.group_id).filter(Boolean));
     const profilePolicies = new Set(profiles.map(x => x.policy_id).filter(Boolean));
 
-    // Delete policies that target this resource directly (NetBird blocks deleting a
-    // resource still referenced by a policy's destinationResource).
     // The Browser Gateway's own policies and groups are never deleted here (main account).
     const appOwnedPolicy = (p) => (raMain() && isRemoteAccessManagedPolicy(p)) || profilePolicies.has(p.id);
     const polsBefore = await netbirdGet('/api/policies');
@@ -9205,7 +9213,6 @@ async function deleteResource(networkId, resourceId, { linkAdminDelete = false, 
 
     await send({ linkWrite });
 
-    // Clean up groups that are now empty (and the policies that targeted them)
     for (const gid of groupIds) {
         try {
             if (profileGroups.has(gid) || (raMain() && isRemoteAccessManagedGroup(gid, ''))) continue;
@@ -10362,7 +10369,7 @@ async function graphGroupDiag(oid) {
 
 const {
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork,
-    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, leavesAddressFree, addrRange4,
+    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, isOffAt, isOnAt, addrRange4,
 } = require('./lib/blocklist');
 const { domainLookup, otherNetworkConflict, isWildcardAddress } = require('./lib/address-dns');
 const { checkAddressOverlaps: checkOverlapsFor } = require('./lib/address-overlaps');

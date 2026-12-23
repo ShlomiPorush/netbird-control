@@ -703,3 +703,10 @@ test('a record that returns stays off while another resource uses its address, a
     assert.equal((await syncItems([web, replacement, db2])).failed, 1);
     assert.deepEqual([resourceOf('k1').enabled, resourceOf('k9').enabled], [true, false]);
 });
+
+test('of two unmanaged resources with one address, the one that is on is taken over', async () => {
+    reset([{ id: 'old', name: 'old', address: '10.1.0.1', enabled: false }, { id: 'now', name: 'now', address: '10.1.0.1/32', enabled: true }]);
+    settings = { ...json };
+    await syncItems([web]);
+    assert.equal(ledger.get('k1').resource_id, 'now');
+});

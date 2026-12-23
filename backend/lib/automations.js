@@ -3,7 +3,7 @@ const { pool } = require('./core');
 const { tryLock, withLock, LOCK_BUSY } = require('./locks');
 const { httpJson } = require('./http');
 const { netbirdApiConfigured, currentTenantAccount, netbirdReq } = require('./netbird');
-const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent, leavesAddressFree } = require('./blocklist');
+const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent, isOffAt, isOnAt } = require('./blocklist');
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
 const { initPortSync, previewPortSync, runPortSync, closeAllPorts, staleReview } = require('./port-sync');
@@ -32,7 +32,7 @@ async function refuseLinkNetworkTarget(networkId) {
 
 function findAdoptable(address, resources, ownResourceIds) {
     const free = resources.filter((r) => r.address && !ownResourceIds.has(r.id));
-    return free.find((r) => String(r.address) === address) || free.find((r) => addressesEquivalent(address, String(r.address))) || null;
+    return free.find((r) => isOnAt(r, address)) || free.find((r) => isOffAt(r, address)) || null;
 }
 
 const groupIdsOf = (res) => (res.groups || []).map((g) => (g && g.id) || g);
@@ -560,7 +560,7 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
             } catch (e) { return { action: 'overlap', note: e.message }; }
         }
         const overlapping = !dupNetworks.includes(networkId) && inNetwork(networkId).find((r) => r.id !== exceptId && r.address
-            && addressesOverlap(address, String(r.address)) && !leavesAddressFree(r, address, vacated));
+            && addressesOverlap(address, String(r.address)) && !(vacated.has(r.id) && isOffAt(r, address)));
         return overlapping
             ? { action: 'overlap', note: `address overlaps existing "${overlapping.name || overlapping.address}" (${overlapping.address})`, current: { ...overlapping } }
             : null;
@@ -574,8 +574,8 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
     };
 
     const returnProblem = (own, res) => {
-        if (own.status !== 'disabled' || res.enabled !== false || dupNetworks.includes(own.network_id)) return '';
-        const user = inNetwork(own.network_id).find((r) => r.id !== res.id && r.enabled !== false && r.address && addressesEquivalent(String(r.address), res.address));
+        if (own.status !== 'disabled' || dupNetworks.includes(own.network_id)) return '';
+        const user = inNetwork(own.network_id).find((r) => r.id !== res.id && isOnAt(r, res.address));
         return user ? `can't turn it on again: "${user.name || user.address}" now uses ${res.address}` : '';
     };
 

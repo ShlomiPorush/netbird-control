@@ -20,6 +20,7 @@ export function useToggleResource(networkId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
+      qc.invalidateQueries({ queryKey: ['resource-conflicts'] });
     },
   });
 }
