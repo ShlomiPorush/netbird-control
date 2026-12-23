@@ -586,10 +586,10 @@ export function useSaveRequestLimits() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (change: RequestLimitsChange) => api.put<RequestLimits>('/api/request-limits', change),
-    onSuccess: (limits) => {
-      qc.setQueryData(['request-limits'], limits);
-      return qc.invalidateQueries({ queryKey: ['request-targets'] });
-    },
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['request-limits'] }),
+      qc.invalidateQueries({ queryKey: ['request-targets'] }),
+    ]),
   });
 }
 // ── Recurring access rules ──

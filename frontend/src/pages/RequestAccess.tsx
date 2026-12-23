@@ -13,7 +13,6 @@ import { Modal, ModalClose, ModalContent, ModalFooter, ModalOverlay, ModalPortal
 import ModalHeader from '@nb/components/modal/ModalHeader';
 import { SelectDropdown } from '@nb/components/select/SelectDropdown';
 import { Textarea } from '@nb/components/Textarea';
-import { addUniqueTarget } from '@/lib/accessManagement';
 import { api } from '@/lib/api';
 import { useMyAccessRequests, usePeers } from '@/lib/queries';
 import { useCancelAccessRequest, useCreateAccessRequest, useNetbirdRefresh, useRevokeBypass } from '@/lib/mutations';
@@ -58,6 +57,7 @@ function RequestAccessPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [presetTarget] = useState(() => presetTargetFromParams(searchParams));
   const [targets, setTargets] = useState<GrantTarget[]>([]);
+  const [checkingPreset, setCheckingPreset] = useState(!!presetTarget);
   const [presetLimit, setPresetLimit] = useState('');
   const [reason, setReason] = useState('');
   const [duration, setDuration] = useState<DurationState>(DEFAULT_DURATION);
@@ -80,7 +80,8 @@ function RequestAccessPage() {
     api.get<{ message: string }>('/api/access-requests/limit', { type, id }).then((r) => r.message, () => '').then((message) => {
       if (!current) return;
       setPresetLimit(message);
-      if (!message) setTargets((prev) => addUniqueTarget(prev, presetTarget));
+      if (!message) setTargets([presetTarget]);
+      setCheckingPreset(false);
     });
     return () => { current = false; };
   }, [presetTarget]);
@@ -185,7 +186,9 @@ function RequestAccessPage() {
         <div className="flex flex-col gap-4">
           <FlowField label="What Do You Need Access To?" hint="Start typing - pick one or more resources, networks or access profiles.">
             <div className="flex flex-col gap-1.5">
-              <TargetSearch forRequest chosen={targets} onPick={(t) => setTargets((prev) => [...prev, t])} />
+              {checkingPreset
+                ? <div role="status" className="py-2.5 text-sm text-nb-gray-500">Checking the link...</div>
+                : <TargetSearch forRequest chosen={targets} onPick={(t) => setTargets((prev) => [...prev, t])} />}
               {presetLimit && <div role="status" className="mt-1"><Callout variant="warning">{presetLimit}</Callout></div>}
               {targets.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5">

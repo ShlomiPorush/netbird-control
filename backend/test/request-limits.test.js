@@ -88,8 +88,9 @@ test('when NetBird cannot be read, a request that may be limited is refused and 
     await setRequestLimits({ block: [{ ...T.net1, name: 'Office' }] });
     live = null;
     await assert.rejects(submit(T.range), (e) => e.code === 'REQUEST_LIMITED' && /Try again/.test(e.message));
-    await setRequestLimits({ unblock: [T.net1], ranges: false });
+    await setRequestLimits({ unblock: [T.net1], block: [{ ...T.db, name: 'db' }], ranges: false });
     await assert.rejects(submit(T.web), /Try again/);
+    await assert.rejects(submit(T.db), refused('db'));
     assert.equal(inserted.length, 0);
 });
 
@@ -102,7 +103,8 @@ test('a self-service rule does not get around a limit', async () => {
 test('a device bypass request is not limited', async () => {
     await setRequestLimits({ networks: false, ranges: false, profiles: false, block: [{ ...T.net1, name: 'Office' }] });
     live = null;
-    await createAccessRequest({ kind: 'bypass', targets: [{ type: 'peer', id: 'p1', name: 'Laptop' }], reason: 'work' }, alice).catch((e) => assert.notEqual(e.code, 'REQUEST_LIMITED'));
+    await assert.rejects(createAccessRequest({ kind: 'bypass', targets: [{ type: 'peer', id: 'p1', name: 'Laptop' }], reason: 'work' }, alice), /does not belong to you/);
+    assert.equal(reads, 0);
 });
 
 test('only the request search leaves limited targets out', async () => {

@@ -76,12 +76,13 @@ const needsInventory = (limits) => !limits.ranges || limits.blocked.length > 0;
 function requestLimitOf(limits, inventory, target) {
     if (target.type === 'network' && !limits.networks) return 'blocked';
     if (target.type === 'profile' && !limits.profiles) return 'blocked';
-    if (target.type === 'resource' && !limits.ranges) {
+    const coverage = blockedCoverage(limits.blocked, inventory, target);
+    if (coverage !== 'blocked' && target.type === 'resource' && !limits.ranges) {
         const type = inventory && inventory.typeOfResource.get(String(target.id));
         if (!type) return 'unknown';
         if (type === 'subnet') return 'blocked';
     }
-    return blockedCoverage(limits.blocked, inventory, target);
+    return coverage;
 }
 
 function requestLimitMessage(limits, inventory, targets) {
