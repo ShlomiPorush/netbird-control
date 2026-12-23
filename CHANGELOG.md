@@ -21,6 +21,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   admins. Turn off requests for whole networks, for address ranges, or for access profiles, and list
   networks, resources and profiles that nobody can request. Approvers can still add them. Everything
   can be requested until you change it.
+- **Read tenants through the public API.** `GET /api/v1/tenants` lists the MSP tenants with their status,
+  plan, users and peers. It needs an API key with the new Read Tenants permission, which no existing key
+  has. A plan or usage that could not be read is `null`, never 0, and the request fails when the
+  tenant list is not complete.
 
 ### Changed
 - **Find a port by its server.** The access request search shows each port that a Ports integration

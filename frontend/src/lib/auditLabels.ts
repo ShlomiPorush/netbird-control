@@ -50,6 +50,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   'tenant.webhook': 'Updated tenant webhook token',
   'tenant.provision': 'Provisioned tenant service user',
   'tenant.plan': 'Changed tenant subscription plan',
+  'tenant.usage_read': 'Read tenants through the API',
   'settings.msp_provisioning': 'Updated MSP provisioning token',
   'settings.msp-digest': 'Updated MSP weekly digest',
   'msp-digest.send': 'Sent MSP weekly digest',
