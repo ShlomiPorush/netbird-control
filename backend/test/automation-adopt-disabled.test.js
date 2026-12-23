@@ -33,7 +33,8 @@ function ledgerQuery(sql, params) {
         return { rows: [], rowCount: 1 };
     }
     if (s.startsWith('DELETE FROM automation_pending_creates')) { pendingCreates.delete(params[2]); return { rows: [], rowCount: 1 }; }
-    if (s.startsWith('SELECT resource_id FROM automation_resources')) return { rows: alsoManagedElsewhere.map(resource_id => ({ resource_id })) };
+    if (s.startsWith('SELECT r.resource_id, r.status')) return { rows: alsoManagedElsewhere.map(resource_id => ({ resource_id, status: 'active', profile_ids: [] })) };
+    if (s.startsWith('SELECT 1 FROM coordination')) return { rows: [{}] };
     if (s.startsWith('UPDATE automations SET updates_approved=TRUE')) { settings.updates_approved = true; return { rows: [], rowCount: 1 }; }
     if (s.startsWith('SELECT * FROM automation_resources')) return { rows: [...ledger.values()].map(r => ({ ...r })) };
     if (s.startsWith('INSERT INTO automation_resources')) {

@@ -43,6 +43,7 @@ async function setup(t) {
     const app = await startInstance({ ...database.env, ...nb.envFor('a') }, APP, { name: 'A' });
     cleanup(() => app.stop());
     await app.call('init');
+    await app.call('db', { fn: 'moveLedgerToIntegrations' });
     const [{ id: profileId }] = await app.call('sql', { text: `INSERT INTO access_profiles (name, group_id, policy_id, sources, protocol, ports, shared, tenant) VALUES ('Tech', 'g-prof', 'pol-prof', '["g-tech"]', 'all', '', TRUE, '') RETURNING id` });
     const db = (fn, ...args) => app.call('db', { fn, args });
     const cfg = { kind: 'ports', name: 'Farm Ports', endpointUrl: source.url, profileIds: [profileId], siteNetworks: { North: 'n-farm' }, intervalMinutes: 15, ...MAPPING };
@@ -244,9 +245,8 @@ test('a close limit outside 1 to 100 is refused', seam, async (t) => {
     for (const maxClosePercent of [0, 101, null, 'x']) await assert.rejects(db('updateAutomation', id, { ...cfg, maxClosePercent }), /removal limit/);
 });
 
-test('one Ports integration per account, and an import brings it back turned off', seam, async (t) => {
-    const { source, db, id, cfg, approve } = await setup(t);
-    await assert.rejects(db('createAutomation', cfg), /already has a Ports integration/);
+test('an import brings a Ports integration back turned off', seam, async (t) => {
+    const { source, db, id, approve } = await setup(t);
     source.data = [rec(80)];
     await approve();
     await db('importAppSettings', await db('exportAppSettings'));
@@ -407,22 +407,21 @@ test('an integration saved by 1.19.0 keeps every port as it is after the update'
     for (const address of [IP, '203.0.113.50']) policyOf(address).description = OLD_NOTE;
     const [saved] = await app.call('sql', { text: 'SELECT * FROM automations' });
     await app.call('sql', { text: 'DELETE FROM automations' });
-    const [{ id: oldId }] = await app.call('sql', {
-        text: `INSERT INTO automations (kind, name, enabled, endpoint_url, auth_type, auth_header, auth_secret, profile_ids, interval_minutes, site_networks, max_close_percent, tenant)
-               VALUES ('ports',$1,TRUE,$2,'none','','',$3,15,$4,20,'') RETURNING id`,
-        params: [saved.name, saved.endpoint_url, JSON.stringify(saved.profile_ids), JSON.stringify(saved.site_networks)],
+    await app.call('sql', {
+        text: `INSERT INTO automations (id, kind, name, enabled, endpoint_url, auth_type, auth_header, auth_secret, profile_ids, interval_minutes, site_networks, max_close_percent, tenant)
+               VALUES ($5,'ports',$1,TRUE,$2,'none','','',$3,15,$4,20,'')`,
+        params: [saved.name, saved.endpoint_url, JSON.stringify(saved.profile_ids), JSON.stringify(saved.site_networks), id],
     });
-    assert.notEqual(oldId, id);
     source.body = () => ({ status: 'OK', data: source.data, rejected: [{ id: 'vm-9', name: 'x', value: 'gone.example.com:5', reason: 'HOSTNAME_NOT_FOUND' }] });
     const before = writes();
-    const { entries, removeResources } = await db('dryRunAutomation', oldId);
+    const { entries, removeResources } = await db('dryRunAutomation', id);
     assert.deepEqual([entries.map((e) => e.state), removeResources], [['unchanged', 'unchanged'], []]);
-    const out = await db('runAutomation', oldId, { trigger: 'manual' });
+    const out = await sync();
     assert.deepEqual([out.status, out.created, out.disabled, out.updated], ['ok', 0, 0, 0]);
     assert.equal(writes(), before);
     assert.deepEqual((({ itemsPath, portField, siteField }) => [itemsPath, portField, siteField])((await db('listAutomations'))[0]), ['data', 'port', 'site']);
     source.data = [rec(80), rec(81), source.data[1]];
-    await db('runAutomation', oldId, { trigger: 'manual' });
+    await sync();
     assert.deepEqual([policyOf(IP).rules[0].ports, policyOf(IP).description], [['80', '81'], OLD_NOTE]);
 });
 
@@ -658,4 +657,175 @@ test('a moved resource leaves the Browser Gateway group that allowed its old add
     source.data = [{ ...source.data[0], address: '203.0.113.150' }, { ...source.data[1], name: 'db-2' }];
     assert.equal((await run()).updated, 2);
     assert.deepEqual([(await resource('h1')).groups, (await resource('h2')).groups], [['g-tech'], ['g-tech', 'g-gwt']]);
+});
+
+async function setupTwo(t) {
+    const world = await setup(t);
+    const { nb, source, app, db, cfg } = world;
+    nb.state.groups.push({ id: 'g-sales', name: 'Sales' }, { id: 'g-prof2', name: 'Sales Access' });
+    nb.state.policies.push({ id: 'pol-prof2', name: 'Sales Access', enabled: true, source_posture_checks: [], rules: [{ enabled: true, action: 'accept', protocol: 'all', sources: [{ id: 'g-sales' }], destinations: [{ id: 'g-prof2' }] }] });
+    const [{ id: profileId }] = await app.call('sql', { text: `INSERT INTO access_profiles (name, group_id, policy_id, sources, protocol, ports, shared, tenant) VALUES ('Sales', 'g-prof2', 'pol-prof2', '["g-sales"]', 'all', '', TRUE, '') RETURNING id` });
+    const second = { id: (await db('createAutomation', { ...cfg, name: 'Sales Ports', itemsPath: 'sales', profileIds: [profileId] })).id };
+    source.sales = [];
+    source.body = () => ({ data: source.data, sales: source.sales });
+    second.approve = async () => db('approveAutomation', second.id, { planId: (await db('dryRunAutomation', second.id)).planId });
+    second.sync = () => db('runAutomation', second.id, { trigger: 'manual' });
+    const openTo = (group, address = IP) => nb.state.policies.filter((p) => p.name === `Managed Ports - ${address}` && p.rules[0].sources[0] === group)
+        .map((p) => (p.rules[0].protocol === 'all' ? 'all' : p.rules[0].ports.join(',')));
+    return { ...world, second, openTo };
+}
+
+test('two integrations keep their own ports on one resource, and closing one leaves the other', seam, async (t) => {
+    for (const [mine, theirs] of [[[80], [81]], [[80], [80]], [[80, 81], [81, 82]], [[80], ['all']]]) {
+        await t.test(`${mine} and ${theirs}`, async (sub) => {
+            const { nb, source, db, id, approve, sync, second, openTo } = await setupTwo(sub);
+            nb.state.policies = nb.state.policies.filter((p) => p.id !== 'pol-manual');
+            Object.assign(source, { data: mine.map((p) => rec(p)), sales: theirs.map((p) => rec(p)) });
+            assert.equal((await approve()).status, 'ok');
+            assert.equal((await second.approve()).status, 'ok');
+            const both = [[mine.join(',')], [theirs.join(',')]];
+            assert.deepEqual([openTo('g-tech'), openTo('g-sales')], both);
+            assert.deepEqual([(await sync()).status, (await second.sync()).status], ['ok', 'ok']);
+            assert.deepEqual([openTo('g-tech'), openTo('g-sales')], both);
+            assert.equal(nb.state.resources.filter((r) => r.address === IP).length, 1);
+            source.data = [rec(443, { address: '203.0.113.50' })];
+            await approve();
+            assert.deepEqual([openTo('g-tech'), openTo('g-sales')], [[], both[1]]);
+            await db('deleteAutomation', id);
+            assert.deepEqual(openTo('g-sales'), both[1]);
+            assert.equal(nb.state.resources.some((r) => r.address === '203.0.113.50'), false);
+        });
+    }
+});
+
+test('a created resource that two integrations use keeps its name and goes with the last of them', seam, async (t) => {
+    const { nb, source, approve, second } = await setupTwo(t);
+    const at = (name, port) => rec(port, { name, address: '203.0.113.50' });
+    const made = () => nb.state.resources.filter((r) => r.address === '203.0.113.50').map((r) => r.name);
+    Object.assign(source, { data: [rec(80), at('Web', 443)], sales: [rec(80), at('Shop', 8443)] });
+    await approve();
+    await second.approve();
+    source.data = [rec(80), at('Web 2', 443)];
+    await approve();
+    assert.deepEqual(made(), ['Web']);
+    source.data = [rec(80)];
+    await approve();
+    assert.deepEqual(made(), ['Web']);
+    source.sales = [rec(80)];
+    await second.approve();
+    assert.deepEqual(made(), []);
+});
+
+test('a port that two integrations open is offered once with the names of both', seam, async (t) => {
+    const { nb, source, db, approve, second } = await setupTwo(t);
+    nb.state.resources.push({ id: 'r-own', name: 'Own Host', address: '203.0.113.60', type: 'host', enabled: true, groups: [], network_id: 'n-farm' });
+    const whole = (name) => rec('all', { name, address: '203.0.113.60' });
+    Object.assign(source, { data: [rec(80, { name: 'Web' }), rec(81, { name: 'Mail' }), whole('Files')], sales: [rec(80, { name: 'Shop' }), rec(81, { name: 'Mail' }), whole('Archive')] });
+    await approve();
+    await second.approve();
+    const search = async (q) => (await db('searchRequestTargets', q)).results.map((r) => r.name);
+    assert.deepEqual(await search('farm ip'), ['Farm IP', 'Company Host', 'Web, Shop - TCP 80', 'Mail - TCP 81']);
+    assert.deepEqual([await search('files'), await search('archive')], [['Own Host'], ['Own Host']]);
+});
+
+test('ports that an earlier version opened move once to the existing integration', seam, async (t) => {
+    const { nb, app, source, db, id, cfg, approve, sync, portsOf, writes } = await setup(t);
+    source.data = [rec(80)];
+    await approve();
+    await app.call('sql', { text: 'INSERT INTO port_policies (tenant, address, resource_id, policy_id, server_names) SELECT tenant, address, resource_id, policy_id, server_names FROM integration_port_policies' });
+    await app.call('sql', { text: 'DELETE FROM integration_port_policies' });
+    await app.call('sql', { text: `DELETE FROM coordination WHERE key='integration_port_policies'` });
+    assert.deepEqual((await db('searchRequestTargets', 'server 80')).results.map((r) => r.name), ['Server 80 - TCP 80']);
+    const before = writes();
+    for (const early of [['createAutomation', cfg], ['dryRunAutomation', id], ['deleteAutomation', id]]) await assert.rejects(db(...early), /Try again in a minute/);
+    assert.deepEqual([writes(), portsOf(IP)], [before, ['80']]);
+    await app.call('sql', { text: 'UPDATE automations SET enabled=TRUE' });
+    await db('moveLedgerToIntegrations');
+    assert.equal((await sync()).status, 'ok');
+    assert.equal(writes(), before);
+    await db('createAutomation', cfg);
+    source.data = [rec(81)];
+    await approve();
+    await db('moveLedgerToIntegrations');
+    assert.deepEqual([(await sync()).status, portsOf(IP), nb.state.policies.filter((p) => p.name.startsWith('Managed Ports')).length], ['ok', ['81'], 1]);
+});
+
+async function setupSharedHosts(t, over = {}) {
+    const world = await setupTwo(t);
+    const { nb, source, app, db } = world;
+    const profiles = await app.call('sql', { text: `SELECT id FROM access_profiles WHERE group_id <> '' ORDER BY id` });
+    const integration = async (itemsPath, profile, settings = {}) => {
+        const { id } = await db('createAutomation', { kind: 'addresses', name: itemsPath, endpointUrl: source.url, itemsPath, keyField: 'id', nameField: 'name', addressField: 'address', networkId: 'n-farm', removalMode: 'disable', maxClosePercent: 100, profileIds: [profiles[profile].id], ...over, ...settings });
+        return { id, run: () => db('runAutomation', id, { trigger: 'manual' }), dryRun: () => db('dryRunAutomation', id) };
+    };
+    const host = (n) => ({ id: `h${n}`, name: `host ${n}`, address: `203.0.113.${100 + n}` });
+    source.lists = { one: [host(1), host(2)], two: [host(1), host(3)] };
+    source.body = () => source.lists;
+    const shared = () => nb.state.resources.find((r) => r.address === host(1).address);
+    const groups = () => shared().groups.map((g) => g.id || g);
+    return { ...world, integration, host, shared, groups };
+}
+
+test('an address that leaves one Addresses integration stays for the other, without the access of the first', seam, async (t) => {
+    for (const removalMode of ['disable', 'delete']) {
+        await t.test(removalMode, async (sub) => {
+            const { source, integration, host, shared, groups } = await setupSharedHosts(sub, { removalMode });
+            const [one, two] = [await integration('one', 0), await integration('two', 1)];
+            await one.run();
+            await two.run();
+            assert.deepEqual(groups(), ['g-prof', 'g-prof2']);
+            source.lists.one = [host(2)];
+            const plan = await one.dryRun();
+            assert.deepEqual([plan.removing, plan.detaching, plan.actions[0].action], [1, 1, 'keep']);
+            assert.match(plan.actions[0].note, /stays while another integration also manages this resource, will detach/);
+            const out = await one.run();
+            assert.deepEqual([out.status, out.disabled, out.updated], ['ok', 0, 1]);
+            assert.deepEqual([shared().enabled !== false, groups()], [true, ['g-prof2']]);
+            assert.equal((await two.run()).status, 'ok');
+            source.lists.two = [host(3)];
+            assert.equal((await two.run()).disabled, 1);
+            assert.equal(shared() ? shared().enabled : null, removalMode === 'delete' ? null : false);
+        });
+    }
+});
+
+test('a profile that both Addresses integrations use stays on the shared resource', seam, async (t) => {
+    const { source, integration, host, groups } = await setupSharedHosts(t);
+    const [one, two] = [await integration('one', 0), await integration('two', 0)];
+    await one.run();
+    await two.run();
+    source.lists.one = [host(2)];
+    assert.equal((await one.dryRun()).detaching, 0);
+    assert.equal((await one.run()).status, 'ok');
+    assert.deepEqual(groups(), ['g-prof']);
+});
+
+test('one address that leaves both Addresses integrations at the same time is removed', seam, async (t) => {
+    const { nb, source, integration, host, shared } = await setupSharedHosts(t);
+    const [one, two] = [await integration('one', 0), await integration('two', 1)];
+    await one.run();
+    await two.run();
+    source.lists = { one: [host(2)], two: [host(3)] };
+    const detach = nb.hold('PUT', /\/resources\//);
+    const first = one.run();
+    await Promise.race([detach.reached, first]);
+    const second = two.run();
+    await new Promise((r) => setTimeout(r, 500));
+    detach.release();
+    const outcomes = [(await first).status, (await second)];
+    assert.equal(outcomes[0], 'ok');
+    assert.match(outcomes[1].error, /checked again on the next sync/);
+    assert.equal(shared().enabled !== false, true);
+    assert.equal((await two.run()).disabled, 1);
+    assert.equal(shared().enabled, false);
+});
+
+test('a resource leaving a shared integration counts towards the removal limit', seam, async (t) => {
+    const { source, integration, host, groups } = await setupSharedHosts(t);
+    const [one, two] = [await integration('one', 0, { maxClosePercent: 20 }), await integration('two', 1)];
+    await one.run();
+    await two.run();
+    source.lists.one = [host(2)];
+    assert.match((await one.run()).error, /disable 1 of 2/);
+    assert.deepEqual(groups(), ['g-prof', 'g-prof2']);
 });

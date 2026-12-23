@@ -2,7 +2,7 @@
 
 Connect an **external HTTP source** that returns IP addresses or open ports and **auto-provision NetBird resources** from it - on a schedule or on demand - so a network's inventory stays in sync with an external source of truth.
 
-*Where:* the **Automation** page (sidebar). *Backed by:* `automations`, `automation_resources`, `automation_runs`, `port_policies`, `port_resources` + a 60-second scheduler.
+*Where:* the **Automation** page (sidebar). *Backed by:* `automations`, `automation_resources`, `automation_runs`, `integration_port_policies`, `port_resources` + a 60-second scheduler.
 
 There are two types of integration:
 
@@ -42,7 +42,7 @@ An empty list never removes anything: an Addresses sync is skipped, and a Ports 
    - **On the blocklist** for the target network → **skip** (counted `blocked`).
    - **New address that another network already uses**, that overlaps one there, or that resolves to one there by DNS → **skip** (counted `blocked`), unless the target network has **Allow Addresses From Other Networks** on. The dry run lists it as blocked. When DNS doesn't answer for a new domain, the item fails for this run.
    - **Name already taken** by a different resource → **conflict**, skipped.
-   - **Ours, not seen this run** → apply the **removal mode**. With `delete`, the ledger row goes only after the delete succeeded or NetBird confirmed the resource is gone (a 404 in the network the row recorded, which may differ from the automation's current target). A refused or unanswered delete keeps the row, counts as failed, and the next run tries again. A resource that a Ports integration opens ports on stays until those ports are closed; the dry run shows it as kept.
+   - **Ours, not seen this run** → apply the **removal mode**. With `delete`, the ledger row goes only after the delete succeeded or NetBird confirmed the resource is gone (a 404 in the network the row recorded, which may differ from the automation's current target). A refused or unanswered delete keeps the row, counts as failed, and the next run tries again. A resource that a Ports integration opens ports on stays until those ports are closed. A resource that another Addresses integration also manages stays for it, and only the groups of this integration's Access Profiles that the other one doesn't use are removed. The dry run shows both as kept, and a resource whose groups change counts towards the removal limit. A resource that the other integration has already disabled doesn't stay for it.
 4. Write an `automation_runs` row (created/adopted/updated/disabled/skipped/conflicts/blocked/failed) + audit `automation.run` (→ Telegram).
 
 **Key guarantee:** the automation only ever mutates resources in its **own ledger**, so it never touches manually-added resources it didn't create/adopt.
@@ -53,7 +53,7 @@ An integration that was created by version 1.19.0 or earlier, or restored from a
 
 ## Ports integrations
 
-A Ports integration reads a list of servers, each with an address and a port, and keeps one NetBird policy per address with exactly the ports on the list. The policy targets the resource directly, so it gives no access to the other ports of that address. An account can have one Ports integration.
+A Ports integration reads a list of servers, each with an address and a port, and keeps one NetBird policy per address with exactly the ports on the list. The policy targets the resource directly, so it gives no access to the other ports of that address.
 
 ### The source
 
@@ -90,13 +90,15 @@ A new integration is off. **Save And Preview** shows what would open, and nothin
 ### What a sync does
 
 - **Port added or removed** - the policy of the address changes to match. With **Leave it open**, removed ports stay.
-- **New address** - a resource is created in the network you set for it, without groups. It is deleted when its last port leaves the list, unless something else uses it. It takes the name of its server. If several servers share the address, the address is the name. If another resource has the same name, the address is added to it.
-- **Name changed** - the request search shows the new name of each server next to its port. A resource that the integration created for one server is renamed too. Other resources keep their names.
+- **New address** - a resource is created in the network you set for it, without groups. It is deleted when its last port leaves the list, unless something else, such as another Ports integration, uses it. It takes the name of its server. If several servers share the address, the address is the name. If another resource has the same name, the address is added to it.
+- **Name changed** - the request search shows the new name of each server next to its port. A resource that the integration created for one server is renamed too, unless another Ports integration opens ports on it. Other resources keep their names.
 - **Already open** - an address that the same people can already reach on every port is left alone.
 - **Needs fixing** - a record that can't be opened safely is skipped and reported, and the status is **Warning**. Examples: no network for its site, a hostname in place of an address, a missing port on an address that also has records with ports or a manual policy, or an address that exists twice in NetBird.
 - **Source error or empty list** - nothing changes.
 
-Only policies that this integration created are changed or deleted. Manual policies on the same address stay as they are. Changes made in NetBird to the access of a managed policy (`Managed Ports - <address>`) are overwritten; its description is yours and stays.
+Only policies that this integration created are changed or deleted. Manual policies on the same address stay as they are.
+
+The same address can be on the lists of several Ports integrations. It stays one resource, and each integration has its own policy on it with exactly the ports of its own list. A port stays open for the people of an Access Profile as long as one of the integrations opens it for them. Changes made in NetBird to the access of a managed policy (`Managed Ports - <address>`) are overwritten; its description is yours and stays.
 
 Turning the integration off keeps the open ports and stops the syncs. **Deleting it closes every port it opened.** An import brings a Ports integration back turned off.
 

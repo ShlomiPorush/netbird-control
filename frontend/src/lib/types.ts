@@ -109,6 +109,7 @@ export interface DryRunResult {
   validCount: number;
   managed: number;
   emptySource: boolean;
+  detaching: number;
   removing: number;
   removable: number;
   overLimit: boolean;

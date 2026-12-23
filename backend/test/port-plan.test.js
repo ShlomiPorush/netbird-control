@@ -141,13 +141,13 @@ test('a policy whose create answer was lost is found by its name and content', (
     const now = Date.now();
     const found = { ...own([80]), id: 'pol-9' };
     const pending = row({ policy_id: '', pending_ref: policyFingerprint(found), pending_at: new Date(now - 60000) });
-    assert.equal(settlePending([pending], [found], now)[0].policy_id, 'pol-9');
-    assert.equal(settlePending([pending], [], now)[0].unresolved, true);
-    assert.equal(settlePending([pending], [], now + 10 * 60000)[0].pending_ref, '');
-    assert.equal(settlePending([pending], [found, { ...found, id: 'copy' }], now)[0].unresolved, true);
+    assert.equal(settlePending([pending], [found], { now })[0].policy_id, 'pol-9');
+    assert.equal(settlePending([pending], [], { now })[0].unresolved, true);
+    assert.equal(settlePending([pending], [], { now: now + 10 * 60000 })[0].pending_ref, '');
+    assert.equal(settlePending([pending], [found, { ...found, id: 'copy' }], { now })[0].unresolved, true);
     const otherPeople = { ...found, rules: [{ ...found.rules[0], sources: ['g-admins'] }] };
-    for (const other of [otherPeople, own([80, 81]), { ...found, name: 'Mine' }]) assert.equal(settlePending([pending], [other], now)[0].unresolved, true);
-    assert.equal(settlePending([pending, row({ address: '203.0.113.11', policy_id: 'pol-9' })], [found], now)[0].unresolved, true);
+    for (const other of [otherPeople, own([80, 81]), { ...found, name: 'Mine' }]) assert.equal(settlePending([pending], [other], { now })[0].unresolved, true);
+    assert.equal(settlePending([pending, row({ address: '203.0.113.11', policy_id: 'pol-9' })], [found], { now })[0].unresolved, true);
 });
 
 test('without a site field every new address goes to one network', () => {
@@ -258,4 +258,38 @@ test('only a created resource with one server is renamed', () => {
 
 test('servers that share a port are both named', () => {
     assert.deepEqual(plan({ records: [rec(80, { name: 'B' }), rec(80, { name: 'A' }), rec(81)] }).entries[0].serverNames, { 80: 'A, B', 81: 'Server 81' });
+});
+
+const theirs = (ports, over = {}) => ({ ...own(ports), id: 'pol-theirs', ...over });
+const theirRow = (over = {}) => row({ policy_id: 'pol-theirs', ...over });
+
+test('each integration opens its own ports on an address another integration also lists', () => {
+    for (const port of [80, 81, 'all']) {
+        for (const other of [theirs([80]), theirs(['all'])]) {
+            const { entries: [entry], issues } = plan({ records: [rec(port)], policies: [other], otherRows: [theirRow()] });
+            assert.deepEqual([entry.writePolicy, entry.policyId, entry.open, issues], [true, '', [port], []]);
+        }
+    }
+});
+
+test('ports of another integration are never closed or counted against the limit', () => {
+    const p = plan({ records: [rec(443, { address: '203.0.113.11' })], target: bySite({}), policies: [own([80]), theirs([80, 81, 82])], rows: [row()], otherRows: [theirRow()] });
+    const gone = p.entries.filter((e) => e.removePolicy);
+    assert.deepEqual(gone.map((e) => [e.policyId, e.close]), [['pol-own', [80]]]);
+    assert.deepEqual([p.closeUnits, p.openUnits], [1, 1]);
+});
+
+test('a created resource is neither renamed nor removed while another integration uses it', () => {
+    const created = [{ resource_id: 'r-1', network_id: 'n-farm', address: shared.address }];
+    const renamed = (otherRows) => plan({ created, policies: [own([80])], rows: [row()], otherRows }).entries[0].rename;
+    assert.deepEqual([renamed([]), renamed([theirRow()])], ['Server 80', '']);
+    const removed = (otherRows) => plan({ records: [], created, policies: [own([80])], rows: [row()], otherRows }).removeResources.length;
+    assert.deepEqual([removed([]), removed([theirRow({ policy_id: '' })])], [1, 0]);
+});
+
+test('a policy that belongs to another integration is not taken as the lost one', () => {
+    const now = Date.now();
+    const pending = row({ policy_id: '', pending_ref: policyFingerprint(own([80])), pending_at: new Date(now) });
+    const settle = (otherRows) => settlePending([pending], [theirs([80])], { otherRows, now })[0];
+    assert.deepEqual([settle([]).policy_id, settle([theirRow()]).unresolved], ['pol-theirs', true]);
 });

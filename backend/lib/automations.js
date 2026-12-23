@@ -6,7 +6,7 @@ const { netbirdApiConfigured, currentTenantAccount, netbirdReq } = require('./ne
 const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent, isOffAt, isOnAt } = require('./blocklist');
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
-const { initPortSync, previewPortSync, runPortSync, closeAllPorts, staleReview } = require('./port-sync');
+const { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady } = require('./port-sync');
 const { parseRecords, followPolicies } = require('./port-plan');
 
 // DB scope of the current context: '' = main account, else the active tenant. Every automations
@@ -15,9 +15,9 @@ const { parseRecords, followPolicies } = require('./port-plan');
 const tnt = () => currentTenantAccount() || '';
 const lower = (v) => String(v || '').toLowerCase();
 
-let listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
+let listAccessProfiles, addResourceGroups, removeResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
-    ({ listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
+    ({ listAccessProfiles, addResourceGroups, removeResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
     initPortSync(deps);
 }
 
@@ -198,11 +198,8 @@ async function createAutomation(cfg) {
     }
     const ports = portsConfig(c);
     await assertPortsCfg(ports);
-    return withLock('automation', [tnt(), 'ports-create'], async () => {
-        const existing = await pool.query(`SELECT name FROM automations WHERE tenant=$1 AND kind='ports'`, [tnt()]);
-        if (existing.rows.length) throw badConfig(`This account already has a Ports integration: "${existing.rows[0].name}".`);
-        return insertAutomation({ ...settingColumns(ports), kind: 'ports', enabled: false, tenant: tnt() });
-    });
+    await assertLedgerReady();
+    return insertAutomation({ ...settingColumns(ports), kind: 'ports', enabled: false, tenant: tnt() });
 }
 
 async function whenNotSyncing(id, change) {
@@ -229,7 +226,7 @@ async function deleteAutomation(id) {
         if (!ports) return deleteAutomationRows(id);
         await pool.query('UPDATE automations SET enabled=FALSE WHERE id=$1 AND tenant=$2', [id, tnt()]);
         try {
-            await closeAllPorts();
+            await closeIntegrationPorts(id);
             await deleteAutomationRows(id);
         } catch (e) {
             throw Object.assign(new Error(`The integration was turned off but not deleted. Delete it again in a few minutes. (${e.message})`), { status: e.status || 502 });
@@ -501,32 +498,51 @@ function confirmedCreates(pending, rows, inventory) {
 }
 
 const PORTS_SHARE = 'a Ports integration opens ports on this resource';
+const ADDRESSES_SHARE = 'another integration also manages this resource';
+
+async function readOtherManagers(id) {
+    const found = await pool.query(
+        `SELECT r.resource_id, r.status, a.profile_ids FROM automation_resources r JOIN automations a ON a.id = r.automation_id AND a.tenant = r.tenant
+         WHERE r.tenant=$1 AND r.automation_id<>$2`, [tnt(), id]);
+    return found.rows;
+}
+
+const readKeepers = async (id) => (await readOtherManagers(id)).filter((r) => r.status !== 'disabled');
 
 async function readSharedResources(id, inventory) {
-    const [others, ports] = await Promise.all([
-        pool.query('SELECT resource_id FROM automation_resources WHERE tenant=$1 AND automation_id<>$2', [tnt(), id]),
-        pool.query('SELECT * FROM port_policies WHERE tenant=$1', [tnt()]),
-    ]);
-    const shared = new Map(others.rows.map((r) => [r.resource_id, 'another integration also manages this resource']));
-    if (!ports.rows.length) return shared;
+    const [others, ports] = await Promise.all([readOtherManagers(id), readPortPolicies()]);
+    const shared = new Map(others.map((r) => [r.resource_id, ADDRESSES_SHARE]));
+    if (!ports.length) return shared;
     const policies = nbListBody(await netbirdReq('GET', '/api/policies'));
     if (!policies) throw new Error("Couldn't read the policies from NetBird, so nothing was changed.");
-    for (const r of followPolicies(ports.rows, policies, inventory)) shared.set(r.resource_id, PORTS_SHARE);
+    for (const r of followPolicies(ports, policies, inventory)) shared.set(r.resource_id, PORTS_SHARE);
     return shared;
 }
 
-function planRemovals(row, { rows, live }, sourceKeys, shared) {
+function planRemovals(row, { rows, live }, sourceKeys, shared, keepers) {
     const existing = rows.filter((own) => live.has(own.resource_id));
     const gone = existing.filter((own) => !sourceKeys.has(own.external_key));
     const removes = row.removal_mode !== 'none', deletes = row.removal_mode === 'delete';
     const wanted = gone.filter((own) => removes && (deletes || !ledgerRowOff(own, live.get(own.resource_id))));
     const inUse = wanted.filter((own) => shared.get(own.resource_id) === PORTS_SHARE);
+    const leaving = wanted.filter((own) => !inUse.includes(own));
+    const isKept = (own) => keepers.some((k) => k.resource_id === own.resource_id);
     return {
-        keep: removes ? inUse : gone, remove: wanted.filter((own) => !inUse.includes(own)),
+        keep: removes ? inUse : gone, remove: leaving.filter((own) => !isKept(own)), release: leaving.filter(isKept),
         vacated: new Set(gone.map((own) => own.resource_id).filter((id) => !shared.has(id))),
         unconfirmed: rows.filter((own) => removes && !own.deleted && !live.has(own.resource_id) && !sourceKeys.has(own.external_key)),
         forget: rows.filter((own) => own.deleted && !sourceKeys.has(own.external_key)),
     };
+}
+
+async function planReleases(row, release, live, keepers) {
+    const steps = [];
+    for (const own of release) {
+        const keptGroups = await getProfileGroupIds(keepers.filter((k) => k.resource_id === own.resource_id).flatMap((k) => k.profile_ids || []));
+        const attached = groupIdsOf(live.get(own.resource_id));
+        steps.push({ own, detach: (await getProfileGroupIds(row.profile_ids)).filter((g) => attached.includes(g) && !keptGroups.includes(g)) });
+    }
+    return steps;
 }
 
 function removalShare(row, { rows, live }, remove, moved) {
@@ -661,7 +677,8 @@ function reviewId(row, removals, steps, groups, live) {
     const written = steps.filter((s) => WRITING_ACTIONS.has(s.action)).map(({ action, m, own, current, changes, attach }) => [
         action, m.key, own ? own.network_id : row.network_id, current ? stateOf(current) : [m.address, m.name, m.description], changes, attach,
     ]);
-    return crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, groups, removed, written])).digest('hex');
+    const released = removals.release.map(({ own, detach }) => [own.external_key, own.resource_id, detach]);
+    return crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, groups, removed, written, released])).digest('hex');
 }
 
 async function planAddresses(row) {
@@ -675,11 +692,14 @@ async function planAddresses(row) {
     const managed = await readManaged(row, inventory);
     const base = { itemsFound: items.length, validCount: usable.length, managed, groups: await getProfileGroupIds(row.profile_ids), lookup: domainLookup() };
     if (!usable.length && managed.rows.length) {
-        return { ...base, emptySource: true, steps: [], remove: [], keep: [], forget: [], removing: 0, removable: 0, overLimit: false, updating: 0, firstUpdate: false, planId: '' };
+        return { ...base, emptySource: true, steps: [], remove: [], release: [], keep: [], forget: [], removing: 0, removable: 0, overLimit: false, updating: 0, firstUpdate: false, planId: '' };
     }
     const shared = await readSharedResources(row.id, inventory);
     const sourceKeys = new Set(usable.map((m) => m.key));
-    const { unconfirmed, ...removals } = planRemovals(row, managed, sourceKeys, shared);
+    const keepers = await readKeepers(row.id);
+    const { unconfirmed, ...removals } = planRemovals(row, managed, sourceKeys, shared, keepers);
+    const share = (moved) => removalShare(row, managed, [...removals.remove, ...removals.release], moved);
+    const release = await planReleases(row, removals.release, managed.live, keepers);
     const planItem = itemPlanner({
         row, inventory: inventoryAfterRemovals(row, inventory, removals.remove), managed, vacated: removals.vacated, shared, groups: base.groups, lookup: base.lookup, blocklist: await getBlocklist(),
         dupNetworks: await getDupAllowedNetworkIds(), crossNetworks: await getCrossAllowedNetworkIds(),
@@ -693,8 +713,11 @@ async function planAddresses(row) {
     }
     for (const own of unconfirmed) steps.push({ m: { key: own.external_key, address: own.address }, action: 'overlap', note: UNCONFIRMED });
     const updating = steps.filter(changesExisting).length;
-    const share = removalShare(row, managed, removals.remove, steps.filter((s) => s.moves).map((s) => s.own));
-    return { ...base, emptySource: false, steps, ...removals, ...share, updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, removals, steps, base.groups, managed.live) };
+    const plan = { ...removals, release };
+    return {
+        ...base, emptySource: false, steps, ...plan, ...share(steps.filter((s) => s.moves).map((s) => s.own)),
+        updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, plan, steps, base.groups, managed.live),
+    };
 }
 
 function stopReason(row, plan) {
@@ -711,7 +734,8 @@ async function dryRunAutomation(id) {
     if (isPorts(row)) return previewPortSync(row, await readPortSource(row));
     const plan = await planAddresses(row);
     const { itemsFound, validCount, managed, emptySource, removing, removable, overLimit, updating, firstUpdate, planId } = plan;
-    const base = { ok: true, itemsFound, validCount, managed: managed.rows.length, emptySource, removing, removable, overLimit, updating, firstUpdate, planId };
+    const detaching = plan.release.filter((r) => r.detach.length).length;
+    const base = { ok: true, itemsFound, validCount, managed: managed.rows.length, emptySource, detaching, removing, removable, overLimit, updating, firstUpdate, planId };
     if (emptySource) return { ...base, summary: {}, actions: [], warn: EMPTY_SOURCE };
 
     const show = (r) => r && { id: r.id, name: r.name || '', address: r.address || '', enabled: r.enabled !== false };
@@ -723,6 +747,7 @@ async function dryRunAutomation(id) {
     const actions = [
         ...plan.remove.map((own) => ledgerEntry(removalVerb(row), own, row.removal_mode === 'delete' ? 'gone from the source - the resource will be DELETED' : 'gone from the source')),
         ...plan.keep.map((own) => ledgerEntry('keep', own, row.removal_mode === 'none' ? 'gone from the source - stays as it is' : `gone from the source - stays while ${PORTS_SHARE}`)),
+        ...plan.release.map(({ own, detach }) => ledgerEntry('keep', own, `gone from the source - stays while ${ADDRESSES_SHARE}${detach.length ? ', will detach the configured Access Profile' : ''}`)),
         ...plan.forget.map((own) => ledgerEntry('skip', own, 'gone from the source and already deleted in NetBird')),
         ...plan.steps.map((s) => entry(s.action, s.m, s.note, s.current)),
     ];
@@ -794,6 +819,17 @@ async function applyStep(row, step, plan, counts) {
         case 'create': return applyCreate(row, step, plan, counts);
         default: return applyManaged(row, step, plan, counts);
     }
+}
+
+const whileManagersStay = (row, own, expectKept, change) => withLock('automation', [tnt(), 'shared-resources'], async () => {
+    const kept = (await readKeepers(row.id)).some((k) => k.resource_id === own.resource_id);
+    if (kept !== expectKept) throw new Error('Another integration changed this resource during the sync. It is checked again on the next sync.');
+    return change();
+});
+
+async function releaseOwned(row, { own, detach }, counts) {
+    if (await removeResourceGroups(own.network_id, own.resource_id, detach)) counts.updated++;
+    await dropOwned(row.id, own.external_key);
 }
 
 async function removeOwned(row, own, counts) {
@@ -896,7 +932,8 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
                     console.error('[automation %s] %s failed:', id, label, e.message);
                 }
             };
-            for (const own of plan.remove) await attempt(`removal "${own.address || own.external_key}"`, () => removeOwned(row, own, counts));
+            for (const own of plan.remove) await attempt(`removal "${own.address || own.external_key}"`, () => whileManagersStay(row, own, false, () => removeOwned(row, own, counts)));
+            for (const r of plan.release) await attempt(`removal "${r.own.address || r.own.external_key}"`, () => whileManagersStay(row, r.own, true, () => releaseOwned(row, r, counts)));
             for (const step of plan.steps) await attempt(`"${step.m.name || step.m.address || step.m.key}"`, () => applyStep(row, step, plan, counts));
             for (const own of plan.forget) await attempt(`removal "${own.address || own.external_key}"`, () => dropOwned(id, own.external_key));
         }
@@ -944,5 +981,5 @@ module.exports = {
     initAutomations,
     listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,
     getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
-    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation, approveAutomation,
+    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation, approveAutomation, moveLedgerToIntegrations,
 };

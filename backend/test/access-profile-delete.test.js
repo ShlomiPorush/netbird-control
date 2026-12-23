@@ -65,6 +65,7 @@ function run(text, params = []) {
     if (s.startsWith('SELECT requester_id')) return { rows: clone(T.requests.filter(r => r.status === 'pending')) };
     if (s.startsWith('SELECT value FROM app_settings')) { const v = T.settings[params[0]]; return { rows: v == null ? [] : [{ value: v }] }; }
     if (s.startsWith('SELECT * FROM automations WHERE id')) return { rows: T.automationRow ? [clone(T.automationRow)] : [] };
+    if (s.startsWith('SELECT 1 FROM coordination')) return { rows: [{}] };
     if (s.startsWith('SELECT * FROM automation_resources')) return { rows: clone(T.automationRes) };
     if (s.startsWith('SELECT external_key, resource_id, network_id FROM automation_resources')) return { rows: clone(T.automationRes) };
     if (s.startsWith('DELETE FROM automation_resources WHERE automation_id=$1 AND external_key=$2')) {

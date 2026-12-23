@@ -168,7 +168,7 @@ export function dryActionLabel(action: string): string {
 }
 
 export function dryRunNoChanges(result: DryRunResult): boolean {
-  return !result.emptySource && Object.entries(result.summary).every(([action, n]) => !n || NO_CHANGE_ACTIONS.has(action));
+  return !result.emptySource && !result.detaching && Object.entries(result.summary).every(([action, n]) => !n || NO_CHANGE_ACTIONS.has(action));
 }
 
 export function dryRunRows(result: DryRunResult, filter: string | null, q: string): DryRunAction[] {

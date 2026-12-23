@@ -1,4 +1,5 @@
 const { pool } = require('./core');
+const { withLock } = require('./locks');
 const { netbirdReq, bustNbCaches, currentTenantAccount } = require('./netbird');
 const { nbListBody } = require('./pure');
 const { planPorts, planId, profileAccess, settlePending, followPolicies, policyBody, policyFingerprint, WHOLE_ADDRESS } = require('./port-plan');
@@ -16,13 +17,37 @@ async function readList(path, what) {
     return list;
 }
 
-async function readLedger() {
-    const [rows, created] = await Promise.all([
-        pool.query('SELECT * FROM port_policies WHERE tenant=$1 ORDER BY address', [tnt()]),
-        pool.query('SELECT * FROM port_resources WHERE tenant=$1', [tnt()]),
-    ]);
-    return { rows: rows.rows, created: created.rows };
+const LEDGER_READY = 'integration_port_policies';
+
+async function moveLedgerToIntegrations() {
+    await pool.query(
+        `WITH first_time AS (INSERT INTO coordination (key, value) VALUES ($1, 'ready') ON CONFLICT (key) DO NOTHING RETURNING key)
+         INSERT INTO integration_port_policies (tenant, automation_id, address, resource_id, policy_id, server_names, pending_ref, pending_at)
+         SELECT p.tenant, a.id, p.address, p.resource_id, p.policy_id, p.server_names, p.pending_ref, p.pending_at
+           FROM first_time, port_policies p JOIN automations a ON a.tenant = p.tenant AND a.kind = 'ports'`,
+        [LEDGER_READY]);
 }
+
+async function assertLedgerReady() {
+    const ready = await pool.query('SELECT 1 FROM coordination WHERE key=$1', [LEDGER_READY]);
+    if (!ready.rows.length) throw Object.assign(new Error('NetBird Control is restarting or shutting down. Try again in a minute.'), { status: 503 });
+}
+
+async function readPortPolicies() {
+    await assertLedgerReady();
+    const found = await pool.query(
+        `SELECT p.* FROM integration_port_policies p JOIN automations a ON a.id = p.automation_id AND a.tenant = p.tenant AND a.kind = 'ports'
+         WHERE p.tenant=$1 ORDER BY p.address`, [tnt()]);
+    return found.rows;
+}
+
+async function readLedger(id) {
+    const [all, created] = await Promise.all([readPortPolicies(), pool.query('SELECT * FROM port_resources WHERE tenant=$1', [tnt()])]);
+    const isOwn = (r) => r.automation_id === Number(id);
+    return { rows: all.filter(isOwn), otherRows: all.filter((r) => !isOwn(r)), created: created.rows };
+}
+
+const oneAtATime = (fn) => withLock('automation', [tnt(), 'ports'], fn);
 
 async function readAccess(profileId, policies) {
     const found = await pool.query('SELECT group_id, policy_id FROM access_profiles WHERE id=$1 AND tenant=$2 AND shared IS NOT FALSE', [profileId, tnt()]);
@@ -45,14 +70,15 @@ async function findRefusedAddresses(entries) {
 
 async function preparePlan(row, { records, issues }) {
     const [policies, networkList, inventory, ledger] = await Promise.all([
-        readList('/api/policies', 'policies'), readList('/api/networks', 'networks'), deps.readResourceInventory(), readLedger(),
+        readList('/api/policies', 'policies'), readList('/api/networks', 'networks'), deps.readResourceInventory(), readLedger(row.id),
     ]);
     const networks = new Map(networkList.map((n) => [String(n.id), n]));
     const linkNetworks = await deps.guardedLinkNetworks();
     const access = await readAccess((row.profile_ids || [])[0], policies);
-    const rows = followPolicies(settlePending(ledger.rows, policies), policies, inventory);
+    const rows = followPolicies(settlePending(ledger.rows, policies, { otherRows: ledger.otherRows }), policies, inventory);
+    const otherRows = followPolicies(ledger.otherRows, policies, inventory);
     const inputs = {
-        records, issues, inventory, networks, policies, rows, created: ledger.created, access, linkNetworks,
+        records, issues, inventory, networks, policies, rows, otherRows, created: ledger.created, access, linkNetworks,
         target: { bySite: !!row.port_mapping.siteField, siteNetworks: row.site_networks, networkId: row.network_id },
         keepOpen: row.removal_mode === 'none', ignoredPolicy: deps.isAppPolicy, maxClosePercent: row.max_close_percent,
     };
@@ -67,18 +93,18 @@ async function previewPortSync(row, source) {
     return { kind: 'ports', planId: id, ...plan };
 }
 
-async function saveLedger(rows) {
+async function saveLedger(id, rows) {
     for (const r of rows.filter((x) => x.settled || x.moved)) {
-        await pool.query(`UPDATE port_policies SET policy_id=$3, resource_id=$4, pending_ref='', pending_at=NULL WHERE tenant=$1 AND address=$2`,
-            [tnt(), r.address, r.policy_id, r.resource_id]);
+        await pool.query(`UPDATE integration_port_policies SET policy_id=$4, resource_id=$5, pending_ref='', pending_at=NULL WHERE tenant=$1 AND automation_id=$2 AND address=$3`,
+            [tnt(), id, r.address, r.policy_id, r.resource_id]);
     }
 }
 
-async function saveTarget(address, resource) {
+async function saveTarget(id, address, resource) {
     await pool.query(
-        `INSERT INTO port_policies (tenant, address, resource_id) VALUES ($1,$2,$3)
-         ON CONFLICT (tenant, address) DO UPDATE SET resource_id=EXCLUDED.resource_id`,
-        [tnt(), address, resource.id]);
+        `INSERT INTO integration_port_policies (tenant, automation_id, address, resource_id) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (tenant, automation_id, address) DO UPDATE SET resource_id=EXCLUDED.resource_id`,
+        [tnt(), id, address, resource.id]);
 }
 
 async function createResource(entry) {
@@ -92,37 +118,37 @@ async function createResource(entry) {
     return { id: out.resource.id, type: out.resource.type, networkId };
 }
 
-async function writePolicy(entry, access, policies) {
+async function writePolicy(id, entry, access, policies) {
     const resource = entry.resource || await createResource(entry);
     if (entry.policyId) {
         const { description } = policies.find((p) => p.id === entry.policyId);
         const resp = await netbirdReq('PUT', policyPath(entry.policyId), policyBody({ ...entry, resource, access, description }));
         if (!deps.nbWriteOk(resp)) throw new Error(`NetBird didn't save the policy: ${resp.raw || resp.error || resp.status}`);
-        await saveTarget(entry.address, resource);
+        await saveTarget(id, entry.address, resource);
         return;
     }
-    await saveTarget(entry.address, resource);
+    await saveTarget(id, entry.address, resource);
     const body = policyBody({ ...entry, resource, access });
-    await pool.query(`UPDATE port_policies SET policy_id='', pending_ref=$3, pending_at=NOW() WHERE tenant=$1 AND address=$2`, [tnt(), entry.address, policyFingerprint(body)]);
+    await pool.query(`UPDATE integration_port_policies SET policy_id='', pending_ref=$4, pending_at=NOW() WHERE tenant=$1 AND automation_id=$2 AND address=$3`, [tnt(), id, entry.address, policyFingerprint(body)]);
     const resp = await netbirdReq('POST', '/api/policies', body);
-    const id = deps.nbWriteOk(resp) && resp.body && resp.body.id;
-    if (!id && (deps.nbUnclear(resp) || deps.nbWriteOk(resp))) throw new Error("NetBird didn't confirm the new policy. It is checked again on the next sync.");
-    await pool.query(`UPDATE port_policies SET policy_id=$3, pending_ref='', pending_at=NULL WHERE tenant=$1 AND address=$2`, [tnt(), entry.address, id || '']);
-    if (!id) throw new Error(`NetBird refused the new policy: ${resp.raw || resp.error || resp.status}`);
+    const policyId = deps.nbWriteOk(resp) && resp.body && resp.body.id;
+    if (!policyId && (deps.nbUnclear(resp) || deps.nbWriteOk(resp))) throw new Error("NetBird didn't confirm the new policy. It is checked again on the next sync.");
+    await pool.query(`UPDATE integration_port_policies SET policy_id=$4, pending_ref='', pending_at=NULL WHERE tenant=$1 AND automation_id=$2 AND address=$3`, [tnt(), id, entry.address, policyId || '']);
+    if (!policyId) throw new Error(`NetBird refused the new policy: ${resp.raw || resp.error || resp.status}`);
 }
 
-async function saveServerNames(entries) {
+async function saveServerNames(id, entries) {
     for (const e of entries.filter((x) => x.serverNames && x.state !== 'blocked')) {
-        await pool.query('UPDATE port_policies SET server_names=$3 WHERE tenant=$1 AND address=$2 AND server_names IS DISTINCT FROM $3::jsonb', [tnt(), e.address, JSON.stringify(e.serverNames)]);
+        await pool.query('UPDATE integration_port_policies SET server_names=$4 WHERE tenant=$1 AND automation_id=$2 AND address=$3 AND server_names IS DISTINCT FROM $4::jsonb', [tnt(), id, e.address, JSON.stringify(e.serverNames)]);
     }
 }
 
-async function removePolicy(address, policyId) {
+async function removePolicy(id, address, policyId) {
     if (policyId) {
         const resp = await netbirdReq('DELETE', policyPath(policyId));
         if (!deps.nbWriteOk(resp, true)) throw new Error(`NetBird didn't confirm that the policy was deleted: ${resp.raw || resp.error || resp.status}`);
     }
-    await pool.query('DELETE FROM port_policies WHERE tenant=$1 AND address=$2', [tnt(), address]);
+    await pool.query('DELETE FROM integration_port_policies WHERE tenant=$1 AND automation_id=$2 AND address=$3', [tnt(), id, address]);
 }
 
 async function removeCreatedResource(r) {
@@ -130,7 +156,7 @@ async function removeCreatedResource(r) {
     await pool.query('DELETE FROM port_resources WHERE tenant=$1 AND resource_id=$2', [tnt(), r.id]);
 }
 
-async function applyPlan(plan, access, policies) {
+async function applyPlan(id, plan, access, policies) {
     const opened = [], closed = [], updated = [], failures = [], unwritten = new Set();
     const attempt = async (address, fn) => {
         try { await fn(); return true; } catch (e) {
@@ -140,7 +166,7 @@ async function applyPlan(plan, access, policies) {
         }
     };
     for (const entry of plan.entries.filter((e) => e.writePolicy || e.removePolicy)) {
-        const done = await attempt(entry.address, () => (entry.writePolicy ? writePolicy(entry, access, policies) : removePolicy(entry.address, entry.policyId)));
+        const done = await attempt(entry.address, () => (entry.writePolicy ? writePolicy(id, entry, access, policies) : removePolicy(id, entry.address, entry.policyId)));
         if (done) {
             opened.push(...endpointsOf(entry.address, entry.open));
             closed.push(...endpointsOf(entry.address, entry.close));
@@ -148,14 +174,14 @@ async function applyPlan(plan, access, policies) {
             continue;
         }
         unwritten.add(entry);
-        if (entry.misplacedPolicyId) await attempt(entry.address, () => removePolicy(entry.address, entry.misplacedPolicyId));
+        if (entry.misplacedPolicyId) await attempt(entry.address, () => removePolicy(id, entry.address, entry.misplacedPolicyId));
     }
     const written = plan.entries.filter((e) => !unwritten.has(e));
     for (const { address, resource, rename } of written.filter((e) => e.rename)) {
         const done = await attempt(address, () => deps.updateResource(resource.networkId, resource.id, { name: rename }));
         if (done && !updated.includes(address)) updated.push(address);
     }
-    await saveServerNames(written);
+    await saveServerNames(id, written);
     for (const r of plan.removeResources) await attempt(r.address, () => removeCreatedResource(r));
     bustNbCaches('policies', 'gref', 'usage');
     return { opened, closed, updated, failures };
@@ -165,10 +191,10 @@ function staleReview() {
     return Object.assign(new Error('The list changed since you reviewed it. Review it again.'), { status: 409, code: 'PLAN_CHANGED' });
 }
 
-async function runPortSync(row, source, { approvedPlanId = null } = {}) {
+const runPortSync = (row, source, { approvedPlanId = null } = {}) => oneAtATime(async () => {
     const { plan, access, rows, policies, id } = await preparePlan(row, source);
     if (approvedPlanId !== null && approvedPlanId !== id) throw staleReview();
-    await saveLedger(rows);
+    await saveLedger(row.id, rows);
     if (approvedPlanId === null && plan.overLimit) {
         return {
             plan, opened: [], closed: [], updated: [], failures: [],
@@ -176,21 +202,21 @@ async function runPortSync(row, source, { approvedPlanId = null } = {}) {
         };
     }
     if (approvedPlanId !== null) await pool.query('UPDATE automations SET enabled=TRUE WHERE id=$1 AND tenant=$2', [row.id, tnt()]);
-    return { plan, ...(await applyPlan(plan, access, policies)), stopped: '' };
-}
+    return { plan, ...(await applyPlan(row.id, plan, access, policies)), stopped: '' };
+});
 
-async function closeAllPorts() {
-    const ledger = await readLedger();
+const closeIntegrationPorts = (id) => oneAtATime(async () => {
+    const ledger = await readLedger(id);
     if (!ledger.rows.length && !ledger.created.length) return;
-    const rows = settlePending(ledger.rows, await readList('/api/policies', 'policies'));
+    const rows = settlePending(ledger.rows, await readList('/api/policies', 'policies'), { otherRows: ledger.otherRows });
     if (rows.some((r) => r.unresolved)) throw Object.assign(new Error("NetBird hasn't confirmed the last change yet."), { status: 409 });
-    await saveLedger(rows);
+    await saveLedger(id, rows);
     try {
-        for (const r of rows) await removePolicy(r.address, r.policy_id);
+        for (const r of rows) await removePolicy(id, r.address, r.policy_id);
         for (const c of ledger.created) await removeCreatedResource({ id: c.resource_id, networkId: c.network_id });
     } finally {
         bustNbCaches('policies', 'gref', 'usage');
     }
-}
+});
 
-module.exports = { initPortSync, previewPortSync, runPortSync, closeAllPorts, staleReview };
+module.exports = { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady };

@@ -98,6 +98,7 @@ test('in sync means that nothing would be written', () => {
   assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, delete: 4 } })), false);
   assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, keep: 1, delete: 0 } })), true);
   assert.equal(dryRunNoChanges(dryResult({ emptySource: true, summary: { unchanged: 5 } })), false);
+  assert.equal(dryRunNoChanges(dryResult({ detaching: 1, summary: { unchanged: 5, keep: 1 } })), false);
 });
 
 test('dry run rows are ordered by action and filtered by action and text', () => {
