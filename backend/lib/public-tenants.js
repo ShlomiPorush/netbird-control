@@ -4,7 +4,6 @@ const { pool } = require('./core');
 const { apiError, writeAuditStrict, keyActor, QUERY_TIMEOUT_MS } = require('./api-keys');
 const { netbirdApiConfigured, netbirdReq, readMspStatus, runWithTenant, tenantAccessError } = require('./netbird');
 
-const OWN_ACCOUNT = Object.freeze({ ownAccountOnly: true });
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
@@ -47,7 +46,7 @@ async function readUsageAndPlan(tenant) {
     const unread = { plan: null, usage: null };
     if (String(tenant.status).toLowerCase() === 'invited') return unread;
     try {
-        const refusal = await tenantAccessError(tenant.id, OWN_ACCOUNT);
+        const refusal = await tenantAccessError(tenant.id);
         if (refusal) {
             console.warn('[api v1] tenant %s: usage and plan not read: %s', tenant.id, refusal);
             return unread;
@@ -55,7 +54,7 @@ async function readUsageAndPlan(tenant) {
         const [usage, subscription] = await runWithTenant(tenant.id, () => Promise.all([
             netbirdReq('GET', '/api/integrations/billing/usage'),
             netbirdReq('GET', '/api/integrations/billing/subscription'),
-        ]), OWN_ACCOUNT);
+        ]));
         return { plan: planOf(subscription), usage: usageOf(usage) };
     } catch (e) {
         console.error('[api v1] tenant %s: usage and plan not read: %s', tenant.id, e.message);

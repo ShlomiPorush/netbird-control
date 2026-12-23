@@ -1764,7 +1764,7 @@ app.put('/api/msp/tenants/:id/token', requireAdmin, async (req, res) => {
         res.json(out);
     } catch (err) {
         console.error('Error saving tenant token:', err.message);
-        res.status(500).json({ error: err.message || 'Failed to save token' });
+        res.status(err.status || 500).json({ error: err.message || 'Failed to save token' });
     }
 });
 

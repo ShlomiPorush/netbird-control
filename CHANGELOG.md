@@ -29,6 +29,11 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 ### Changed
 - **Find a port by its server.** The access request search shows each port that a Ports integration
   opened with the name of its server.
+- **A tenant's API token works only for that tenant.** The app now checks with NetBird that a token
+  belongs to the tenant before it uses it, on every page, change and sync. Saving a token of another
+  account is refused, and so is saving while NetBird can't be reached for the check. If a tenant's
+  saved token belongs to another account, the tenant can't be managed until an administrator replaces
+  the token in Tenant API Access.
 
 ---
 
