@@ -33,8 +33,8 @@ test('editing an integration never prefills the stored secret', () => {
 test('a source test stays valid only while the settings it read the source with are the same', () => {
   const input = toInput(automation());
   const before = sourceSettings(input);
-  assert.equal(sourceSettings({ ...input, name: 'Other', networkId: 'net2', removalMode: 'none' }), before);
-  for (const patch of [{ itemsPath: 'x' }, { siteField: 'site' }, { sourceFormat: 'text' }, { endpointUrl: 'https://other.example.com' }]) {
+  assert.equal(sourceSettings({ ...input, name: 'Other', removalMode: 'none' }), before);
+  for (const patch of [{ itemsPath: 'x' }, { siteField: 'site' }, { networkId: 'net2' }, { sourceFormat: 'text' }, { endpointUrl: 'https://other.example.com' }]) {
     assert.notEqual(sourceSettings({ ...input, ...patch }), before);
   }
 });

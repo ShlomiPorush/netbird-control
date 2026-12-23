@@ -202,6 +202,7 @@ export function sourceSettings(f: AutomationInput): string {
   return JSON.stringify([
     f.kind, f.endpointUrl, f.authType, f.authHeader, f.secret, f.sourceFormat, f.namePrefix, f.itemsPath,
     f.keyField, f.nameField, f.addressField, f.descriptionField, f.portField, f.siteField,
+    f.kind === 'addresses' && f.networkId,
   ]);
 }
 

@@ -178,15 +178,22 @@ test('leave open keeps an address that left the list, with its resource, and fol
 
 test('leave open never widens a rule that is not TCP ports', () => {
     for (const over of [{ protocol: 'icmp', ports: [] }, { protocol: 'udp' }, { protocol: 'tcp', ports: [] }, { action: 'drop' }]) {
-        const [policy] = [own([80, 81])];
+        const policy = own([80, 81]);
         const edited = { ...policy, rules: [{ ...policy.rules[0], ...over }] };
         assert.deepEqual(keep({ policies: [edited] }).entries[0].ports, [80]);
     }
 });
 
 test('leave open keeps a rule added for the same people and resource, and never opens a rule of others', () => {
-    const [policy] = [own([80])];
-    const withRule = (over) => keep({ policies: [{ ...policy, rules: [...policy.rules, { ...policy.rules[0], ports: ['22'], ...over }] }] }).entries[0].ports;
+    const policy = own([80]);
+    const portsWith = (rules) => keep({ records: [rec(80, { address: '203.0.113.99' })], policies: [{ ...policy, rules }] }).entries.find((e) => e.address === '203.0.113.10').ports;
+    const withRule = (over) => {
+        const added = { ...policy.rules[0], ports: ['22'], ...over };
+        const kept = portsWith([...policy.rules, added]);
+        assert.deepEqual(portsWith([added, ...policy.rules]), kept);
+        return kept;
+    };
+    assert.deepEqual(portsWith([{ ...policy.rules[0], ports: ['22', '80'], sources: [{ id: 'g-admins' }] }]), [80]);
     assert.deepEqual(withRule({}), [22, 80]);
     for (const other of [{ destinationResource: { id: 'r-2' } }, { sources: [{ id: 'g-admins' }] }, { enabled: false }]) assert.deepEqual(withRule(other), [80]);
 });

@@ -154,7 +154,6 @@ function normalizeAutomationCfg(cfg) {
     };
 }
 
-// DB row → client-safe shape (never exposes auth_secret).
 function automationToApi(row) {
     const mapping = mappingOf(row);
     return {
@@ -333,12 +332,11 @@ function mapPortItem(row, item) {
         const { value, name } = splitTextLine(item);
         const colon = value.lastIndexOf(':');
         const [address, port] = colon === -1 ? [value, ''] : [value.slice(0, colon), value.slice(colon + 1)];
-        return { id: value, name: `${row.name_prefix || ''}${name || address}`, site: '', address, port };
+        return { id: '', name: `${row.name_prefix || ''}${name || address}`, site: '', address, port };
     }
     const field = (name) => (name ? dig(item, name) : undefined) ?? '';
     const m = mappingOf(row);
-    const address = field(m.addressField), port = field(m.portField);
-    return { id: field(m.keyField) || `${address}:${port}`, name: field(m.nameField), site: field(m.siteField), address, port };
+    return { id: field(m.keyField), name: field(m.nameField), site: field(m.siteField), address: field(m.addressField), port: field(m.portField) };
 }
 
 async function readPortSource(row) {
@@ -452,8 +450,6 @@ async function getAutomationManaged(id) {
     };
 }
 
-// Reconcile the ledger: drop rows whose NetBird resource no longer exists (orphans),
-// so the next sync re-creates/re-evaluates them. A list that can't be read changes nothing.
 function repairAutomation(id) {
     return whenNotSyncing(id, () => dropOrphans(id));
 }
@@ -490,7 +486,6 @@ async function liveResourcesOfRows(rows) {
     return out;
 }
 
-// Stop managing everything (clears the ownership ledger). Resources stay in NetBird as-is.
 function forgetAutomation(id) {
     return whenNotSyncing(id, async () => {
         await pool.query('DELETE FROM automation_pending_creates WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
