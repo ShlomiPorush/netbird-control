@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_AUTOMATION, addressSuggestions, automationFormError, automationPayload, buildSteps, dryRunCsv, dryRunFileName, dryRunNoChanges,
-  dryRunRows, intervalMinutes, liveProfileIds, relTime, runChips, runSummary, scheduleLabel, splitInterval, statusSortKey, testBanner, toInput,
+  dryRunRows, intervalMinutes, liveProfileIds, relTime, runChips, runSummary, scheduleLabel, sourceSettings, splitInterval, statusSortKey, testBanner, toInput,
 } from '../src/lib/automationView.ts';
 import {
   buildFinding, categoryCounts, compareDetail, findingMatches, ignoredFindings, isUnlisted, reportFindings,
@@ -28,6 +28,15 @@ test('editing an integration never prefills the stored secret', () => {
   assert.equal(input.authType, 'bearer');
   assert.deepEqual(input.profileIds, [1, 2]);
   assert.equal(EMPTY_AUTOMATION.secret, '');
+});
+
+test('a source test stays valid only while the settings it read the source with are the same', () => {
+  const input = toInput(automation());
+  const before = sourceSettings(input);
+  assert.equal(sourceSettings({ ...input, name: 'Other', networkId: 'net2', removalMode: 'none' }), before);
+  for (const patch of [{ itemsPath: 'x' }, { siteField: 'site' }, { sourceFormat: 'text' }, { endpointUrl: 'https://other.example.com' }]) {
+    assert.notEqual(sourceSettings({ ...input, ...patch }), before);
+  }
 });
 
 test('the run interval round-trips through value and unit', () => {

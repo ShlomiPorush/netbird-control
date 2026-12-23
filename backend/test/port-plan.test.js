@@ -30,6 +30,11 @@ test('a source record without a usable address or port is reported, not opened',
     ]);
 });
 
+test('a port that only converts to a number, or is not plain text, is refused', () => {
+    const { records, issues } = parseRecords(['80.5', '8e1', '0x50', 80.5, ['all'], { port: 80 }, true].map((port) => rec(port)));
+    assert.deepEqual([records, issues.length], [[], 7]);
+});
+
 test('all ports of an address go into one policy on the existing resource', () => {
     const p = plan({ records: [rec(8443), rec(80), rec(80, { id: 'vm-dup' })], policies: [manual()] });
     assert.equal(p.entries.length, 1);
@@ -177,6 +182,13 @@ test('leave open never widens a rule that is not TCP ports', () => {
         const edited = { ...policy, rules: [{ ...policy.rules[0], ...over }] };
         assert.deepEqual(keep({ policies: [edited] }).entries[0].ports, [80]);
     }
+});
+
+test('leave open keeps a rule added for the same people and resource, and never opens a rule of others', () => {
+    const [policy] = [own([80])];
+    const withRule = (over) => keep({ policies: [{ ...policy, rules: [...policy.rules, { ...policy.rules[0], ports: ['22'], ...over }] }] }).entries[0].ports;
+    assert.deepEqual(withRule({}), [22, 80]);
+    for (const other of [{ destinationResource: { id: 'r-2' } }, { sources: [{ id: 'g-admins' }] }, { enabled: false }]) assert.deepEqual(withRule(other), [80]);
 });
 
 test('an every-port policy does not move onto an address that has a manual policy', () => {

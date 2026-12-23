@@ -496,7 +496,8 @@ test('an Addresses sync over the removal limit waits for approval of exactly wha
     await assert.rejects(db('approveAutomation', id, { planId: reviewed.planId }), /list changed/);
     source.data = [];
     assert.equal((await run()).status, 'warning');
-    assert.equal((await db('dryRunAutomation', id)).emptySource, true);
+    const empty = await db('dryRunAutomation', id);
+    assert.deepEqual([empty.emptySource, empty.overLimit], [true, false]);
     assert.equal(on(), 4);
     source.data = list(2);
     const done = await db('approveAutomation', id, { planId: reviewed.planId });
@@ -512,4 +513,16 @@ test('an Addresses sync over the removal limit waits for approval of exactly wha
     assert.equal((await run()).status, 'warning');
     await db('forgetAutomation', id);
     assert.deepEqual(await app.call('sql', { text: 'SELECT * FROM automation_pending_creates' }), []);
+});
+
+test('an empty list never deletes, even when everything it manages is already disabled', seam, async (t) => {
+    const { nb, app, db, source, cfg } = await setup(t);
+    source.data = [{ id: 'h1', address: '203.0.113.100' }];
+    const hosts = { kind: 'addresses', name: 'Hosts', endpointUrl: cfg.endpointUrl, itemsPath: 'data', keyField: 'id', addressField: 'address', networkId: 'n-farm', removalMode: 'delete', maxClosePercent: 100 };
+    const { id } = await db('createAutomation', hosts);
+    await db('runAutomation', id, { trigger: 'manual' });
+    await app.call('sql', { text: `UPDATE automation_resources SET status='disabled'` });
+    source.data = [];
+    assert.equal((await db('runAutomation', id, { trigger: 'manual' })).status, 'warning');
+    assert.ok(nb.state.resources.some((r) => r.address.startsWith('203.0.113.100')));
 });

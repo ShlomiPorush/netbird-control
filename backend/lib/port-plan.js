@@ -14,7 +14,7 @@ const issue = (record, reason) => ({
     id: record.id, name: record.name, reason,
     value: record.port === WHOLE_ADDRESS || record.port === '' ? record.address : `${record.address}:${record.port}`,
 });
-const text = (v) => String(v ?? '').trim();
+const text = (v) => (typeof v === 'object' ? '' : String(v ?? '').trim());
 
 function readPort(raw) {
     const port = text(raw);
@@ -27,7 +27,7 @@ function recordProblem({ address, port }) {
     if (/[a-z]/i.test(address) && !address.includes(':')) return 'The address is a hostname, not an IP address.';
     if (!net.isIPv4(address) || address.startsWith('0.')) return "The address isn't a valid IPv4 address.";
     if (port === '') return 'The port is missing.';
-    if (port !== WHOLE_ADDRESS && !(port >= 1 && port <= 65535)) return "The port isn't valid.";
+    if (port !== WHOLE_ADDRESS && !(Number.isInteger(port) && port >= 1 && port <= 65535)) return "The port isn't valid.";
     return '';
 }
 
@@ -82,12 +82,18 @@ function openPorts(policy) {
 const canKeepOpen = (rule) => (rule.action || 'accept') === 'accept' && ((rule.protocol || 'all') === 'all'
     || (rule.protocol === 'tcp' && [rule.ports, rule.port_ranges].some((list) => list && list.length)));
 
+function managedRules(policy) {
+    const access = (rule) => JSON.stringify([rule.enabled !== false, refId(rule.destinationResource), sorted(refIds(rule.sources))]);
+    const rules = policy.rules || [];
+    return rules.filter((rule) => access(rule) === access(rules[0]));
+}
+
 function keepOpenPorts(wanted, rows, policiesById, inventory) {
     for (const row of rows) {
         const own = policiesById.get(row.policy_id);
         if (!own || !resourceFor(row.address, row, inventory).resource) continue;
         const list = wanted.get(row.address) || [];
-        const kept = openPorts({ rules: (own.rules || []).filter(canKeepOpen) })
+        const kept = openPorts({ rules: managedRules(own).filter(canKeepOpen) })
             .filter((port) => !list.some((r) => r.port === port))
             .map((port) => ({ id: '', name: (row.server_names || {})[port] || '', site: '', address: row.address, port, kept: true }));
         if (kept.length) wanted.set(row.address, [...list, ...kept]);

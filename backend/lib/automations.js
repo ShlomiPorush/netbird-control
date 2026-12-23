@@ -536,11 +536,11 @@ function planRemovals(row, managed, sourceKeys) {
     const remove = deletes ? gone : row.removal_mode === 'disable' ? gone.filter((own) => !ledgerRowOff(own, live.get(own.resource_id))) : [];
     const removing = deletes ? remove.length : remove.filter(isOn).length;
     const removable = deletes ? rows.length : rows.filter(isOn).length;
+    const emptySource = !sourceKeys.size && rows.length > 0;
     const set = remove.map((own) => [own.external_key, own.resource_id, own.network_id]).sort();
     return {
-        gone, remove, removing, removable,
-        emptySource: !sourceKeys.size && rows.some((own) => own.status !== 'disabled'),
-        overLimit: removing * 100 > removable * row.max_close_percent,
+        gone, remove, removing, removable, emptySource,
+        overLimit: !emptySource && removing * 100 > removable * row.max_close_percent,
         planId: crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, set])).digest('hex'),
     };
 }

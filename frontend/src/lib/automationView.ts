@@ -198,6 +198,13 @@ export function showDryRunKey(a: DryRunAction): boolean {
   return !!a.key && a.key !== a.name && !(a.name || '').includes(a.key);
 }
 
+export function sourceSettings(f: AutomationInput): string {
+  return JSON.stringify([
+    f.kind, f.endpointUrl, f.authType, f.authHeader, f.secret, f.sourceFormat, f.namePrefix, f.itemsPath,
+    f.keyField, f.nameField, f.addressField, f.descriptionField, f.portField, f.siteField,
+  ]);
+}
+
 export function siteNames(siteNetworks: Record<string, string>, test: PortSourceTest | null): string[] {
   return [...new Set([...Object.keys(siteNetworks), ...(test?.sites || [])])].sort();
 }

@@ -13,8 +13,8 @@ import { TestReport } from '@/components/operations/AutomationReports';
 import type { ReviewTarget } from '@/components/operations/PortReviewModal';
 import { SiteNetworks } from '@/components/operations/PortsFields';
 import {
-  DEFAULT_INTERVAL, EMPTY_AUTOMATION, automationFormError, automationPayload, intervalMinutes, isPortTest, liveProfileIds, siteNames, splitInterval,
-  toInput, usesSites, type IntervalUnit,
+  DEFAULT_INTERVAL, EMPTY_AUTOMATION, automationFormError, automationPayload, intervalMinutes, isPortTest, liveProfileIds, siteNames, sourceSettings,
+  splitInterval, toInput, usesSites, type IntervalUnit,
 } from '@/lib/automationView';
 import { useSaveAutomation, useTestAutomation } from '@/lib/mutations';
 import { useAccessProfiles, useNetworks } from '@/lib/queries';
@@ -102,7 +102,8 @@ export function IntegrationModal({ automation, onReview, onClose }: {
   const [f, setF] = useState<AutomationInput>(() => (automation ? toInput(automation) : EMPTY_AUTOMATION));
   const [runEvery, setRunEvery] = useState(() => splitInterval(automation?.intervalMinutes ?? DEFAULT_INTERVAL.addresses));
   const [error, setError] = useState('');
-  const [preview, setPreview] = useState<AutomationTestResult | PortSourceTest | null>(null);
+  const [tested, setTested] = useState<{ source: string; result: AutomationTestResult | PortSourceTest } | null>(null);
+  const preview = tested?.source === sourceSettings(f) ? tested.result : null;
   const ports = f.kind === 'ports';
   const reviewAfterSave = ports && !automation?.enabled;
   const set = <K extends keyof AutomationInput>(k: K, v: AutomationInput[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -110,7 +111,6 @@ export function IntegrationModal({ automation, onReview, onClose }: {
   const switchKind = (kind: AutomationKind) => {
     set('kind', kind);
     if (intervalMinutes(runEvery.value, runEvery.unit) === DEFAULT_INTERVAL[f.kind]) setRunEvery(splitInterval(DEFAULT_INTERVAL[kind]));
-    setPreview(null);
     setError('');
   };
 
@@ -124,9 +124,9 @@ export function IntegrationModal({ automation, onReview, onClose }: {
 
   const runTest = async () => {
     setError('');
-    setPreview(null);
+    setTested(null);
     try {
-      setPreview(await test.mutateAsync({ id: automation?.id, payload: payload() }));
+      setTested({ source: sourceSettings(f), result: await test.mutateAsync({ id: automation?.id, payload: payload() }) });
     } catch (e) {
       setError('Test failed: ' + (e as Error).message);
     }
