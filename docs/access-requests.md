@@ -53,6 +53,18 @@ Everything about *who can approve and where* lives on the **Approvals** tab (adm
 
 The **webhook** registers automatically when Telegram is enabled with a bot token and a public **`BASE_URL`**; its status is shown on the tab.
 
+## Request limits
+
+In the **Request Limits** tab on the **Access Requests** page (admin-only) you choose what can be requested. Everything can be requested until you change it.
+
+- **Whole Networks**, **Address Ranges** (resources that are a subnet) and **Access Profiles** can each be turned off. Single resources can always be requested, unless you block them.
+- **Blocked Targets** lists networks, resources and access profiles that nobody can request. A blocked network also blocks its resources and the profiles that contain them. A blocked resource also blocks its ports, its whole network and the profiles that contain it.
+- An address range that covers a blocked server is not blocked with it. Turn off **Address Ranges** to close that way in.
+
+The limits apply to everyone who submits a request, admins included, and they come before auto-approval. Request Access doesn't offer limited targets in its search. If a request contains one, the whole request is refused and the message names it. When a limit depends on what is in NetBird and NetBird can't be read, the request is refused with a message to try again.
+
+The limits don't affect requests that are already pending, targets that an approver adds, Temporary Access, recurring access, or device bypass requests.
+
 ## Auto-approval (skip human review)
 
 Some requests don't need a human. In the **Auto-Approval** tab on the **Access Requests** page (admin-only) you can make matching requests **approve instantly** - the temporary grant is created the moment the request is submitted (exactly as if an approver had clicked Approve). Two mechanisms:

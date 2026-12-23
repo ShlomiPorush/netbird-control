@@ -2378,18 +2378,16 @@ app.post('/api/integrations/smtp/test', requireAdmin, async (req, res) => {
 
 // ─── Access requests (self-service request → admin approval, in-app or via Telegram) ───
 
-// Typeahead over grantable things - available to any logged-in user building a request.
 app.get('/api/request-targets', async (req, res) => {
     try {
-        res.json(await searchRequestTargets(req.query.q || ''));
+        res.json(await searchRequestTargets(req.query.q || '', { forRequest: req.query.for === 'request' }));
     } catch (e) {
         console.error('Error searching request targets:', e.message);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// Create a request (any logged-in user).
-const { refreshAutoApprovalInventory } = require('./db');
+const { refreshAutoApprovalInventory, requestTargetLimit, getRequestLimits, setRequestLimits } = require('./db');
 const { fetchUserGroupsFresh } = require('./db');
 const { WebSocketServer } = require('ws');
 const {
@@ -2409,10 +2407,35 @@ app.post('/api/access-requests', async (req, res) => {
         res.json(await createAccessRequest(req.body || {}, viewer));
     } catch (e) {
         console.error('Error creating access request:', e.message);
-        res.status(400).json({ error: e.message || 'Failed to create request' });
+        res.status(400).json({ error: e.message || 'Failed to create request', code: e.code });
     }
 });
 
+app.get('/api/access-requests/limit', async (req, res) => {
+    try {
+        res.json(await requestTargetLimit({ type: req.query.type, id: req.query.id }));
+    } catch (e) {
+        res.status(400).json({ error: e.message || 'Failed to check the target' });
+    }
+});
+app.get('/api/request-limits', requireAdmin, async (req, res) => {
+    try {
+        res.json(await getRequestLimits());
+    } catch (e) {
+        console.error('Error reading request limits:', e.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+app.put('/api/request-limits', requireAdmin, async (req, res) => {
+    try {
+        const limits = await setRequestLimits(req.body);
+        audit(await getViewer(req), 'settings.request_limits', '', { networks: limits.networks, ranges: limits.ranges, profiles: limits.profiles, blocked: limits.blocked.map(t => t.name || t.id).join(', ') });
+        res.json(limits);
+    } catch (e) {
+        console.error('Error saving request limits:', e.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
 // A user's own requests (any logged-in user).
 app.get('/api/access-requests/mine', async (req, res) => {
     try {
