@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ColumnDef, FilterFn, SortingState, Table } from '@tanstack/react-table';
-import { FlaskConical, MoreVertical, Pencil, PlusCircle, RefreshCw, Stethoscope, Trash2, Workflow } from 'lucide-react';
+import { FlaskConical, ListChecks, MoreVertical, Pencil, PlusCircle, RefreshCw, Stethoscope, Trash2, Workflow } from 'lucide-react';
 import Button from '@nb/components/Button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -17,10 +17,11 @@ import { SmallBadge } from '@/components/access/AccessCells';
 import { DiagnosticsModal } from '@/components/operations/DiagnosticsModal';
 import { DryRunModal } from '@/components/operations/DryRunModal';
 import { IntegrationModal } from '@/components/operations/IntegrationModal';
+import { PortReviewModal, type ReviewTarget } from '@/components/operations/PortReviewModal';
 import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import {
-  relTime, runSummary, scheduleLabel, statusLabel, statusSortKey, statusVariant, toInput, type Tone,
+  portRunSummary, relTime, runSummary, scheduleLabel, statusLabel, statusSortKey, statusVariant, toInput, usesSites, type Tone,
 } from '@/lib/automationView';
 import { useDeleteAutomation, useDryRunAutomation, useRunAutomation, useTestAutomation } from '@/lib/mutations';
 import { useAutomations, useNetworks } from '@/lib/queries';
@@ -31,6 +32,7 @@ type RunMessage = { id: number; text: string; tone: Tone };
 type Dialog =
   | { kind: 'edit'; automation: Automation | null }
   | { kind: 'diag'; automation: Automation }
+  | { kind: 'review'; automation: ReviewTarget }
   | { kind: 'dry'; automation: Automation };
 
 type RowContext = {
@@ -64,16 +66,36 @@ function hasLastError(a: Automation): boolean {
   return (a.lastStatus === 'error' || a.lastStatus === 'warning') && !!a.lastError;
 }
 
+function LastError({ a, ctx, className }: { a: Automation; ctx: RowContext; className?: string }) {
+  const errorClass = a.lastStatus === 'error' ? 'text-red-500' : 'text-yellow-500';
+  if (a.kind === 'ports') {
+    return (
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); ctx.onDryRun(a); }}
+        className={cn('block text-left text-xs hover:underline', errorClass, className)}
+        data-testid="automation-show-issues"
+      >
+        {a.lastError}
+      </button>
+    );
+  }
+  return <span className={cn('block text-xs', errorClass, className)}>{a.lastError}</span>;
+}
+
+function TypeBadge({ a }: { a: Automation }) {
+  return <SmallBadge variant="gray">{a.kind === 'ports' ? 'Ports' : 'Addresses'}</SmallBadge>;
+}
+
 function NameCell({ a, ctx }: { a: Automation; ctx: RowContext }) {
   const message = ctx.runMsg?.id === a.id ? ctx.runMsg : null;
-  const errorClass = a.lastStatus === 'error' ? 'text-red-500' : 'text-yellow-500';
   return (
     <div className="flex flex-col gap-0.5 min-w-0">
       <span className="text-sm font-medium text-nb-gray-100">{a.name}</span>
       {message && <span className={cn('text-xs break-words', TONE_CLASS[message.tone])} data-testid="automation-run-message">{message.text}</span>}
       {!message && hasLastError(a) && (
         <FullTooltip content={<p className="max-w-[380px] text-sm break-words">{a.lastError}</p>} interactive={false}>
-          <span className={cn('text-xs truncate max-w-[300px] cursor-help', errorClass)}>{a.lastError}</span>
+          <span className="min-w-0"><LastError a={a} ctx={ctx} className="truncate max-w-[270px]" /></span>
         </FullTooltip>
       )}
     </div>
@@ -104,9 +126,11 @@ function RowActions({ a, ctx, compact = false }: { a: Automation; ctx: RowContex
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-auto" align="end">
           <DropdownMenuItem onClick={pick(() => ctx.onDryRun(a))} disabled={ctx.dryBusy}>
-            <div className="flex gap-3 items-center"><FlaskConical size={14} className="shrink-0" />Dry Run</div>
+            <div className="flex gap-3 items-center">{a.kind === 'ports' ? <ListChecks size={14} className="shrink-0" /> : <FlaskConical size={14} className="shrink-0" />}
+              {a.kind === 'ports' ? 'Review Changes' : 'Dry Run'}
+            </div>
           </DropdownMenuItem>
-          {!compact && (
+          {(!compact || a.kind === 'ports') && (
             <DropdownMenuItem onClick={pick(() => ctx.onDiagnostics(a))}>
               <div className="flex gap-3 items-center"><Stethoscope size={14} className="shrink-0" />Diagnostics</div>
             </DropdownMenuItem>
@@ -133,6 +157,13 @@ function automationColumns(ctx: RowContext): ColumnDef<AutomationRow>[] {
       sortUndefined: 1,
       header: ({ column }) => <DataTableHeader column={column}>Name</DataTableHeader>,
       cell: ({ row }) => <NameCell a={row.original} ctx={ctx} />,
+    },
+    {
+      id: 'type',
+      accessorFn: (a) => a.kind,
+      sortingFn: 'alphanumeric',
+      header: ({ column }) => <DataTableHeader column={column}>Type</DataTableHeader>,
+      cell: ({ row }) => <TypeBadge a={row.original} />,
     },
     {
       id: 'network',
@@ -188,12 +219,10 @@ function AutomationCards({ table, ctx }: { table: Table<AutomationRow>; ctx: Row
               <StatusBadges a={a} />
             </div>
             {message && <div className={cn('mt-1.5 text-xs break-words', TONE_CLASS[message.tone])}>{message.text}</div>}
-            {!message && hasLastError(a) && (
-              <div className={cn('mt-1.5 text-xs break-words', a.lastStatus === 'error' ? 'text-red-500' : 'text-yellow-500')}>{a.lastError}</div>
-            )}
+            {!message && hasLastError(a) && <LastError a={a} ctx={ctx} className="mt-1.5 break-words" />}
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-xs text-nb-gray-400">
-                <SmallBadge variant="gray">{scheduleLabel(a.intervalMinutes)}</SmallBadge> {relTime(a.lastRunAt)}
+                <TypeBadge a={a} /> <SmallBadge variant="gray">{scheduleLabel(a.intervalMinutes)}</SmallBadge> {relTime(a.lastRunAt)}
               </span>
               <div className="-mr-4"><RowActions a={a} ctx={ctx} compact /></div>
             </div>
@@ -239,12 +268,14 @@ export function AutomationTable() {
     dryBusy: dry.isPending,
     onSync: (a) => {
       setRunMsg(null);
+      if (a.kind === 'ports' && !a.enabled) { setDialog({ kind: 'review', automation: a }); return; }
       runSync(a.id)
-        .then((r) => setRunMsg({ id: a.id, ...runSummary(r) }))
+        .then((r) => setRunMsg({ id: a.id, ...(a.kind === 'ports' ? portRunSummary(r) : runSummary(r)) }))
         .catch((e: Error) => setRunMsg({ id: a.id, text: e.message, tone: 'err' }));
     },
     onDryRun: (a) => {
       setRunMsg(null);
+      if (a.kind === 'ports') { setDialog({ kind: 'review', automation: a }); return; }
       setDialog({ kind: 'dry', automation: a });
       runDry(a.id).catch((e: Error) => setRunMsg({ id: a.id, text: `Dry run failed: ${e.message}`, tone: 'err' }));
     },
@@ -256,7 +287,9 @@ export function AutomationTable() {
     onDelete: async (a) => {
       const ok = await confirm({
         title: 'Delete Automation',
-        message: `Delete “${a.name}”? Resources it already created stay in NetBird, but will no longer be synced.`,
+        message: a.kind === 'ports'
+          ? `Delete “${a.name}”? Every port it opened closes, and people lose that access right away. Addresses it added that nothing else uses are deleted. To keep the ports open, turn the integration off instead.`
+          : `Delete “${a.name}”? Resources it already created stay in NetBird, but will no longer be synced.`,
         confirmText: 'Delete',
       });
       if (!ok) return;
@@ -265,7 +298,7 @@ export function AutomationTable() {
     },
   }), [runMsg, run.isPending, run.variables, dry.isPending, runSync, runDry, runTest, deleteAutomation, confirm]);
   const columns = useMemo(() => automationColumns(ctx), [ctx]);
-  const rows = useMemo(() => data?.map((a) => ({ ...a, networkName: netName(a.networkId) })), [data, netName]);
+  const rows = useMemo(() => data?.map((a) => ({ ...a, networkName: usesSites(a) ? 'By Site' : netName(a.networkId) })), [data, netName]);
 
   const errorCallout = error
     ? <LoadErrorCallout error={error} noun="the integrations" onRetry={() => void refetch()} retrying={isFetching} testId="automations" />
@@ -314,7 +347,20 @@ export function AutomationTable() {
           </>
         )}
       </DataTable>
-      {dialog?.kind === 'edit' && <IntegrationModal automation={dialog.automation} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'edit' && (
+        <IntegrationModal
+          automation={dialog.automation}
+          onReview={(target) => setDialog({ kind: 'review', automation: target })}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'review' && (
+        <PortReviewModal
+          automation={dialog.automation}
+          onApproved={(r) => { setRunMsg({ id: dialog.automation.id, ...portRunSummary(r) }); setDialog(null); }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'diag' && (
         <DiagnosticsModal
           automation={dialog.automation}
@@ -330,6 +376,8 @@ export function AutomationTable() {
           result={dry.data}
           pending={dry.isPending}
           error={dry.error?.message || ''}
+          onApproved={(r) => { setRunMsg({ id: dialog.automation.id, ...runSummary(r) }); setDialog(null); }}
+          onReload={() => ctx.onDryRun(dialog.automation)}
           onClose={() => setDialog(null)}
         />
       )}

@@ -11,17 +11,21 @@ const { ssoServer } = require('./helpers/sso-server');
 const MAIN = 'account-main';
 // Tokens are generated for each run; none is fixed in the repository.
 const token = () => crypto.randomBytes(24).toString('hex');
-const T = { main: token(), tenant: token(), provisioning: token() };
-const owner = new Map([[T.main, MAIN], [T.provisioning, MAIN]]);
+const T = { main: token(), tenant: token(), provisioning: token(), otherTenant: token() };
+const OTHER = 'account-other-customer';
+const owner = new Map([[T.main, MAIN], [T.provisioning, MAIN], [T.otherTenant, OTHER]]);
 
 // Each test gets its own tenant, so no test sees what another one verified.
 const tenants = Array.from({ length: 40 }, (_, i) => `account-tenant-${i}`);
 let TENANT = '';
 let honored = new Set();
-let writes = []; // { account, method, path } that NetBird applied
-let senders = []; // the token of each applied write
+let writes = [];
+let reads = [];
+let senders = [];
+let failAccountReads = false;
 let failMainAccountRead = false;
 let limitNextWrite = false;
+let retryAfter = '';
 let revokeDuringMainRead = false;
 const nbServer = http.createServer((req, res) => {
     req.resume();
@@ -34,6 +38,7 @@ const nbServer = http.createServer((req, res) => {
         if (!account) return send(401, { message: 'token invalid', code: 401 });
         if (req.method !== 'GET' && limitNextWrite) {
             limitNextWrite = false;
+            if (retryAfter) res.setHeader('retry-after', retryAfter);
             return send(429, { message: 'too many requests', code: 429 });
         }
         if (req.method !== 'GET') {
@@ -41,7 +46,9 @@ const nbServer = http.createServer((req, res) => {
             senders.push(tok);
             return send(200, { id: 'new-id', key: 'plain-key', name: 'x', plain_token: T.tenant, personal_access_token: { id: 'pat-id' } });
         }
+        reads.push(`${account} ${url.pathname}`);
         if (url.pathname === '/api/accounts') {
+            if (failAccountReads) return send(503, { message: 'unavailable', code: 503 });
             if (failMainAccountRead && !asked) return send(500, { message: 'internal error', code: 500 });
             const answer = () => send(200, [{ id: account, settings: {} }]);
             if (revokeDuringMainRead && !asked) return setTimeout(() => { honored.clear(); answer(); }, 50);
@@ -58,6 +65,7 @@ const nbServer = http.createServer((req, res) => {
 });
 
 const h = ssoServer();
+const settings = new Map();
 let nb;
 before(async () => {
     await new Promise((r) => nbServer.listen(0, '127.0.0.1', r));
@@ -70,7 +78,11 @@ before(async () => {
             db.resolveFeaturePerms = (a) => ({ ...realPerms(a), ...(String(a.userId || '').startsWith('support') ? { 'tenants.support': true } : {}) });
             db.isActiveDelegate = async () => false;
             const core = require('../lib/core');
-            core.pool.query = async () => ({ rows: [], rowCount: 0 });
+            core.pool.query = async (sql, params = []) => {
+                if (/^INSERT INTO app_settings/.test(sql)) settings.set(params[0], params[1]);
+                if (/^DELETE FROM app_settings WHERE key = ANY/.test(sql)) for (const k of params[0]) settings.delete(k);
+                return { rows: [], rowCount: 0 };
+            };
             core.pool.connect = async () => ({ query: core.pool.query, release() { } });
         },
     });
@@ -85,13 +97,18 @@ beforeEach(() => {
     TENANT = tenants[next++];
     owner.set(T.tenant, TENANT);
     honored = new Set();
+    failAccountReads = false;
     failMainAccountRead = false;
     limitNextWrite = false;
+    retryAfter = '';
     revokeDuringMainRead = false;
-    nb.setTenantTokenInMemory([TENANT], T.tenant);
+    nb.setTenantTokenInMemory(TENANT, T.tenant);
     nb.setMspProvisioningTokenInMemory('');
     writes = [];
+    reads = [];
     senders = [];
+    settings.clear();
+    nb._setNetbirdTimingForTests({ sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => performance.now() });
 });
 
 const support = (method, path, body) => h.call('support-user', method, path, body, { 'x-tenant-account': TENANT });
@@ -112,9 +129,9 @@ test('a Tenant Support user has no admin rights on the main account, not even wh
     const r = await h.call('support-user', 'POST', '/api/groups', { name: 'main' });
     assert.equal(r.status, 403, r.text);
     TENANT = MAIN;
-    nb.setTenantTokenInMemory([MAIN], T.main);
+    nb.setTenantTokenInMemory(MAIN, T.main);
     const t = await support('POST', '/api/groups', { name: 'main' });
-    nb.setTenantTokenInMemory([MAIN], null);
+    nb.setTenantTokenInMemory(MAIN, null);
     assert.equal(t.status, 502, t.text);
     assert.deepEqual(writes, []);
 });
@@ -136,16 +153,140 @@ test('after the tenant token is cleared, a tenant request does not write to the 
 
 test('after the tenant token is replaced by a main-account token, a tenant request does not write to the main account', async () => {
     await verifiedWrite();
-    await saveToken(T.main);
+    nb.setTenantTokenInMemory(TENANT, T.main);
     const r = await support('POST', '/api/groups', { name: 'after' });
     assert.deepEqual(mainWrites(), []);
     assert.equal(r.status, 502, r.text);
 });
 
+const savedKeys = () => [settings.get(`msp_tenant_token:${TENANT}`), settings.get(`msp_tenant_su:${TENANT}`)];
+const tryToken = (value) => admin('PUT', `/api/msp/tenants/${TENANT}/token`, { token: value });
+const outsideAccountReads = () => reads.filter((r) => !r.endsWith(' /api/accounts') && !r.startsWith(MAIN));
+async function refusedSave(value, status, message) {
+    settings.set(`msp_tenant_token:${TENANT}`, T.tenant);
+    settings.set(`msp_tenant_su:${TENANT}`, '{"name":"NetBird Control"}');
+    const before = savedKeys();
+    const r = await tryToken(value);
+    assert.equal(r.status, status, r.text);
+    assert.match(r.json.error, message);
+    for (const hidden of [value, OTHER]) assert.ok(!r.text.includes(hidden), 'the answer names no token and no other account');
+    assert.ok(savedKeys().every((v, i) => v === before[i]), 'the stored token and service user record are unchanged');
+    failAccountReads = false;
+    await verifiedWrite();
+}
+
+test("a token of another tenant is refused for this tenant's reads and writes, and only accounts are read", async () => {
+    nb.setTenantTokenInMemory(TENANT, T.otherTenant);
+    for (const [method, path, body] of [['GET', '/api/posture-checks'], ['POST', '/api/groups', { name: 'x' }]]) {
+        const r = await support(method, path, body);
+        assert.equal(r.status, 502, r.text);
+        assert.match(r.json.error, /belongs to another account.*administrator can replace it in Tenant API Access/);
+        assert.ok(!r.text.includes(OTHER));
+    }
+    assert.deepEqual(writes, []);
+    assert.deepEqual(outsideAccountReads(), []);
+});
+
+test('a peers sync and a write of a background job do not use a token of another tenant', async () => {
+    nb.setTenantTokenInMemory(TENANT, T.otherTenant);
+    const { ensurePeersFresh, forEachTenant } = require('../db');
+    let post;
+    await forEachTenant(async () => {
+        if (nb.currentTenantAccount() !== TENANT) return;
+        await ensurePeersFresh();
+        post = await nb.netbirdPost('/api/groups', { name: 'job' });
+    });
+    assert.equal(post && post.status, 502, JSON.stringify(post));
+    assert.deepEqual(writes, []);
+    assert.deepEqual(outsideAccountReads(), []);
+});
+
+test('saving a token of another tenant or of the main account is refused and stores nothing', async () => {
+    await refusedSave(T.otherTenant, 400, /belongs to another account, so it was not saved.*inside this tenant/);
+    await refusedSave(T.main, 400, /belongs to another account, so it was not saved/);
+});
+
+test('saving a token that NetBird rejects or that cannot be sent is refused and stores nothing', async () => {
+    await refusedSave(token(), 400, /did not accept this token, so it was not saved/);
+    await refusedSave(`${token()}\n${token()}`, 400, /did not accept this token, so it was not saved/);
+});
+
+test('when NetBird cannot be reached to check it, a token is not saved, not even one that was accepted before', async () => {
+    await verifiedWrite();
+    failAccountReads = true;
+    await refusedSave(T.tenant, 502, /could not be checked with NetBird, so it was not saved.*Try again/);
+});
+
+test('a token that was accepted, cleared and then revoked is not accepted from memory', async () => {
+    await verifiedWrite();
+    await saveToken('');
+    owner.delete(T.tenant);
+    const r = await tryToken(T.tenant);
+    assert.equal(r.status, 400, r.text);
+    assert.ok(!nb.hasTenantToken(TENANT));
+    assert.deepEqual(savedKeys(), [undefined, undefined]);
+});
+
+test('a save during a long rate-limit pause sends nothing and stores nothing', async () => {
+    limitNextWrite = true;
+    retryAfter = '120';
+    await nb.runWithTenant(TENANT, () => nb.netbirdPost('/api/groups', { name: 'x' }));
+    reads = [];
+    const r = await tryToken(T.tenant);
+    assert.equal(r.status, 502, r.text);
+    assert.match(r.json.error, /could not be checked with NetBird/);
+    assert.deepEqual(reads, []);
+    assert.deepEqual(savedKeys(), [undefined, undefined]);
+});
+
+test('when NetBird rejects the main API token, a save points to the NetBird API settings', async () => {
+    owner.delete(T.main);
+    try {
+        const r = await tryToken(T.tenant);
+        assert.equal(r.status, 502, r.text);
+        assert.match(r.json.error, /Settings - NetBird API/);
+    } finally { owner.set(T.main, MAIN); }
+});
+
+test('when the main API token cannot be sent, a save points to the NetBird API settings', async () => {
+    nb._nbApi.token = `${token()}\n${token()}`;
+    try {
+        const r = await tryToken(T.tenant);
+        assert.equal(r.status, 502, r.text);
+        assert.match(r.json.error, /Settings - NetBird API/);
+    } finally { nb._nbApi.token = T.main; }
+});
+
+test('the right token is saved and works, and clearing it works while NetBird is down', async () => {
+    nb.setTenantTokenInMemory(TENANT, null);
+    await saveToken(T.tenant);
+    assert.ok(savedKeys()[0] === T.tenant, 'the token is stored');
+    await verifiedWrite();
+    failAccountReads = true;
+    await saveToken('');
+    assert.deepEqual(savedKeys(), [undefined, undefined]);
+    assert.ok(!nb.hasTenantToken(TENANT));
+});
+
+test('a save waits for a running change of the same tenant, and is then checked', async () => {
+    const { withLock } = require('../lib/locks');
+    let done;
+    const held = withLock('tenant', [TENANT], () => new Promise((r) => { done = r; }));
+    while (!done) await new Promise((r) => setTimeout(r, 5));
+    const save = tryToken(T.tenant);
+    await new Promise((r) => setTimeout(r, 100));
+    const readsBefore = [...reads];
+    owner.delete(T.tenant);
+    done();
+    await held;
+    assert.equal((await save).status, 400);
+    assert.deepEqual(readsBefore, [], 'nothing is checked while the other change runs');
+});
+
 test('a tenant token cleared while a request runs does not move the rest of it to the main account', async () => {
     await nb.runWithTenant(TENANT, async () => {
         assert.deepEqual(await nb.netbirdGet('/api/groups'), []);
-        nb.setTenantTokenInMemory([TENANT], null);
+        nb.setTenantTokenInMemory(TENANT, null);
         const r = await nb.netbirdPost('/api/groups', { name: 'late' });
         assert.deepEqual(mainWrites(), []);
         assert.ok(r.status >= 300, JSON.stringify(r));
@@ -182,7 +323,7 @@ test('an invitation sent with the provisioning token works when its switch is ho
 });
 
 test('provisioning a tenant writes nothing to the main account when the switch is ignored', async () => {
-    nb.setTenantTokenInMemory([TENANT], null);
+    nb.setTenantTokenInMemory(TENANT, null);
     nb.setMspProvisioningTokenInMemory(T.provisioning);
     const r = await admin('POST', `/api/msp/tenants/${TENANT}/provision`);
     assert.deepEqual(mainWrites(), []);
@@ -191,7 +332,7 @@ test('provisioning a tenant writes nothing to the main account when the switch i
 });
 
 test('provisioning a tenant works when the switch is honored', async () => {
-    nb.setTenantTokenInMemory([TENANT], null);
+    nb.setTenantTokenInMemory(TENANT, null);
     nb.setMspProvisioningTokenInMemory(T.provisioning);
     honored.add(T.provisioning);
     const r = await admin('POST', `/api/msp/tenants/${TENANT}/provision`);
@@ -202,14 +343,14 @@ test('provisioning a tenant works when the switch is honored', async () => {
 });
 
 test('a background job of a tenant whose stored token belongs to the main account does not write there', async () => {
-    nb.setTenantTokenInMemory([TENANT], T.main);
+    nb.setTenantTokenInMemory(TENANT, T.main);
     const r = await nb.runWithTenant(TENANT, () => nb.netbirdPost('/api/groups', { name: 'job' }));
     assert.deepEqual(mainWrites(), []);
     assert.ok(r.status >= 300, JSON.stringify(r));
 });
 
 test('a tenant without its own token is refused, and nothing is sent, even where NetBird would honor the main token', async () => {
-    nb.setTenantTokenInMemory([TENANT], null);
+    nb.setTenantTokenInMemory(TENANT, null);
     honored.add(T.main);
     const r = await support('POST', '/api/groups', { name: 'x' });
     assert.equal(r.status, 502, r.text);
@@ -220,7 +361,7 @@ test('a tenant without its own token is refused, and nothing is sent, even where
 });
 
 test('jobs skip a tenant without its own token, unless they need no NetBird', async () => {
-    nb.setTenantTokenInMemory([TENANT], null);
+    nb.setTenantTokenInMemory(TENANT, null);
     const { forEachTenant } = require('../db');
     const ran = { netbird: [], local: [] };
     await forEachTenant(async () => { ran.netbird.push(nb.currentTenantAccount()); });

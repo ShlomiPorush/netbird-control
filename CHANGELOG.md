@@ -10,6 +10,68 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Ports integrations read any response.** Map the fields of your own list, or use a text file with one
+  `address:port` per line. An existing Ports integration keeps working as it is.
+- **Choose what happens to a port that leaves the list.** Close it, or leave it open. New addresses can
+  go to one network when the list has no sites.
+- **Addresses integrations keep resources up to date.** When the address or the name of a record changes
+  in the source, the next sync updates the resource in NetBird. A resource that someone deleted in
+  NetBird is created again while it is still in the source.
+- **Existing integrations ask before their first update.** The first sync that would update or recreate
+  resources stops with a warning. Open Dry Run to see every change, and press Apply Now.
+
+### Changed
+- **One form for both types of integration.** Addresses and Ports show the same settings in the same
+  places, and Test shows the fields it found in the source.
+- **The same removal limit for both types.** An Addresses sync that would remove more than the chosen
+  share of its resources (20% by default) stops and shows a warning. Open Dry Run to review it and
+  press Apply Now. This replaces the minimum number of items.
+- **No added descriptions.** Resources and policies that a Ports integration creates no longer get a
+  description, and a description you write on them stays.
+
+### Fixed
+- **No "Device Blocked" email for a device that is bypassed automatically.** A new phone covered by an
+  Automatic EDR Bypass rule got the email although the rule let it in during the same sync. The email
+  now goes only to owners of devices that stay blocked.
+- **New phones get in sooner, and blocked owners hear sooner.** The app now checks a device seconds after
+  NetBird reports that it was added, signed in or was blocked, instead of waiting up to about 10
+  minutes for the next sync. This needs Event Streaming; without it the regular sync still does it.
+- **Deleting a resource keeps access to other servers.** A policy that also leads to other destinations
+  was deleted together with the resource. It now stays, without the deleted resource and its empty group.
+- **An address can pass to a new server.** An Addresses integration did not add a new record when its
+  address belonged to a disabled resource whose record left the source. It now creates a new resource
+  and leaves the old one disabled, with its groups.
+
+---
+
+## [1.19.0] - 2026-12-23
+
+### Added
+- **Automation can open ports from a list.** A new Ports integration reads servers with an address and
+  a port, and keeps exactly those ports open for the people of one Access Profile, also on an address
+  that many servers share. The first sync runs only after you review and approve what opens. New
+  addresses go to the network you chose for their site, records that need fixing are listed with the
+  reason, and a sync that would close too many ports stops until you review it. Policies you added by
+  hand are never changed.
+- **Choose what people can request.** The Access Requests page has a new Request Limits tab for
+  admins. Turn off requests for whole networks, for address ranges, or for access profiles, and list
+  networks, resources and profiles that nobody can request. Approvers can still add them. Everything
+  can be requested until you change it.
+- **Read tenants through the public API.** `GET /api/v1/tenants` lists the MSP tenants with their status,
+  plan, users and peers. It needs an API key with the new Read Tenants permission, which no existing key
+  has. A plan or usage that could not be read is `null`, never 0, and the request fails when the
+  tenant list is not complete.
+
+### Changed
+- **Find a port by its server.** The access request search shows each port that a Ports integration
+  opened with the name of its server.
+- **A tenant's API token works only for that tenant.** The app now checks with NetBird that a token
+  belongs to the tenant before it uses it, on every page, change and sync. Saving a token of another
+  account is refused, and so is saving while NetBird can't be reached for the check. If a tenant's
+  saved token belongs to another account, the tenant can't be managed until an administrator replaces
+  the token in Tenant API Access.
+
 ---
 
 ## [1.18.0] - 2026-12-18

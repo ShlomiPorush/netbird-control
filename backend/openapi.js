@@ -109,6 +109,7 @@ const META = {
     'GET /api/system-health': 'System health - scheduler status, DB sizes, integrations, retention (admin)',
     'GET /api/netbird-cloud-status': 'NetBird Cloud status from status.netbird.io - overall state, services and open incidents',
     'POST /api/automations/:id/dry-run': 'Preview exactly what a sync would do right now - zero writes (admin)',
+    'POST /api/automations/:id/approve': 'Apply the reviewed changes: a Ports plan (also enables the integration) or an Addresses plan that needs a review (body: planId from the dry run)',
     'PUT /api/peers/:id/meta': 'Set a device’s operational tags + note (app-side; admin)',
     'POST /api/peers/bulk-tags': 'Bulk-add tags to many devices (merge; notes untouched; admin)',
     'GET /api/peer-tags': 'Distinct device tags in use (fleet viewers only)',
@@ -200,7 +201,10 @@ const META = {
     'PUT /api/approver-config': 'Set who may approve access requests',
     'GET /api/auto-approval-config': 'Get auto-approval rules (trusted groups + per-target self-service)',
     'PUT /api/auto-approval-config': 'Set auto-approval rules',
-    'GET /api/request-targets': 'Typeahead search of grantable targets for an access request',
+    'GET /api/request-limits': 'Get what people may request (admin)',
+    'PUT /api/request-limits': 'Change what people may request: networks, ranges, profiles (true or false), block and unblock (lists of targets). Fields left out stay as they are (admin)',
+    'GET /api/access-requests/limit': 'Whether one target can be requested (type, id); message is empty when it can',
+    'GET /api/request-targets': 'Typeahead search of grantable targets for an access request (for=request leaves out what the request limits block)',
     'POST /api/access-requests': 'Create an access request',
     'GET /api/access-requests/mine': 'List the current user’s own access requests',
     'POST /api/access-requests/:id/cancel': 'Cancel one’s own pending request',
@@ -312,6 +316,62 @@ const PUBLIC_PATHS = {
                 502: errorResponse('With `createResource`: `RESOURCE_CREATE_FAILED` (NetBird refused the new resource; nothing was created) or `CREATE_UNCONFIRMED` (NetBird didn\'t confirm it).', resourceCreatedField),
                 503: errorResponse('Try again shortly: `BUSY`, `SNAPSHOT_FAILED`, `AUDIT_FAILED`, `UNAVAILABLE`, `NAME_LOOKUP_FAILED`, `TARGETS_SETTLING`, or `CREATE_UNCONFIRMED` (an earlier request for this server is still unconfirmed).', resourceCreatedField),
             },
+        },
+    },
+};
+
+const nullable = (schema, description) => ({ ...schema, nullable: true, description });
+const count = { type: 'integer', minimum: 0 };
+PUBLIC_PATHS['/api/v1/tenants'] = {
+    get: {
+        tags: [PUBLIC_TAG],
+        summary: 'List the MSP tenants with their plan and usage',
+        description: [
+            'Scope: `tenants:read`. Read-only. Needs a connected NetBird account that is an activated MSP account.',
+            '',
+            'The list is always complete: when NetBird\'s tenant list can\'t be read or is malformed, the request fails. An empty list means the account has no tenants.',
+            '',
+            '`usage` and `plan` are read with each tenant\'s own API token, and only when that token belongs to that tenant. Each is `null` when it could not be read, and always for an invited tenant. `null` never means 0.',
+            '',
+            'Limits: 30 calls a minute per key, 300 a minute per client address.',
+        ].join('\n'),
+        security: [{ bearerAuth: [] }],
+        responses: {
+            200: {
+                description: 'Every tenant of the MSP account.',
+                content: {
+                    'application/json': {
+                        schema: {
+                            type: 'object', required: ['tenants'],
+                            properties: {
+                                tenants: {
+                                    type: 'array',
+                                    items: {
+                                        type: 'object', required: ['id', 'name', 'domain', 'status', 'createdAt', 'plan', 'usage'],
+                                        properties: {
+                                            id: { type: 'string', description: 'The NetBird tenant id.' },
+                                            name: { type: 'string', nullable: true },
+                                            domain: { type: 'string', nullable: true },
+                                            status: nullable({ type: 'string' }, 'As NetBird reports it: `active`, `pending`, `invited` or `existing`.'),
+                                            createdAt: nullable({ type: 'string', format: 'date-time' }, 'In UTC.'),
+                                            plan: nullable({ type: 'object', required: ['tier'], properties: { tier: { type: 'string', example: 'business' } } }, '`null` when it could not be read.'),
+                                            usage: nullable({
+                                                type: 'object', required: ['activeUsers', 'totalUsers', 'activePeers', 'totalPeers'],
+                                                properties: { activeUsers: count, totalUsers: count, activePeers: count, totalPeers: count },
+                                            }, '`null` when it could not be read, or when any count is missing or malformed.'),
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            401: errorResponse('The key is missing or can\'t be used: `MISSING_KEY`, `INVALID_KEY`, `KEY_REVOKED`, `KEY_EXPIRED`.'),
+            403: errorResponse('Refused: `IP_NOT_ALLOWED`, `SCOPE_MISSING`, or `NOT_MSP_ACCOUNT` (the connected NetBird account is not an activated MSP account).'),
+            429: errorResponse('Too many calls with this key or from this address (no code), or `TOO_MANY_FAILURES` after repeated failed attempts from this address.'),
+            502: errorResponse('`TENANT_LIST_FAILED`: the tenant list could not be read from NetBird, or it was malformed.'),
+            503: errorResponse('Try again shortly: `AUDIT_FAILED`, `UNAVAILABLE`, `SETTINGS_UNAVAILABLE`.'),
         },
     },
 };

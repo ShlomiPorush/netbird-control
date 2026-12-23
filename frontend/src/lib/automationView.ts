@@ -1,9 +1,9 @@
 import type {
-  AccessProfile, Automation, AutomationInput, AutomationRun, AutomationRunResult, AutomationTestResult, DryRunAction, DryRunResult,
+  AccessProfile, Automation, AutomationInput, AutomationKind, AutomationRun, AutomationRunResult, AutomationTestResult, DryRunAction, DryRunResult, PortSourceTest,
 } from './types';
 
 export type Tone = 'ok' | 'warn' | 'err';
-export type BadgeVariant = 'gray' | 'green' | 'red' | 'yellow' | 'blue';
+export type BadgeVariant = 'gray' | 'green' | 'red' | 'yellow' | 'blue' | 'blue-darker';
 export type IntervalUnit = 'm' | 'h' | 'd';
 
 export function relTime(iso: string | null, now = Date.now()): string {
@@ -41,7 +41,29 @@ export function statusSortKey(a: Automation): string {
   return `${a.enabled ? 'a' : 'b'}:${a.lastStatus || ''}`;
 }
 
+const ALREADY_RUNNING: { text: string; tone: Tone } = { text: 'A sync is already running. Try again in a minute.', tone: 'warn' };
+
+export function portRunSummary(r: AutomationRunResult): { text: string; tone: Tone } {
+  if (!r.status) return ALREADY_RUNNING;
+  if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
+  const changed = r.created || r.disabled || r.updated;
+  const counts = changed ? `Opened ${r.created ?? 0}, closed ${r.disabled ?? 0}, updated ${r.updated ?? 0}` : 'No changes';
+  return { text: r.error ? `${counts} - ${r.error}` : counts, tone: r.status === 'warning' ? 'warn' : 'ok' };
+}
+
+export function portRunChips(r: AutomationRun): { label: string; variant: BadgeVariant }[] {
+  const chips: { label: string; variant: BadgeVariant }[] = [];
+  if (r.created) chips.push({ label: `${r.created} Opened`, variant: 'green' });
+  if (r.disabled) chips.push({ label: `${r.disabled} Closed`, variant: 'red' });
+  if (r.updated) chips.push({ label: `${r.updated} Updated`, variant: 'blue' });
+  if (r.skipped) chips.push({ label: `${r.skipped} Already Open`, variant: 'gray' });
+  if (r.conflicts) chips.push({ label: `${r.conflicts} Need Fixing`, variant: 'yellow' });
+  if (r.failed) chips.push({ label: `${r.failed} Failed`, variant: 'red' });
+  return chips;
+}
+
 export function runSummary(r: AutomationRunResult): { text: string; tone: Tone } {
+  if (!r.status) return ALREADY_RUNNING;
   if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
   const counts = `Created ${r.created ?? 0}, adopted ${r.adopted ?? 0}, updated ${r.updated ?? 0}, disabled ${r.disabled ?? 0}, conflicts ${r.conflicts ?? 0}, blocked ${r.blocked ?? 0}, failed ${r.failed ?? 0}`
     + ((r.profiled ?? 0) > 0 ? `, profiled ${r.profiled}` : '');
@@ -53,7 +75,7 @@ export function runChips(r: AutomationRun): { label: string; variant: BadgeVaria
   const chips: { label: string; variant: BadgeVariant }[] = [];
   if (r.created) chips.push({ label: `${r.created} Created`, variant: 'green' });
   if (r.adopted) chips.push({ label: `${r.adopted} Adopted`, variant: 'blue' });
-  if (r.updated) chips.push({ label: `${r.updated} Re-Enabled`, variant: 'green' });
+  if (r.updated) chips.push({ label: `${r.updated} Updated`, variant: 'green' });
   if (r.disabled) chips.push({ label: `${r.disabled} Disabled`, variant: 'gray' });
   if (r.conflicts) chips.push({ label: `${r.conflicts} Conflicts`, variant: 'yellow' });
   if (r.blocked) chips.push({ label: `${r.blocked} Blocked`, variant: 'yellow' });
@@ -63,17 +85,19 @@ export function runChips(r: AutomationRun): { label: string; variant: BadgeVaria
 }
 
 export const EMPTY_AUTOMATION: AutomationInput = {
-  name: '', enabled: true, endpointUrl: '', authType: 'none', authHeader: '', secret: '', sourceFormat: 'json', namePrefix: '',
-  itemsPath: '', addressField: '', nameField: '', descriptionField: '', keyField: '',
-  networkId: '', profileIds: [], intervalMinutes: 60, removalMode: 'disable', minItems: 0,
+  kind: 'addresses', name: '', enabled: true, endpointUrl: '', authType: 'none', authHeader: '', secret: '', sourceFormat: 'json', namePrefix: '',
+  itemsPath: '', addressField: '', nameField: '', descriptionField: '', keyField: '', portField: '', siteField: '',
+  networkId: '', profileIds: [], intervalMinutes: 60, removalMode: 'disable',
+  siteNetworks: {}, maxClosePercent: 20,
 };
 
 export function toInput(a: Automation): AutomationInput {
   return {
-    name: a.name, enabled: a.enabled, endpointUrl: a.endpointUrl, authType: a.authType, authHeader: a.authHeader, secret: '',
+    kind: a.kind, name: a.name, enabled: a.enabled, endpointUrl: a.endpointUrl, authType: a.authType, authHeader: a.authHeader, secret: '',
     sourceFormat: a.sourceFormat, namePrefix: a.namePrefix, itemsPath: a.itemsPath, addressField: a.addressField, nameField: a.nameField,
-    descriptionField: a.descriptionField, keyField: a.keyField, networkId: a.networkId, profileIds: a.profileIds,
-    intervalMinutes: a.intervalMinutes, removalMode: a.removalMode, minItems: a.minItems,
+    descriptionField: a.descriptionField, keyField: a.keyField, portField: a.portField, siteField: a.siteField, networkId: a.networkId, profileIds: a.profileIds,
+    intervalMinutes: a.intervalMinutes, removalMode: a.removalMode,
+    siteNetworks: a.siteNetworks, maxClosePercent: a.maxClosePercent,
   };
 }
 
@@ -93,23 +117,38 @@ export function liveProfileIds(ids: number[], current: AccessProfile[] | null): 
   return current ? ids.filter((id) => current.some((p) => p.id === id)) : ids;
 }
 
+export const DEFAULT_INTERVAL: Record<AutomationKind, number> = { addresses: 60, ports: 15 };
+
+export function usesSites(f: Pick<AutomationInput, 'kind' | 'sourceFormat' | 'siteField'>): boolean {
+  return f.kind === 'ports' && f.sourceFormat !== 'text' && !!f.siteField.trim();
+}
+
 export function automationPayload(form: AutomationInput, profileIds: number[], value: number, unit: IntervalUnit): AutomationInput {
-  return { ...form, profileIds, intervalMinutes: intervalMinutes(value, unit) };
+  return {
+    ...form,
+    profileIds: form.kind === 'ports' ? profileIds.slice(0, 1) : profileIds,
+    maxClosePercent: form.removalMode === 'none' ? EMPTY_AUTOMATION.maxClosePercent : form.maxClosePercent,
+    intervalMinutes: intervalMinutes(value, unit),
+  };
 }
 
 export function automationFormError(f: AutomationInput): string {
   if (!f.name.trim()) return 'Name is required.';
   if (!f.endpointUrl.trim()) return 'Endpoint URL is required.';
-  if (!f.networkId) return 'Choose a target network.';
   if (f.sourceFormat !== 'text' && !f.addressField.trim()) return 'Set the address field.';
-  return '';
+  if (f.kind === 'ports' && f.sourceFormat !== 'text' && !f.portField.trim()) return 'Set the port field.';
+  if (f.kind === 'addresses' && !f.networkId) return 'Choose a target network.';
+  if (f.kind === 'ports' && !f.profileIds.length) return 'Choose an Access Profile.';
+  const limitOk = Number.isInteger(f.maxClosePercent) && f.maxClosePercent >= 1 && f.maxClosePercent <= 100;
+  return f.removalMode === 'none' || limitOk ? '' : 'Set the removal limit to a whole number from 1 to 100.';
 }
 
 export const DRY_ACTION_META: Record<string, { label: string; variant: BadgeVariant }> = {
   create: { label: 'Create', variant: 'green' },
-  adopt: { label: 'Adopt', variant: 'blue' },
+  adopt: { label: 'Adopt', variant: 'blue-darker' },
+  update: { label: 'Update', variant: 'blue-darker' },
   're-enable': { label: 'Re-Enable', variant: 'green' },
-  profile: { label: 'Attach Profile', variant: 'blue' },
+  profile: { label: 'Attach Profile', variant: 'blue-darker' },
   delete: { label: 'Delete', variant: 'red' },
   disable: { label: 'Disable', variant: 'yellow' },
   conflict: { label: 'Conflict', variant: 'red' },
@@ -120,7 +159,7 @@ export const DRY_ACTION_META: Record<string, { label: string; variant: BadgeVari
   unchanged: { label: 'Unchanged', variant: 'gray' },
 };
 
-export const DRY_ACTION_ORDER = ['create', 'adopt', 're-enable', 'profile', 'delete', 'disable', 'conflict', 'overlap', 'blocked', 'skip', 'keep', 'unchanged'];
+export const DRY_ACTION_ORDER = ['update', 'create', 'adopt', 're-enable', 'profile', 'delete', 'disable', 'conflict', 'overlap', 'blocked', 'skip', 'keep', 'unchanged'];
 
 const NO_CHANGE_ACTIONS = new Set(['skip', 'keep', 'unchanged']);
 
@@ -129,7 +168,7 @@ export function dryActionLabel(action: string): string {
 }
 
 export function dryRunNoChanges(result: DryRunResult): boolean {
-  return !result.belowFloor && Object.entries(result.summary).every(([action, n]) => !n || NO_CHANGE_ACTIONS.has(action));
+  return !result.emptySource && Object.entries(result.summary).every(([action, n]) => !n || NO_CHANGE_ACTIONS.has(action));
 }
 
 export function dryRunRows(result: DryRunResult, filter: string | null, q: string): DryRunAction[] {
@@ -161,6 +200,22 @@ export function dryRunFileName(automationName: string, now = new Date()): string
 
 export function showDryRunKey(a: DryRunAction): boolean {
   return !!a.key && a.key !== a.name && !(a.name || '').includes(a.key);
+}
+
+export function sourceSettings(f: AutomationInput): string {
+  return JSON.stringify([
+    f.kind, f.endpointUrl, f.authType, f.authHeader, f.secret, f.sourceFormat, f.namePrefix, f.itemsPath,
+    f.keyField, f.nameField, f.addressField, f.descriptionField, f.portField, f.siteField,
+    f.kind === 'addresses' && f.networkId,
+  ]);
+}
+
+export function siteNames(siteNetworks: Record<string, string>, test: PortSourceTest | null): string[] {
+  return [...new Set([...Object.keys(siteNetworks), ...(test?.sites || [])])].sort();
+}
+
+export function isPortTest(r: AutomationTestResult | PortSourceTest): r is PortSourceTest {
+  return 'kind' in r;
 }
 
 export type StepStatus = 'ok' | 'fail' | 'warn' | 'skip';

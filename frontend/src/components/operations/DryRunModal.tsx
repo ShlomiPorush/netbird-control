@@ -11,18 +11,12 @@ import { Pending } from '@/components/operations/AutomationReports';
 import {
   DRY_ACTION_META, DRY_ACTION_ORDER, dryActionLabel, dryRunCsv, dryRunFileName, dryRunNoChanges, dryRunRows, showDryRunKey,
 } from '@/lib/automationView';
-import type { Automation, DryRunResult } from '@/lib/types';
+import { ApiError } from '@/lib/api';
+import { downloadCsvText } from '@/lib/downloadCsv';
+import { useApproveAutomation } from '@/lib/mutations';
+import type { Automation, AutomationRunResult, DryRunResult } from '@/lib/types';
 
 const PER_PAGE = 100;
-
-function downloadCsv(automation: Automation, result: DryRunResult) {
-  const blob = new Blob([dryRunCsv(result)], { type: 'text/csv;charset=utf-8' });
-  const el = document.createElement('a');
-  el.href = URL.createObjectURL(blob);
-  el.download = dryRunFileName(automation.name);
-  el.click();
-  URL.revokeObjectURL(el.href);
-}
 
 function Strong({ children }: { children: React.ReactNode }) {
   return <b className="text-nb-gray-100">{children}</b>;
@@ -36,12 +30,22 @@ function DryRunReport({ result }: { result: DryRunResult }) {
   const totalPages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const pageRows = rows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
-  if (result.belowFloor) {
+  if (result.emptySource) {
     return <Callout variant="warning" icon={<AlertTriangle size={15} className="shrink-0 relative top-[2px]" />}>{result.warn}</Callout>;
   }
 
   return (
     <div className="flex flex-col gap-3 min-w-0">
+      {result.overLimit && (
+        <Callout variant="warning">
+          This removes or moves {result.removing} of {result.removable} resources, more than the limit of this integration. Apply only if you expect it.
+        </Callout>
+      )}
+      {result.firstUpdate && (
+        <Callout variant="warning">
+          This updates or recreates {result.updating} existing resource(s) for the first time. Nothing changes until you press Apply Now.
+        </Callout>
+      )}
       {dryRunNoChanges(result) && (
         <Callout variant="success" icon={<CheckCircle2 size={15} className="shrink-0 relative top-[2px]" />}>
           In sync - a run right now would change nothing.
@@ -118,7 +122,7 @@ function DryRunReport({ result }: { result: DryRunResult }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-nb-gray-400">
         <p>
-          {rows.length} item(s){filter || q ? ` (of ${result.actions.length})` : ''}{result.truncated ? ' · plan capped at 20,000 rows' : ''}
+          {rows.length} item(s){filter || q ? ` (of ${result.actions.length})` : ''}
         </p>
         {totalPages > 1 && (
           <span className="inline-flex items-center gap-2">
@@ -132,15 +136,28 @@ function DryRunReport({ result }: { result: DryRunResult }) {
   );
 }
 
-export function DryRunModal({ automation, result, pending, error, onClose }: {
+export function DryRunModal({ automation, result, pending, error, onApproved, onReload, onClose }: {
   automation: Automation;
   result: DryRunResult | undefined;
   pending: boolean;
   error: string;
+  onApproved: (r: AutomationRunResult) => void;
+  onReload: () => void;
   onClose: () => void;
 }) {
+  const approve = useApproveAutomation();
+  const [problem, setProblem] = useState('');
+  const submit = async (planId: string) => {
+    setProblem('');
+    try {
+      onApproved(await approve.mutateAsync({ id: automation.id, planId }));
+    } catch (e) {
+      setProblem((e as Error).message);
+      if (e instanceof ApiError && e.code === 'PLAN_CHANGED') onReload();
+    }
+  };
   return (
-    <Modal open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Modal open onOpenChange={(open) => { if (!open && !approve.isPending) onClose(); }}>
       <ModalContent maxWidthClass="max-w-4xl" data-testid="dry-run-modal">
         <ModalHeader
           icon={<FlaskConical size={18} />}
@@ -149,11 +166,11 @@ export function DryRunModal({ automation, result, pending, error, onClose }: {
           color="netbird"
         />
         <div className="px-8 pb-6 flex flex-col gap-3 min-w-0">
+          {problem && <Callout variant="error">{problem}</Callout>}
           {pending ? <Pending>Planning the sync...</Pending> : error ? <Callout variant="error">Dry run failed: {error}</Callout> : result && (
             <>
               <div className="text-sm text-nb-gray-400">
                 Source returned <Strong>{result.itemsFound}</Strong> item(s), <Strong>{result.validCount}</Strong> valid · {result.managed} currently managed
-                {result.floor > 0 && <> · safety minimum {result.floor}</>}
               </div>
               <DryRunReport result={result} />
             </>
@@ -162,11 +179,16 @@ export function DryRunModal({ automation, result, pending, error, onClose }: {
         <ModalFooter className="items-center">
           <div className="flex gap-3 w-full justify-end">
             {result && !pending && !error && (
-              <Button variant="secondary" onClick={() => downloadCsv(automation, result)} data-testid="dry-run-export">
+              <Button variant="secondary" onClick={() => downloadCsvText(dryRunCsv(result), dryRunFileName(automation.name))} data-testid="dry-run-export">
                 <Download size={14} /> Export CSV
               </Button>
             )}
-            <Button variant="secondary" onClick={onClose}>Close</Button>
+            <Button variant="secondary" onClick={onClose} disabled={approve.isPending}>Close</Button>
+            {(result?.overLimit || result?.firstUpdate) && !pending && !error && (
+              <Button variant="primary" onClick={() => void submit(result.planId)} disabled={approve.isPending} data-testid="dry-run-apply">
+                {approve.isPending ? 'Applying...' : 'Apply Now'}
+              </Button>
+            )}
           </div>
         </ModalFooter>
       </ModalContent>

@@ -1,4 +1,5 @@
 import type { AccessRequest, AccessRequestStatus, CreateAccessRequestResult, GrantTarget, Peer } from '@/lib/types';
+import { droppedTargets } from './accessManagement.ts';
 import { durationPayload, type DurationState } from './duration.ts';
 
 /** A link to Request Access with the target already chosen, so the user doesn't search for it
@@ -49,9 +50,7 @@ export function shownTargets(r: AccessRequest): GrantTarget[] {
 }
 
 export function droppedCount(r: AccessRequest): number {
-  if (r.status !== 'approved' || !r.approvedTargets?.length) return 0;
-  const granted = r.approvedTargets;
-  return r.targets.filter((t) => !granted.some((a) => a.type === t.type && a.id === t.id)).length;
+  return droppedTargets(r).length;
 }
 
 function grantedMinutes(r: AccessRequest): number | null {

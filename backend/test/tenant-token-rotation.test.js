@@ -43,6 +43,7 @@ const calls = [];
 nb.netbirdGet = async (p) => {
     calls.push(['GET', p]);
     if (p === '/api/users?service_user=true') return createUserAnswer ? [] : [{ id: 'su1', name: 'NetBird Control', is_service_user: true }];
+    if (p === '/api/users/su1/tokens') order.push(['list', p]);
     if (p === '/api/users/su1/tokens') return tokensListed ? [{ id: 'old1' }, { id: 'new1' }] : null;
     return [];
 };
@@ -66,6 +67,15 @@ test('the new tenant token is stored before the old one is revoked', async () =>
     const revoked = order.findIndex(([op, p]) => op === 'DELETE' && p === '/api/users/su1/tokens/old1');
     assert.ok(stored >= 0 && revoked > stored, JSON.stringify(order));
     assert.deepEqual(recordOf('tenant-a').pendingRevoke, []);
+});
+
+test('a new tenant token is stored before anything else is asked of NetBird', async () => {
+    order.length = 0;
+    await db.provisionTenantServiceUser('tenant-k');
+    const stored = order.findIndex(([op, k]) => op === 'set' && k === 'msp_tenant_token:tenant-k');
+    const listed = order.findIndex(([op]) => op === 'list');
+    assert.ok(stored >= 0 && listed > stored, JSON.stringify(order));
+    assert.equal(recordOf('tenant-k').tokensUnlisted, undefined);
 });
 
 test('an old token whose revoke failed stays recorded, and the rotation job comes back for it', async () => {

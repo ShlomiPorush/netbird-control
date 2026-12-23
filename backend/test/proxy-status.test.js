@@ -40,11 +40,11 @@ test.before(async () => {
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     nb._nbApi.url = `http://127.0.0.1:${server.address().port}`;
     nb._nbApi.token = crypto.randomBytes(16).toString('hex');
-    nb.setTenantTokenInMemory(['t1'], TENANT_TOKEN);
+    nb.setTenantTokenInMemory('t1', TENANT_TOKEN);
 });
 test.after(async () => {
     nb._nbApi.url = ''; nb._nbApi.token = '';
-    nb.setTenantTokenInMemory(['t1'], null);
+    nb.setTenantTokenInMemory('t1', null);
     server.closeAllConnections?.();
     await new Promise((r) => server.close(r));
 });

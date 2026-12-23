@@ -107,14 +107,17 @@ export interface DryRunResult {
   ok: boolean;
   itemsFound: number;
   validCount: number;
-  floor: number;
   managed: number;
-  belowFloor: boolean;
+  emptySource: boolean;
+  removing: number;
+  removable: number;
+  overLimit: boolean;
+  updating: number;
+  firstUpdate: boolean;
+  planId: string;
   warn?: string;
   summary: Record<string, number>;
   actions: DryRunAction[];
-  /** True when the plan exceeded the row cap (summary still counts everything). */
-  truncated?: boolean;
 }
 
 // ─── Access recertification ───
@@ -1628,8 +1631,11 @@ export interface Country { country_code: string; country_name: string }
 export interface CityRef { city_name: string; geoname_id?: number }
 
 // ─── Automations (external HTTP source → auto-provisioned resources) ───
+export type AutomationKind = 'addresses' | 'ports';
+
 export interface Automation {
   id: number;
+  kind: AutomationKind;
   name: string;
   enabled: boolean;
   endpointUrl: string;
@@ -1643,17 +1649,21 @@ export interface Automation {
   nameField: string;
   descriptionField: string;
   keyField: string;
+  portField: string;
+  siteField: string;
   networkId: string;
   profileIds: number[];
   intervalMinutes: number;
   removalMode: 'disable' | 'none' | 'delete';
-  minItems: number;
+  siteNetworks: Record<string, string>;
+  maxClosePercent: number;
   lastRunAt: string | null;
   lastStatus: string;
   lastError: string;
 }
 
 export interface AutomationInput {
+  kind: AutomationKind;
   name: string;
   enabled: boolean;
   endpointUrl: string;
@@ -1667,11 +1677,14 @@ export interface AutomationInput {
   nameField: string;
   descriptionField: string;
   keyField: string;
+  portField: string;
+  siteField: string;
   networkId: string;
   profileIds: number[];
   intervalMinutes: number;
   removalMode: string;
-  minItems: number;
+  siteNetworks: Record<string, string>;
+  maxClosePercent: number;
 }
 
 export interface AutomationRun {
@@ -1710,6 +1723,44 @@ export interface AutomationTestResult {
   duplicates?: { keys: number; addresses: number };
   availableFields?: string[];
   preview?: AutomationTestPreviewItem[];
+}
+
+export interface PortSourceIssue { id: string; name: string; value: string; reason: string }
+export interface PortSourceTest {
+  kind: 'ports';
+  ok: boolean;
+  error?: string;
+  records?: number;
+  addresses?: number;
+  sites?: string[];
+  issues?: PortSourceIssue[];
+  availableFields?: string[];
+  rawSnippet?: string;
+}
+
+export type PortValue = number | 'all';
+export interface PortPlanEntry {
+  address: string;
+  ports: PortValue[];
+  open: PortValue[];
+  close: PortValue[];
+  state: 'change' | 'unchanged' | 'alreadyOpen' | 'blocked';
+  note: string;
+  resource: { id: string; name: string } | null;
+  networkName: string;
+  servers: { id: string; name: string; port: PortValue }[];
+  create?: { networkId: string; name: string } | null;
+  rename?: string;
+}
+export interface PortPlan {
+  kind: 'ports';
+  planId: string;
+  entries: PortPlanEntry[];
+  issues: PortSourceIssue[];
+  removeResources: { id: string; name?: string; address: string; gone: boolean }[];
+  overLimit: boolean;
+  closeUnits: number;
+  openUnits: number;
 }
 
 export interface AutomationManagedRow {
@@ -1871,6 +1922,16 @@ export interface AutoApprovalConfigInput {
   trusted: AutoApprovalTrusted[];
   rules: AutoApprovalRule[];
 }
+export interface RequestLimits {
+  networks: boolean;
+  ranges: boolean;
+  profiles: boolean;
+  blocked: AutoApprovalRuleTarget[];
+}
+export type RequestLimitsChange = Partial<Omit<RequestLimits, 'blocked'>> & {
+  block?: AutoApprovalRuleTarget[];
+  unblock?: AutoApprovalRuleTarget[];
+};
 export interface RequestTargetResult {
   type: GrantTargetType;
   id: string;
