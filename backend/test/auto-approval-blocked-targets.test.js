@@ -177,6 +177,13 @@ test('never refreshed, too old, or a failed refresh after a success sends target
     } finally { Date.now = realNow; }
 });
 
+test('an inventory read for one account never decides for another', async () => {
+    await configure([trusted([{ type: 'resource', id: 'res-a' }])]);
+    await nb.runWithTenant('tenant-1', refresh);
+    assert.ok(nb.runWithTenant('tenant-1', () => isAuto(N('net-c'))));
+    assert.ok(isManual(N('net-c')));
+});
+
 test('a slower, older refresh never overwrites a newer one', async () => {
     await configure([trusted([{ type: 'resource', id: 'res-a' }])]);
     const realNow = Date.now;

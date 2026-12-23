@@ -25,6 +25,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   'settings.smtp': 'Updated email (SMTP) settings',
   'settings.email-notifications': 'Updated email notifications',
   'settings.auto_approval': 'Updated auto-approval rules',
+  'settings.request_limits': 'Updated request limits',
   'settings.permissions': 'Updated feature permissions',
   'user.delete': 'Deleted a user',
   'peer.setupkey': 'Created install setup key',

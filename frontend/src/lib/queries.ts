@@ -4,7 +4,7 @@ import { api, getTenantMode } from './api';
 import { proxyLogParams, type ProxyLogFilters } from './proxyPages';
 import type {
   Viewer, LogsResponse, AdminLogsResponse, AuditResponse, IpHistoryResponse, TrafficSummaryResponse, ReverseProxyStatus, ProxyLogsResponse, ProxyLogsSummaryResponse, ProxyServiceStats, ProxyDomain, EditableProxyService, ProxyTargetOptions, NbUser, Peer, PeerDetail, NbGroup, GroupDetail, UserDetail,
-  Network, NetworkDetail, Policy, PolicyOptions, GroupRef, FilterRulesResponse, AppConfig, NetbirdApiConfig, WebhookConfig, NetbirdWebhookStatus, TelegramConfig, SmtpConfig, EmailNotifications, ApproverConfig, AutoApprovalConfig, FeaturePermsConfig, RecurringAccessRule, SecurityConfig, EdrAutoBypassConfig, RetentionStatus, SearchResult, AccessProfile, AccessProfileUsage, NetworkDefaultProfiles, PostureCheck, Country, CityRef, Automation, AutomationRun, AutomationManaged, PortPlan, BlocklistEntry, TemporaryAccessGrant, AccessRequest, RequestTargetResult, SystemHealth, IngestionHealth, Recertification, RecertRoundSummary, RecertRoundDetail, ResourceConflict, OutboundEntry, OutboundBody, CleanupReport, DiagnosticsInfo, NbNotice, MspStatus, MspTenant, MspBillingPlans, TenantOverview, MspSwitcherItem, TenantDrift, TenantDefaultsResponse, NetbirdSettingsResponse, FleetReport, MspDigestConfig, InternalBackupStatus, InviteDefaultGroups, TrafficPullStatus, AuditPullStatus,
+  Network, NetworkDetail, Policy, PolicyOptions, GroupRef, FilterRulesResponse, AppConfig, NetbirdApiConfig, WebhookConfig, NetbirdWebhookStatus, TelegramConfig, SmtpConfig, EmailNotifications, ApproverConfig, AutoApprovalConfig, FeaturePermsConfig, RecurringAccessRule, SecurityConfig, EdrAutoBypassConfig, RetentionStatus, SearchResult, AccessProfile, AccessProfileUsage, NetworkDefaultProfiles, PostureCheck, Country, CityRef, Automation, AutomationRun, AutomationManaged, PortPlan, BlocklistEntry, TemporaryAccessGrant, AccessRequest, RequestLimits, RequestTargetResult, SystemHealth, IngestionHealth, Recertification, RecertRoundSummary, RecertRoundDetail, ResourceConflict, OutboundEntry, OutboundBody, CleanupReport, DiagnosticsInfo, NbNotice, MspStatus, MspTenant, MspBillingPlans, TenantOverview, MspSwitcherItem, TenantDrift, TenantDefaultsResponse, NetbirdSettingsResponse, FleetReport, MspDigestConfig, InternalBackupStatus, InviteDefaultGroups, TrafficPullStatus, AuditPullStatus,
   AccessCheckOptions, UserAccessResult, WhoHasAccessResult, NetbirdCloudStatus, DnsNameserverGroup, DnsSettings, DnsZone,
 } from './types';
 
@@ -95,6 +95,10 @@ export function useApproverConfig(enabled = true) {
 // Admin only.
 export function useAutoApprovalConfig(enabled = true) {
   return useQuery({ queryKey: ['auto-approval-config'], queryFn: () => api.get<AutoApprovalConfig>('/api/auto-approval-config'), enabled });
+}
+
+export function useRequestLimits() {
+  return useQuery({ queryKey: ['request-limits'], queryFn: () => api.get<RequestLimits>('/api/request-limits') });
 }
 
 export function useRecurringAccess(enabled = true) {
@@ -722,12 +726,11 @@ export function useResourceConflicts(enabled = true) {
   });
 }
 
-// Any logged-in user.
-export function useRequestTargetSearch(q: string, enabled: boolean) {
+export function useRequestTargetSearch(q: string, forRequest = false) {
   return useQuery({
-    queryKey: ['request-targets', q],
-    queryFn: () => api.get<{ results: RequestTargetResult[] }>('/api/request-targets', { q }),
-    enabled: enabled && q.trim().length >= 2,
+    queryKey: ['request-targets', q, forRequest],
+    queryFn: () => api.get<{ results: RequestTargetResult[] }>('/api/request-targets', { q, for: forRequest ? 'request' : undefined }),
+    enabled: q.trim().length >= 2,
     placeholderData: (prev) => prev,
   });
 }

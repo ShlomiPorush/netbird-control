@@ -17,6 +17,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
   addresses go to the network you chose for their site, records that need fixing are listed with the
   reason, and a sync that would close too many ports stops until you review it. Policies you added by
   hand are never changed.
+- **Choose what people can request.** The Access Requests page has a new Request Limits tab for
+  admins. Turn off requests for whole networks, for address ranges, or for access profiles, and list
+  networks, resources and profiles that nobody can request. Approvers can still add them. Everything
+  can be requested until you change it.
 - **Read tenants through the public API.** `GET /api/v1/tenants` lists the MSP tenants with their status,
   plan, users and peers. It needs an API key with the new Read Tenants permission, which no existing key
   has. A plan or usage that could not be read is `null`, never 0, and the request fails when the

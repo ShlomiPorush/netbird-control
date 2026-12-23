@@ -38,10 +38,10 @@ export function legacyAccessPath(search: string, allowed: AccessPage[], section?
   return rest ? `${ACCESS_PATHS[page]}?${rest}` : ACCESS_PATHS[page];
 }
 
-export type RequestsTab = 'requests' | 'auto';
+export type RequestsTab = 'requests' | 'auto' | 'limits';
 
 export function requestsTabs(isAdmin: boolean): RequestsTab[] {
-  return isAdmin ? ['requests', 'auto'] : ['requests'];
+  return isAdmin ? ['requests', 'auto', 'limits'] : ['requests'];
 }
 
 export function durationText(min: number): string {
@@ -148,6 +148,12 @@ export function targetScopeKey(t: ScopedTarget): string {
 export function addUniqueTarget(list: GrantTarget[], t: GrantTarget): GrantTarget[] {
   const key = targetScopeKey(t);
   return list.some((x) => targetScopeKey(x) === key) ? list : [...list, t];
+}
+
+export function alsoBlocks(type: GrantTarget['type']): string {
+  if (type === 'network') return 'Its resources, and profiles that contain them';
+  if (type === 'resource') return 'Its network, and profiles that contain it';
+  return '';
 }
 
 export function timeLeftText(expiresAt: string, now: number): string {
