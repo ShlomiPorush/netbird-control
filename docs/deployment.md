@@ -94,7 +94,7 @@ requests. What would otherwise go wrong is coordinated through PostgreSQL:
 | Device change notifications | Queued in the same transaction as the change and sent by the leader, so each is sent once. |
 | An automatic EDR bypass and its revoke | Recorded before NetBird is asked; a lost answer never makes the app forget a bypass or a revoke. |
 | An access request approval | Recorded as being approved first, so a deny on the other instance cannot decide it too; the leader finishes one that a stopped instance left behind. |
-| Ports integrations | They don't sync, and can't be added, reviewed or deleted, until the new container is the leader and has moved the list of open ports to the new version. Open ports stay open. |
+| Integrations | On the new container they don't sync or show a review until it is the leader and has moved the list of open ports to its own table. Ports integrations can't be added or deleted until then either. Open ports stay open. |
 | Settings | A change on one instance is in effect on the other from its next request. A restore applies all of its settings and tables or none. |
 | Remote Access target groups | Writes to the Browser Gateway target groups and to resources run one at a time across both instances, under one PostgreSQL lock. The writer reads the settings and the server holds again first. |
 | Remote Access session starts | A session start on either instance stops when the target groups or the settings changed on the other one. After a write that NetBird did not answer, also one whose instance stopped before the answer came, both instances wait for the leader's next target sync. |

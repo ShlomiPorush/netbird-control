@@ -137,12 +137,15 @@ function policyShape(policy) {
 const policyFingerprint = (policy) => crypto.createHash('sha256').update(JSON.stringify([policy.name, policyShape(policy)])).digest('hex');
 
 const PENDING_GRACE_MS = 5 * 60 * 1000;
-function settlePending(rows, policies, { otherRows = [], now = Date.now() } = {}) {
-    const ownIds = new Set([...rows, ...otherRows].map((r) => r.policy_id).filter(Boolean));
+function settlePending(rows, policies, { now = Date.now() } = {}) {
+    const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
     return rows.map((row) => {
         if (!row.pending_ref) return row;
         const found = policies.filter((p) => !ownIds.has(p.id) && policyFingerprint(p) === row.pending_ref);
-        if (found.length === 1) return { ...row, policy_id: found[0].id, pending_ref: '', settled: true };
+        if (found.length === 1) {
+            ownIds.add(found[0].id);
+            return { ...row, policy_id: found[0].id, pending_ref: '', settled: true };
+        }
         if (found.length > 1 || now - new Date(row.pending_at).getTime() < PENDING_GRACE_MS) return { ...row, unresolved: true };
         return { ...row, pending_ref: '', settled: true };
     });
@@ -196,14 +199,14 @@ function planNew(list, target, networks, linkNetworks) {
     return { create: { networkId } };
 }
 
-function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, otherRows = [], created, access, target, keepOpen = false, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
+function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, otherRows = [], addressesIds = [], created, access, target, keepOpen = false, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
     const issues = [...sourceIssues];
     const wanted = groupByAddress(records, issues);
     const byId = new Map(policies.map((p) => [p.id, p]));
     if (keepOpen) keepOpenPorts(wanted, rows, byId, inventory);
     const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
     const otherIntegrationIds = new Set(otherRows.map((r) => r.policy_id));
-    const sharedIds = new Set(otherRows.map((r) => r.resource_id));
+    const sharedIds = new Set([...otherRows.map((r) => r.resource_id), ...addressesIds]);
     const notOwn = policies.filter((p) => !ownIds.has(p.id) && !ignoredPolicy(p));
     const others = notOwn.filter((p) => !otherIntegrationIds.has(p.id));
     const rowOf = new Map(rows.map((r) => [r.address, r]));

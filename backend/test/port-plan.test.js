@@ -283,13 +283,14 @@ test('a created resource is neither renamed nor removed while another integratio
     const created = [{ resource_id: 'r-1', network_id: 'n-farm', address: shared.address }];
     const renamed = (otherRows) => plan({ created, policies: [own([80])], rows: [row()], otherRows }).entries[0].rename;
     assert.deepEqual([renamed([]), renamed([theirRow()])], ['Server 80', '']);
+    assert.equal(plan({ created, policies: [own([80])], rows: [row()], addressesIds: ['r-1'] }).entries[0].rename, '');
     const removed = (otherRows) => plan({ records: [], created, policies: [own([80])], rows: [row()], otherRows }).removeResources.length;
     assert.deepEqual([removed([]), removed([theirRow({ policy_id: '' })])], [1, 0]);
 });
 
-test('a policy that belongs to another integration is not taken as the lost one', () => {
+test('one found policy settles the lost answer of only one integration', () => {
     const now = Date.now();
     const pending = row({ policy_id: '', pending_ref: policyFingerprint(own([80])), pending_at: new Date(now) });
-    const settle = (otherRows) => settlePending([pending], [theirs([80])], { otherRows, now })[0];
-    assert.deepEqual([settle([]).policy_id, settle([theirRow()]).unresolved], ['pol-theirs', true]);
+    const settle = (...rows) => settlePending(rows, [theirs([80])], { now }).map((r) => r.policy_id || !!r.unresolved);
+    assert.deepEqual([settle(pending), settle(pending, theirRow()), settle(pending, pending)], [['pol-theirs'], [true, 'pol-theirs'], ['pol-theirs', true]]);
 });

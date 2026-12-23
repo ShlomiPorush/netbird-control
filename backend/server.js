@@ -2804,7 +2804,7 @@ app.post('/api/automations/:id/dry-run', requireAdmin, async (req, res) => {
         res.json(await dryRunAutomation(parseInt(req.params.id, 10)));
     } catch (err) {
         console.error('Error dry-running automation:', err.message);
-        res.status(400).json({ error: err.message || 'Failed to dry-run automation' });
+        res.status(err.status || 400).json({ error: err.message || 'Failed to dry-run automation' });
     }
 });
 

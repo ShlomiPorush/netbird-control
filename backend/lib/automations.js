@@ -1,12 +1,12 @@
 const crypto = require('crypto');
 const { pool } = require('./core');
-const { tryLock, withLock, LOCK_BUSY } = require('./locks');
+const { tryLock, LOCK_BUSY } = require('./locks');
 const { httpJson } = require('./http');
 const { netbirdApiConfigured, currentTenantAccount, netbirdReq } = require('./netbird');
 const { getBlocklist, addressBlockedForNetwork, addressesOverlap, addressesEquivalent, isOffAt, isOnAt } = require('./blocklist');
 const { domainLookup, otherNetworkConflict } = require('./address-dns');
 const { nbListBody } = require('./pure');
-const { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady } = require('./port-sync');
+const { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady } = require('./port-sync');
 const { parseRecords, followPolicies } = require('./port-plan');
 
 // DB scope of the current context: '' = main account, else the active tenant. Every automations
@@ -224,6 +224,7 @@ async function deleteAutomation(id) {
     const ports = isPorts(await getAutomationRow(id));
     await whenNotSyncing(id, async () => {
         if (!ports) return deleteAutomationRows(id);
+        await assertLedgerReady();
         await pool.query('UPDATE automations SET enabled=FALSE WHERE id=$1 AND tenant=$2', [id, tnt()]);
         try {
             await closeIntegrationPorts(id);
@@ -233,8 +234,6 @@ async function deleteAutomation(id) {
         }
     });
 }
-
-const syncBusy = () => Object.assign(new Error('A sync is running. Try again in a minute.'), { status: 409 });
 
 async function deleteAutomationRows(id) {
     await pool.query('DELETE FROM automation_pending_creates WHERE automation_id=$1 AND tenant=$2', [id, tnt()]);
@@ -507,10 +506,8 @@ async function readOtherManagers(id) {
     return found.rows;
 }
 
-const readKeepers = async (id) => (await readOtherManagers(id)).filter((r) => r.status !== 'disabled');
-
-async function readSharedResources(id, inventory) {
-    const [others, ports] = await Promise.all([readOtherManagers(id), readPortPolicies()]);
+async function readSharedResources(others, inventory) {
+    const ports = await readPortPolicies();
     const shared = new Map(others.map((r) => [r.resource_id, ADDRESSES_SHARE]));
     if (!ports.length) return shared;
     const policies = nbListBody(await netbirdReq('GET', '/api/policies'));
@@ -524,26 +521,28 @@ function planRemovals(row, { rows, live }, sourceKeys, shared, keepers) {
     const gone = existing.filter((own) => !sourceKeys.has(own.external_key));
     const removes = row.removal_mode !== 'none', deletes = row.removal_mode === 'delete';
     const wanted = gone.filter((own) => removes && (deletes || !ledgerRowOff(own, live.get(own.resource_id))));
-    const inUse = wanted.filter((own) => shared.get(own.resource_id) === PORTS_SHARE);
-    const leaving = wanted.filter((own) => !inUse.includes(own));
     const isKept = (own) => keepers.some((k) => k.resource_id === own.resource_id);
+    const unkept = wanted.filter((own) => !isKept(own));
+    const hasPorts = (own) => shared.get(own.resource_id) === PORTS_SHARE;
     return {
-        keep: removes ? inUse : gone, remove: leaving.filter((own) => !isKept(own)), release: leaving.filter(isKept),
+        keep: removes ? unkept.filter(hasPorts) : gone, remove: unkept.filter((own) => !hasPorts(own)), release: wanted.filter(isKept),
         vacated: new Set(gone.map((own) => own.resource_id).filter((id) => !shared.has(id))),
         unconfirmed: rows.filter((own) => removes && !own.deleted && !live.has(own.resource_id) && !sourceKeys.has(own.external_key)),
         forget: rows.filter((own) => own.deleted && !sourceKeys.has(own.external_key)),
     };
 }
 
-async function planReleases(row, release, live, keepers) {
+async function planReleases(groups, release, live, keepers) {
     const steps = [];
     for (const own of release) {
         const keptGroups = await getProfileGroupIds(keepers.filter((k) => k.resource_id === own.resource_id).flatMap((k) => k.profile_ids || []));
         const attached = groupIdsOf(live.get(own.resource_id));
-        steps.push({ own, detach: (await getProfileGroupIds(row.profile_ids)).filter((g) => attached.includes(g) && !keptGroups.includes(g)) });
+        steps.push({ own, detach: groups.filter((g) => attached.includes(g) && !keptGroups.includes(g)) });
     }
     return steps;
 }
+
+const detaching = (release) => release.filter((r) => r.detach.length);
 
 function removalShare(row, { rows, live }, remove, moved) {
     const isOn = (own) => live.get(own.resource_id).enabled !== false;
@@ -681,10 +680,13 @@ function reviewId(row, removals, steps, groups, live) {
     return crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, groups, removed, written, released])).digest('hex');
 }
 
-async function planAddresses(row) {
+async function readAddressSource(row) {
+    if (!row.network_id) throw new Error('no target network configured');
+    return readSource(row);
+}
+
+async function planAddresses(row, { items }) {
     const networkId = row.network_id;
-    if (!networkId) throw new Error('no target network configured');
-    const { items } = await readSource(row);
     const mapped = items.map((it) => mapAutomationItem(row, it));
     const usable = mapped.filter((m) => m.address);
     const [target, inventory] = await Promise.all([netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}`), readResourceInventory()]);
@@ -694,12 +696,12 @@ async function planAddresses(row) {
     if (!usable.length && managed.rows.length) {
         return { ...base, emptySource: true, steps: [], remove: [], release: [], keep: [], forget: [], removing: 0, removable: 0, overLimit: false, updating: 0, firstUpdate: false, planId: '' };
     }
-    const shared = await readSharedResources(row.id, inventory);
+    const others = await readOtherManagers(row.id);
+    const keepers = others.filter((r) => r.status !== 'disabled');
+    const shared = await readSharedResources(others, inventory);
     const sourceKeys = new Set(usable.map((m) => m.key));
-    const keepers = await readKeepers(row.id);
     const { unconfirmed, ...removals } = planRemovals(row, managed, sourceKeys, shared, keepers);
-    const share = (moved) => removalShare(row, managed, [...removals.remove, ...removals.release], moved);
-    const release = await planReleases(row, removals.release, managed.live, keepers);
+    const release = await planReleases(base.groups, removals.release, managed.live, keepers);
     const planItem = itemPlanner({
         row, inventory: inventoryAfterRemovals(row, inventory, removals.remove), managed, vacated: removals.vacated, shared, groups: base.groups, lookup: base.lookup, blocklist: await getBlocklist(),
         dupNetworks: await getDupAllowedNetworkIds(), crossNetworks: await getCrossAllowedNetworkIds(),
@@ -715,14 +717,15 @@ async function planAddresses(row) {
     const updating = steps.filter(changesExisting).length;
     const plan = { ...removals, release };
     return {
-        ...base, emptySource: false, steps, ...plan, ...share(steps.filter((s) => s.moves).map((s) => s.own)),
+        ...base, emptySource: false, steps, ...plan,
+        ...removalShare(row, managed, [...removals.remove, ...detaching(release).map((r) => r.own)], steps.filter((s) => s.moves).map((s) => s.own)),
         updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, plan, steps, base.groups, managed.live),
     };
 }
 
 function stopReason(row, plan) {
     if (plan.emptySource) return EMPTY_SOURCE;
-    const verb = plan.steps.some((s) => s.moves) ? `${removalVerb(row)} or move` : removalVerb(row);
+    const verb = [removalVerb(row), plan.steps.some((s) => s.moves) && 'move', detaching(plan.release).length && 'detach the Access Profile from'].filter(Boolean).join(' or ');
     if (plan.overLimit) return `This sync would ${verb} ${plan.removing} of ${plan.removable} resources, more than the ${row.max_close_percent}% limit, so nothing was changed. Open Dry Run to review and apply it`;
     if (plan.firstUpdate) return `This sync would update or recreate ${plan.updating} existing resource(s) for the first time, so nothing was changed. Open Dry Run to review and apply it`;
     return '';
@@ -732,10 +735,9 @@ async function dryRunAutomation(id) {
     const row = await getAutomationRow(id);
     if (!row) throw new Error('automation not found');
     if (isPorts(row)) return previewPortSync(row, await readPortSource(row));
-    const plan = await planAddresses(row);
+    const plan = await planAddresses(row, await readAddressSource(row));
     const { itemsFound, validCount, managed, emptySource, removing, removable, overLimit, updating, firstUpdate, planId } = plan;
-    const detaching = plan.release.filter((r) => r.detach.length).length;
-    const base = { ok: true, itemsFound, validCount, managed: managed.rows.length, emptySource, detaching, removing, removable, overLimit, updating, firstUpdate, planId };
+    const base = { ok: true, itemsFound, validCount, managed: managed.rows.length, emptySource, detaching: detaching(plan.release).length, removing, removable, overLimit, updating, firstUpdate, planId };
     if (emptySource) return { ...base, summary: {}, actions: [], warn: EMPTY_SOURCE };
 
     const show = (r) => r && { id: r.id, name: r.name || '', address: r.address || '', enabled: r.enabled !== false };
@@ -821,12 +823,6 @@ async function applyStep(row, step, plan, counts) {
     }
 }
 
-const whileManagersStay = (row, own, expectKept, change) => withLock('automation', [tnt(), 'shared-resources'], async () => {
-    const kept = (await readKeepers(row.id)).some((k) => k.resource_id === own.resource_id);
-    if (kept !== expectKept) throw new Error('Another integration changed this resource during the sync. It is checked again on the next sync.');
-    return change();
-});
-
 async function releaseOwned(row, { own, detach }, counts) {
     if (await removeResourceGroups(own.network_id, own.resource_id, detach)) counts.updated++;
     await dropOwned(row.id, own.external_key);
@@ -911,6 +907,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
     }
     const row = await getAutomationRow(id);
     if (!row) return { error: 'not found' };
+    await assertLedgerReady();
     if (isPorts(row)) return runPortsLocked(row, { trigger, actor, approvedPlanId });
     await pool.query(`UPDATE automations SET last_status='running' WHERE id=$1 AND tenant=$2`, [id, tnt()]);
     const counts = { created: 0, updated: 0, adopted: 0, disabled: 0, skipped: 0, conflicts: 0, blocked: 0, failed: 0, profiled: 0 };
@@ -918,25 +915,28 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
     let runErr = '';
     let warn = '';
     try {
-        const plan = await planAddresses(row);
-        if (approvedPlanId !== null && (plan.emptySource || approvedPlanId !== plan.planId)) throw staleReview();
-        if (approvedPlanId === null) warn = stopReason(row, plan);
-        if (!warn) {
-            if (approvedPlanId !== null && plan.firstUpdate) await pool.query('UPDATE automations SET updates_approved=TRUE WHERE id=$1 AND tenant=$2', [id, tnt()]);
-            await savePendingCreates(id, plan.managed);
-            counts.adopted += plan.managed.confirmed.length;
-            const attempt = async (label, change) => {
-                try { await change(); } catch (e) {
-                    counts.failed++;
-                    if (itemErrors.length < 10) itemErrors.push(`${label}: ${e.message}`);
-                    console.error('[automation %s] %s failed:', id, label, e.message);
-                }
-            };
-            for (const own of plan.remove) await attempt(`removal "${own.address || own.external_key}"`, () => whileManagersStay(row, own, false, () => removeOwned(row, own, counts)));
-            for (const r of plan.release) await attempt(`removal "${r.own.address || r.own.external_key}"`, () => whileManagersStay(row, r.own, true, () => releaseOwned(row, r, counts)));
-            for (const step of plan.steps) await attempt(`"${step.m.name || step.m.address || step.m.key}"`, () => applyStep(row, step, plan, counts));
-            for (const own of plan.forget) await attempt(`removal "${own.address || own.external_key}"`, () => dropOwned(id, own.external_key));
-        }
+        const source = await readAddressSource(row);
+        await oneSyncAtATime(async () => {
+            const plan = await planAddresses(row, source);
+            if (approvedPlanId !== null && (plan.emptySource || approvedPlanId !== plan.planId)) throw staleReview();
+            if (approvedPlanId === null) warn = stopReason(row, plan);
+            if (!warn) {
+                if (approvedPlanId !== null && plan.firstUpdate) await pool.query('UPDATE automations SET updates_approved=TRUE WHERE id=$1 AND tenant=$2', [id, tnt()]);
+                await savePendingCreates(id, plan.managed);
+                counts.adopted += plan.managed.confirmed.length;
+                const attempt = async (label, change) => {
+                    try { await change(); } catch (e) {
+                        counts.failed++;
+                        if (itemErrors.length < 10) itemErrors.push(`${label}: ${e.message}`);
+                        console.error('[automation %s] %s failed:', id, label, e.message);
+                    }
+                };
+                for (const own of plan.remove) await attempt(`removal "${own.address || own.external_key}"`, () => removeOwned(row, own, counts));
+                for (const r of plan.release) await attempt(`removal "${r.own.address || r.own.external_key}"`, () => releaseOwned(row, r, counts));
+                for (const step of plan.steps) await attempt(`"${step.m.name || step.m.address || step.m.key}"`, () => applyStep(row, step, plan, counts));
+                for (const own of plan.forget) await attempt(`removal "${own.address || own.external_key}"`, () => dropOwned(id, own.external_key));
+            }
+        });
     } catch (e) {
         if (approvedPlanId !== null) {
             await restoreStatus(row);

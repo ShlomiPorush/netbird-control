@@ -38,7 +38,7 @@ function DryRunReport({ result }: { result: DryRunResult }) {
     <div className="flex flex-col gap-3 min-w-0">
       {result.overLimit && (
         <Callout variant="warning">
-          This removes or moves {result.removing} of {result.removable} resources, more than the limit of this integration. Apply only if you expect it.
+          This {result.detaching ? 'removes, moves or detaches the Access Profile from' : 'removes or moves'} {result.removing} of {result.removable} resources, more than the limit of this integration. Apply only if you expect it.
         </Callout>
       )}
       {result.firstUpdate && (

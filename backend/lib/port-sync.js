@@ -41,13 +41,19 @@ async function readPortPolicies() {
     return found.rows;
 }
 
-async function readLedger(id) {
-    const [all, created] = await Promise.all([readPortPolicies(), pool.query('SELECT * FROM port_resources WHERE tenant=$1', [tnt()])]);
-    const isOwn = (r) => r.automation_id === Number(id);
-    return { rows: all.filter(isOwn), otherRows: all.filter((r) => !isOwn(r)), created: created.rows };
+async function readLedger() {
+    const [rows, created, addresses] = await Promise.all([
+        readPortPolicies(),
+        pool.query('SELECT * FROM port_resources WHERE tenant=$1', [tnt()]),
+        pool.query('SELECT resource_id FROM automation_resources WHERE tenant=$1', [tnt()]),
+    ]);
+    return { rows, created: created.rows, addressesIds: addresses.rows.map((r) => r.resource_id) };
 }
 
-const oneAtATime = (fn) => withLock('automation', [tnt(), 'ports'], fn);
+const syncBusy = () => Object.assign(new Error('A sync is running. Try again in a minute.'), { status: 409 });
+
+const PG_LOCK_TIMEOUT = '55P03';
+const oneSyncAtATime = (fn) => withLock('automation', [tnt(), 'resources'], fn).catch((e) => { throw e.code === PG_LOCK_TIMEOUT ? syncBusy() : e; });
 
 async function readAccess(profileId, policies) {
     const found = await pool.query('SELECT group_id, policy_id FROM access_profiles WHERE id=$1 AND tenant=$2 AND shared IS NOT FALSE', [profileId, tnt()]);
@@ -70,22 +76,22 @@ async function findRefusedAddresses(entries) {
 
 async function preparePlan(row, { records, issues }) {
     const [policies, networkList, inventory, ledger] = await Promise.all([
-        readList('/api/policies', 'policies'), readList('/api/networks', 'networks'), deps.readResourceInventory(), readLedger(row.id),
+        readList('/api/policies', 'policies'), readList('/api/networks', 'networks'), deps.readResourceInventory(), readLedger(),
     ]);
     const networks = new Map(networkList.map((n) => [String(n.id), n]));
     const linkNetworks = await deps.guardedLinkNetworks();
     const access = await readAccess((row.profile_ids || [])[0], policies);
-    const rows = followPolicies(settlePending(ledger.rows, policies, { otherRows: ledger.otherRows }), policies, inventory);
-    const otherRows = followPolicies(ledger.otherRows, policies, inventory);
+    const allRows = followPolicies(settlePending(ledger.rows, policies), policies, inventory);
     const inputs = {
-        records, issues, inventory, networks, policies, rows, otherRows, created: ledger.created, access, linkNetworks,
+        records, issues, inventory, networks, policies, rows: allRows.filter((r) => r.automation_id === row.id), otherRows: allRows.filter((r) => r.automation_id !== row.id),
+        addressesIds: ledger.addressesIds, created: ledger.created, access, linkNetworks,
         target: { bySite: !!row.port_mapping.siteField, siteNetworks: row.site_networks, networkId: row.network_id },
         keepOpen: row.removal_mode === 'none', ignoredPolicy: deps.isAppPolicy, maxClosePercent: row.max_close_percent,
     };
     const draft = planPorts(inputs);
     const refusedAddresses = await findRefusedAddresses(draft.entries);
     const plan = refusedAddresses.size ? planPorts({ ...inputs, refusedAddresses }) : draft;
-    return { plan, access, rows, policies, id: planId(plan, access) };
+    return { plan, access, allRows, policies, id: planId(plan, access) };
 }
 
 async function previewPortSync(row, source) {
@@ -93,10 +99,10 @@ async function previewPortSync(row, source) {
     return { kind: 'ports', planId: id, ...plan };
 }
 
-async function saveLedger(id, rows) {
+async function saveLedger(rows) {
     for (const r of rows.filter((x) => x.settled || x.moved)) {
         await pool.query(`UPDATE integration_port_policies SET policy_id=$4, resource_id=$5, pending_ref='', pending_at=NULL WHERE tenant=$1 AND automation_id=$2 AND address=$3`,
-            [tnt(), id, r.address, r.policy_id, r.resource_id]);
+            [tnt(), r.automation_id, r.address, r.policy_id, r.resource_id]);
     }
 }
 
@@ -191,10 +197,10 @@ function staleReview() {
     return Object.assign(new Error('The list changed since you reviewed it. Review it again.'), { status: 409, code: 'PLAN_CHANGED' });
 }
 
-const runPortSync = (row, source, { approvedPlanId = null } = {}) => oneAtATime(async () => {
-    const { plan, access, rows, policies, id } = await preparePlan(row, source);
+const runPortSync = (row, source, { approvedPlanId = null } = {}) => oneSyncAtATime(async () => {
+    const { plan, access, allRows, policies, id } = await preparePlan(row, source);
     if (approvedPlanId !== null && approvedPlanId !== id) throw staleReview();
-    await saveLedger(row.id, rows);
+    await saveLedger(allRows);
     if (approvedPlanId === null && plan.overLimit) {
         return {
             plan, opened: [], closed: [], updated: [], failures: [],
@@ -205,12 +211,14 @@ const runPortSync = (row, source, { approvedPlanId = null } = {}) => oneAtATime(
     return { plan, ...(await applyPlan(row.id, plan, access, policies)), stopped: '' };
 });
 
-const closeIntegrationPorts = (id) => oneAtATime(async () => {
-    const ledger = await readLedger(id);
-    if (!ledger.rows.length && !ledger.created.length) return;
-    const rows = settlePending(ledger.rows, await readList('/api/policies', 'policies'), { otherRows: ledger.otherRows });
+const closeIntegrationPorts = (id) => oneSyncAtATime(async () => {
+    const ledger = await readLedger();
+    const isOwn = (r) => r.automation_id === Number(id);
+    if (!ledger.rows.some(isOwn) && !ledger.created.length) return;
+    const allRows = settlePending(ledger.rows, await readList('/api/policies', 'policies'));
+    const rows = allRows.filter(isOwn);
     if (rows.some((r) => r.unresolved)) throw Object.assign(new Error("NetBird hasn't confirmed the last change yet."), { status: 409 });
-    await saveLedger(id, rows);
+    await saveLedger(allRows);
     try {
         for (const r of rows) await removePolicy(id, r.address, r.policy_id);
         for (const c of ledger.created) await removeCreatedResource({ id: c.resource_id, networkId: c.network_id });
@@ -219,4 +227,4 @@ const closeIntegrationPorts = (id) => oneAtATime(async () => {
     }
 });
 
-module.exports = { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady };
+module.exports = { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady };

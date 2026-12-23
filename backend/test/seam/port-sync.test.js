@@ -737,9 +737,8 @@ test('ports that an earlier version opened move once to the existing integration
     await app.call('sql', { text: `DELETE FROM coordination WHERE key='integration_port_policies'` });
     assert.deepEqual((await db('searchRequestTargets', 'server 80')).results.map((r) => r.name), ['Server 80 - TCP 80']);
     const before = writes();
-    for (const early of [['createAutomation', cfg], ['dryRunAutomation', id], ['deleteAutomation', id]]) await assert.rejects(db(...early), /Try again in a minute/);
+    for (const early of [['createAutomation', cfg], ['dryRunAutomation', id], ['deleteAutomation', id], ['runAutomation', id, { trigger: 'manual' }]]) await assert.rejects(db(...early), /Try again in a minute/);
     assert.deepEqual([writes(), portsOf(IP)], [before, ['80']]);
-    await app.call('sql', { text: 'UPDATE automations SET enabled=TRUE' });
     await db('moveLedgerToIntegrations');
     assert.equal((await sync()).status, 'ok');
     assert.equal(writes(), before);
@@ -795,10 +794,19 @@ test('a profile that both Addresses integrations use stays on the shared resourc
     await one.run();
     await two.run();
     source.lists.one = [host(2)];
-    assert.equal((await one.dryRun()).detaching, 0);
+    const plan = await one.dryRun();
+    assert.deepEqual([plan.detaching, plan.removing], [0, 0]);
     assert.equal((await one.run()).status, 'ok');
     assert.deepEqual(groups(), ['g-prof']);
 });
+
+const during = async (held, first, startSecond) => {
+    await Promise.race([held.reached, first.then((out) => { throw new Error(`the sync ended before the held request: ${JSON.stringify(out)}`); })]);
+    const second = startSecond();
+    await new Promise((r) => setTimeout(r, 500));
+    held.release();
+    return Promise.all([first, second]);
+};
 
 test('one address that leaves both Addresses integrations at the same time is removed', seam, async (t) => {
     const { nb, source, integration, host, shared } = await setupSharedHosts(t);
@@ -806,18 +814,59 @@ test('one address that leaves both Addresses integrations at the same time is re
     await one.run();
     await two.run();
     source.lists = { one: [host(2)], two: [host(3)] };
-    const detach = nb.hold('PUT', /\/resources\//);
-    const first = one.run();
-    await Promise.race([detach.reached, first]);
-    const second = two.run();
-    await new Promise((r) => setTimeout(r, 500));
-    detach.release();
-    const outcomes = [(await first).status, (await second)];
-    assert.equal(outcomes[0], 'ok');
-    assert.match(outcomes[1].error, /checked again on the next sync/);
-    assert.equal(shared().enabled !== false, true);
-    assert.equal((await two.run()).disabled, 1);
+    const outs = await during(nb.hold('PUT', /\/resources\//), one.run(), two.run);
+    assert.deepEqual(outs.map((o) => [o.status, o.disabled]), [['ok', 0], ['ok', 1]]);
     assert.equal(shared().enabled, false);
+});
+
+test('a profile that two integrations drop at the same time does not stay on the resource', seam, async (t) => {
+    const { nb, source, integration, host, groups } = await setupSharedHosts(t);
+    source.lists = { one: [host(1), host(2), host(4)], two: [host(1), host(3)], three: [host(1)] };
+    const [one, two, three] = [await integration('one', 0), await integration('two', 0), await integration('three', 1)];
+    for (const each of [one, two, three]) await each.run();
+    Object.assign(source.lists, { one: [host(2)], two: [host(3)] });
+    const outs = await during(nb.hold('PUT', /\/resources\//), one.run(), two.run);
+    assert.deepEqual([outs.map((o) => o.status), groups()], [['ok', 'ok'], ['g-prof2']]);
+});
+
+test('open ports do not keep the access of an Addresses integration that left', seam, async (t) => {
+    const { source, approve, integration, host, shared, groups } = await setupSharedHosts(t);
+    const [one, two] = [await integration('one', 1), await integration('two', 1, { profileIds: [] })];
+    await one.run();
+    await two.run();
+    source.lists.data = [rec(80, { address: host(1).address })];
+    assert.equal((await approve()).created, 1);
+    source.lists.one = [host(2)];
+    assert.equal((await one.run()).status, 'ok');
+    assert.deepEqual([shared().enabled, groups()], [true, []]);
+});
+
+test('an Addresses integration does not delete a resource whose ports are being opened', seam, async (t) => {
+    const { nb, source, approve, sync, portsOf, integration, host, shared } = await setupSharedHosts(t, { removalMode: 'delete' });
+    const one = await integration('one', 1);
+    await one.run();
+    const portsAt = (...hosts) => hosts.map((n) => rec(80, { address: host(n).address }));
+    source.lists.data = portsAt(2);
+    await approve();
+    Object.assign(source.lists, { data: portsAt(1, 2), one: [host(2)] });
+    const outs = await during(nb.hold('GET', /^\/api\/policies$/, { when: 'after' }), sync(), one.run);
+    assert.deepEqual([outs.map((o) => o.status), outs[1].disabled], [['ok', 'ok'], 0]);
+    assert.deepEqual([!!shared(), portsOf(host(1).address)], [true, ['80']]);
+});
+
+test('a lost answer of one Ports integration does not block another one', seam, async (t) => {
+    const { nb, source, approve, second, openTo } = await setupTwo(t);
+    nb.state.policies = nb.state.policies.filter((p) => p.id !== 'pol-manual');
+    Object.assign(source, { data: [rec(80)], sales: [rec('all')] });
+    const held = nb.hold('POST', /^\/api\/policies$/, { when: 'after' });
+    const approving = approve();
+    await held.reached;
+    held.release('drop');
+    assert.equal((await approving).failed, 1);
+    assert.equal((await second.approve()).status, 'ok');
+    assert.deepEqual([openTo('g-tech'), openTo('g-sales')], [['80'], ['all']]);
+    assert.equal((await approve()).created, 0);
+    assert.deepEqual(openTo('g-tech'), ['80']);
 });
 
 test('a resource leaving a shared integration counts towards the removal limit', seam, async (t) => {
@@ -826,6 +875,6 @@ test('a resource leaving a shared integration counts towards the removal limit',
     await one.run();
     await two.run();
     source.lists.one = [host(2)];
-    assert.match((await one.run()).error, /disable 1 of 2/);
+    assert.match((await one.run()).error, /disable or detach the Access Profile from 1 of 2/);
     assert.deepEqual(groups(), ['g-prof', 'g-prof2']);
 });
