@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.19.0] - 2026-12-23
+
 ### Added
 - **Automation can open ports from a list.** A new Ports integration reads servers with an address and
   a port, and keeps exactly those ports open for the people of one Access Profile, also on an address
