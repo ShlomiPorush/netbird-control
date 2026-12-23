@@ -307,6 +307,7 @@ function NetworkOverview({
           name,
           description,
           allowDuplicates: detail.allowDuplicates,
+          allowCrossNetwork: detail.allowCrossNetwork,
         }}
       />
     </>

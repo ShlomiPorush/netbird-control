@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import InlineLink from "@nb/components/InlineLink";
 import SquareIcon from "@nb/components/SquareIcon";
@@ -67,8 +67,13 @@ const Columns = (
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
+    meta: { minWidth: 240 },
     cell: ({ row }) => (
-      <PostureCheckNameCell check={row.original} active={row.original.active} />
+      <PostureCheckNameCell
+        check={row.original}
+        active={row.original.active}
+        fluid={true}
+      />
     ),
   },
   {
@@ -189,6 +194,8 @@ export default function PostureCheckTable({
       />
 
       <DataTable
+        id="posture-checks"
+        showColumnSettings
         headingTarget={headingTarget}
         isLoading={isLoading}
         inset={false}

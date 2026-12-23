@@ -951,6 +951,7 @@ browser gateway group still has a peer.
 | guacd Address / Port | `remote-gateway` / 4822 | The IP gateway's guacd as the app reaches it. |
 | Names guacd Address / Port | `remote-names-gateway` / 4822 | The names gateway's guacd as the app reaches it. |
 | SSH Host Keys | None | Per IPv4 address or host name; enforced when present. |
+| Connection Settings | None | Per IPv4 address or host name: the RDP resolution, and the user name and domain the sign-in form starts with (see [Settings for a specific server](#settings-for-a-specific-server)). |
 | Servers From Launch Links: the switch | Off | Lets launch links add a resource for a missing public server (see [Resources created by the launch API](#resources-created-by-the-launch-api)). Turn it on only after every instance runs this version. It turns on only once a network and an Access Profile are set. |
 | Servers From Launch Links: Network | None | Set in the **Choose Network** window (**Create New** or **Use Existing**), changed with **Change Network** and cleared with **Stop Using This Network** in the row's menu, never by **Save** (see [Resources created by the launch API](#resources-created-by-the-launch-api)). While creating is on, or servers launch links added are still in use there, the app changes its servers no other way; it stays open to the gateway while it is set. |
 | Servers From Launch Links: Who Can Reach Them | None | A Shared Access Profile. The servers join its group, and its policy decides who reaches them. Its ports must include 3389 for RDP and 22 for SSH. |
@@ -958,6 +959,28 @@ browser gateway group still has a peer.
 
 The gateways' NetBird object ids are account-specific, so they are not part of the settings
 export.
+
+### Settings for a specific server
+
+**Connection Settings** holds settings for one server, by its IPv4 address or host name. The address
+must be the one that users type: settings for `10.0.0.5` also apply to a host name that the app looks
+up to that address, but settings for a host name do not apply to a user who types the address.
+Settings for the host name win over settings for the address. Add servers here only after every instance
+runs this version: an older instance that saves the Remote Access settings removes them.
+
+| Setting | What it does |
+|---|---|
+| Show As Bookmark | Shows the server as a button with this name at the top of the Remote Access page. One click connects with the protocol and port set here. Only users whose NetBird access reaches the server on that port see it: a bookmark gives no access. A host name that can't be looked up at that moment is left out. |
+| RDP Resolution | **Automatic** follows the user's window. A fixed size (640 x 480 to 7680 x 4320, the width a multiple of 4 and the height even) runs at 100% scaling, stays the same when the window changes, and is scaled to fit it. Phones always use their own size. |
+| User Name | **Ask The User**, **Signed-In User** or **Custom** (the same name for everyone). **Signed-In User** is the `preferred_username` claim of the sign-in, or the email address when the claim is missing, without `@` and what follows it. It plays the part of `${GUAC_USERNAME}` in the Guacamole web application. Applies to RDP and SSH. |
+| RDP Domain | The Windows domain, such as `CORP`. |
+
+The name and the domain only fill the sign-in form: the user can change both, and the password is
+always typed. An RDP server without Network Level Authentication shows the Windows logon screen
+instead of the form, so nothing is filled in there.
+
+A launch link to the server uses its resolution. The user name and domain that the other system sent
+are used as sent; the settings fill the form only when the user has to sign in by hand.
 
 ## Sessions opened from another system
 

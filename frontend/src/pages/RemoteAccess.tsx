@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Globe, Loader2, Lock, MonitorPlay, Plus, Terminal, Trash2, X as XIcon, XCircle } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { requestAccessLink } from '@/lib/requestAccess';
-import { apiText, remoteApi, cleanAddressInput, type RemoteHealth, type RemoteInfo, type RemoteProtocol, type RemoteSession, type TargetProtocol } from '@/lib/remoteAccess';
+import { DEFAULT_PORT, apiText, remoteApi, cleanAddressInput, type RemoteHealth, type RemoteInfo, type RemoteProtocol, type RemoteSession, type ServerBookmark } from '@/lib/remoteAccess';
 import { cn } from '@/lib/cn';
 import Button from '@nb/components/Button';
 import { Input } from '@nb/components/Input';
@@ -18,7 +19,7 @@ import {
   type Failure, type Step, type StepKey, type StepState,
 } from '@/components/remote/steps';
 
-const DEFAULT_PORT: Record<TargetProtocol, number> = { rdp: 3389, ssh: 22 };
+const SECTION_LABEL = 'mb-2 text-[0.8rem] font-semibold text-nb-gray-900 dark:text-nb-gray-50';
 const PROTOCOL_LABEL: Record<RemoteProtocol, string> = { rdp: 'RDP', ssh: 'SSH', web: 'Browser' };
 const HERO_TEXT: Record<RemoteProtocol, string> = {
   rdp: 'Open an RDP or SSH session to any server your NetBird access allows.',
@@ -78,6 +79,10 @@ export default function RemoteAccess() {
     queryKey: ['remote-access-health'], queryFn: ({ signal }) => remoteApi.health(signal), enabled: canUse, networkMode: 'always',
     staleTime: Infinity, refetchOnMount: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
   });
+  const bookmarks = useQuery({
+    queryKey: ['remote-access-bookmarks'], queryFn: ({ signal }) => remoteApi.bookmarks(signal), enabled: canUse, gcTime: 0,
+    retry: (failed, e) => failed < READY_WAIT_MS / READY_RETRY_MS && e instanceof ApiError && e.status === 503, retryDelay: READY_RETRY_MS,
+  }).data?.bookmarks || [];
   const healthHidden = health.error instanceof ApiError && health.error.status === 403;
   // A refresh that failed shows every part as unknown, not the earlier answer.
   const healthShown: RemoteHealth | null = health.isError
@@ -102,6 +107,7 @@ export default function RemoteAccess() {
 
   // SSH credentials (asked after the checks pass, sent with the session request).
   const [sshUser, setSshUser] = useState('');
+  const sshPrefill = useRef({ key: '', name: '' });
   const [sshPass, setSshPass] = useState('');
   const [sshKey, setSshKey] = useState('');
   const [sshPassphrase, setSshPassphrase] = useState('');
@@ -200,7 +206,7 @@ export default function RemoteAccess() {
           title: sessionTitle(s, s.port) || `${s.address}:${s.port}`,
           clipboard: ready.clipboard,
           steps: handoffSteps(),
-          dwell: pickDwell(), target: { address: s.address || '', port: s.port }, serverCredentials: true,
+          dwell: pickDwell(), target: { address: s.name || s.address || '', port: s.port }, serverCredentials: true, signIn: s.signIn, fixedScreen: s.fixedScreen,
         });
       } catch (err) {
         // 401: refused before the link was looked at; after the sign-in the page loads it again.
@@ -291,6 +297,10 @@ export default function RemoteAccess() {
   const start = (e: FormEvent) => {
     e.preventDefault();
     void runCheck(false);
+  };
+  const openBookmark = (b: ServerBookmark) => {
+    flushSync(() => { setProtocol(b.protocol); setAddress(b.address); setPort(String(b.port)); setPortTouched(b.port !== DEFAULT_PORT[b.protocol]); });
+    formRef.current?.requestSubmit();
   };
   // After a resource was added for the target: the same checks again, stopping after the path step.
   // It never opens a session; Connect does that, with every check again.
@@ -387,7 +397,15 @@ export default function RemoteAccess() {
       setStep('path', 'pass', path.detail);
       checked.current.path = path.detail;
       if (checkOnly) { setPhase('checked'); return; }
-      if (protocol === 'ssh') { setPhase('ssh-creds'); return; }
+      if (protocol === 'ssh') {
+        const key = targetKey(target, targetPort);
+        const name = r.signIn?.username || '';
+        const last = sshPrefill.current;
+        setSshUser((typed) => (typed === last.name || (name && last.key !== key) ? name : typed));
+        sshPrefill.current = { key, name };
+        setPhase('ssh-creds');
+        return;
+      }
       await openSession();
     } catch (err) {
       if (attempt.current !== mine) return;
@@ -418,7 +436,7 @@ export default function RemoteAccess() {
         sessionId: s.sessionId, token: s.token, attachment: s.attachment, protocol,
         title: web ? WEB_TITLE : sessionTitle(s, targetRef.current.port) || c.label || `${targetRef.current.address}:${targetRef.current.port}`,
         clipboard: !!info.data?.clipboard, steps: handoff, dwell,
-        target: { ...targetRef.current }, user: creds?.username,
+        target: { ...targetRef.current }, signIn: creds ? { username: creds.username } : s.signIn, fixedScreen: s.fixedScreen,
       });
       reset();
     } catch (err) {
@@ -503,6 +521,24 @@ export default function RemoteAccess() {
         {phase === 'form' && (!launch || launch.state === 'failed')
           ? <Hero protocol={protocol} description={HERO_TEXT[protocol]} />
           : <h1 className="sr-only">Remote Access</h1>}
+
+        {phase === 'form' && bookmarks.length > 0 && (
+          <section aria-label="Bookmarks" className="mb-2">
+            <h2 className={SECTION_LABEL}>Bookmarks</h2>
+            <div className="flex flex-wrap gap-2">
+              {bookmarks.map((b) => {
+                const Icon = PROTOCOL_ICON[b.protocol];
+                return (
+                  <button key={b.address} type="button" onClick={() => openBookmark(b)} title={`${PROTOCOL_LABEL[b.protocol]} - ${b.address}:${b.port}`}
+                    className="flex h-9 max-w-full cursor-pointer items-center gap-2 rounded-lg border border-nb-gray-200 bg-white px-3 text-sm font-semibold text-nb-gray-900 transition-colors hover:border-netbird hover:bg-netbird-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-netbird-700 dark:border-nb-gray-800 dark:bg-nb-gray-920 dark:text-nb-gray-50 dark:hover:border-netbird dark:hover:bg-nb-gray-900 dark:focus-visible:outline-netbird-400">
+                    <Icon size={15} className="shrink-0 text-netbird-600 dark:text-netbird" /><span className="truncate">{b.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <h2 className={cn(SECTION_LABEL, 'mt-5 mb-0')}>Other Server</h2>
+          </section>
+        )}
 
         <form ref={formRef} onSubmit={start} className="flex flex-col">
           <fieldset disabled={locked} className={cn(
@@ -615,9 +651,9 @@ export default function RemoteAccess() {
               <FlowHeader icon={<Lock size={19} />} title="Sign In To The Server" />
               <p className="-mt-1 text-[0.82rem] text-nb-gray-500 dark:text-nb-gray-400">Your password or key goes to the server only and is never stored.</p>
             </div>
-            <FlowField label="User Name"><Input value={sshUser} onChange={(e) => setSshUser(e.target.value)} autoComplete="username" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} autoFocus required /></FlowField>
+            <FlowField label="User Name"><Input value={sshUser} onChange={(e) => setSshUser(e.target.value)} autoComplete="username" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} autoFocus={!sshUser} required /></FlowField>
             <FlowField label="Password" hint="Leave empty to use a private key, or to type the password in the terminal.">
-              <Input type="password" showPasswordToggle value={sshPass} onChange={(e) => setSshPass(e.target.value)} autoComplete="current-password" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} />
+              <Input type="password" showPasswordToggle value={sshPass} onChange={(e) => setSshPass(e.target.value)} autoFocus={!!sshUser} autoComplete="current-password" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} />
             </FlowField>
             <FlowField label="Private Key (Optional)"><Textarea value={sshKey} onChange={(e) => setSshKey(e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" rows={3} className={FLOW_TEXTAREA} /></FlowField>
             {sshKey.trim() && <FlowField label="Key Passphrase (Optional)"><Input type="password" showPasswordToggle value={sshPassphrase} onChange={(e) => setSshPassphrase(e.target.value)} autoComplete="off" className={FLOW_INPUT} maxWidthClass={FLOW_INPUT_BOX} /></FlowField>}

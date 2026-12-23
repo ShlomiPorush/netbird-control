@@ -8,7 +8,7 @@
 // reassigns it, so those reads keep working through the shared reference. Dependencies are one-way
 // (db.js -> lib/security.js -> lib/core.js; never the reverse, no cycle).
 
-const { getSetting, setSetting } = require('./core');
+const { getSetting, updateSetting } = require('./core');
 
 // ─── Security & alerts config (in-app: Settings → Security; app_settings-backed) ───
 // Session limits, access-request escalation, the weekly access review and anomaly alerts.
@@ -35,6 +35,8 @@ const SECURITY_DEFAULTS = {
     cloudStatusEnabled: true,
     cloudStatusAlerts: true,
     cloudStatusEmails: [],      // optional email recipients (requires SMTP)
+    overlapAlerts: true,
+    overlapEmails: [],
     workDays: [0, 1, 2, 3, 4],  // 0=Sunday … 6=Saturday; admin actions on other days alert
     workStart: 6,               // admin actions outside [workStart, workEnd) alert
     workEnd: 22,
@@ -75,8 +77,8 @@ async function loadSecurityConfig({ strict = false } = {}) {
     }
 }
 function emailList(v) {
-    return (Array.isArray(v) ? v : String(v || '').split(','))
-        .map(s => String(s).trim().toLowerCase()).filter(Boolean);
+    return [...new Set((Array.isArray(v) ? v : String(v || '').split(','))
+        .map(s => String(s).trim().toLowerCase()).filter(Boolean))];
 }
 function normSecurityConfig(cfg) {
     cfg = cfg || {};
@@ -95,6 +97,8 @@ function normSecurityConfig(cfg) {
         cloudStatusEnabled: cfg.cloudStatusEnabled !== false,
         cloudStatusAlerts: cfg.cloudStatusAlerts !== false,
         cloudStatusEmails: emailList(cfg.cloudStatusEmails),
+        overlapAlerts: cfg.overlapAlerts !== false,
+        overlapEmails: emailList(cfg.overlapEmails),
         workDays: (() => {
             const d = [...new Set((Array.isArray(cfg.workDays) ? cfg.workDays : []).map(x => parseInt(x, 10)).filter(x => x >= 0 && x <= 6))].sort();
             return d.length ? d : [...SECURITY_DEFAULTS.workDays]; // never allow an empty week
@@ -116,8 +120,15 @@ function normSecurityConfig(cfg) {
 }
 function getSecurityConfig() { return { ..._security }; }
 async function setSecurityConfig(cfg) {
-    applySecurityConfig(normSecurityConfig({ ...(_security), ...(cfg || {}) }));
-    await setSetting('security_config', JSON.stringify(_security));
+    let next;
+    await updateSetting('security_config', (current) => {
+        let saved = null;
+        try { saved = current ? JSON.parse(current) : null; } catch { saved = null; }
+        const base = saved && typeof saved === 'object' && !Array.isArray(saved) ? normSecurityConfig(saved) : _security;
+        next = normSecurityConfig({ ...base, ...(cfg || {}) });
+        return JSON.stringify(next);
+    });
+    applySecurityConfig(next);
     return getSecurityConfig();
 }
 

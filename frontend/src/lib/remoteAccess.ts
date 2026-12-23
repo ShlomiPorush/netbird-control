@@ -4,6 +4,7 @@
 import { api, ApiError } from '@/lib/api';
 
 export type TargetProtocol = 'rdp' | 'ssh';
+export const DEFAULT_PORT: Record<TargetProtocol, number> = { rdp: 3389, ssh: 22 };
 export type RemoteProtocol = TargetProtocol | 'web';
 
 export const WEB_SCREEN_LIMIT = { width: 1920, height: 1080 };
@@ -89,9 +90,12 @@ export type ServiceState = 'up' | 'down' | 'unknown';
 /** The service status line; namesGateway only when that gateway is set up. */
 export interface RemoteHealth { netbird: ServiceState; gateway: ServiceState; namesGateway?: ServiceState; browserGateway?: ServiceState }
 
+export interface SignIn { username?: string; domain?: string }
+
 export interface RemoteCheck {
   steps: RemoteStep[];
   ok?: boolean;
+  signIn?: SignIn;
   target?: {
     protocol: TargetProtocol; address: string; port: number;
     /** The host name the user typed (normalized), when they typed one. */
@@ -112,6 +116,21 @@ export interface RemoteSession {
   address?: string;
   name?: string;
   gateway?: 'ip' | 'names';
+  signIn?: SignIn;
+  fixedScreen?: boolean;
+}
+
+export interface Bookmark { name: string; protocol: TargetProtocol; port: number }
+export interface ServerBookmark extends Bookmark { address: string }
+
+export type UserNameMode = 'ask' | 'signedIn' | 'custom';
+
+export interface ConnectionSettings {
+  screen: { width: number; height: number } | null;
+  userName: UserNameMode;
+  customUserName: string;
+  domain: string;
+  bookmark: Bookmark | null;
 }
 
 export interface RdpDisplay {
@@ -146,6 +165,7 @@ export interface RemoteAccessConfig {
   holdHours: number;
   clipboard: boolean;
   sshHostKeys: Record<string, string>;
+  connections: Record<string, ConnectionSettings>;
   rdp: RdpDisplay;
   ssh: SshTerminal;
   /** What guacd accepts, for the settings form. */
@@ -256,6 +276,7 @@ export const apiText = (err: unknown, fallback: string) =>
 export const remoteApi = {
   info: (signal?: AbortSignal) => api.get<RemoteInfo>('/api/remote-access/info', undefined, signal),
   check: (body: { protocol: TargetProtocol; address: string; port: number } | { protocol: 'web' }) => api.post<RemoteCheck>('/api/remote-access/check', body),
+  bookmarks: (signal?: AbortSignal) => api.get<{ bookmarks: ServerBookmark[] }>('/api/remote-access/bookmarks', undefined, signal),
   addNetworks: () => api.get<{ networks: RemoteAddNetwork[] }>('/api/remote-access/add-networks'),
   health: (signal?: AbortSignal) => api.get<RemoteHealth>('/api/remote-access/health', undefined, signal),
   createSession: (body: Record<string, unknown>) => api.post<RemoteSession>('/api/remote-access/sessions', body),
@@ -266,19 +287,23 @@ export const remoteApi = {
     api.post<RemoteSession>(`/api/remote-access/sessions/${encodeURIComponent(id)}/resume`, body),
   config: () => api.get<RemoteAccessConfig>('/api/remote-access/config'),
   saveConfig: (cfg: Omit<Partial<RemoteAccessConfig>, 'createResources'> & { createResources?: Partial<Pick<CreateResourcesConfig, 'enabled' | 'profileId' | 'max'>> }) => api.put<{ config: RemoteAccessConfig; sync: { removed: number } | null }>('/api/remote-access/config', cfg),
+  saveConnection: (body: ConnectionSettings & { server: string; previous: string }) => api.put<SavedConnections>('/api/remote-access/connections', body),
+  deleteConnection: (server: string) => api.del<SavedConnections>(`/api/remote-access/connections/${encodeURIComponent(server)}`),
   status: () => api.get<RemoteAccessStatus>('/api/remote-access/status'),
   createdResources: () => api.get<CreatedResources>('/api/remote-access/created-resources'),
   releaseNetwork: () => api.del<Pick<LaunchNetworkResult, 'config'>>('/api/remote-access/create-resources/network'),
   setUpNetwork: (body: { peers: string[]; peerGroups: string[] } | { networkId: string }) =>
     api.post<LaunchNetworkResult>('/api/remote-access/create-resources/network', body),
   setupKey: (kind: GatewayKind) => api.post<{ key: string; expires: string; name: string }>('/api/remote-access/setup-key', { kind }),
-  redeemLaunch: (body: { ticket: string; width: number; height: number; dpi: number; rdp?: { width: number; height: number; dpi: number }; timezone: string }) =>
+  redeemLaunch: (body: { ticket: string; width: number; height: number; dpi: number; rdp?: { width: number; height: number; dpi: number }; fixedScreen: boolean; timezone: string }) =>
     api.post<LaunchSession>('/api/remote-access/launch/redeem', body),
   browserFiles: (id: string) => api.get<BrowserFiles>(`${webFilesBase(id)}/files`),
   deleteBrowserFile: (id: string, name: string) => api.del<{ ok: boolean; size: number }>(browserFileUrl(id, name)),
   startUpload: (id: string, body: { name: string; size: number }) => api.post<{ id: string; received: number }>(`${webFilesBase(id)}/uploads`, body),
   cancelUpload: (id: string, uploadId: string) => api.del<{ ok: boolean }>(`${webFilesBase(id)}/uploads/${encodeURIComponent(uploadId)}`),
 };
+
+export interface SavedConnections { connections: Record<string, ConnectionSettings> }
 
 const webFilesBase = (id: string) => `/api/remote-access/sessions/${encodeURIComponent(id)}`;
 export const browserFileUrl = (id: string, name: string) => `${webFilesBase(id)}/files/${encodeURIComponent(name)}`;

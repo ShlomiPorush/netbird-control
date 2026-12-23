@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import Card from "@nb/components/Card";
 import { Checkbox } from "@nb/components/Checkbox";
@@ -51,6 +51,7 @@ const GroupPeersTableColumns = (
 ): ColumnDef<DetailPeer>[] => [
   {
     id: "select",
+    meta: { fit: true },
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
@@ -78,7 +79,7 @@ const GroupPeersTableColumns = (
     header: ({ column }) => {
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
-    meta: { minWidth: 200 },
+    meta: { minWidth: 200, className: "group/name-cell" },
     sortingFn: "text",
     cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
   },
@@ -144,6 +145,7 @@ const GroupPeersTableColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) => (
       <GroupDetailsRemoveCell
         disabled={removing}

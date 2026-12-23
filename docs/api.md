@@ -20,8 +20,8 @@ An admin creates keys in **Settings → API Keys**, in the main account.
 - A key can have an expiry date. **Revoke** stops a key at once. **Replace** creates a new key with
   the same settings. The old key keeps working until you revoke it, so you can move the other
   system to the new key first.
-- The audit log records keys being created and revoked, every connection link a key makes, and
-  every time a link is opened. If that record can't be written, the action doesn't happen.
+- The audit log records keys being created and revoked, every connection link a key makes,
+  every time a link is opened, and every time a key reads the tenants. If that record can't be written, the action doesn't happen.
 - A link request that a valid key makes and the app refuses (bad input, no access, remote access
   turned off, too many waiting links) is recorded as `remote_access.launch_refused`, with the key,
   the error code and the target. The target holds only values that passed the field checks;
@@ -36,6 +36,7 @@ An admin creates keys in **Settings → API Keys**, in the main account.
 | --- | --- |
 | `remote-access:launch` | `POST /api/v1/remote-access/launch` |
 | `remote-access:create-resource` | `"createResource": true` on `POST /api/v1/remote-access/launch`: create a temporary resource for a missing server. The key needs `remote-access:launch` too. New keys don't get it unless an admin ticks it. |
+| `tenants:read` | `GET /api/v1/tenants`. New keys don't get it unless an admin ticks it. |
 
 ## Authentication
 
@@ -82,6 +83,7 @@ Every error is JSON with a message for people and a stable code for programs:
 | 403 | `DISABLED`, `NO_SSO` | Browser remote access is turned off, or SSO is not set up. |
 | 403 | `USER_BLOCKED` | The named NetBird user is blocked. |
 | 403 | `NO_ACCESS`, `PORT_NOT_ALLOWED`, `NETWORK_NOT_ENABLED`, `UNKNOWN_ADDRESS`, and the other access codes in [Browser remote access](remote-access.md) | The named user may not reach this target. |
+| 403 | `NOT_MSP_ACCOUNT` | The connected NetBird account is not an activated MSP account. |
 | 404 | `USER_NOT_FOUND` | No NetBird user has this email address. |
 | 404 | `NOT_FOUND` | No such API path. |
 | 409 | `USER_AMBIGUOUS` | More than one NetBird user has this email address. |
@@ -95,8 +97,9 @@ Every error is JSON with a message for people and a stable code for programs:
 | 409 | `CREATE_IN_PROGRESS` | Another request is creating a resource for this server right now. Try again in a minute. |
 | 502 | `RESOURCE_CREATE_FAILED` | NetBird refused the new resource. Nothing was created. |
 | 502, 503 | `CREATE_UNCONFIRMED` | NetBird didn't confirm the new resource (502, with `resourceCreated`), or an earlier request for this server is still unconfirmed (503). Try again in a few minutes. |
+| 502 | `TENANT_LIST_FAILED` | The tenant list could not be read from NetBird, or it was malformed. |
 | 503 | `NAME_LOOKUP_FAILED`, `TARGETS_SETTLING` | The DNS didn't answer, or Remote Access is getting ready after a change. Try again shortly. |
-| 503 | `BUSY`, `SNAPSHOT_FAILED`, `AUDIT_FAILED`, `UNAVAILABLE` | Try again shortly. |
+| 503 | `BUSY`, `SNAPSHOT_FAILED`, `AUDIT_FAILED`, `UNAVAILABLE`, `SETTINGS_UNAVAILABLE` | Try again shortly. |
 
 ## `POST /api/v1/remote-access/launch`
 
@@ -235,3 +238,47 @@ names directly, is kept and left to an admin. See
 The audit log records `resource.create_intent` before the write, then `resource.create`,
 `resource.create_unconfirmed` or `resource.create_failed`, and later `resource.delete`,
 `resource.delete_unconfirmed` or `resource.kept`.
+
+## `GET /api/v1/tenants`
+
+Scope: `tenants:read`.
+
+Lists the tenants of the connected NetBird MSP account, with each tenant's plan and usage. It changes
+nothing in NetBird.
+
+```bash
+curl -sS https://control.example.com/api/v1/tenants \
+	-H "Authorization: Bearer $NBC_API_KEY"
+```
+
+`200 OK`:
+
+```json
+{
+	"tenants": [
+		{
+			"id": "ch8i4ug6lnn4g9hqv7m0",
+			"name": "Example Customer",
+			"domain": "customer.example.com",
+			"status": "active",
+			"createdAt": "2026-11-05T10:05:00.000Z",
+			"plan": { "tier": "business" },
+			"usage": { "activeUsers": 12, "totalUsers": 15, "activePeers": 20, "totalPeers": 31 }
+		}
+	]
+}
+```
+
+- **The list is complete, or the request fails.** When NetBird's tenant list can't be read, isn't a list,
+  or has a tenant without an id or with a repeated id, the answer is `502 TENANT_LIST_FAILED`. An empty
+  list means that the account has no tenants.
+- **`usage` and `plan` can be `null`, each on its own.** `null` means that the value could not be read. It
+  never means 0. `usage` is `null` as a whole when any of its counts is missing or malformed.
+- The app reads both with the tenant's own API token
+  ([Tenant API Access](msp-tenants.md#managed-service-users-tenant-api-access)), and only when NetBird
+  confirms that the token belongs to that tenant. Both are `null` for a tenant without such a token, and
+  for a tenant with the status `invited`.
+- `plan.tier` is `free` when NetBird reports no paid tier.
+- `name`, `domain`, `status` and `createdAt` are `null` when NetBird doesn't send them. `createdAt` is in UTC.
+
+The audit log records each successful read as `tenant.usage_read`, with the key and the number of tenants.

@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import FancyToggleSwitch from "@nb/components/FancyToggleSwitch";
 import HelpText from "@nb/components/HelpText";
@@ -51,6 +51,8 @@ const iOSVersions: SelectOption[] = [
   { value: "16.0", label: "iOS 16.x" },
   { value: "17.0", label: "iOS 17.x" },
   { value: "18.0", label: "iOS 18.x" },
+  { value: "26.0", label: "iOS 26.x" },
+  { value: "27.0", label: "iOS 27.x" },
 ];
 
 const macOSVersions: SelectOption[] = [
@@ -65,6 +67,8 @@ const macOSVersions: SelectOption[] = [
   { value: "13.0", label: "macOS Ventura" },
   { value: "14.0", label: "macOS Sonoma" },
   { value: "15.0", label: "macOS Sequoia" },
+  { value: "26.0", label: "macOS Tahoe" },
+  { value: "27.0", label: "macOS Golden Gate" },
 ];
 
 const androidVersions: SelectOption[] = [
@@ -77,6 +81,7 @@ const androidVersions: SelectOption[] = [
   { value: "14", label: "Android 14" },
   { value: "15", label: "Android 15" },
   { value: "16", label: "Android 16" },
+  { value: "17", label: "Android 17" },
 ];
 
 type Platform = keyof OsVersionCheck;

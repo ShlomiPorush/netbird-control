@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-01. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import ButtonGroup from "@nb/components/ButtonGroup";
 import { Checkbox } from "@nb/components/Checkbox";
@@ -127,7 +127,6 @@ function PeerGroupsCell({ peer }: { peer: Peer }) {
     >
       <MultipleGroups
         groups={assignedGroups(peer.groupRefs)}
-        countOnly={true}
         disableRedirect={!linkGroups}
       />
     </div>
@@ -178,7 +177,7 @@ const PeersTableColumns: ColumnDef<Peer>[] = [
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
     sortingFn: "text",
-    meta: { minWidth: 280 },
+    meta: { minWidth: 280, className: "group/name-cell" },
     cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
   },
   {
@@ -647,6 +646,8 @@ export default function PeersTable({
       )}
       <PeerRowContext.Provider value={{ linkGroups, actionsFor }}>
       <DataTable
+        id="peers"
+        showColumnSettings
         rowSelection={selectedRows}
         setRowSelection={setSelectedRows}
         resetRowSelectionOnFilter={true}

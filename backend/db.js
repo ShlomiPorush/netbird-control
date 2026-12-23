@@ -5,7 +5,7 @@ const https = require('https');
 // server.js destructures from require('./db') is unchanged.
 // cappedCount is the shared bounded row count for every paginated LOG list (exact COUNT(*) over a
 // multi-GB table was a per-page-load full scan of the filtered slice).
-const { pool, getSetting, setSetting, cappedCount } = require('./lib/core');
+const { pool, getSetting, setSetting, updateSetting, cappedCount } = require('./lib/core');
 const { withLock, tryLock, LOCK_BUSY } = require('./lib/locks');
 const { readSettingsVersion } = require('./lib/settings-version');
 const { runSchema } = require('./lib/migrations');
@@ -37,6 +37,8 @@ const {
 // Pure, dependency-free helpers live in lib/pure.js (one-way dependency: db.js -> lib/pure.js,
 // never the reverse). Imported under their original names so all existing call sites are unchanged.
 const { splitPortTokens, mergeRulePorts, comboKey, combosForResource, ALL_COMBO, postureIds, postureChecksFor, stableStringify, humanDuration, normAccessSpec, mergeAccessSpecs, accessSpecCombos, mergeProxyTargets, peerNetworkAddresses, tgFirstLine, isPlausibleEmail, routingPeerName, nbListBody } = require('./lib/pure');
+const { policyUsesResource, WHOLE_ADDRESS } = require('./lib/port-plan');
+const { buildInventory, blockedCoverage, parseRequestLimits, changeRequestLimits, needsInventory, requestLimitOf, requestLimitMessage } = require('./lib/request-limits');
 // Browser remote access (one-way: db.js -> lib/remote-access.js). Its standing policies and its
 // gateway and target groups are app-owned: exposure-mirroring code skips the policies, and resource
 // writes, grants and routers never add, remove or reuse the groups (helpers below).
@@ -49,10 +51,8 @@ const {
 // "Is this address part of NetBird at all?" (Troubleshoot's Add As Resource), shared with Remote Access.
 const { ipUncovered: coverageIpUncovered, nameUncovered: coverageNameUncovered, nameCovered: coverageNameCovered } = require('./lib/coverage');
 const { normalizeTarget: normalizeRemoteTarget } = require('./lib/remote-access-auth');
-// SMTP transport layer lives in lib/mail.js (one-way dependency: db.js -> lib/mail.js). It pulls
-// getSetting/setSetting straight from lib/core.js, so there is nothing to inject. The domain
-// notify*Email helpers stay in db.js and use the imported sendMail/mailLayout/mailRows/htmlEsc.
-const { loadSmtp, getSmtpConfig, setSmtpConfig, smtpTest, sendMail, setMailObserver, htmlEsc, mailLayout, mailRows } = require('./lib/mail');
+const { loadSmtp, getSmtpConfig, setSmtpConfig, smtpTest, sendMail, setMailObserver } = require('./lib/mail');
+const mailMessages = require('./lib/mail-messages');
 // Shared low-level HTTP helper lives in lib/http.js (one-way dependency: db.js -> lib/http.js). It
 // owns httpJson (used by the automations pollers below) plus the NetBird "last contact" timestamp,
 // read here via getNetbirdLastOk for the System Health page. (The NetBird raw callers in
@@ -102,7 +102,7 @@ const {
     getGroupRefMap, getUsageData, getReverseProxyStatus, bustReverseProxyCache,
     refreshBypassedPeers, peerIsBypassed, getBypassedPeerCount,
     runWithTenant, currentTenantAccount, getMspStatus, bustMspCache,
-    loadTenantTokens, setTenantTokenInMemory, forgetTenantToken, hasTenantToken, tenantAccessError,
+    loadTenantTokens, setTenantTokenInMemory, hasTenantToken, tenantAccessError, tenantTokenRefusal,
     getMspProvisioningToken, setMspProvisioningTokenInMemory,
 } = require('./lib/netbird');
 // The tenant scope of the CURRENT request for DB queries: '' = the main account. Every
@@ -221,8 +221,9 @@ async function resourceReq(method, apiPath, body, { linkWrite = false } = {}) {
     await beforeResourceWrite(apiPath, linkWrite);
     return sendResourceWrite(() => netbirdReq(method, apiPath, body));
 }
-async function resourcePost(apiPath, body, { linkWrite = false } = {}) {
+async function resourcePost(apiPath, body, { linkWrite = false, beforeWrite = null } = {}) {
     await beforeResourceWrite(apiPath, linkWrite);
+    if (beforeWrite) await beforeWrite();
     return sendResourceWrite(() => netbirdPost(apiPath, body));
 }
 const sameIdSet = (a, b) => { const A = new Set(a), B = new Set(b); return A.size === B.size && [...A].every(x => B.has(x)); };
@@ -628,27 +629,15 @@ const {
     loadSecurityConfig, normSecurityConfig, getSecurityConfig, setSecurityConfig,
 } = require('./lib/security');
 
-// The SMTP transport layer (config state, nodemailer transport, sendMail, and the shared mail
-// HTML shell: getSmtpConfig/setSmtpConfig/smtpTest/loadSmtp/sendMail/htmlEsc/mailLayout/mailRows)
-// now lives in lib/mail.js (imported at the top). The domain notify*Email helpers below stay
-// here and call those imported transport helpers.
-
 // Fire-and-forget notification emails (each no-ops when SMTP is off or there's no recipient).
 async function notifyGrantEmail({ to, name, targets, expiresAt, note }) {
     if (!getSmtpConfig().enabled || !to) return;
     const until = await formatConfiguredDate(expiresAt).catch(() => new Date(expiresAt).toISOString());
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>You've been granted <b>temporary access</b>${targets ? ` to <b>${htmlEsc(targets)}</b>` : ''}. It is active now and will be revoked automatically when it expires.</p>`
-        + mailRows([['Access to', targets], ['Expires', until], note ? ['Note', note] : null]);
-    sendMail({ to, subject: `Access granted${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailLayout('Access Granted', body), tag: 'access-granted' }).catch(() => { });
+    sendMail({ to, subject: `Access granted${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailMessages.accessGrantedMail({ name, targets, until, note }), tag: 'access-granted' }).catch(() => { });
 }
 async function notifyGrantEndedEmail({ to, name, targets, trigger }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const word = trigger === 'expiry' ? 'expired' : 'been revoked';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your <b>temporary access</b>${targets ? ` to <b>${htmlEsc(targets)}</b>` : ''} has ${word}. If you still need it, submit a new request.</p>`
-        + mailRows([['Access to', targets]]);
-    sendMail({ to, subject: `Temporary access ended${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailLayout('Temporary Access Ended', body), tag: 'access-ended' }).catch(() => { });
+    sendMail({ to, subject: `Temporary access ended${targets ? `: ${targets}` : ''}${tenantTag()}`, html: mailMessages.accessEndedMail({ name, targets, expired: trigger === 'expiry' }), tag: 'access-ended' }).catch(() => { });
 }
 async function notifyBypassApprovedEmail({ to, name, device, minutes, tempDevice }) {
     if (!getSmtpConfig().enabled || !to) return;
@@ -656,74 +645,32 @@ async function notifyBypassApprovedEmail({ to, name, device, minutes, tempDevice
     // show the concrete end time, formatted with the app's configured time zone.
     const timed = Number(minutes) > 0;
     const until = timed ? await tgFmtTime(new Date(Date.now() + Number(minutes) * 60000).toISOString()).catch(() => '') : '';
-    const tempNote = tempDevice
-        ? `<p style="margin:14px 0 0;"><b>Temporary device:</b> when the approved period ends, this device is <b>deleted automatically</b> - it must be re-enrolled to ever connect again.</p>`
-        : '';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your device <b>${htmlEsc(device)}</b> has been <b>approved</b> - it can now connect to the network.</p>`
-        + mailRows([
-            ['Device', device],
-            ['Approved For', timed ? humanDuration(Number(minutes)) : 'Unlimited'],
-            timed && until ? ['Until', until] : null,
-        ])
-        + tempNote;
-    sendMail({ to, subject: `Device approved: ${device}`, html: mailLayout('Device Approved', body), tag: 'device-approved' }).catch(() => { });
+    const html = mailMessages.deviceApprovedMail({ name, device, approvedFor: timed ? humanDuration(Number(minutes)) : 'Unlimited', until, tempDevice });
+    sendMail({ to, subject: `Device approved: ${device}`, html, tag: 'device-approved' }).catch(() => { });
 }
 
 // A device failed compliance on a login happening right now → tell its owner exactly what
 // happened and what the two ways forward are, with a button straight to the request page.
 async function notifyComplianceBlockedEmail({ to, name, device, reason }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const appUrl = process.env.BASE_URL || '';
-    const font = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-    const btn = appUrl
-        ? `<p style="margin:18px 0 0;"><a href="${htmlEsc(appUrl)}/request-access" style="display:inline-block;background-color:#f68330;color:#ffffff !important;font-family:${font};font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:8px;">Open Request Access</a></p>`
-        : '';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your device <b>${htmlEsc(device)}</b> just tried to connect to the network and was <b>blocked</b> - it does not pass the compliance checks, so it has no network access right now.</p>`
-        + mailRows([['Device', device], reason ? ['Blocked because', reason] : null])
-        + `<p style="margin:16px 0 6px;"><b>What you can do:</b></p>`
-        + `<ul style="margin:0;padding-left:20px;">`
-        + `<li style="margin:0 0 8px;"><b>Request a bypass</b> - ask an admin to approve this device. Once approved, it connects immediately.</li>`
-        + `<li style="margin:0;"><b>Temporary device?</b> If this is a loaner or short-lived machine, tick <b>"Temporary device"</b> in the request - it gets approved for a limited time and is removed automatically when the period ends.</li>`
-        + `</ul>`
-        + `<p style="margin:14px 0 0;">Both options are on the Request Access page - your request goes straight to an admin for review:</p>`
-        + btn;
-    return sendMail({ to, subject: `Device blocked by compliance: ${device}`, html: mailLayout('Device Blocked', body), tag: 'compliance-blocked' });
+    return sendMail({ to, subject: `Device blocked by compliance: ${device}`, html: mailMessages.deviceBlockedMail({ name, device, reason }), tag: 'compliance-blocked' });
 }
 
 async function notifySignInEmail({ to, name, device, os, location, ip, at }) {
     if (!getSmtpConfig().enabled || !to) return;
     const when = new Date(at).getTime() > 0 ? await tgFmtTime(at) : '';
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your account signed in to NetBird on <b>${htmlEsc(device)}</b>.</p>`
-        + mailRows([
-            ['Device', device],
-            os ? ['Operating System', os] : null,
-            location ? ['Location', location] : null,
-            ip ? ['IP Address', ip] : null,
-            when ? ['Time', when] : null,
-        ])
-        + `<p style="margin:16px 0 0;">If this was you, there is nothing to do. If you don't recognize this sign-in, contact your IT team right away.</p>`;
-    return sendMail({ to, subject: `New sign-in to NetBird: ${device}`, html: mailLayout('New Sign-In', body), tag: 'sign-in' });
+    return sendMail({ to, subject: `New sign-in to NetBird: ${device}`, html: mailMessages.signInMail({ name, device, os, location, ip, when }), tag: 'sign-in' });
 }
 
 async function notifyBypassEndedEmail({ to, name, device, why }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const line = why === 'deleted'
-        ? `The approved period for your temporary device <b>${htmlEsc(device)}</b> has ended and the device has been <b>deleted</b> - re-enroll it if you need it again.`
-        : `The compliance bypass on your device <b>${htmlEsc(device)}</b> has ${why === 'expired' ? '<b>expired</b>' : 'been <b>removed</b>'} - it is blocked again until it passes the compliance checks.`;
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p><p>${line}</p>` + mailRows([['Device', device]]);
     const subject = why === 'deleted' ? `Temporary device deleted: ${device}` : `Device bypass ${why === 'expired' ? 'expired' : 'removed'}: ${device}`;
-    sendMail({ to, subject, html: mailLayout(why === 'deleted' ? 'Temporary Device Deleted' : 'Device Bypass Ended', body), tag: 'bypass-ended' }).catch(() => { });
+    sendMail({ to, subject, html: mailMessages.bypassEndedMail({ name, device, why }), tag: 'bypass-ended' }).catch(() => { });
 }
 
 async function notifyRequestDeniedEmail({ to, name, targets, reason }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your access request${targets ? ` for <b>${htmlEsc(targets)}</b>` : ''} was <b>denied</b>.</p>`
-        + mailRows([['Requested', targets], reason ? ['Reason', reason] : null]);
-    sendMail({ to, subject: `Access request denied${targets ? `: ${targets}` : ''}`, html: mailLayout('Access Request Denied', body), tag: 'request-denied' }).catch(() => { });
+    sendMail({ to, subject: `Access request denied${targets ? `: ${targets}` : ''}`, html: mailMessages.requestDeniedMail({ name, targets, reason }), tag: 'request-denied' }).catch(() => { });
 }
 
 // ─── Access-request approvals: who may approve, in-app (Entra groups) and via Telegram ───
@@ -972,54 +919,15 @@ async function refreshAutoApprovalInventory() {
         netbirdGet('/api/networks').catch(() => null),
         netbirdGet('/api/networks/resources').catch(() => null),
     ]);
-    let next = null;
-    // Both lists must be readable and agree on the same resource ids. NetBird sends null for an
-    // empty list (a network without resources, a resource without groups).
-    const list = (v) => v == null ? [] : v;
-    if (Array.isArray(networks) && Array.isArray(resources) && resources.every(r => r && r.id && Array.isArray(list(r.groups)))
-        && networks.every(n => n && n.id && Array.isArray(list(n.resources)))) {
-        const networkIds = new Set(networks.map(n => String(n.id)));
-        const netOfResource = new Map();
-        for (const n of networks) for (const rid of list(n.resources)) netOfResource.set(String(rid), String(n.id));
-        // All-null groups can also mean group data wasn't readable - then profile membership is unknown.
-        const groupsKnown = resources.every(r => Array.isArray(r.groups)) || resources.some(r => Array.isArray(r.groups) && r.groups.length);
-        const resourcesOfGroup = new Map();
-        for (const r of resources) {
-            for (const g of list(r.groups)) {
-                const gid = String((g && g.id) || g || '');
-                if (!gid) continue;
-                if (!resourcesOfGroup.has(gid)) resourcesOfGroup.set(gid, []);
-                resourcesOfGroup.get(gid).push(String(r.id));
-            }
-        }
-        const resourceIds = new Set(resources.map(r => String(r.id)));
-        if (resourceIds.size === netOfResource.size && [...resourceIds].every(id => netOfResource.has(id))) {
-            next = { startedAt, tenant: currentTenantAccount(), networkIds, netOfResource, resourcesOfGroup: groupsKnown ? resourcesOfGroup : null };
-        }
-    }
+    const inventory = buildInventory(networks, resources);
+    const next = inventory && { ...inventory, startedAt, tenant: currentTenantAccount() };
     // A newer attempt's outcome (success or failure) is never overwritten by an older one.
     if (seq > _aaApplied) { _aaApplied = seq; _aaInventory = next; }
 }
-// Whether trusted entry `tr` must leave target `t` to review: an exact match, or (via the
-// inventory) a network/resource/profile that contains or is inside a blocked resource or network.
 function isBlockedForEntry(tr, t) {
-    const ex = tr.excludedTargets;
-    if (!ex.length) return false;
-    if (ex.some(x => x.type === t.type && x.id === String(t.id))) return true;
-    if (!['network', 'resource', 'profile'].includes(t.type)) return false;
     const inv = _aaInventory;
-    if (!inv || inv.tenant !== currentTenantAccount() || Date.now() - inv.startedAt > AA_INVENTORY_MAX_AGE_MS) return true;
-    const blockedRes = new Set(ex.filter(x => x.type === 'resource').map(x => x.id));
-    const blockedNet = new Set(ex.filter(x => x.type === 'network').map(x => x.id));
-    const id = String(t.id);
-    if (t.type === 'resource') return !inv.netOfResource.has(id) || blockedNet.has(inv.netOfResource.get(id));
-    if (t.type === 'network') {
-        if (!inv.networkIds.has(id)) return true;
-        for (const [rid, nid] of inv.netOfResource) if (nid === id && blockedRes.has(rid)) return true;
-        return false;
-    }
-    if (!t.groupId || !inv.resourcesOfGroup) return true;
-    return (inv.resourcesOfGroup.get(String(t.groupId)) || []).some(rid => blockedRes.has(rid) || blockedNet.has(inv.netOfResource.get(rid)));
+    const current = inv && inv.tenant === currentTenantAccount() && Date.now() - inv.startedAt <= AA_INVENTORY_MAX_AGE_MS;
+    return blockedCoverage(tr.excludedTargets, current ? inv : null, t) !== '';
 }
 
 // Per-target decision for a requester with Entra groups `groups`:
@@ -1167,6 +1075,10 @@ const TG_ACTION_LABELS = {
     'recert.cancel': 'Cancelled an access review round',
     'profile.create': 'Created an access profile', 'profile.update': 'Updated an access profile', 'profile.delete': 'Deleted an access profile',
     'posture.create': 'Created a posture check', 'posture.update': 'Updated a posture check', 'posture.delete': 'Deleted a posture check',
+    'dns.nameserver.create': 'Created a DNS nameserver', 'dns.nameserver.update': 'Updated a DNS nameserver', 'dns.nameserver.delete': 'Deleted a DNS nameserver',
+    'dns.zone.create': 'Created a DNS zone', 'dns.zone.update': 'Updated a DNS zone', 'dns.zone.delete': 'Deleted a DNS zone',
+    'dns.record.create': 'Created a DNS record', 'dns.record.update': 'Updated a DNS record', 'dns.record.delete': 'Deleted a DNS record',
+    'dns.settings.update': 'Updated the DNS settings',
     'template.create': 'Created a resource template', 'template.update': 'Updated a resource template', 'template.delete': 'Deleted a resource template',
     'filter.create': 'Added an event-filter rule', 'filter.update': 'Updated an event-filter rule', 'filter.delete': 'Deleted an event-filter rule',
     'filter.builtin_noise': 'Toggled the built-in noise filter', 'events.purge_matched': 'Purged events matching the filters',
@@ -1185,6 +1097,7 @@ const TG_ACTION_LABELS = {
     'settings.permissions': 'Updated feature permissions', 'settings.security': 'Updated security settings',
     'settings.edr_auto_bypass': 'Updated automatic EDR bypass rules',
     'settings.auto_approval': 'Updated auto-approval rules',
+    'settings.request_limits': 'Updated request limits',
     'settings.invite_defaults': 'Updated the default invitation groups',
     'user.invite': 'Invited a user', 'user.invite.resend': 'Re-sent a user invitation',
     'user.delete': 'Deleted a user',
@@ -2434,14 +2347,71 @@ function normMspDigest(raw) {
     return { enabled: !!r.enabled, day, hour, telegram: r.telegram !== false, emails };
 }
 async function getMspDigestConfig() {
-    const raw = await getSetting('msp_digest').catch(() => null);
+    const raw = await getSetting('msp_digest');
     if (!raw) return { ...MSP_DIGEST_DEFAULT };
     try { return normMspDigest(JSON.parse(raw)); } catch { return { ...MSP_DIGEST_DEFAULT }; }
 }
 async function setMspDigestConfig(input) {
-    const cfg = normMspDigest(input);
-    await setSetting('msp_digest', JSON.stringify(cfg));
+    const patch = input && typeof input === 'object' ? input : {};
+    let cfg;
+    await updateSetting('msp_digest', (current) => {
+        let saved = null;
+        try { saved = current ? JSON.parse(current) : null; } catch { saved = null; }
+        const base = saved && typeof saved === 'object' ? normMspDigest(saved) : { ...MSP_DIGEST_DEFAULT };
+        cfg = normMspDigest({ ...base, ...patch, emails: Array.isArray(patch.emails) ? patch.emails : base.emails });
+        return JSON.stringify(cfg);
+    });
     return cfg;
+}
+
+const EMAIL_SWITCH_SETTINGS = { complianceBlockedEmail: 'compliance_blocked_email', signInEmail: 'sign_in_email' };
+const SECURITY_RECIPIENT_LISTS = ['reviewEmails', 'cloudStatusEmails', 'overlapEmails'];
+
+async function getEmailNotifications() {
+    const security = getSecurityConfig();
+    return {
+        smtpEnabled: getSmtpConfig().enabled,
+        complianceBlockedEmail: (await getSetting(EMAIL_SWITCH_SETTINGS.complianceBlockedEmail)) !== 'false',
+        signInEmail: (await getSetting(EMAIL_SWITCH_SETTINGS.signInEmail)) === 'true',
+        reviewEmails: security.reviewEmails,
+        cloudStatusEmails: security.cloudStatusEmails,
+        overlapEmails: security.overlapEmails,
+        mspDigestEmails: (await getMspDigestConfig()).emails,
+    };
+}
+
+function recipientList(value) {
+    if (!Array.isArray(value) || value.some(e => typeof e !== 'string')) return { error: 'Recipients must be a list of email addresses' };
+    const emails = [...new Set(value.map(e => e.trim().toLowerCase()).filter(Boolean))];
+    const invalid = emails.find(e => !isPlausibleEmail(e));
+    return invalid ? { error: `Not a valid email address: ${invalid}` } : { emails };
+}
+
+function emailNotificationsPatch(input) {
+    const b = input && typeof input === 'object' ? input : {};
+    const patch = {};
+    for (const key of Object.keys(EMAIL_SWITCH_SETTINGS)) {
+        if (b[key] === undefined) continue;
+        if (typeof b[key] !== 'boolean') return { error: `${key} must be true or false` };
+        patch[key] = b[key];
+    }
+    for (const key of [...SECURITY_RECIPIENT_LISTS, 'mspDigestEmails']) {
+        if (b[key] === undefined) continue;
+        const list = recipientList(b[key]);
+        if (list.error) return { error: list.error };
+        patch[key] = list.emails;
+    }
+    return { patch };
+}
+
+async function saveEmailNotifications(patch) {
+    for (const [key, setting] of Object.entries(EMAIL_SWITCH_SETTINGS)) {
+        if (patch[key] !== undefined) await setSetting(setting, patch[key] ? 'true' : 'false');
+    }
+    const security = {};
+    for (const key of SECURITY_RECIPIENT_LISTS) if (patch[key]) security[key] = patch[key];
+    if (Object.keys(security).length) await setSecurityConfig(security);
+    if (patch.mspDigestEmails) await setMspDigestConfig({ emails: patch.mspDigestEmails });
 }
 async function sendMspDigest({ force = false } = {}) {
     const cfg = await getMspDigestConfig();
@@ -2503,24 +2473,18 @@ async function sendMspDigest({ force = false } = {}) {
     if (!tenants.length) html += `\n\n• none`;
     const tgSent = telegramOn ? await sendTelegram('alerts', html).catch(() => null) : null;
 
-    // Email (simple HTML table, via the existing mailer + its outbound logging).
     let emailsSent = 0;
     if (emailOn) {
-        const esc = htmlEsc;
-        let body = `<p>${tenants.length} tenant(s) · generated ${esc(genLabel)}</p>`;
-        body += `<p><b>Fleet totals:</b> ${totActiveUsers} active users · ${totBilledUsers} billed users · ${totPeers} peers · ${totIssues} known issue(s)</p>`;
-        body += `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse">`;
-        body += `<tr><th>Tenant</th><th>Plan</th><th>Users</th><th>Billed</th><th>Peers</th><th>Online</th><th>Offline 30d+</th><th>Outdated</th><th>Issues</th><th>Missing</th></tr>`;
-        for (const t of tenants) {
-            const miss = missingOf(t);
-            body += `<tr><td>${esc(t.name || t.id)}</td><td>${esc(planLabel(t))}</td><td>${esc(usersLabel(t))}</td><td>${esc(billedLabel(t))}</td>`
-                + `<td>${t.peers.total}</td><td>${t.peers.online}</td>`
-                + `<td>${t.peers.offline30d}</td><td>${t.versions.outdated}</td><td>${t.knownIssues}</td>`
-                + `<td>${miss.length ? esc(miss.join(', ')) : '-'}</td></tr>`;
-        }
-        if (!tenants.length) body += `<tr><td colspan="10">none</td></tr>`;
-        body += `</table>`;
-        const sent = await Promise.all(cfg.emails.map(to => sendMail({ to, subject: 'MSP Weekly Digest', html: mailLayout('MSP Weekly Digest', body), tag: 'msp-digest' }).catch(() => null)));
+        const mailHtml = mailMessages.mspDigestMail({
+            generatedAt: genLabel,
+            totals: { activeUsers: totActiveUsers, billedUsers: totBilledUsers, peers: totPeers, issues: totIssues },
+            tenants: tenants.map(t => ({
+                name: t.name || t.id, plan: planLabel(t), users: usersLabel(t), billed: billedLabel(t),
+                peers: t.peers.total, online: t.peers.online, offline30d: t.peers.offline30d,
+                outdated: t.versions.outdated, issues: t.knownIssues, missing: missingOf(t),
+            })),
+        });
+        const sent = await Promise.all(cfg.emails.map(to => sendMail({ to, subject: 'MSP Weekly Digest', html: mailHtml, tag: 'msp-digest' }).catch(() => null)));
         emailsSent = sent.filter(r => r && r.ok).length;
     }
     if (!tgSent && !emailsSent) {
@@ -3308,14 +3272,13 @@ async function issueTenantServiceUserToken(id, appName) {
     const plain = tr && tr.body && tr.body.plain_token;
     const newTokenId = tr && tr.body && ((tr.body.personal_access_token && tr.body.personal_access_token.id) || tr.body.id);
     if (!tr || tr.status >= 300 || !plain) throw new Error(`Failed to issue the tenant token ${nbStatusOf(tr)}`);
-    const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
     const meta = { userId: su.id, name: appName, rotatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 365 * 86400_000).toISOString() };
+    await storeTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
+    const listed = await netbirdGet(`/api/users/${encodeURIComponent(su.id)}/tokens`);
     if (!Array.isArray(listed)) {
-        await setMspTenantToken(id, plain, { ...meta, pendingRevoke: [], tokensUnlisted: true });
         throw new Error('The new tenant token is saved, but NetBird did not list the old tokens to revoke; the next rotation revokes them.');
     }
     const olds = listed.map(t => t && t.id).filter(tid => tid && tid !== newTokenId);
-    await setMspTenantToken(id, plain, { ...meta, pendingRevoke: olds });
     const left = [];
     for (const tid of olds) {
         const resp = await netbirdReq('DELETE', `/api/users/${encodeURIComponent(su.id)}/tokens/${encodeURIComponent(tid)}`).catch(() => null);
@@ -3350,10 +3313,17 @@ async function rotateTenantTokens() {
 function dropTenantCredentials(id) {
     return withLock('tenant', [id], async () => {
         await pool.query(`DELETE FROM app_settings WHERE key = ANY($1)`, [[`msp_tenant_token:${id}`, `msp_tenant_su:${id}`]]);
-        forgetTenantToken(id);
+        setTenantTokenInMemory(id, '');
     });
 }
-async function setMspTenantToken(tenantId, token, serviceUserMeta) {
+async function storeTenantToken(id, token, serviceUserMeta) {
+    await inOneTransaction(async (client) => {
+        await putSetting(client, `msp_tenant_token:${id}`, token);
+        if (serviceUserMeta) await putSetting(client, `msp_tenant_su:${id}`, JSON.stringify(serviceUserMeta));
+    });
+    setTenantTokenInMemory(id, token);
+}
+async function setMspTenantToken(tenantId, token) {
     const id = String(tenantId || '').trim();
     if (!id) throw new Error('a tenant id is required');
     const tok = String(token || '').trim();
@@ -3361,15 +3331,10 @@ async function setMspTenantToken(tenantId, token, serviceUserMeta) {
         await dropTenantCredentials(id);
         return { hasApiToken: false };
     }
-    const sw = await listMspSwitcher().catch(() => []);
-    const match = sw.find(s => s.id === id || s.accountId === id);
-    const ids = [id, match && match.id, match && match.accountId].filter(Boolean);
     return withLock('tenant', [id], async () => {
-        await inOneTransaction(async (client) => {
-            await putSetting(client, `msp_tenant_token:${id}`, tok);
-            if (serviceUserMeta) await putSetting(client, `msp_tenant_su:${id}`, JSON.stringify(serviceUserMeta));
-        });
-        setTenantTokenInMemory(ids, tok);
+        const refusal = await tenantTokenRefusal(id, tok);
+        if (refusal) throw Object.assign(new Error(refusal.error), { status: refusal.status });
+        await storeTenantToken(id, tok);
         return { hasApiToken: true };
     });
 }
@@ -4960,12 +4925,10 @@ async function addAdminEvent(payload, { notify = true } = {}) {
         tnt(), // the active account - main ('') or a tenant (webhook resolved from its token)
     ];
     const r = await pool.query(query, values);
-    // Notify ONLY when the event is actually NEW - the same event can arrive more than once
-    // (webhook retries / overlapping ingestion). The PK dedupes the DB; this dedupes Telegram.
     if (r.rowCount) {
-        if (notify) notifyNetbirdTelegram(payload).catch(() => { }); // fire-and-forget
-        // A new billing event = a new billed-users number - refresh the dashboard's cache.
+        if (notify) notifyNetbirdTelegram(payload).catch(() => { });
         if (/^billing/i.test(payload.Message || '')) _billingCache.delete(tnt());
+        if (notify && PEER_SIGN_IN_OR_BLOCK_EVENT.test(payload.Message || '')) schedulePeersSync();
     }
     return r;
 }
@@ -6020,24 +5983,34 @@ function fetchNetworksFromApi() {
     return netbirdGet('/api/networks').then((json) => (Array.isArray(json) ? json : null));
 }
 
-// Create a new (empty) network in NetBird.
-// Networks where duplicate/overlapping resource addresses are intentionally ALLOWED
-// (opt-in per network, e.g. NAT'd branch sites that reuse the same private ranges).
-// Stored app-side in app_settings - NetBird itself has no such guard either way.
-// Tenant isolation: each tenant gets its own settings key (network ids are account-scoped).
 const dupKey = () => tnt() ? `network_allow_duplicates:${tnt()}` : 'network_allow_duplicates';
-async function getDupAllowedNetworkIds() {
-    try {
-        const v = await getSetting(dupKey());
-        const a = v ? JSON.parse(v) : [];
-        return Array.isArray(a) ? a.map(String) : [];
-    } catch { return []; }
+const crossKey = () => tnt() ? `network_allow_cross_network:${tnt()}` : 'network_allow_cross_network';
+const strictNetworkIds = (v) => {
+    const a = v ? JSON.parse(v) : [];
+    if (!Array.isArray(a)) throw new Error('The saved list of networks is not a list.');
+    return a.map(String);
+};
+const parseNetworkIds = (v) => {
+    try { return strictNetworkIds(v); } catch { return []; }
+};
+const listedNetworkIds = (key) => getSetting(key).then(parseNetworkIds, () => []);
+const getDupAllowedNetworkIds = () => listedNetworkIds(dupKey());
+const getCrossAllowedNetworkIds = () => listedNetworkIds(crossKey());
+const readCrossAllowedNetworkIds = async () => strictNetworkIds(await getSetting(crossKey()));
+async function setNetworkIdListed(key, networkId, listed) {
+    await updateSetting(key, (current) => {
+        const ids = new Set(parseNetworkIds(current));
+        if (listed) ids.add(String(networkId)); else ids.delete(String(networkId));
+        return JSON.stringify([...ids]);
+    });
 }
 async function setNetworkAllowDuplicates(networkId, allowed) {
-    const ids = new Set(await getDupAllowedNetworkIds());
-    if (allowed) ids.add(String(networkId)); else ids.delete(String(networkId));
-    await setSetting(dupKey(), JSON.stringify([...ids]));
+    await setNetworkIdListed(dupKey(), networkId, allowed);
     return { allowDuplicates: !!allowed };
+}
+async function setNetworkAllowCrossNetwork(networkId, allowed) {
+    await setNetworkIdListed(crossKey(), networkId, allowed);
+    return { allowCrossNetwork: !!allowed };
 }
 
 // Rename / re-describe a network (NetBird PUT - same call the official dashboard makes).
@@ -6261,6 +6234,7 @@ async function getNetworks() {
     const nets = await fetchNetworksFromApi();
     if (!nets) return [];
     const dupOk = new Set(await getDupAllowedNetworkIds());
+    const crossOk = new Set(await getCrossAllowedNetworkIds());
     const linkNets = await guardedLinkNetworks();
     return nets.map(n => ({
         id: n.id,
@@ -6272,6 +6246,7 @@ async function getNetworks() {
             : (Array.isArray(n.routers) ? n.routers.length : 0),
         policies: Array.isArray(n.policies) ? n.policies.length : 0,
         allowDuplicates: dupOk.has(String(n.id)),
+        allowCrossNetwork: crossOk.has(String(n.id)),
         managedByApi: linkNets.has(String(n.id)),
     })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -6409,6 +6384,7 @@ async function getNetworkDetail(id) {
         policies: policyList,
         policiesListed: !!rawPolicies,
         allowDuplicates: (await getDupAllowedNetworkIds()).includes(String(id)),
+        allowCrossNetwork: (await getCrossAllowedNetworkIds()).includes(String(id)),
         managedByApi,
     };
 }
@@ -7080,7 +7056,7 @@ async function readLiveAccessTargets() {
     const [recurring, grants, requests] = await Promise.all([
         pool.query('SELECT user_id, user_label, targets FROM recurring_access WHERE tenant = $1', [t]),
         pool.query(`SELECT user_id, user_label, targets FROM temporary_access_grants WHERE tenant = $1 AND status IN ('creating', 'active')`, [t]),
-        t ? { rows: [] } : pool.query(`SELECT requester_id, requester_name, requester_email, targets, approved_targets FROM access_requests WHERE status = 'pending'`),
+        t ? { rows: [] } : pool.query(`SELECT requester_id, requester_name, requester_email, targets, approved_targets FROM access_requests WHERE status IN ('pending', 'approving')`),
     ]);
     const of = (kind, label, ...lists) => ({ kind, label, targets: lists.flatMap(targetsOf) });
     return [
@@ -7093,7 +7069,8 @@ async function readLiveAccessTargets() {
 async function networkTargetUses(networkId) {
     const id = String(networkId);
     const named = (await readLiveAccessTargets()).filter(u => u.targets.some(x => x.type === 'network' && String(x.id) === id));
-    const autos = await pool.query(`SELECT name FROM automations WHERE tenant = '' AND network_id = $1 ORDER BY name`, [id]);
+    const autos = await pool.query(
+        `SELECT name FROM automations WHERE tenant = '' AND (network_id = $1 OR EXISTS (SELECT 1 FROM jsonb_each_text(site_networks) s WHERE s.value = $1)) ORDER BY name`, [id]);
     return [...new Set([...autos.rows.map(a => `automation "${a.name}"`), ...named.map(u => u.label)])];
 }
 const usesText = (labels) => {
@@ -7353,28 +7330,82 @@ async function resolveNetbirdGroupId(value) {
     return g ? g.id : null;
 }
 
-// addrRange4/addressesOverlap moved to lib/blocklist.js (imported at the top) so the
-// automations dry-run can predict this guard's verdict without a cycle.
+function addressRefused(message) {
+    const e = new Error(message);
+    e.code = 'ADDRESS_TAKEN'; e.status = 400;
+    return e;
+}
 
-// A duplicate OR overlapping address inside one network is almost always a mistake (two
-// resources fighting over the same host/subnet/domain - e.g. adding 10.0.0.5 when 10.0.0.0/24
-// already exists). Blocked on create/edit; `excludeId` skips the resource being edited.
-async function assertAddressUniqueInNetwork(networkId, address, excludeId) {
+async function readResourceInventory() {
+    const [nets, resources] = await Promise.all(['/api/networks', '/api/networks/resources'].map(p => netbirdReq('GET', p)));
+    const listed = (r) => !!r && r.status >= 200 && r.status < 300 && Array.isArray(r.body);
+    if (!listed(nets) || !listed(resources)) {
+        const e = new Error("Couldn't read the existing resources from NetBird, so the address wasn't checked and nothing was saved. Try again.");
+        e.code = 'ADDRESS_CHECK_UNAVAILABLE'; e.status = 502;
+        throw e;
+    }
+    const networkOf = new Map();
+    for (const n of nets.body) {
+        for (const ref of (n && Array.isArray(n.resources) ? n.resources : [])) networkOf.set(String((ref && ref.id) || ref), n);
+    }
+    return resources.body.filter(r => r && r.id).map(r => {
+        const n = networkOf.get(String(r.id));
+        return { ...r, networkId: n ? String(n.id) : null, networkName: (n && n.name) || '' };
+    });
+}
+
+function wildcardRefused() {
+    const e = new Error('Only an admin or a user who manages all networks can add a wildcard address.');
+    e.code = 'WILDCARD_NOT_ALLOWED'; e.status = 403;
+    return e;
+}
+
+async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null, wildcardAllowed = false, lookup = domainLookup(), vacated = new Set() } = {}) {
     const cand = String(address || '').trim();
     if (!cand) return;
-    // Per-network opt-out: some networks legitimately need duplicate/overlapping
-    // addresses (e.g. identical private ranges behind different routing peers).
-    const dupOk = await getDupAllowedNetworkIds();
-    if (dupOk.includes(String(networkId))) return;
-    const existing = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources`);
-    const dup = (Array.isArray(existing) ? existing : []).find(r =>
-        r && r.id !== excludeId && addressesOverlap(cand, r.address));
-    if (dup) {
-        const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
-        throw new Error(exact
-            ? `A resource with this address already exists in this network: "${dup.name || dup.id}" (${dup.address})`
-            : `This address overlaps an existing resource in this network: "${dup.name || dup.id}" (${dup.address})`);
+    let inventory = null;
+    const readInventory = async () => inventory ??= await readResourceInventory();
+    const editedNow = async () => editedId ? (await readInventory()).find(r => String(r.id) === String(editedId)) : null;
+    if (isWildcardAddress(cand) && !wildcardAllowed) {
+        const edited = await editedNow();
+        if (!edited || !addressesEquivalent(edited.address, cand)) throw wildcardRefused();
     }
+    const net = String(networkId);
+    const [dupOk, crossOk] = await Promise.all([getDupAllowedNetworkIds(), getCrossAllowedNetworkIds()]);
+    const checkInNetwork = !dupOk.includes(net);
+    const checkOtherNetworks = !crossOk.includes(net);
+    if (!checkInNetwork && !checkOtherNetworks) return;
+    const skip = new Set([movedId, editedId].filter(Boolean).map(String));
+    const candidates = (await readInventory()).filter(r => !skip.has(String(r.id)));
+    const edited = await editedNow();
+    const addressUnchanged = !!edited && addressesEquivalent(edited.address, cand);
+    if (checkInNetwork) {
+        const dup = candidates.find(r => r.networkId === net && addressesOverlap(cand, r.address)
+            && !((addressUnchanged || vacated.has(r.id)) && isOffAt(r, cand)));
+        if (dup) {
+            const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
+            throw addressRefused(exact
+                ? `A resource with this address already exists in this network: "${dup.name || dup.id}" (${dup.address})`
+                : `This address overlaps an existing resource in this network: "${dup.name || dup.id}" (${dup.address})`);
+        }
+    }
+    if (checkOtherNetworks && !addressUnchanged && await otherNetworkConflict(cand, candidates.filter(r => r.networkId !== net), lookup)) {
+        throw addressRefused("This address is already used in another network, or overlaps or resolves to one used there. An admin can allow this in the network's settings.");
+    }
+}
+
+async function checkAddressOverlaps() {
+    if (!netbirdApiConfigured()) return;
+    const seenKey = tntKey('address_overlaps_seen');
+    return checkOverlapsFor({
+        settings: getSecurityConfig(),
+        readInventory: readResourceInventory,
+        readAllowedNetworkIds: readCrossAllowedNetworkIds,
+        store: { get: () => getSetting(seenKey), set: (v) => setSetting(seenKey, v) },
+        send: sendMail,
+        smtpEnabled: getSmtpConfig().enabled,
+        account: tnt() ? tenantNameOf(tnt()) : '',
+    });
 }
 
 // A create whose outcome is only partly known. Both keep the resource that may exist:
@@ -7391,10 +7422,13 @@ function createOutcomeError(code, message, cause, resource) {
     return e;
 }
 
-// Create a resource: a NetBird group + a network resource in that group + one access
-// policy per provided entry (its source groups → the resource, with protocol/ports).
-// A resource with no policies is reachable by no one (NetBird's model).
-async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false } = {}) {
+async function assertResourceCreatable(networkId, address, options) {
+    const blocked = addressBlockedForNetwork(address, networkId, await getBlocklist());
+    if (blocked) throw addressRefused(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
+    await assertAddressAllowed(networkId, address, options);
+}
+
+async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup, vacated } = {}) {
     let groupIds = Array.isArray(groups) ? groups.filter(Boolean) : [];
     // The managed Browser Gateway groups are never the caller's to set: dropped here, and the
     // target group is set by the rule (open network, address type) under the target lock.
@@ -7410,7 +7444,7 @@ async function createClientResource(networkId, { name, address, description, gro
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressUniqueInNetwork(networkId, address);
+    await assertAddressAllowed(networkId, address, { wildcardAllowed, lookup, vacated });
 
     // Network resource - groups are optional (a management convenience). NetBird
     // derives host/subnet/domain from the address.
@@ -7422,7 +7456,7 @@ async function createClientResource(networkId, { name, address, description, gro
             };
             // Not configured and read-only answer without sending anything.
             sent = netbirdApiConfigured() && !NETBIRD_READONLY;
-            return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite });
+            return resourcePost(`/api/networks/${encodeURIComponent(networkId)}/resources`, body, { linkWrite, beforeWrite });
         });
         if (sent && resp && (resp.status === 0 || resp.status >= 500 || resp.answerLost === true)) throw createOutcomeError('RESOURCE_UNCONFIRMED', CREATE_UNCONFIRMED, resp.error || resp.raw || String(resp.status || 'no answer'));
         if (!nbWriteOk(resp)) {
@@ -7687,10 +7721,9 @@ async function moveResourcesLocked(sourceNetworkId, resourceIds, targetNetworkId
             // cleanup bookkeeping points at the old network/resource id and would leak.
             const inTempGroup = (Array.isArray(r.groups) ? r.groups : []).some(g => /^Temp (access|resources) #\d+/.test((g && g.name) || ''));
             if (inTempGroup) throw new Error('attached to an active temporary grant - wait for it to end or revoke it first');
-            // The address must not be blocked for, or already present in, the target network.
             const blk = addressBlockedForNetwork(String(r.address || '').trim(), target, await getBlocklist());
             if (blk) throw new Error(`address is blocked in the target network (matches "${blk}")`);
-            await assertAddressUniqueInNetwork(target, r.address);
+            await assertAddressAllowed(target, r.address, { movedId: rid, wildcardAllowed: true });
 
             // NetBird resource names are unique ACCOUNT-WIDE, and the original still exists
             // at this point - so create under a temporary name and rename back at the end,
@@ -8731,7 +8764,7 @@ async function scanResourceConflicts() {
     const conflicts = [];
     const byAddr = new Map();
     for (const r of (usage.resources || [])) {
-        if (!r || !netOf.has(r.id)) continue;
+        if (!r || r.enabled === false || !netOf.has(r.id)) continue;
         const key = normAddr(r.address);
         if (!key) continue;
         if (!byAddr.has(key)) byAddr.set(key, []);
@@ -8922,25 +8955,23 @@ async function resolveGrantGroups(adGroupIds) {
 
 
 // Update a resource's name/address/description (groups optional)
-async function editResource(networkId, resourceId, { name, address, description, groups, enabled, allowBlocked }) {
+async function editResource(networkId, resourceId, { name, address, description, groups, allowBlocked, wildcardAllowed = false }) {
     // allowBlocked = an ADMIN acting deliberately (the route audits the override).
     if (!allowBlocked) {
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressUniqueInNetwork(networkId, address, resourceId);
-    // Preserve the enabled flag when the caller sends it - editing must not silently re-enable
-    // a disabled resource. Callers that omit it keep the legacy always-on behavior.
-    const body = { name, address, description: description || '', enabled: enabled === undefined ? true : !!enabled };
-    if (!raMain()) {
-        if (Array.isArray(groups)) body.groups = groups;
-        return putEditedResource(networkId, resourceId, body);
-    }
+    await assertAddressAllowed(networkId, address, { editedId: resourceId, wildcardAllowed });
     // Main account: the caller can neither add nor drop a managed Browser Gateway group. Groups it
     // omits stay as they are; the managed ones the resource has stay too, except a target group,
     // which an address change (or a network that is no longer open) drops.
     return withTargets(async () => {
         const cur = await getResourceInNetwork(networkId, resourceId);
+        const body = { name, address, description: description || '', enabled: cur.enabled !== false };
+        if (!raMain()) {
+            if (Array.isArray(groups)) body.groups = groups;
+            return putEditedResource(networkId, resourceId, body);
+        }
         const curIds = groupIdsOf(cur.groups);
         const isManaged = await managedGroupCheck();
         const requested = Array.isArray(groups) ? groups.filter(Boolean) : curIds;
@@ -8964,32 +8995,30 @@ async function setResourceEnabled(networkId, resourceId, enabled) {
         const body = { name: r.name, address: r.address, description: r.description || '', enabled: !!enabled, groups };
         const resp = await resourceReq('PUT', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`, body);
         if (!nbWriteOk(resp)) throw new Error('Failed to set resource enabled: ' + (resp && (resp.raw || resp.error || resp.status)));
-        bustNbCaches('policies');
+        bustNbCaches('policies', 'usage');
         return resp.body;
     });
 }
 
-// Rename a resource from an automation's source, keeping its address, enabled state and groups
-// (the managed target groups by the rule). Read fresh under the target lock.
-async function renameResource(networkId, resourceId, name, description) {
+async function assertAddressNotInUse(networkId, resourceId) {
+    if ((await getDupAllowedNetworkIds()).includes(String(networkId))) return;
+    const inNetwork = (await readResourceInventory()).filter(r => r.networkId === String(networkId));
+    const resource = inNetwork.find(r => r.id === resourceId);
+    const user = resource && inNetwork.find(r => r.id !== resourceId && isOnAt(r, resource.address));
+    if (user) throw addressRefused(`"${user.name || user.address}" now uses ${resource.address}, so this resource can't be turned on again.`);
+}
+
+async function updateResource(networkId, resourceId, changes, { lookup, vacated } = {}) {
+    if (changes.address) await assertResourceCreatable(networkId, changes.address, { editedId: resourceId, wildcardAllowed: true, lookup, vacated });
+    else if (changes.enabled) await assertAddressNotInUse(networkId, resourceId);
     return withTargets(async () => {
         const r = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
         if (!r || !r.id) throw new Error('Resource not found');
-        const body = {
-            name, address: r.address, description: description || r.description || '',
-            enabled: r.enabled !== false, groups: targetsFor(r.address, networkId, r.address, groupIdsOf(r.groups)),
-        };
-        const resp = await resourceReq('PUT', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`, body);
-        if (!nbWriteOk(resp)) throw new Error('Failed to rename resource: ' + (resp && (resp.raw || resp.error || resp.status)));
-        bustNbCaches('policies');
-        return resp.body;
+        const next = { name: r.name, address: r.address, description: r.description || '', enabled: r.enabled !== false, ...changes };
+        const body = { ...next, groups: targetsFor(r.address, networkId, next.address, groupIdsOf(r.groups)) };
+        return putEditedResource(networkId, resourceId, body);
     });
 }
-
-// resourceHasGroups (pure "already in every wanted group?" check) and setResourceNameFrom (rename
-// from an automation's source) are used exclusively by the automations engine and now live in
-// lib/automations.js. addResourceGroups below stays here - it is also used by temporary-access
-// grants - and is injected into lib/automations.js via initAutomations.
 
 // Ensure a resource belongs to every group in `wantGroupIds` (e.g. its automation's Access
 // Profile groups). GET-then-PUT unions with the resource's current groups so name/address/
@@ -9095,6 +9124,47 @@ async function resourceGoneConfirmed(networkId, resourceId) {
     const r = await netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
     return !!r && r.status === 404;
 }
+async function resourceInUse(networkId, resourceId) {
+    const [resource, policies, services] = await Promise.all([
+        getResourceInNetwork(networkId, resourceId),
+        netbirdReq('GET', '/api/policies').then(nbListBody),
+        netbirdReq('GET', '/api/reverse-proxies/services').then(nbListBody),
+    ]);
+    if (!policies || !services) throw new Error("Couldn't check in NetBird whether the resource is still used, so it was kept.");
+    if (policies.some(p => !(raMain() && isRemoteAccessManagedPolicy(p)) && policyUsesResource(p, resource))) return true;
+    if (services.some(s => proxyResourceTargetIds(s).includes(resourceId))) return true;
+    if ((await readLiveAccessTargets()).some(u => u.targets.some(t => t.type === 'resource' && String(t.id) === resourceId))) return true;
+    return (await pool.query('SELECT 1 FROM automation_resources WHERE tenant=$1 AND resource_id=$2', [tnt(), resourceId])).rows.length > 0;
+}
+async function deleteUnusedResource(networkId, resourceId) {
+    return withTargets(async () => {
+        if (await resourceGoneConfirmed(networkId, resourceId)) return true;
+        if (await resourceInUse(networkId, resourceId)) return false;
+        const resp = await resourceReq('DELETE', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
+        if (!nbWriteOk(resp, true)) throw new Error(`NetBird didn't confirm that the resource was deleted: ${resp.raw || resp.error || resp.status}`);
+        return true;
+    });
+}
+function withoutDestination(rule, groupId) {
+    const destinations = refIds(rule.destinations);
+    if (!destinations.includes(groupId)) return rule;
+    const others = destinations.filter(id => id !== groupId);
+    return others.length ? { ...rule, destinations: others } : null;
+}
+
+async function withdrawFromPolicy(policy, withdraw) {
+    const before = policy.rules || [];
+    const after = before.map(withdraw);
+    if (after.every((rule, i) => rule === before[i])) return;
+    const path = '/api/policies/' + encodeURIComponent(policy.id);
+    const rules = after.filter(Boolean);
+    const resp = !rules.length ? await netbirdReq('DELETE', path) : await netbirdReq('PUT', path, {
+        name: policy.name, description: policy.description || '', enabled: policy.enabled !== false,
+        source_posture_checks: postureIds(policy.source_posture_checks), rules: rules.map(ruleForPut),
+    });
+    if (!nbWriteOk(resp, true)) console.error('[deleteResource] policy "%s" was not changed:', policy.name, (resp && (resp.raw || resp.error || resp.status)) || 'no answer');
+}
+
 // Delete a resource and best-effort clean up its auto-created policy + group. In the network launch
 // links use, only with `linkAdminDelete` (an admin, from the Networks pages), and only the resource:
 // NetBird's refusal (a policy still uses it, say) is the answer. `linkWrite`: that network itself is
@@ -9129,39 +9199,30 @@ async function deleteResource(networkId, resourceId, { linkAdminDelete = false, 
     const profileGroups = new Set(profiles.map(x => x.group_id).filter(Boolean));
     const profilePolicies = new Set(profiles.map(x => x.policy_id).filter(Boolean));
 
-    // Delete policies that target this resource directly (NetBird blocks deleting a
-    // resource still referenced by a policy's destinationResource).
-    // The Browser Gateway's own policies and groups are never deleted here (main account).
     const appOwnedPolicy = (p) => (raMain() && isRemoteAccessManagedPolicy(p)) || profilePolicies.has(p.id);
     const polsBefore = await netbirdGet('/api/policies');
     if (Array.isArray(polsBefore)) {
         for (const p of polsBefore) {
             if (appOwnedPolicy(p)) continue;
-            const targets = (p.rules || []).some(rule => {
-                const dr = rule.destinationResource;
-                return dr && ((dr.id) || dr) === resourceId;
-            });
-            if (targets) await netbirdReq('DELETE', '/api/policies/' + encodeURIComponent(p.id));
+            await withdrawFromPolicy(p, rule => (refId(rule.destinationResource) === resourceId ? null : rule));
         }
     }
 
     await send({ linkWrite });
 
-    // Clean up groups that are now empty (and the policies that targeted them)
     for (const gid of groupIds) {
         try {
             if (profileGroups.has(gid) || (raMain() && isRemoteAccessManagedGroup(gid, ''))) continue;
             const g = await netbirdGet('/api/groups/' + encodeURIComponent(gid));
             // Only a confirmed read of THIS group (an error body is no group) may lead to a delete.
-            if (raMain() && (!g || typeof g !== 'object' || g.id !== gid || isRemoteAccessManagedGroup(gid, g.name || ''))) continue;
-            const stillUsed = g && ((g.resources_count || (g.resources ? g.resources.length : 0)) > 0 || (g.peers_count || 0) > 0);
-            if (g && !stillUsed) {
+            if (!g || g.id !== gid || (raMain() && isRemoteAccessManagedGroup(gid, g.name || ''))) continue;
+            const stillUsed = ((g.resources_count || (g.resources ? g.resources.length : 0)) > 0 || (g.peers_count || 0) > 0);
+            if (!stillUsed) {
                 const pols = await netbirdGet('/api/policies');
                 if (Array.isArray(pols)) {
                     for (const p of pols) {
                         if (appOwnedPolicy(p)) continue;
-                        const targets = (p.rules || []).some(rule => (rule.destinations || []).some(d => ((d && d.id) || d) === gid));
-                        if (targets) await netbirdReq('DELETE', '/api/policies/' + encodeURIComponent(p.id));
+                        await withdrawFromPolicy(p, rule => withoutDestination(rule, gid));
                     }
                 }
                 await netbirdReq('DELETE', '/api/groups/' + encodeURIComponent(gid));
@@ -9860,40 +9921,32 @@ function notifyAutoEdrBypass(device, osLabel, days) {
     return sendTelegram('alerts', html).catch(() => { });
 }
 
-// One evaluation pass for the ACTIVE account, run right after every peers mirror refresh (so it
-// covers main and every tenant - refreshPeersCache is the single code path both use). `peers` is
-// the raw NetBird peer list just fetched.
-async function applyAutoEdrBypasses(peers) {
-    // The apply step is a NetBird WRITE - blocked in read-only mode (netbirdPost would answer 503
-    // and bypassPeer would throw); bail early so a read-only instance stays silent. Configuring
-    // the rules is still allowed.
-    if (NETBIRD_READONLY || !_isLeader()) return { applied: 0 };
+async function applyAutoEdrBypasses() {
+    if (NETBIRD_READONLY || !_isLeader()) return;
     const cfg = await getEdrAutoBypassConfig();
-    if (!cfg.enabled || !cfg.rules.length) return { applied: 0 };
+    if (!cfg.enabled || !cfg.rules.length) return;
     const byOs = new Map(cfg.rules.map(r => [r.os, r]));
+    await refreshBypassedPeers();
+    const peers = await fetchPeersFromApi();
 
     const matched = [];
     for (const p of (Array.isArray(peers) ? peers : [])) {
         if (!p || !p.id) continue;
-        if (!p.approval_required) continue;      // not compliance-blocked - nothing to bypass
-        if (peerIsBypassed(p.id, p)) continue;   // already bypassed (manually or by us)
+        if (!p.approval_required) continue;
+        if (peerIsBypassed(p.id, p)) continue;
         const os = edrOsKey(p.os);
         if (!os || !byOs.has(os)) continue;
         matched.push({ peer: p, os, rule: byOs.get(os) });
     }
-    if (!matched.length) return { applied: 0 };
+    if (!matched.length) return;
 
     const revoked = await edrIdSet(edrRevokedKey());
     let todo = matched.filter(m => !revoked.has(String(m.peer.id)));
-    if (!todo.length) return { applied: 0 };
-    let capped = false;
     if (todo.length > EDR_AUTO_MAX_PER_RUN) {
         console.warn('[EDR auto-bypass] %d blocked devices matched a rule this run - applying only %d (review the rules)', todo.length, EDR_AUTO_MAX_PER_RUN);
         todo = todo.slice(0, EDR_AUTO_MAX_PER_RUN);
-        capped = true;
     }
 
-    let n = 0;
     for (const m of todo) {
         const name = m.peer.name || m.peer.dns_label || m.peer.id;
         const days = m.rule.durationDays;
@@ -9931,7 +9984,6 @@ async function applyAutoEdrBypasses(peers) {
             return true;
         }).catch((e) => { console.error('[EDR auto-bypass] %s: %s', name, e.message); return false; });
         if (!done) continue;
-        n++;
         recordAudit({
             actorId: '', actorEmail: '', actorName: 'Automatic EDR Bypass',
             action: 'peer.bypass_auto', target: name,
@@ -9942,12 +9994,6 @@ async function applyAutoEdrBypasses(peers) {
         }).catch(() => { });
         notifyAutoEdrBypass(name, EDR_OS_LABELS[m.os] || m.os, days).catch(() => { });
     }
-    if (n) {
-        // Re-read NetBird's bypassed list so peerIsBypassed is immediately truthful: the Peers
-        // page shows the badge on this refresh, and the NEXT sync will not re-apply these.
-        await refreshBypassedPeers().catch(() => { });
-    }
-    return { applied: n, capped };
 }
 
 // ─── Anomaly alerts (Telegram) - suspicious changes get their own 🚨 message ───
@@ -10032,7 +10078,7 @@ const withPeersMirror = (acct, fn) => withLock('mirror', [acct, 'peers'], fn);
 async function upsertPeers(client, peers, t) {
     const notes = [];
     const anomalies = _security.anomalyEnabled && getTelegramConfig().enabled;
-    const before = await client.query(`SELECT peer_id, raw_json->>'country_code' AS cc, raw_json->>'user_id' AS uid, raw_json->>'last_login' AS ll FROM peers WHERE tenant = $1`, [t]);
+    const before = await client.query(`SELECT peer_id, raw_json->>'country_code' AS cc, raw_json->>'user_id' AS uid, raw_json->>'last_login' AS ll, raw_json->>'approval_required' AS blocked FROM peers WHERE tenant = $1`, [t]);
     const prev = new Map(before.rows.map(x => [x.peer_id, x]));
     for (const p of peers) {
         if (!p || !p.id) continue;
@@ -10065,6 +10111,13 @@ const loggedInSincePreviousSync = (p, prev) => {
     return old === undefined || String(old.ll || '') !== String(p.last_login || '');
 };
 
+const BLOCKED_AFTER_SIGN_IN_MS = 15 * 60 * 1000;
+const blockedSoonAfterSignIn = (p, prev) => {
+    const old = prev.get(p.id);
+    return !!p.approval_required && !!old && old.blocked !== 'true'
+        && Date.now() - new Date(p.last_login).getTime() < BLOCKED_AFTER_SIGN_IN_MS;
+};
+
 async function userLoginNotes(peers, prev) {
     const notes = [];
     if (tnt()) return notes;
@@ -10075,7 +10128,7 @@ async function userLoginNotes(peers, prev) {
     if (!complianceOn && !signInOn) return notes;
     for (const p of (Array.isArray(peers) ? peers : [])) {
         if (!p || !p.id || !p.user_id) continue;
-        if (!loggedInSincePreviousSync(p, prev)) continue;
+        if (!loggedInSincePreviousSync(p, prev) && !blockedSoonAfterSignIn(p, prev)) continue;
         const blocked = !!p.approval_required && !peerIsBypassed(p.id, p);
         if (blocked ? !complianceOn : !signInOn) continue;
         const u = await resolveUser(p.user_id).catch(() => null);
@@ -10101,6 +10154,8 @@ async function userLoginNotes(peers, prev) {
 
 async function refreshPeersCache() {
     const t = tnt();
+    await retryPendingRevokes().catch(e => console.error('[EDR] revoke retry error:', e.message));
+    await applyAutoEdrBypasses().catch(e => console.error('[EDR auto-bypass] error:', e.message));
     const peers = await withPeersMirror(t, async () => {
         await refreshBypassedPeers();
         const list = await fetchPeersFromApi();
@@ -10116,11 +10171,6 @@ async function refreshPeersCache() {
     });
     if (peers) {
         if (!t) trackBackground(enforceManagedMembership({ peers }).catch(() => { }));
-        // Automatic EDR bypass by OS - evaluated on EVERY peers sync, for EVERY account (main and
-        // each tenant run this same path inside their own context, so tnt()-keyed rules apply to
-        // that account's own peers). Best-effort: never let it break the mirror refresh.
-        await retryPendingRevokes().catch(e => console.error('[EDR] revoke retry error:', e.message));
-        await applyAutoEdrBypasses(peers).catch(e => console.error('[EDR auto-bypass] error:', e.message));
     }
     _peersLastRefresh.set(t, Date.now());
 }
@@ -10178,6 +10228,26 @@ function ensurePeersFresh() {
         .finally(() => { _peersRefreshing.delete(key); });
     _peersRefreshing.set(key, p);
     return p;
+}
+
+const PEER_SIGN_IN_OR_BLOCK_EVENT = /^(peer added|user logged in peer|user extended peer session|peer denied by integrated validator)$/i;
+const PEER_EVENT_SYNC_DELAY_MS = 3000;
+const _peerEventSyncs = new Set();
+
+function schedulePeersSync() {
+    const account = tnt();
+    if (!_isLeader() || _peerEventSyncs.has(account)) return;
+    _peerEventSyncs.add(account);
+    setTimeout(() => {
+        _peerEventSyncs.delete(account);
+        trackBackground(resyncPeers());
+    }, PEER_EVENT_SYNC_DELAY_MS);
+}
+
+async function resyncPeers() {
+    await _peersRefreshing.get(tnt());
+    _peersLastRefresh.set(tnt(), 0);
+    await ensurePeersFresh();
 }
 
 // ─── Microsoft Graph: user AD group membership (for admin + permissions) ───
@@ -10294,16 +10364,12 @@ async function graphGroupDiag(oid) {
     return out;
 }
 
-// ─── Address blocklist (IPs / CIDRs / domains that may not be added as resources) ───
-// The blocklist CRUD (getBlocklist / add / update / delete) and the pure address/CIDR/domain
-// matching helpers now live in lib/blocklist.js (one-way dependency: db.js -> lib/blocklist.js ->
-// lib/core.js). addressesOverlap backs assertAddressUniqueInNetwork; addressMatchesValue
-// and entryAppliesToNetwork are imported for scanBlockedResources/enforceBlockedResources below,
-// which stay here because they call domain functions (getUsageData/deleteResource/setResourceEnabled).
 const {
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork,
-    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addrRange4,
+    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, isOffAt, isOnAt, addrRange4,
 } = require('./lib/blocklist');
+const { domainLookup, otherNetworkConflict, isWildcardAddress } = require('./lib/address-dns');
+const { checkAddressOverlaps: checkOverlapsFor } = require('./lib/address-overlaps');
 
 // ─── Blocklist enforcement on EXISTING resources ───
 // Scan every network's resources for addresses matching a blocklist entry whose `enforce`
@@ -10369,19 +10435,13 @@ async function enforceBlockedResources(ids) {
 }
 
 // ─── Automations: external HTTP source → auto-provisioned NetBird resources ───
-// The whole automation engine (CRUD, source poller, test + dry-run diagnostics, the sync engine
-// runAutomation/runDueAutomations, plus the automation-only helpers resourceHasGroups and
-// setResourceNameFrom) now lives in lib/automations.js (one-way dependency: db.js ->
-// lib/automations.js -> lib/{core,http,netbird,blocklist}.js). The domain functions the sync
-// engine calls stay in db.js and are injected once via initAutomations() below - they are all
-// hoisted function declarations, so the mid-file init call captures live references safely.
 const {
     initAutomations,
     listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,
     getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
-    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation,
+    getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation, approveAutomation,
 } = require('./lib/automations');
-initAutomations({ listAccessProfiles, getNetworkDetail, addResourceGroups, setResourceEnabled, renameResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork });
+initAutomations({ listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork, guardedLinkNetworks, assertResourceCreatable, deleteUnusedResource, nbWriteOk, nbUnclear: (resp) => nbUnclear(resp), isAppPolicy: (p) => raMain() && isRemoteAccessManagedPolicy(p) });
 
 
 // ─── Temporary access grants: time-boxed user→resource access, auto-revoked on expiry ───
@@ -11231,12 +11291,15 @@ function decisionVia(actor) {
 
 // humanDuration now lives in lib/pure.js (imported at the top).
 
-// Per-resource PORT policies (destinationResource with a specific protocol) become
-// requestable sub-entries: "resource · policy (TCP 8006)". The policy already carries the
-// service's name and ports, so one merged resource with many port policies still offers
-// per-service requests - and the grant opens ONLY that policy's ports (target.access).
-// Shared by the typeahead and resolveRequestTargets, so both see the same entries.
-function requestPortEntries(usage) {
+async function managedPortNames() {
+    const { rows } = await pool.query('SELECT policy_id, resource_id, server_names FROM port_policies WHERE tenant=$1', [tnt()]);
+    return {
+        byPolicy: new Map(rows.filter(r => r.policy_id).map(r => [r.policy_id, r.server_names])),
+        byResource: new Map(rows.filter(r => WHOLE_ADDRESS in r.server_names).map(r => [r.resource_id, r.server_names[WHOLE_ADDRESS]])),
+    };
+}
+function requestPortEntries(usage, serverNames) {
+    const resourceName = new Map((usage.resources || []).map(r => [r.id, r.name || r.address || r.id]));
     const polByResource = new Map();
     for (const p of usage.policies || []) {
         if (!p || p.enabled === false) continue;
@@ -11246,7 +11309,7 @@ function requestPortEntries(usage) {
             const rid = (dr && (dr.id || dr)) || '';
             if (!rid) continue;
             const proto = String(rule.protocol || 'all').toLowerCase();
-            if (proto === 'all') continue; // full exposure - the plain resource entry covers it
+            if (proto === 'all') continue;
             const ports = [
                 ...(Array.isArray(rule.ports) ? rule.ports.map(String) : []),
                 ...(Array.isArray(rule.port_ranges) ? rule.port_ranges.map(x => x && `${x.start}-${x.end}`).filter(Boolean) : []),
@@ -11254,6 +11317,13 @@ function requestPortEntries(usage) {
             const access = proto === 'tcp' ? { tcp: ports } : proto === 'udp' ? { udp: ports } : proto === 'icmp' ? { icmp: true } : null;
             if (!access) continue;
             if (!polByResource.has(rid)) polByResource.set(rid, []);
+            if (serverNames.has(p.id)) {
+                for (const port of ports) {
+                    const name = serverNames.get(p.id)[port] || resourceName.get(rid) || rid;
+                    polByResource.get(rid).push({ label: `${name} - TCP ${port}`, portsLabel: `TCP ${port}`, access: { tcp: [port] } });
+                }
+                continue;
+            }
             polByResource.get(rid).push({
                 label: p.name || rule.name || '',
                 portsLabel: proto === 'icmp' ? 'ICMP' : `${proto.toUpperCase()} ${ports.length ? ports.join(', ') : 'all ports'}`,
@@ -11264,9 +11334,24 @@ function requestPortEntries(usage) {
     return polByResource;
 }
 
-// Typeahead over grantable things (resources / networks / shared profiles). NOT filtered by the
-// requester's own grants - they're asking for what they lack. Min 2 chars, capped.
-async function searchRequestTargets(q) {
+const REQUEST_LIMITS_KEY = 'request_limits';
+async function getRequestLimits() {
+    return parseRequestLimits(await getSetting(REQUEST_LIMITS_KEY));
+}
+async function setRequestLimits(change) {
+    return parseRequestLimits(await updateSetting(REQUEST_LIMITS_KEY, (stored) => JSON.stringify(changeRequestLimits(parseRequestLimits(stored), change || {}))));
+}
+async function requestLimitFor(targets) {
+    const limits = await getRequestLimits();
+    const inventory = needsInventory(limits)
+        ? buildInventory(...await Promise.all(['/api/networks', '/api/networks/resources'].map(path => netbirdGet(path).catch(() => null))))
+        : null;
+    return requestLimitMessage(limits, inventory, targets);
+}
+async function requestTargetLimit(target) {
+    return { message: await requestLimitFor(await resolveRequestTargets([target])) };
+}
+async function searchRequestTargets(q, { forRequest = false } = {}) {
     const query = String(q || '').trim().toLowerCase();
     if (query.length < 2) return { results: [] };
     // Cap PER TYPE, not overall - with a shared cap, resources (scanned first) exhausted it
@@ -11281,22 +11366,25 @@ async function searchRequestTargets(q) {
         netName.set(n.id, n.name || n.id);
         for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(rid, n.id);
     }
-    const polByResource = requestPortEntries(usage);
+    const portNames = await managedPortNames();
+    const polByResource = requestPortEntries(usage, portNames.byPolicy);
     // The network launch links use, and its servers, can't be requested.
     const linkNets = await guardedLinkNetworks();
+    const limits = forRequest && !tnt() ? await getRequestLimits() : null;
+    const inventory = limits && buildInventory(usage.networks, usage.resources);
+    const limited = (t) => !!limits && requestLimitOf(limits, inventory, t) === 'blocked';
 
     let hits = 0;
     for (const r of usage.resources || []) {
         if (hits >= CAP) break;
         const nid = netOfResource.get(r.id) || '';
-        if (linkNets.has(nid)) continue;
-        const resourceMatch = has(r.name) || has(r.address) || has(r.description);
+        if (linkNets.has(nid) || limited({ type: 'resource', id: r.id })) continue;
+        const serverName = portNames.byResource.get(r.id) || '';
+        const resourceMatch = has(r.name) || has(r.address) || has(r.description) || has(serverName);
         if (resourceMatch) {
-            results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
+            results.push({ type: 'resource', id: r.id, name: r.name || r.address || r.id, subtitle: [serverName !== r.name && serverName, r.address, netName.get(nid), r.description].filter(Boolean).join(' · '), networkId: nid, resourceType: r.type || '' });
             hits++;
         }
-        // Sub-entries ride on a resource match, and ALSO surface on a policy-name match
-        // (searching "veeam" finds the Veeam port policy even if the resource is named "Host X").
         for (const s of (polByResource.get(r.id) || [])) {
             if (hits >= CAP) break;
             if (!resourceMatch && !has(s.label) && !has(s.portsLabel)) continue;
@@ -11312,7 +11400,7 @@ async function searchRequestTargets(q) {
     hits = 0;
     for (const n of usage.networks || []) {
         if (hits >= CAP) break;
-        if (linkNets.has(n.id)) continue;
+        if (linkNets.has(n.id) || limited({ type: 'network', id: n.id })) continue;
         if (has(n.name) || has(n.description)) {
             results.push({ type: 'network', id: n.id, name: n.name || n.id, subtitle: ['Whole network', n.description].filter(Boolean).join(' · ') });
             hits++;
@@ -11321,7 +11409,7 @@ async function searchRequestTargets(q) {
     hits = 0;
     for (const p of await listAccessProfiles().catch(() => [])) {
         if (hits >= CAP) break;
-        if (p.shared && (has(p.name) || has(p.description))) {
+        if (p.shared && (has(p.name) || has(p.description)) && !limited({ type: 'profile', id: p.id, groupId: p.groupId })) {
             results.push({ type: 'profile', id: String(p.id), name: p.name, subtitle: 'Access profile', groupId: p.groupId });
             hits++;
         }
@@ -11348,7 +11436,7 @@ async function resolveRequestTargets(targets, ruleSpecs = []) {
     const netOfResource = new Map();
     for (const [nid, n] of networks) for (const rid of (Array.isArray(n.resources) ? n.resources : [])) netOfResource.set(String(rid), nid);
     const resources = new Map((usage.resources || []).filter(r => r && r.id).map(r => [String(r.id), r]));
-    const portEntries = requestPortEntries(usage);
+    const portEntries = requestPortEntries(usage, (await managedPortNames()).byPolicy);
     let profiles = null;
     const out = [];
     for (const t of targets) {
@@ -11412,7 +11500,11 @@ async function createAccessRequest(cfg, requester) {
         const access = normAccessSpec(t.access);
         return { type: t.type, id: String(t.id), name: String(t.name || t.id), networkId: t.networkId, resourceType: t.resourceType, groupId: t.groupId, ...(access ? { access } : {}) };
     });
-    if (kind === 'access') await refuseLinkNetworkTargets(clean);
+    if (kind === 'access') {
+        await refuseLinkNetworkTargets(clean);
+        const limit = await requestLimitFor(clean);
+        if (limit) throw Object.assign(new Error(limit), { code: 'REQUEST_LIMITED' });
+    }
 
     // Insert one access_requests row for a subset of targets, auditing request.create.
     // opts: tempDev overrides the requester's checkbox (extension inherits the current
@@ -11659,15 +11751,14 @@ async function approveRequestLocked(id, { durationMinutes, expiresAt, actor, tar
         effective = targets.filter(t => t && t.type && t.id);
         if (!effective.length) throw new Error('at least one target is required');
     } else if (Array.isArray(req.excluded_targets) && req.excluded_targets.length) {
-        const ex = new Set(req.excluded_targets.map(x => `${x.type}:${x.id}`));
-        effective = requested.filter(t => !ex.has(`${t.type}:${t.id}`));
+        effective = requested.filter(t => !isExcludedTarget(req.excluded_targets, t));
         if (!effective.length) throw new Error('all targets were removed - deny the request instead');
     }
     // Every path grants only what the catalogue offers now; a port scope an auto-approval
     // rule pinned on THIS row (ruleAccess, server-written) is kept as stored.
     effective = await resolveRequestTargets(effective, requested.filter(t => t && t.ruleAccess === true));
     const changed = effective.length !== requested.length ||
-        effective.some(t => !requested.some(r => r.type === t.type && r.id === t.id));
+        effective.some(t => !requested.some(r => targetScopeKey(r) === targetScopeKey(t)));
 
     const durCfg = expiresAt ? { expiresAt } : { durationMinutes: durationMinutes || req.requested_minutes || 60 };
     // The duration ACTUALLY granted (for the requester's "My Requests" display).
@@ -11811,12 +11902,12 @@ function reqKbApprove(id, requestedMin, canEditTargets) {
     rows.push([{ text: '⬅ Back', callback_data: `req:menu:${id}` }]);
     return { inline_keyboard: rows };
 }
-// Target-editing submenu: one toggle button per requested target (✅ granted / ❌ removed).
-// The exclusions persist on the request row, so the eventual approval honours them.
+const targetScopeKey = (t) => `${t.type}:${t.id}:${accessSpecKey(t.access)}`;
+const isExcludedTarget = (excluded, t) => (Array.isArray(excluded) ? excluded : [])
+    .some(x => ('access' in x ? targetScopeKey(x) === targetScopeKey(t) : x.type === t.type && x.id === t.id));
 function reqKbTargets(req) {
-    const excluded = new Set((Array.isArray(req.excluded_targets) ? req.excluded_targets : []).map(x => `${x.type}:${x.id}`));
     const rows = (Array.isArray(req.targets) ? req.targets : []).map((t, i) => ([{
-        text: `${excluded.has(`${t.type}:${t.id}`) ? '❌' : '✅'} ${String(t.name || t.id).slice(0, 48)}`,
+        text: `${isExcludedTarget(req.excluded_targets, t) ? '❌' : '✅'} ${String(t.name || t.id).slice(0, 48)}`,
         callback_data: `req:tgl:${req.id}:${i}`,
     }]));
     rows.push([{ text: '▶️ Approve Selected', callback_data: `req:approve:${req.id}` }, { text: '⬅ Back', callback_data: `req:menu:${req.id}` }]);
@@ -11911,10 +12002,7 @@ async function notifyAutoApprovedTelegram(req, grantedMinutes) {
 // Both are configured in-app (Settings → Security).
 async function notifyRequestExpiredEmail({ to, name, targets }) {
     if (!getSmtpConfig().enabled || !to) return;
-    const body = `<p>Hi ${htmlEsc(name || 'there')},</p>`
-        + `<p>Your access request${targets ? ` for <b>${htmlEsc(targets)}</b>` : ''} <b>expired</b> without a decision. If you still need the access, please submit it again.</p>`
-        + mailRows([['Requested', targets]]);
-    sendMail({ to, subject: `Access request expired${targets ? `: ${targets}` : ''}`, html: mailLayout('Access Request Expired', body), tag: 'request-expired' }).catch(() => { });
+    sendMail({ to, subject: `Access request expired${targets ? `: ${targets}` : ''}`, html: mailMessages.requestExpiredMail({ name, targets }), tag: 'request-expired' }).catch(() => { });
 }
 
 async function escalatePendingRequests() {
@@ -12067,7 +12155,7 @@ async function getRetentionStatus() {
 // take effect immediately, no restart needed.
 const SETTINGS_EXPORT_EXCLUDE = new Set([
     'netbird_api_token', 'webhook_auth_token', 'webhook_notif_token', 'telegram_bot_token', 'smtp_pass', // secrets - never leave the server
-    'access_review_last', 'retention_purge_last', 'internal_backup_last', 'traffic_pull_last', 'netbird_cloud_incidents', // transient scheduler markers
+    'access_review_last', 'retention_purge_last', 'internal_backup_last', 'traffic_pull_last', 'netbird_cloud_incidents', 'address_overlaps_seen', // transient scheduler markers
     // Envelope-backup keypair: backup_private_key_enc is passphrase-encrypted ciphertext and
     // backup_public_key is harmless on its own, but BOTH are kept out of the PLAINTEXT export -
     // defense in depth, and they are meaningless outside the internal-backup file that carries them.
@@ -12079,7 +12167,7 @@ const SETTINGS_EXPORT_EXCLUDE = new Set([
 // install-specific and meaningless in another deployment). Plus the provisioning token.
 // traffic_pull_last:<tenant> is the per-tenant API-pull CURSOR - a scheduler marker, not config
 // (traffic_pull[:tenant], the opt-in itself, IS exported like every other per-account setting).
-const SETTINGS_EXPORT_EXCLUDE_PREFIXES = ['msp_tenant_token:', 'msp_tenant_su:', 'webhook_token:', 'webhook_auth_token:', 'webhook_notif_token:', 'telegram_bot_token:', 'traffic_pull_last:'];
+const SETTINGS_EXPORT_EXCLUDE_PREFIXES = ['msp_tenant_token:', 'msp_tenant_su:', 'webhook_token:', 'webhook_auth_token:', 'webhook_notif_token:', 'telegram_bot_token:', 'traffic_pull_last:', 'address_overlaps_seen:'];
 // telegram_config[:tenant] is EXPORTED but with the embedded callback webhookSecret stripped -
 // the non-secret Telegram settings (chat, topics, categories) must survive a backup/restore.
 const isTelegramConfigKey = (k) => k === 'telegram_config' || String(k).startsWith('telegram_config:');
@@ -12199,6 +12287,8 @@ async function importConfigTables(client, tables, results, skipped, full = false
         try {
             if (!t.merge) await client.query(`DELETE FROM ${t.name}`); // REPLACE: the file's rows become the whole table (all tenants)
             for (const o of clean) {
+                if (t.name === 'automations') o.updates_approved = false;
+                if (t.name === 'automations' && o.kind === 'ports') o.enabled = false;
                 const keys = Object.keys(o);
                 const vals = keys.map(k => {
                     const v = o[k];
@@ -12682,7 +12772,7 @@ const RECERT_PERM_INFO = {
     'peers.all': { label: 'View All Peers', desc: 'can see every device in the account on the Peers page, not just their own' },
     'audit.view': { label: 'View Audit Logs', desc: 'can open the Admin page: full audit trail, NetBird admin activity and IP history' },
     'temp.manage': { label: 'Manage Temporary Access', desc: 'can create, extend and revoke temporary access grants, including recurring rules' },
-    'networks.manage': { label: 'Manage All Networks', desc: 'admin-grade access to every network: resources, routing peers, policies, create/rename/delete (implies seeing all peers)' },
+    'networks.manage': { label: 'Manage All Networks', desc: 'admin-grade access to every network: resources, routing peers, policies, create/rename/delete (implies seeing all peers), plus the account\'s DNS: nameservers, zones and records, and DNS settings' },
     'proxy.manage': { label: 'Manage Reverse Proxy', desc: 'can open the Reverse Proxy page (services + access logs) and create new proxy services' },
     'troubleshoot.all': { label: 'Troubleshoot All Peers', desc: 'can pick ANY device on the Troubleshoot page and run diagnostics on it (support desk) - read-only, grants no management rights and not the Peers page' },
     'remote.connect': { label: 'Browser Remote Access', desc: 'can open RDP and SSH sessions from the browser - only to servers their own NetBird access already reaches' },
@@ -13126,32 +13216,29 @@ async function sendAccessReviewDigest({ force = false } = {}) {
     const REVIEW_EMAILS = _security.reviewEmails || [];
     let emailsSent = 0;
     if (REVIEW_EMAILS.length && getSmtpConfig().enabled) {
-        const esc = htmlEsc;
-        let mail = `<p>Weekly summary of currently open access - review anything that shouldn't still be open.</p>`;
-        mail += `<h3>Active Temporary Grants (${active.length})</h3><ul>` + (active.map(g =>
-            `<li>${esc(g.userLabel)} → ${esc((g.targets || []).map(x => x.name || x.id).join(', '))}</li>`).join('') || '<li>none</li>') + '</ul>';
-        mail += `<h3>Active Device Bypasses (${bypassed.length})</h3><ul>` + (bypassed.map(p =>
-            `<li>${esc(p.name || p.id)}${p.owner_email ? ` (${esc(p.owner_email)})` : ''}${p.bypass_expires_at ? '' : ' - unlimited'}</li>`).join('') || '<li>none</li>') + '</ul>';
-        mail += `<p><b>Auto-approval:</b> ${esc(autoBits.join(', ') || 'none configured')}<br/><b>Pending requests:</b> ${pending}</p>`;
-        mail += `<h3>This Week</h3><ul>`
-            + `<li><b>New devices:</b> ${newPeers.length}${newPeers.length ? ' - ' + esc(newPeers.slice(0, 8).map(p => `${p.name}${p.owner_name || p.owner_email ? ` (${p.owner_name || p.owner_email})` : ''}`).join(', ')) + (newPeers.length > 8 ? '…' : '') : ''}</li>`
-            + `<li><b>Access requests:</b> ${rqTotal}${rqBreakdown ? ` (${esc(rqBreakdown)})` : ''}</li>`
-            + `<li><b>Non-compliant devices right now:</b> ${nonCompliant.length}${nonCompliant.length ? ' - ' + esc(nonCompliant.slice(0, 5).map(p => p.name).join(', ')) + (nonCompliant.length > 5 ? '…' : '') : ''}</li>`
-            + (nfLine ? `<li><b>NetBird alerts:</b> ${esc(nfLine)}</li>` : '')
-            + (billedLine ? `<li><b>Billed users:</b> ${esc(billedLine)}</li>` : '')
-            + `</ul>`;
-        mail += `<h3>Hygiene</h3><ul>`
-            + (cleanup
-                ? `<li><b>Policies:</b> ${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective</li>`
-                + (cleanup.proxyUnread
-                    ? `<li>${esc(CLEANUP_PROXY_UNREAD)}</li>`
-                    : `<li><b>Unused groups:</b> ${cleanup.emptyGroups.length}</li>`
-                    + `<li><b>Unreachable resources:</b> ${cleanup.unreachableResources.length}</li>`)
-                + `<li><b>Devices offline 30d+:</b> ${cleanup.stalePeers.length}</li>`
-                : '')
-            + `<li><b>Open address conflicts:</b> ${conflictCount}</li>`
-            + `</ul><p>Details live under Operations &rsaquo; Cleanup in the app.</p>`;
-        const sent = await Promise.all(REVIEW_EMAILS.map(to => sendMail({ to, subject: 'Weekly Access Review', html: mailLayout('Weekly Access Review', mail), tag: 'access-review' }).catch(() => null)));
+        const ownedPeer = (p) => `${p.name}${p.owner_name || p.owner_email ? ` (${p.owner_name || p.owner_email})` : ''}`;
+        const countWithNames = (peers, max, label) => `${peers.length}${peers.length ? ` - ${peers.slice(0, max).map(label).join(', ')}${peers.length > max ? '…' : ''}` : ''}`;
+        const cleanupRows = cleanup ? [
+            ['Policies', `${cleanup.orphanedPolicies.length} orphaned, ${cleanup.ineffectivePolicies.length} ineffective`],
+            ...(cleanup.proxyUnread
+                ? [['Groups and Resources', CLEANUP_PROXY_UNREAD]]
+                : [['Unused Groups', cleanup.emptyGroups.length], ['Unreachable Resources', cleanup.unreachableResources.length]]),
+            ['Devices Offline 30d+', cleanup.stalePeers.length],
+        ] : [];
+        const mailHtml = mailMessages.accessReviewMail({
+            grants: active.map(g => [g.userLabel, (g.targets || []).map(x => x.name || x.id).join(', ')]),
+            bypasses: bypassed.map(p => [p.name || p.id, [p.owner_email, p.bypass_expires_at ? '' : 'unlimited'].filter(Boolean).join(' - ')]),
+            overview: [['Auto-Approval', autoBits.join(', ') || 'none configured'], ['Pending Requests', pending]],
+            week: [
+                ['New Devices', countWithNames(newPeers, 8, ownedPeer)],
+                ['Access Requests', `${rqTotal}${rqBreakdown ? ` (${rqBreakdown})` : ''}`],
+                ['Non-Compliant Right Now', countWithNames(nonCompliant, 5, p => p.name)],
+                ['NetBird Alerts', nfLine],
+                ['Billed Users', billedLine],
+            ],
+            hygiene: [...cleanupRows, ['Open Address Conflicts', conflictCount]],
+        });
+        const sent = await Promise.all(REVIEW_EMAILS.map(to => sendMail({ to, subject: 'Weekly Access Review', html: mailHtml, tag: 'access-review' }).catch(() => null)));
         emailsSent = sent.filter(r => r && r.ok).length;
     }
     if (!tgSent && !emailsSent && (getTelegramConfig().enabled || (REVIEW_EMAILS.length && getSmtpConfig().enabled))) throw new Error('The weekly access review reached no recipient. Check the Telegram and SMTP settings.');
@@ -13215,13 +13302,12 @@ async function handleTelegramCallback(update) {
             const req = await getAccessRequestRow(id);
             const t = req && Array.isArray(req.targets) ? req.targets[arg] : null;
             if (!req || req.status !== 'pending' || !t) { await answerCallbackQuery(cq.id, 'Not available'); return; }
-            const key = (x) => `${x.type}:${x.id}`;
             let ex = Array.isArray(req.excluded_targets) ? req.excluded_targets : [];
-            if (ex.some(x => key(x) === key(t))) {
-                ex = ex.filter(x => key(x) !== key(t));
+            if (isExcludedTarget(ex, t)) {
+                ex = ex.filter(x => !isExcludedTarget([x], t));
             } else {
                 if (ex.length + 1 >= req.targets.length) { await answerCallbackQuery(cq.id, 'At least one target must stay - deny the request instead.'); return; }
-                ex = [...ex, { type: t.type, id: t.id, name: t.name || t.id }];
+                ex = [...ex, { type: t.type, id: t.id, name: t.name || t.id, access: t.access || null }];
             }
             await pool.query('UPDATE access_requests SET excluded_targets=$2 WHERE id=$1', [id, JSON.stringify(ex)]).catch(() => { });
             await editTelegramReplyMarkup(chatId, msgId, reqKbTargets({ ...req, excluded_targets: ex }));
@@ -13282,7 +13368,7 @@ module.exports = {
     addResourceGroups, removeResourceGroups, fetchUserGroupsFresh, // used by browser remote access (server.js)
     pool, initializeDatabase, createBaselineSchema, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats,
     syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions,
-    getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, setGroupPeers, setUserGroups, refuseManagedGroupEdit, removeUserManagedGroups, addUsersToGroup, removeUsersFromGroup, getUserDetail, deleteUser, setUserBlocked, resetUserMfa, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork,
+    checkAddressOverlaps, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, setGroupPeers, setUserGroups, refuseManagedGroupEdit, removeUserManagedGroups, addUsersToGroup, removeUsersFromGroup, getUserDetail, deleteUser, setUserBlocked, resetUserMfa, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, setNetworkAllowCrossNetwork, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork,
     loadAccessCheckSnapshot, loadAccessCheckRouters,
     getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, getResourceInNetwork, mergeResources, moveResources, scanResourceConflicts, scanCleanup, setCleanupIgnore, setResourceEnabled,
     setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups,
@@ -13301,7 +13387,7 @@ module.exports = {
     getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms,
     getApproverConfig, setApproverConfig, getApproverGroupIds, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback,
     getAutoApprovalConfig, setAutoApprovalConfig,
-    searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests,
+    searchRequestTargets, requestTargetLimit, getRequestLimits, setRequestLimits, createAccessRequest, listAccessRequests, countPendingRequests,
     approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations,
     recordAudit, getAuditLog, getOutboundLog, getOutboundBody, notifySchedJobAlert,
     diagHosts, diagWhoAmI, diagnoseDevice, diagnoseTarget, diagnoseAddress,
@@ -13310,7 +13396,7 @@ module.exports = {
     listMspTenants, listMspSwitcher, createMspTenant, updateMspTenant, deleteMspTenant, verifyMspTenantDomain, getMspTenantOverview,
     getMspBillingPlans, setMspTenantSubscription,
     tenantAccessError, setMspTenantToken, setMspProvisioningToken, provisionTenantServiceUser, rotateTenantTokens, getMspProvisioningToken,
-    getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest,
+    getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest, getEmailNotifications, emailNotificationsPatch, saveEmailNotifications,
     listActiveTenantIds, forEachTenant, propagateFilterRules, propagateBlocklist,
     seedTenantDefaults, computeTenantDrift, autoConfigureNbNotifications, autoConfigureNbEventStreaming, tenantNameOf,
     getTenantDefaults, setTenantDefaults, effectiveTenantDefaults, deriveDefaultsFromMain, mfaSupported,
@@ -13334,7 +13420,7 @@ module.exports = {
     runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, listBackupFiles, internalBackupTick,
     BACKUP_DIR,
     runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound,
-    isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation,
+    isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, approveAutomation,
     // Pure helpers exposed ONLY for unit tests (backend/test) - not part of the app API.
     _internal: { resourceGoneConfirmed, editorPolicyId, comboKey, combosForResource, ALL_COMBO, splitPortTokens, mergeRulePorts, normSecurityConfig, humanDuration, stableStringify, normDelegates, normEdrAutoBypass, edrOsKey, ruleForPut, carryRuleExtras, ruleHasUnmodeled, policiesSourcingResources, editorProtocol,
         normalizeTenantDefaults, nbShapeFromSettings, nbSettingsFromProfile, dropUnsupportedNbSettings, proxyAccessActionError,

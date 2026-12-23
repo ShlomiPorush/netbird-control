@@ -30,10 +30,10 @@ core.pool.connect = async () => {
 
 const nb = require('../lib/netbird');
 nb.netbirdApiConfigured = () => true;
-const switcher = ['a', 'b', 'c', 'd'].map((x) => ({ id: `tenant-${x}`, account_id: `acct-${x}`, name: x }));
+nb.tenantTokenRefusal = async () => null;
 const sent = [];
 let answer = { status: 200, body: {} };
-nb.netbirdGet = async (p) => { sent.push(['GET', p]); return p === '/api/integrations/msp/switcher' ? switcher : []; };
+nb.netbirdGet = async (p) => { sent.push(['GET', p]); return []; };
 nb.netbirdReq = async (method, p) => { sent.push([method, p]); return answer; };
 nb.netbirdPost = async (p) => { sent.push(['POST', p]); return answer; };
 
@@ -42,18 +42,21 @@ const token = () => crypto.randomBytes(24).toString('hex');
 const keysOf = (id) => [`msp_tenant_token:${id}`, `msp_tenant_su:${id}`].filter((k) => store.has(k));
 const bothKeys = (id) => [`msp_tenant_token:${id}`, `msp_tenant_su:${id}`];
 const inMemory = (...ids) => ids.map((id) => nb.hasTenantToken(id));
-const link = (id, value) => db.setMspTenantToken(id, value, { userId: 'su1', name: 'NetBird Control', pendingRevoke: [] });
+const link = async (id, value) => {
+    await db.setMspTenantToken(id, value);
+    store.set(`msp_tenant_su:${id}`, JSON.stringify({ userId: 'su1', name: 'NetBird Control', pendingRevoke: [] }));
+};
 
-test('a confirmed delete removes the token, the service user record and only this tenant ids from memory', async () => {
+test('a confirmed delete removes the token, the service user record and only this tenant from memory', async () => {
     const shared = token();
     await link('tenant-a', shared);
     await link('tenant-b', shared);
-    assert.deepEqual(inMemory('tenant-a', 'acct-a', 'tenant-b', 'acct-b'), [true, true, true, true]);
+    assert.deepEqual(inMemory('tenant-a', 'tenant-b'), [true, true]);
     answer = { status: 200, body: {} };
     assert.deepEqual(await db.deleteMspTenant('tenant-a'), { ok: true, cleaned: true });
     assert.deepEqual(keysOf('tenant-a'), []);
     assert.deepEqual(keysOf('tenant-b'), bothKeys('tenant-b'));
-    assert.deepEqual(inMemory('tenant-a', 'acct-a', 'tenant-b', 'acct-b'), [false, false, true, true]);
+    assert.deepEqual(inMemory('tenant-a', 'tenant-b'), [false, true]);
 });
 
 test('a delete NetBird did not confirm keeps the token and the service user record', async () => {
@@ -62,7 +65,7 @@ test('a delete NetBird did not confirm keeps the token and the service user reco
         answer = failed;
         await assert.rejects(db.deleteMspTenant('tenant-c'), /Failed to delete tenant/, `status ${failed.status}`);
         assert.deepEqual(keysOf('tenant-c'), bothKeys('tenant-c'), `status ${failed.status}`);
-        assert.deepEqual(inMemory('tenant-c', 'acct-c'), [true, true], `status ${failed.status}`);
+        assert.deepEqual(inMemory('tenant-c'), [true], `status ${failed.status}`);
     }
 });
 
@@ -86,13 +89,13 @@ test('Clear Token removes the token and the service user record, without asking 
     assert.deepEqual(sent, []);
     assert.deepEqual(keysOf('tenant-d'), []);
     assert.deepEqual(keysOf('tenant-b'), bothKeys('tenant-b'));
-    assert.deepEqual(inMemory('tenant-d', 'acct-d', 'tenant-b', 'acct-b'), [false, false, true, true]);
+    assert.deepEqual(inMemory('tenant-d', 'tenant-b'), [false, true]);
 });
 
 test('a manual token save with a value keeps the service user record', async () => {
     assert.deepEqual(await db.setMspTenantToken('tenant-b', token()), { hasApiToken: true });
     assert.deepEqual(keysOf('tenant-b'), bothKeys('tenant-b'));
-    assert.deepEqual(inMemory('tenant-b', 'acct-b'), [true, true]);
+    assert.deepEqual(inMemory('tenant-b'), [true]);
 });
 
 test('domain verification counts only a 2xx answer as verified', async () => {

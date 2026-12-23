@@ -22,6 +22,7 @@ nb.netbirdGet = async (path) => {
     if (path === '/api/reverse-proxies/services') return clone(state.services);
     if ((m = path.match(/^\/api\/reverse-proxies\/services\/(.+)$/))) return clone(state.services.find(s => s.id === m[1]) || null);
     if (path === '/api/networks') return clone(state.networks);
+    if (path === '/api/networks/resources') return Object.values(clone(state.resources));
     if ((m = path.match(/^\/api\/networks\/[^/]+\/resources\/(.+)$/))) return clone(state.resources[m[1]] || null);
     if ((m = path.match(/^\/api\/networks\/([^/]+)\/resources$/))) return clone((state.networks.find(n => n.id === m[1]) || { resources: [] }).resources.map(id => state.resources[id]));
     if (path === '/api/policies') return [];

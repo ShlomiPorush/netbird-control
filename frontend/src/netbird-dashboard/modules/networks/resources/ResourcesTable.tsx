@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import Card from "@nb/components/Card";
 import { Checkbox } from "@nb/components/Checkbox";
@@ -334,6 +334,8 @@ export default function ResourcesTable({
 
   return (
     <DataTable
+      id="network-resources"
+      showColumnSettings
       wrapperComponent={Card}
       wrapperProps={{ className: "mt-6 pb-2 w-full" }}
       sorting={sorting}

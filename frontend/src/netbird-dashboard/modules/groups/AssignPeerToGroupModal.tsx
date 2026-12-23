@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import { Checkbox } from "@nb/components/Checkbox";
 import { Modal, ModalContent } from "@nb/components/modal/Modal";
@@ -189,6 +189,7 @@ export const AssignGroupToPeerModalContent = ({
 export const PeersTableColumns: ColumnDef<Peer>[] = [
   {
     id: "select",
+    meta: { fit: true },
     header: ({ table }) => (
       <div className={"min-w-[20px] max-w-[20px]"}>
         <Checkbox
@@ -219,7 +220,10 @@ export const PeersTableColumns: ColumnDef<Peer>[] = [
     },
     accessorFn: (peer) => peer.name || "",
     sortingFn: "text",
-    cell: ({ row }) => <PeerNameCell peer={row.original} linkToPeer={false} />,
+    meta: { minWidth: 280 },
+    cell: ({ row }) => (
+      <PeerNameCell peer={row.original} linkToPeer={false} fluid={true} />
+    ),
   },
   {
     accessorKey: "dns_label",
@@ -227,7 +231,8 @@ export const PeersTableColumns: ColumnDef<Peer>[] = [
       return <DataTableHeader column={column}>Address</DataTableHeader>;
     },
     accessorFn: (peer) => peer.dns_label || peer.ip || "",
-    cell: ({ row }) => <PeerAddressCell peer={row.original} />,
+    meta: { minWidth: 300 },
+    cell: ({ row }) => <PeerAddressCell peer={row.original} fluid={true} />,
   },
   {
     accessorKey: "os",

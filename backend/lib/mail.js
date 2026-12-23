@@ -1,12 +1,6 @@
-// SMTP transport layer, extracted verbatim from db.js. Owns the SMTP config state, the
-// nodemailer transport, the low-level send, and the shared mail HTML shell. The domain
-// notify*Email helpers stay in db.js and call sendMail/mailLayout/mailRows/htmlEsc from here.
-//
-// Dependency direction is one-way (db.js -> lib/mail.js, never the reverse). The settings accessors
-// come straight from lib/core.js (mail -> core, also one-way), so there is no injection to wire up.
-
 const nodemailer = require('nodemailer');
 const { getSetting, setSetting } = require('./core');
+const { mailLayout } = require('./mail-layout');
 
 // ─── SMTP email notifications ─────────────────────────────────────────────────────────────
 // So a requester learns their access was approved/denied/ended - Telegram only reaches approvers.
@@ -114,48 +108,21 @@ async function sendMail({ to, subject, html, text, tag }) {
     try {
         const t = getMailer();
         if (!t) return { ok: false, error: 'SMTP is not configured' };
-        await t.sendMail({ from, to, subject, html, text: text || undefined });
-        // Pass the rendered html + plain text so the outbound log can preview what went out.
-        try { _onSend && _onSend({ to, subject, tag, ok: true, html, text }); } catch { /* observer must never break sends */ }
+        await t.sendMail({ from, to, subject, html, text: text || undefined, attachDataUrls: true });
+        try { _onSend && _onSend({ to, subject, tag, ok: true, html, text }); } catch { }
         return { ok: true };
     } catch (err) {
         console.error('[SMTP] send error:', err.message);
-        // Carry the body on the failure path too, so a failed send still previews what would have gone out.
-        try { _onSend && _onSend({ to, subject, tag, ok: false, error: err.message, html, text }); } catch { /* ditto */ }
+        try { _onSend && _onSend({ to, subject, tag, ok: false, error: err.message, html, text }); } catch { }
         return { ok: false, error: err.message };
     }
 }
 async function smtpTest(to) {
     if (!to) return { ok: false, error: 'A recipient address is required' };
-    return sendMail({ to, subject: 'NetBird Control - SMTP test', html: mailLayout('SMTP Test', '<p>✅ Your SMTP settings work - this is a test message from NetBird Control.</p>'), tag: 'test' });
-}
-
-const MAIL_FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const MAIL_LINK_STYLE = 'color:#f68330 !important;text-decoration:none';
-function htmlEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-function mailLayout(heading, bodyHtml) {
-    const appUrl = process.env.BASE_URL || '';
-    const link = appUrl ? `<p style="margin:20px 0 0;font-size:13px;color:#8a8f98">Open <a href="${htmlEsc(appUrl)}" style="${MAIL_LINK_STYLE}">NetBird Control</a></p>` : '';
-    return `<!doctype html><html dir="ltr" lang="en"><head><meta charset="utf-8">`
-        + `<meta name="viewport" content="width=device-width,initial-scale=1">`
-        + `<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">`
-        + `<style>.email-bg a { color: inherit !important; text-decoration: none !important; }</style>`
-        + `</head>`
-        + `<body dir="ltr" style="margin:0;padding:0;background-color:#ffffff;">`
-        + `<table role="presentation" class="email-bg" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;">`
-        + `<tr><td align="center" style="padding:24px;">`
-        + `<table role="presentation" dir="ltr" width="560" cellpadding="0" cellspacing="0" border="0" style="width:560px;max-width:100%;background-color:#ffffff;border:1px solid #e0e0e0;border-radius:12px;">`
-        + `<tr><td style="padding:18px 24px;border-bottom:1px solid #eeeeee;font-family:${MAIL_FONT};font-size:16px;font-weight:600;color:#1a1d21;">${htmlEsc(heading)}</td></tr>`
-        + `<tr><td style="padding:24px;font-family:${MAIL_FONT};font-size:14px;line-height:1.6;color:#33373d;">${bodyHtml}${link}</td></tr>`
-        + `</table></td></tr></table></body></html>`;
-}
-function mailRows(rows) {
-    const cells = rows.filter(Boolean).map(([k, v]) =>
-        `<tr><td style="padding:3px 12px 3px 0;font-family:${MAIL_FONT};font-size:14px;color:#8a8f98;vertical-align:top;background-color:#ffffff;">${htmlEsc(k)}</td><td style="padding:3px 0;font-family:${MAIL_FONT};font-size:14px;color:#1a1d21;background-color:#ffffff;">${htmlEsc(v)}</td></tr>`).join('');
-    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:10px 0 0;background-color:#ffffff;">${cells}</table>`;
+    const html = mailLayout({ heading: 'SMTP Test', lead: 'Your SMTP settings work. This is a test message from NetBird Control.' });
+    return sendMail({ to, subject: 'NetBird Control - SMTP test', html, tag: 'test' });
 }
 
 module.exports = {
     loadSmtp, getSmtpConfig, setSmtpConfig, smtpTest, sendMail, setMailObserver,
-    htmlEsc, mailLayout, mailRows, MAIL_LINK_STYLE,
 };

@@ -6,13 +6,15 @@
 const { httpJson } = require('./http');
 const { getSetting, setSetting } = require('./core');
 const { sendTelegram, getTelegramConfig, tgEsc } = require('./telegram');
-const { sendMail, getSmtpConfig, htmlEsc, mailLayout, mailRows, MAIL_LINK_STYLE } = require('./mail');
+const { sendMail, getSmtpConfig } = require('./mail');
+const { cloudIncidentMail } = require('./mail-messages');
 
 const STATUS_ORIGIN = 'https://status.netbird.io';
 const SUMMARY_URL = `${STATUS_ORIGIN}/api/v2/summary.json`;
 const BASELINE_KEY = 'netbird_cloud_incidents';
 const DISPLAY_TTL_MS = 60_000;
 const INDICATORS = new Set(['none', 'minor', 'major', 'critical', 'maintenance']);
+const CALM_INDICATORS = new Set(['none', 'maintenance']);
 const INCIDENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -34,16 +36,23 @@ function latestUpdate(updates) {
     return newest ? text(newest.body, 1000) : '';
 }
 
+function openIncidentsOf(body, status) {
+    if (body.incidents === undefined && CALM_INDICATORS.has(status.indicator)) return [];
+    return body.incidents;
+}
+
 function parseSummary(body) {
     const unexpected = () => new Error('status.netbird.io sent an answer in an unexpected format');
-    if (!body || typeof body !== 'object' || !Array.isArray(body.components) || !Array.isArray(body.incidents)) throw unexpected();
-    if (!body.incidents.every(i => i && typeof i === 'object' && typeof i.id === 'string' && INCIDENT_ID.test(i.id))) throw unexpected();
+    if (!body || typeof body !== 'object' || !Array.isArray(body.components)) throw unexpected();
     const status = body.status && typeof body.status === 'object' ? body.status : {};
+    const openIncidents = openIncidentsOf(body, status);
+    if (!Array.isArray(openIncidents)) throw unexpected();
+    if (!openIncidents.every(i => i && typeof i === 'object' && typeof i.id === 'string' && INCIDENT_ID.test(i.id))) throw unexpected();
     const components = body.components
         .filter(c => c && typeof c === 'object' && text(c.name, 120))
         .sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0))
         .map(c => ({ name: text(c.name, 120), status: text(c.status, 40) || 'unknown' }));
-    const incidents = body.incidents.map(i => ({
+    const incidents = openIncidents.map(i => ({
         id: i.id,
         name: text(i.name, 200) || 'Unnamed incident',
         status: text(i.status, 40),
@@ -80,13 +89,10 @@ function buildAlert(event, summary) {
     tg += rows.filter(Boolean).map(([k, v]) => `<b>${k}:</b> ${tgEsc(v)}`).join('\n');
     if (started && inc.latestUpdate) tg += `\n\n${tgEsc(inc.latestUpdate)}`;
     tg += `\n\n${inc.url}`;
-    let mail = mailRows(rows);
-    if (started && inc.latestUpdate) mail += `<p>${htmlEsc(inc.latestUpdate)}</p>`;
-    mail += `<p><a href="${htmlEsc(inc.url)}" style="${MAIL_LINK_STYLE}">Open the incident on status.netbird.io</a></p>`;
     return {
         telegram: tg,
         subject: `${started ? 'NetBird Cloud incident' : 'NetBird Cloud incident resolved'}: ${inc.name}`,
-        mailHtml: mailLayout(heading, mail),
+        mailHtml: cloudIncidentMail({ heading, started, rows: [...rows, started && ['Latest Update', inc.latestUpdate]], url: inc.url }),
     };
 }
 

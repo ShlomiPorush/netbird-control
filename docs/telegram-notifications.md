@@ -57,7 +57,7 @@ All of these are configured in **Settings → Security**:
 
 - **🚨 Anomaly alerts** (with an on/off switch): a device **switching country**, a **new device from a country the user was never seen in**, an **admin action outside working days/hours** (default Sun-Thu 06:00-22:00, app time zone), and **traffic spikes** (a device moving more than the configured multiplier × its own 7-day hourly average and above the MB floor, checked hourly). These route through the **Security alerts** category - give it its own topic (or auto-create it) under Settings → Telegram.
 - **⏰ Request reminders** - a pending [access request](access-requests.md) gets one reminder (reply-threaded to its approval message) after the configured minutes.
-- **📋 Weekly access review** - a digest of active grants, active bypasses, auto-approval rules, feature permissions and pending requests, sent on the configured day/hour (default Monday 08:00, app time zone) to the approvals chat - plus optional email recipients when SMTP is on.
+- **📋 Weekly access review** - a digest of active grants, active bypasses, auto-approval rules, feature permissions and pending requests, sent on the configured day/hour (default Monday 08:00, app time zone) to the approvals chat - plus the email recipients in **Settings → Email Notifications** when SMTP is on.
 
 ## Inbound: approving from Telegram
 

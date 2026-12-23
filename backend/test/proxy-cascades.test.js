@@ -24,6 +24,7 @@ const read = (path) => {
     if (path === '/api/reverse-proxies/services') return found(state.services);
     if ((m = path.match(/^\/api\/reverse-proxies\/services\/(.+)$/))) return found(state.services.find(s => s.id === m[1]));
     if (path === '/api/networks') return found(state.networks);
+    if (path === '/api/networks/resources') return found(Object.values(state.resources));
     if ((m = path.match(/^\/api\/networks\/[^/]+\/resources\/(.+)$/))) return found(state.resources[m[1]]);
     if ((m = path.match(/^\/api\/networks\/([^/]+)\/resources$/))) return found((state.networks.find(n => n.id === m[1]) || { resources: [] }).resources.map(id => state.resources[id]));
     if (path === '/api/policies' || path === '/api/groups' || /\/routers$/.test(path)) return found([]);

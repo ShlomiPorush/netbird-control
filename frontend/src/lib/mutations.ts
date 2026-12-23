@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, ApproverConfigInput, AutoApprovalConfigInput, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
+import type { DnsNameserverGroup, DnsNameserverInput, DnsRecord, DnsRecordInput, DnsSettings, DnsZone, DnsZoneInput, PolicyInput, PolicySaveInput, FilterRule, FilterRuleInput, AccessProfileInput, DeleteAccessProfileResult, PostureCheckInput, AutomationInput, AutomationTestResult, AutomationRunResult, PortSourceTest, DryRunResult, TidyNamesPlan, TidyNamesResult, CreateProxyServiceInput, DeleteProxyServiceResult, ExposeDockerInput, UpdateProxyServiceInput, UpdateProxyServiceResult, BlocklistInput, BulkBlocklistInput, BulkBlocklistResult, BlockedMatchesResult, EnforceBlocklistResult, MatchingEventsResult, TelegramInput, SmtpConfigInput, EmailNotifications, EmailNotificationsInput, ApproverConfigInput, AutoApprovalConfigInput, RequestLimits, RequestLimitsChange, FeaturePermsConfig, RecurringAccessInput, EdrAutoBypassConfig, SecurityConfig, GrantTarget, TemporaryAccessGrantInput, ExtendGrantInput, CreateAccessRequestInput, CreateAccessRequestResult, ApplyTenantDefaultsResult, AutoConfigureNbResult, TenantDefaultsProfile, NetbirdNbSettings, NetbirdSettingsResponse, MspDigestConfig, MspDigestSendResult, MspBillingPlan, MspTenant, InternalBackupConfig, InternalBackupRunResult, InternalBackupRestoreResult, InviteUserInput, InviteDefaultGroups, NbUser, SetupKeyResult, CreateSetupKeyInput, TrafficPullStatus, AuditPullStatus, WebhookConfig, PeerDetail } from './types';
 
 export interface ResourcePayload {
   name: string;
@@ -8,8 +8,6 @@ export interface ResourcePayload {
   description?: string;
   groups: string[];
   policies?: PolicyInput[]; // omitted on edit when unchanged - the server then leaves the policies alone
-  /** Preserved on edit so saving a disabled resource doesn't silently re-enable it. */
-  enabled?: boolean;
 }
 
 export function useToggleResource(networkId: string) {
@@ -20,6 +18,7 @@ export function useToggleResource(networkId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['network-detail', networkId] });
       qc.invalidateQueries({ queryKey: ['networks'] });
+      qc.invalidateQueries({ queryKey: ['resource-conflicts'] });
     },
   });
 }
@@ -122,7 +121,7 @@ export function useUpdateNetwork() {
   const qc = useQueryClient();
   return useMutation({
     networkMode: 'always',
-    mutationFn: ({ id, ...payload }: { id: string; name?: string; description?: string; allowDuplicates?: boolean }) =>
+    mutationFn: ({ id, ...payload }: { id: string; name?: string; description?: string; allowDuplicates?: boolean; allowCrossNetwork?: boolean }) =>
       api.put(`/api/networks/${encodeURIComponent(id)}`, payload),
     onSuccess: (_r, v) => {
       qc.invalidateQueries({ queryKey: ['networks'] });
@@ -227,12 +226,114 @@ export function useDeletePostureCheck() {
   });
 }
 
+const refreshDnsGroups = (qc: QueryClient, key: string) => Promise.all([
+  qc.invalidateQueries({ queryKey: [key] }),
+  qc.invalidateQueries({ queryKey: ['groups'] }),
+  qc.invalidateQueries({ queryKey: ['group-detail'] }),
+]);
+
+export const NAMESERVER_WRITE_KEY = ['dns-nameserver-write'];
+
+export function useSaveNameserver() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: NAMESERVER_WRITE_KEY,
+    mutationFn: ({ id, payload }: { id?: string; payload: DnsNameserverInput }) =>
+      id ? api.put<DnsNameserverGroup>(`/api/dns/nameservers/${encodeURIComponent(id)}`, payload) : api.post<DnsNameserverGroup>('/api/dns/nameservers', payload),
+    onSuccess: (saved, { id }) => {
+      if (!saved?.id || (id && saved.id !== id)) return;
+      qc.setQueryData<DnsNameserverGroup[]>(['dns-nameservers'], (list) =>
+        list && (id ? list.map((ns) => (ns.id === id ? saved : ns)) : [...list, saved]));
+    },
+    onSettled: () => refreshDnsGroups(qc, 'dns-nameservers'),
+  });
+}
+
+export function useDeleteNameserver() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: NAMESERVER_WRITE_KEY,
+    mutationFn: (id: string) => api.del(`/api/dns/nameservers/${encodeURIComponent(id)}`),
+    onSuccess: (_, id) => qc.setQueryData<DnsNameserverGroup[]>(['dns-nameservers'], (list) => list?.filter((ns) => ns.id !== id)),
+    onSettled: () => refreshDnsGroups(qc, 'dns-nameservers'),
+  });
+}
+
+export const DNS_ZONE_WRITE_KEY = ['dns-zone-write'];
+
+const zonePath = (id?: string) => `/api/dns/zones${id ? `/${encodeURIComponent(id)}` : ''}`;
+const recordPath = (zoneId: string, id?: string) => `${zonePath(zoneId)}/records${id ? `/${encodeURIComponent(id)}` : ''}`;
+
+export function useSaveDnsZone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: ({ id, payload }: { id?: string; payload: DnsZoneInput }) =>
+      id ? api.put<DnsZone>(zonePath(id), payload) : api.post<DnsZone>(zonePath(), payload),
+    onSuccess: (saved, { id }) => {
+      if (!saved?.id || (id && saved.id !== id)) return;
+      qc.setQueryData<DnsZone[]>(['dns-zones'], (list) =>
+        list && (id
+          ? list.map((z) => (z.id === id ? { ...saved, records: saved.records ?? z.records } : z))
+          : [...list, { ...saved, records: saved.records ?? [] }]));
+    },
+    onSettled: () => refreshDnsGroups(qc, 'dns-zones'),
+  });
+}
+
+export function useDeleteDnsZone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: (id: string) => api.del(zonePath(id)),
+    onSuccess: (_, id) => qc.setQueryData<DnsZone[]>(['dns-zones'], (list) => list?.filter((z) => z.id !== id)),
+    onSettled: () => refreshDnsGroups(qc, 'dns-zones'),
+  });
+}
+
+const withZoneRecords = (qc: QueryClient, zoneId: string, change: (records: DnsRecord[]) => DnsRecord[]) =>
+  qc.setQueryData<DnsZone[]>(['dns-zones'], (list) =>
+    list?.map((z) => (z.id === zoneId ? { ...z, records: change(z.records ?? []) } : z)));
+
+export function useSaveDnsRecord() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: ({ zoneId, id, payload }: { zoneId: string; id?: string; payload: DnsRecordInput }) =>
+      id ? api.put<DnsRecord>(recordPath(zoneId, id), payload) : api.post<DnsRecord>(recordPath(zoneId), payload),
+    onSuccess: (saved, { zoneId, id }) => {
+      if (!saved?.id || (id && saved.id !== id)) return;
+      withZoneRecords(qc, zoneId, (records) =>
+        id ? records.map((r) => (r.id === id ? saved : r)) : [...records, saved]);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['dns-zones'] }),
+  });
+}
+
+export function useDeleteDnsRecord() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: DNS_ZONE_WRITE_KEY,
+    mutationFn: ({ zoneId, id }: { zoneId: string; id: string }) => api.del(recordPath(zoneId, id)),
+    onSuccess: (_, { zoneId, id }) => withZoneRecords(qc, zoneId, (records) => records.filter((r) => r.id !== id)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['dns-zones'] }),
+  });
+}
+
+export function useSaveDnsSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: DnsSettings) => api.put('/api/dns/settings', payload),
+    onSettled: () => refreshDnsGroups(qc, 'dns-settings'),
+  });
+}
+
 // ── Automations ──
 export function useSaveAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }: { id?: number; payload: AutomationInput }) =>
-      id ? api.put(`/api/automations/${id}`, payload) : api.post('/api/automations', payload),
+      id ? api.put<{ id?: number }>(`/api/automations/${id}`, payload) : api.post<{ id?: number }>('/api/automations', payload),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['automations'] }),
   });
 }
@@ -241,27 +342,38 @@ export function useDeleteAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.del(`/api/automations/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['automations'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['automations'] }),
   });
+}
+
+function refreshAfterRun(qc: QueryClient, id: number) {
+  qc.invalidateQueries({ queryKey: ['automations'] });
+  qc.invalidateQueries({ queryKey: ['automation-runs', id] });
+  qc.invalidateQueries({ queryKey: ['automation-managed', id] });
+  qc.invalidateQueries({ queryKey: ['network-detail'] });
 }
 
 export function useRunAutomation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<AutomationRunResult>(`/api/automations/${id}/run`),
-    onSuccess: (_d, id) => {
-      qc.invalidateQueries({ queryKey: ['automations'] });
-      qc.invalidateQueries({ queryKey: ['automation-runs', id] });
-      qc.invalidateQueries({ queryKey: ['automation-managed', id] });
-      qc.invalidateQueries({ queryKey: ['network-detail'] });
-    },
+    onSuccess: (_d, id) => refreshAfterRun(qc, id),
+  });
+}
+
+export function useApproveAutomation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, planId }: { id: number; planId: string }) =>
+      api.post<AutomationRunResult>(`/api/automations/${id}/approve`, { planId }),
+    onSuccess: (_d, { id }) => refreshAfterRun(qc, id),
   });
 }
 
 export function useTestAutomation() {
   return useMutation({
     mutationFn: ({ id, payload }: { id?: number; payload: AutomationInput }) =>
-      api.post<AutomationTestResult>(id ? `/api/automations/${id}/test` : '/api/automations/test', payload),
+      api.post<AutomationTestResult | PortSourceTest>(id ? `/api/automations/${id}/test` : '/api/automations/test', payload),
   });
 }
 
@@ -467,6 +579,17 @@ export function useSaveAutoApproval() {
   return useMutation({
     mutationFn: (payload: AutoApprovalConfigInput) => api.put('/api/auto-approval-config', payload),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['auto-approval-config'] }),
+  });
+}
+export function useSaveRequestLimits() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (change: RequestLimitsChange) => api.put<RequestLimits>('/api/request-limits', change),
+    onSuccess: (limits) => { qc.setQueryData(['request-limits'], limits); },
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['request-limits'] }),
+      qc.invalidateQueries({ queryKey: ['request-targets'] }),
+    ]),
   });
 }
 // ── Recurring access rules ──
@@ -980,12 +1103,25 @@ export function useTestTelegram() {
   return useMutation({ mutationFn: () => api.post<{ ok: boolean; error?: string }>('/api/integrations/telegram/test') });
 }
 
-// ── SMTP email config (write-only password) + a "send test email" action ──
 export function useSaveSmtp() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: SmtpConfigInput) => api.put('/api/integrations/smtp', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['smtp'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['smtp'] });
+      qc.invalidateQueries({ queryKey: ['email-notifications'] });
+    },
+  });
+}
+export function useSaveEmailNotifications() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: EmailNotificationsInput) => api.put<EmailNotifications>('/api/email-notifications', payload),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['email-notifications'] }),
+      qc.invalidateQueries({ queryKey: ['security-config'] }),
+      qc.invalidateQueries({ queryKey: ['msp-digest'] }),
+    ]),
   });
 }
 export function useTestSmtp() {
@@ -1101,7 +1237,7 @@ export function useSaveNetbirdSettings() {
 export function useSaveMspDigest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: MspDigestConfig) => api.put<MspDigestConfig>('/api/msp-digest', payload),
+    mutationFn: (payload: Omit<MspDigestConfig, 'emails'>) => api.put<MspDigestConfig>('/api/msp-digest', payload),
     onSuccess: async (cfg) => {
       await qc.cancelQueries({ queryKey: ['msp-digest'] });
       qc.setQueryData(['msp-digest'], cfg);

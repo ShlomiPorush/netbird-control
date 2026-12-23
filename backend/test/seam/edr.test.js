@@ -64,3 +64,126 @@ test('a bypass whose answer was lost stays recorded, so a later revoke is rememb
     assert.equal(await b.call('db', { fn: 'revokeBypassByHuman', args: ['p1'] }), true);
     assert.deepEqual((await lists()).revoked, ['p1']);
 });
+
+async function setupEnrollment(t) {
+    const ctx = await setup(t);
+    const { nb, a } = ctx;
+    nb.state.peers[0] = { id: 'p0', name: 'server', os: 'Alpine', user_id: '', last_login: '2026-07-01T07:00:00Z', groups: [] };
+    nb.state.users.push({ id: 'u1', name: 'Dana', email: 'dana@example.com', role: 'user', auto_groups: [] });
+    await a.call('db', { fn: 'setSmtpConfig', args: [{ enabled: true, host: 'smtp.example.invalid' }] });
+    await a.call('refreshUsers');
+    await a.call('refreshPeers');
+    const enroll = (id, os) => { nb.state.peers = [...nb.state.peers, { id, name: id, os, approval_required: true, disapproval_reason: 'DUPLICATE_MATCH', user_id: 'u1', last_login: '2026-12-22T19:46:14Z', groups: [] }]; };
+    const blockedEmails = async () => (await a.call('sql', { text: `SELECT payload FROM outbox WHERE channel = 'compliance-email' ORDER BY id` })).map((r) => r.payload.device);
+    let eventId = 100;
+    const event = (message, peerId) => a.call('db', { fn: 'addAdminEvent', args: [{
+        ID: ++eventId, type: 'activity', Message: message, Timestamp: '2026-12-22T19:46:14Z',
+        target_id: peerId, InitiatorID: 'sys', meta: { platform: 'sentinelone', type: 'endpoint_management' }, schema_version: 2,
+    }] });
+    const denied = (peerId) => event('peer denied by integrated validator', peerId);
+    const peerReads = () => nb.log.filter((e) => e.method === 'GET' && e.path === '/api/peers' && e.who === 'a').length;
+    return { ...ctx, enroll, blockedEmails, event, denied, peerReads };
+}
+
+async function eventually(check, timeoutMs = 15000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await check()) return true;
+        await new Promise((r) => setTimeout(r, 200));
+    }
+    return false;
+}
+
+const PAST_THE_DENIAL_DELAY_MS = 6000;
+const PEER_READS_PER_SYNC = 2;
+
+test('a new device that a rule bypasses gets no blocked email, a device no rule covers still does', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll, blockedEmails } = await setupEnrollment(t);
+    enroll('phone', 'Android 12');
+    enroll('laptop', 'Windows 11');
+    await a.call('refreshPeers');
+    assert.equal(nb.state.bypassed.has('phone'), true);
+    assert.deepEqual(await blockedEmails(), ['laptop']);
+});
+
+test('a device whose automatic bypass NetBird refused gets the blocked email', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll, blockedEmails } = await setupEnrollment(t);
+    nb.state.fixed['POST /api/peers/phone/edr/bypass'] = { status: 400, body: { message: 'refused' } };
+    enroll('phone', 'Android 12');
+    await a.call('refreshPeers');
+    assert.deepEqual(await blockedEmails(), ['phone']);
+});
+
+test('a device NetBird bypassed gets no blocked email even when the answer was lost', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll, blockedEmails } = await setupEnrollment(t);
+    enroll('phone', 'Android 12');
+    const held = nb.hold('POST', /^\/api\/peers\/phone\/edr\/bypass$/, { who: 'a', when: 'after' });
+    const syncing = a.call('refreshPeers');
+    await held.reached;
+    held.release('drop');
+    await syncing;
+    assert.equal(nb.state.bypassed.has('phone'), true);
+    assert.deepEqual(await blockedEmails(), []);
+});
+
+test('denied events bypass new devices without waiting for the next sync, in one sync', { skip: seamSkipReason() }, async (t) => {
+    const { nb, enroll, blockedEmails, denied, peerReads } = await setupEnrollment(t);
+    const before = peerReads();
+    enroll('phone', 'Android 12');
+    enroll('tablet', 'Android 15');
+    await denied('phone');
+    await denied('tablet');
+    assert.equal(await eventually(() => nb.state.bypassed.has('phone') && nb.state.bypassed.has('tablet')), true);
+    await new Promise((r) => setTimeout(r, PAST_THE_DENIAL_DELAY_MS));
+    assert.equal(peerReads() - before, PEER_READS_PER_SYNC);
+    assert.deepEqual(await blockedEmails(), []);
+});
+
+test('a sign-in event of a blocked device sends the blocked email without waiting for the next sync', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll, blockedEmails, event } = await setupEnrollment(t);
+    enroll('laptop', 'Windows 11');
+    await a.call('refreshPeers');
+    assert.deepEqual(await blockedEmails(), ['laptop']);
+    nb.state.peers.find((p) => p.id === 'laptop').last_login = '2026-12-23T07:00:00Z';
+    await event('user logged in peer', 'laptop');
+    assert.equal(await eventually(async () => (await blockedEmails()).length === 2), true);
+});
+
+test('a device blocked soon after its sign-in was synced gets one blocked email', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll, blockedEmails, denied } = await setupEnrollment(t);
+    enroll('laptop', 'Windows 11');
+    const laptop = nb.state.peers.find((p) => p.id === 'laptop');
+    Object.assign(laptop, { approval_required: false, last_login: new Date(Date.now() - 11 * 60000).toISOString() });
+    await a.call('refreshPeers');
+    assert.deepEqual(await blockedEmails(), []);
+    laptop.approval_required = true;
+    await denied('laptop');
+    assert.equal(await eventually(async () => (await blockedEmails()).length === 1), true);
+    await a.call('refreshPeers');
+    assert.deepEqual(await blockedEmails(), ['laptop']);
+});
+
+test('a device blocked long after its sign-in gets no blocked email', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll, blockedEmails } = await setupEnrollment(t);
+    enroll('laptop', 'Windows 11');
+    const laptop = nb.state.peers.find((p) => p.id === 'laptop');
+    Object.assign(laptop, { approval_required: false, last_login: new Date(Date.now() - 3600000).toISOString() });
+    await a.call('refreshPeers');
+    laptop.approval_required = true;
+    await a.call('refreshPeers');
+    assert.deepEqual(await blockedEmails(), []);
+});
+
+test('a denied event during a sync is followed by a fresh sync', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll, denied } = await setupEnrollment(t);
+    const held = nb.hold('GET', /^\/api\/peers$/, { who: 'a', when: 'after' });
+    const syncing = a.call('refreshPeers');
+    await held.reached;
+    enroll('phone', 'Android 12');
+    await denied('phone');
+    await new Promise((r) => setTimeout(r, PAST_THE_DENIAL_DELAY_MS));
+    assert.equal(nb.state.bypassed.has('phone'), false);
+    held.release();
+    await syncing;
+    assert.equal(await eventually(() => nb.state.bypassed.has('phone')), true);
+});

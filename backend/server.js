@@ -15,11 +15,9 @@ const { Client: PgClient } = require('pg');
 const { createLeader } = require('./lib/leader');
 const { settleTelegramQueue } = require('./lib/telegram');
 const { createCloudStatus, usesNetbirdCloud } = require('./lib/cloud-status');
-const { initializeDatabase, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats, syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, getUserDetail, deleteUser, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork, getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, mergeResources, moveResources, scanResourceConflicts, setResourceEnabled, setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups, getTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, getFilterConfig, getFilterRules, createFilterRule, updateFilterRule, deleteFilterRule, scanEvents, deleteEventsByIds, getSetting, setSetting, getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, getIngestionHealth, noteWebhookDelivery, setWebhookSilenceHours, setWebhookConfig, getWebhookToken, getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback, getSmtpConfig, setSmtpConfig, smtpTest, getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms, getAutoApprovalConfig, setAutoApprovalConfig, getApproverConfig, setApproverConfig, getApproverGroupIds, searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests, approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations, recordAudit, getAuditLog, listAccessProfiles, createAccessProfile, updateAccessProfile, deleteAccessProfile, getAccessProfileUsage, getNetworkDefaultProfiles, getAllNetworkDefaultProfiles, setNetworkDefaultProfiles, listPostureChecks, createPostureCheck, updatePostureCheck, deletePostureCheck, getCountries, getCities, listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, getAutomationRuns, runAutomation, testAutomation, runDueAutomations, getAutomationManaged, repairAutomation, forgetAutomation, getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork, scanBlockedResources, enforceBlockedResources, listTemporaryAccessGrants, createTemporaryAccessGrant, revokeTemporaryAccessGrant, extendTemporaryAccessGrant, deleteTemporaryAccessGrant, revokeExpiredGrants, reconcileActiveGrants, resetAllStuckRuns, reloadConfigCaches, ensureSettingsCurrent, cleanupStuckCreatingGrants, revokeExpiredBypasses, escalatePendingRequests, sendAccessReviewDigest, checkTrafficAnomalies, purgeOldEvents, getRetentionStatus, getSystemStats, exportAppSettings, importAppSettings, getInternalBackupStatus, setBackupPassphrase, getInternalBackupConfig, setInternalBackupConfig, runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, internalBackupTick, BACKUP_DIR, runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound, isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess, getSecurityConfig, setSecurityConfig, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, ensurePeersFresh, ensureUsersFresh, resetNbCaches, resolveViewer, getUserPeerGroupIds, netbirdApiConfigured, fetchUserGroups, graphGroupDiag, NETBIRD_READONLY } = require('./db');
+const { initializeDatabase, ensureLogIndexes, reclassifyEventTypes, addEvent, addAdminEvent, queryEvents, queryTrafficSummary, queryAdminEvents, getAdminStats, syncIpAssignments, queryIpHistory, getIpHistoryUsers, getHourlyEventCounts, getReverseProxyStatus, bustReverseProxyCache, getProxyAccessLogs, syncProxyAccessLogs, getProxyLogUsers, getProxyLogsSummary, getProxyServiceStats, getProxyDomains, createProxyService, exposeDockerService, getProxyServiceRaw, sanitizeProxyService, updateProxyService, deleteProxyService, getProxyTargetOptions, checkAddressOverlaps, getDistinctUsers, getDistinctSources, getStats, getAllUsers, getAllPeers, getPeerDetail, deletePeer, revokePeerBypass, getGroups, getGroupDetail, createGroup, renameGroup, deleteGroup, getUserDetail, deleteUser, getNetworks, getNetworkDetail, getUsageData, getAllPolicies, createPolicy, updatePolicy, checkResourcePolicySync, deletePolicy, policyRenamePlan, applyPolicyRenames, createNetwork, updateNetwork, deleteNetwork, setNetworkAllowDuplicates, setNetworkAllowCrossNetwork, createNetworkRouter, deleteNetworkRouter, setUpLaunchNetwork, releaseLaunchNetwork, checkLaunchNetwork, getAllGrants, setNetworkGrants, getAdGroups, createClientResource, editResource, deleteResource, mergeResources, moveResources, scanResourceConflicts, setResourceEnabled, setResourcePolicy, syncResourcePolicies, getNetbirdGroups, resolveGrantGroups, getTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, getFilterConfig, getFilterRules, createFilterRule, updateFilterRule, deleteFilterRule, scanEvents, deleteEventsByIds, getSetting, setSetting, getNbApiConfig, setNbApiConfig, getWebhookConfig, getNetbirdWebhookStatus, getIngestionHealth, noteWebhookDelivery, setWebhookSilenceHours, setWebhookConfig, getWebhookToken, getTelegramConfig, setTelegramConfig, getTelegramQueueStats, getAdminEventTypes, getBillingSummary, telegramTest, telegramCreateTopics, getTelegramWebhookSecret, telegramSetWebhook, telegramDeleteWebhook, handleTelegramCallback, getSmtpConfig, setSmtpConfig, smtpTest, getFeaturePermsConfig, setFeaturePermsConfig, resolveFeaturePerms, getAutoApprovalConfig, setAutoApprovalConfig, getApproverConfig, setApproverConfig, getApproverGroupIds, searchRequestTargets, createAccessRequest, listAccessRequests, countPendingRequests, approveAccessRequest, denyAccessRequest, cancelAccessRequest, backfillApprovedDurations, recordAudit, getAuditLog, listAccessProfiles, createAccessProfile, updateAccessProfile, deleteAccessProfile, getAccessProfileUsage, getNetworkDefaultProfiles, getAllNetworkDefaultProfiles, setNetworkDefaultProfiles, listPostureChecks, createPostureCheck, updatePostureCheck, deletePostureCheck, getCountries, getCities, listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, getAutomationRuns, runAutomation, testAutomation, runDueAutomations, getAutomationManaged, repairAutomation, forgetAutomation, getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork, scanBlockedResources, enforceBlockedResources, listTemporaryAccessGrants, createTemporaryAccessGrant, revokeTemporaryAccessGrant, extendTemporaryAccessGrant, deleteTemporaryAccessGrant, revokeExpiredGrants, reconcileActiveGrants, resetAllStuckRuns, reloadConfigCaches, ensureSettingsCurrent, cleanupStuckCreatingGrants, revokeExpiredBypasses, escalatePendingRequests, sendAccessReviewDigest, checkTrafficAnomalies, purgeOldEvents, getRetentionStatus, getSystemStats, exportAppSettings, importAppSettings, getInternalBackupStatus, setBackupPassphrase, getInternalBackupConfig, setInternalBackupConfig, runInternalBackup, restoreInternalBackup, readBackupFile, backupFilePath, internalBackupTick, BACKUP_DIR, runRecertification, openRecertRound, getRecertification, decideRecertItem, cancelRecertRound, listRecertRounds, getRecertRound, isActiveDelegate, setPeerMeta, getAllPeerTags, bulkTagPeers, dryRunAutomation, approveAutomation, listRecurringAccess, createRecurringAccess, updateRecurringAccess, deleteRecurringAccess, runRecurringAccess, getSecurityConfig, setSecurityConfig, resolveUsersForEvents, resolveAdminEventInitiators, getOwnNetbirdUserId, ensurePeersFresh, ensureUsersFresh, resetNbCaches, resolveViewer, getUserPeerGroupIds, netbirdApiConfigured, fetchUserGroups, graphGroupDiag, NETBIRD_READONLY } = require('./db');
 
-// Later additions to db.js's API - kept as a separate require so the huge destructure
-// above stays untouched (require() returns the same cached module instance).
-const { getOutboundLog, getOutboundBody, scanCleanup, setCleanupIgnore, notifySchedJobAlert, diagHosts, diagWhoAmI, diagnoseDevice, diagnoseTarget, diagnoseAddress, ingestNbNotification, getNbNotices, dismissNbNotification, getNotifWebhookToken, runWithTenant, currentTenantAccount, getMspStatus, listMspTenants, listMspSwitcher, createMspTenant, updateMspTenant, deleteMspTenant, verifyMspTenantDomain, getMspTenantOverview, getMspBillingPlans, setMspTenantSubscription, tenantAccessError, setMspTenantToken, setMspProvisioningToken, provisionTenantServiceUser, rotateTenantTokens, getMspProvisioningToken, netbirdGet, getGroupRefMap, forEachTenant, listActiveTenantIds, getRetentionDays, setRetentionDays, getBuiltinNoise, setBuiltinNoise, propagateFilterRules, propagateBlocklist, seedTenantDefaults, computeTenantDrift, autoConfigureNbNotifications, autoConfigureNbEventStreaming, tenantNameOf, getTenantDefaults, setTenantDefaults, deriveDefaultsFromMain, mfaSupported, getNetbirdSettings, saveNetbirdSettings, getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest, inviteUser, resendUserInvite, setUserBlocked, resetUserMfa, setGroupPeers, addUsersToGroup, removeUsersFromGroup, USER_ROLES, createSetupKey, refuseManagedGroupEdit, removeUserManagedGroups, getInviteDefaultGroups, setInviteDefaultGroups, isNoiseTraffic, eventMatchesFilters, syncTrafficEvents, setTrafficPullConfig, getTrafficPullStatus, syncAuditEvents, setAuditPullConfig, getAuditPullStatus, getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS, getResourceInNetwork } = require('./db');
+const { getOutboundLog, getOutboundBody, scanCleanup, setCleanupIgnore, notifySchedJobAlert, diagHosts, diagWhoAmI, diagnoseDevice, diagnoseTarget, diagnoseAddress, ingestNbNotification, getNbNotices, dismissNbNotification, getNotifWebhookToken, runWithTenant, currentTenantAccount, getMspStatus, listMspTenants, listMspSwitcher, createMspTenant, updateMspTenant, deleteMspTenant, verifyMspTenantDomain, getMspTenantOverview, getMspBillingPlans, setMspTenantSubscription, tenantAccessError, setMspTenantToken, setMspProvisioningToken, provisionTenantServiceUser, rotateTenantTokens, getMspProvisioningToken, netbirdGet, getGroupRefMap, forEachTenant, listActiveTenantIds, getRetentionDays, setRetentionDays, getBuiltinNoise, setBuiltinNoise, propagateFilterRules, propagateBlocklist, seedTenantDefaults, computeTenantDrift, autoConfigureNbNotifications, autoConfigureNbEventStreaming, tenantNameOf, getTenantDefaults, setTenantDefaults, deriveDefaultsFromMain, mfaSupported, getNetbirdSettings, saveNetbirdSettings, getFleetReport, getMspDigestConfig, setMspDigestConfig, sendMspDigest, getEmailNotifications, emailNotificationsPatch, saveEmailNotifications, inviteUser, resendUserInvite, setUserBlocked, resetUserMfa, setGroupPeers, addUsersToGroup, removeUsersFromGroup, USER_ROLES, createSetupKey, refuseManagedGroupEdit, removeUserManagedGroups, getInviteDefaultGroups, setInviteDefaultGroups, isNoiseTraffic, eventMatchesFilters, syncTrafficEvents, setTrafficPullConfig, getTrafficPullStatus, syncAuditEvents, setAuditPullConfig, getAuditPullStatus, getEdrAutoBypassConfig, setEdrAutoBypassConfig, revokeBypassByHuman, setLeaderCheck, retryUserIntents, deliverOutbox, reconcileApprovingRequests, trackBackground, backgroundWork, EDR_OS_LABELS, getResourceInNetwork } = require('./db');
 
 // AD group whose members are treated as admins (in addition to NetBird owner/admin)
 const ADMIN_GROUP_ID = process.env.ADMIN_GROUP_ID || '';
@@ -137,6 +135,7 @@ app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 // TABLES (automations / blocklist could push past 1mb) and gets its own 10mb parser on the route.
 const jsonBody1mb = express.json({ limit: '1mb' });
 const browserFiles = require('./lib/remote-browser-files');
+const dns = require('./lib/dns');
 // /api/settings-import carries the config TABLES (10mb parser on the route). /api/internal-backup/upload
 // is RAW encrypted binary (express.raw on the route) - both bypass the global 1mb json wrapper.
 const BODY_PARSER_EXEMPT = new Set(['/api/settings-import', '/api/internal-backup/upload']);
@@ -396,6 +395,7 @@ app.post('/api/integrations/telegram/callback', async (req, res) => {
 const apiKeysLib = require('./lib/api-keys');
 const remoteAccessLib = require('./lib/remote-access');
 const remoteBrowser = require('./lib/remote-browser');
+const publicTenants = require('./lib/public-tenants');
 const apiV1 = express.Router();
 const apiV1IpLimiter = rateLimit(limiterOptions('apiv1'));
 const apiKeyLimiter = rateLimit(limiterOptions('apikey'));
@@ -421,6 +421,15 @@ apiV1.post('/remote-access/launch', apiKeyAuth('remote-access:launch'), apiKeyLi
         if (e.status) return res.status(e.status).json({ error: e.message, code: e.code, ...created });
         console.error('[api v1] launch failed:', e.message);
         res.status(500).json({ error: 'Internal server error', code: 'INTERNAL', ...created });
+    }
+});
+apiV1.get('/tenants', apiKeyAuth('tenants:read'), apiKeyLimiter, apiKeysLib.recordKeyUse, async (req, res) => {
+    try {
+        res.json(await publicTenants.listTenants(req.apiKey));
+    } catch (e) {
+        if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
+        console.error('[api v1] tenants failed:', e.message);
+        res.status(500).json({ error: 'Internal server error', code: 'INTERNAL' });
     }
 });
 apiV1.use((req, res) => res.status(404).json({ error: 'Not Found', code: 'NOT_FOUND' }));
@@ -786,7 +795,7 @@ const TENANT_CTX_PREFIXES = [
     // Setup-key creation is part of the Add Peer (server) flow - an MSP must be able to enroll
     // a CUSTOMER's server while managing that tenant, so it runs IN tenant context.
     '/api/setup-keys',
-    '/api/networks', '/api/policies', '/api/posture-checks',
+    '/api/networks', '/api/policies', '/api/posture-checks', '/api/dns',
     '/api/blocklist', '/api/filter-rules', '/api/system-health', '/api/ingestion-health',
     // NetBird Cloud status is the same for every account; the dashboard shows it in tenant mode too.
     '/api/netbird-cloud-status',
@@ -960,6 +969,7 @@ async function getViewer(req, { refresh = true } = {}) {
         user_id: v ? v.user_id : null,
         name: (v && v.name) || claims.name || email,
         email: (v && v.email) || email,
+        signInName: String(claims.preferred_username || (v && v.email) || email).split('@')[0],
         groups,
         adGroups,
         netbirdGroups,
@@ -1754,7 +1764,7 @@ app.put('/api/msp/tenants/:id/token', requireAdmin, async (req, res) => {
         res.json(out);
     } catch (err) {
         console.error('Error saving tenant token:', err.message);
-        res.status(500).json({ error: err.message || 'Failed to save token' });
+        res.status(err.status || 500).json({ error: err.message || 'Failed to save token' });
     }
 });
 
@@ -2021,6 +2031,7 @@ app.put('/api/security-config', requireAdmin, async (req, res) => {
             anomalies: out.anomalyEnabled ? 'on' : 'off',
             jobAlerts: out.schedAlertsEnabled ? 'on' : 'off',
             cloudStatus: !out.cloudStatusEnabled ? 'off' : out.cloudStatusAlerts ? 'on with alerts' : 'on without alerts',
+            overlapAlerts: out.overlapAlerts ? `on, ${out.overlapEmails.length} recipient(s)` : 'off',
             retention: out.retentionDays ? `${out.retentionDays} days` : 'off',
         });
         res.json(out);
@@ -2323,14 +2334,9 @@ app.post('/api/integrations/telegram/create-topics', requireAdmin, async (req, r
     }
 });
 
-// ─── Email (SMTP) notifications - so requesters learn their access was approved/denied/ended ───
-const smtpNotificationSwitches = async () => ({
-    complianceBlockedEmail: (await getSetting('compliance_blocked_email')) !== 'false',
-    signInEmail: (await getSetting('sign_in_email')) === 'true',
-});
 app.get('/api/integrations/smtp', requireAdmin, async (req, res) => {
     try {
-        res.json({ ...getSmtpConfig(), ...(await smtpNotificationSwitches()) });
+        res.json(getSmtpConfig());
     } catch (err) {
         res.status(500).json({ error: 'Internal server error' });
     }
@@ -2339,17 +2345,32 @@ app.put('/api/integrations/smtp', requireAdmin, async (req, res) => {
     try {
         const b = req.body || {};
         const out = await setSmtpConfig({ enabled: b.enabled, host: b.host, port: b.port, secure: b.secure, user: b.user, from: b.from, pass: b.pass });
-        if (b.complianceBlockedEmail !== undefined) {
-            await setSetting('compliance_blocked_email', b.complianceBlockedEmail ? 'true' : 'false');
-        }
-        if (b.signInEmail !== undefined) {
-            await setSetting('sign_in_email', b.signInEmail ? 'true' : 'false');
-        }
-        const switchAudit = (v) => v === undefined ? undefined : !!v;
-        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()), complianceBlockedEmail: switchAudit(b.complianceBlockedEmail), signInEmail: switchAudit(b.signInEmail) });
-        res.json({ ...out, ...(await smtpNotificationSwitches()) });
+        audit(await getViewer(req), 'settings.smtp', '', { enabled: !!out.enabled, host: out.host || undefined, passwordChanged: !!(b.pass && String(b.pass).trim()) });
+        res.json(out);
     } catch (err) {
         console.error('Error saving SMTP config:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+const emailNotificationsView = async () => ({ ...(await getEmailNotifications()), netbirdCloud: usesNetbirdCloud(getNbApiConfig().url) });
+app.get('/api/email-notifications', requireAdmin, async (req, res) => {
+    try {
+        res.json(await emailNotificationsView());
+    } catch (err) {
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+app.put('/api/email-notifications', requireAdmin, async (req, res) => {
+    const { patch, error } = emailNotificationsPatch(req.body);
+    if (error) return res.status(400).json({ error });
+    try {
+        await saveEmailNotifications(patch);
+        const changed = {};
+        for (const [key, value] of Object.entries(patch)) changed[key] = Array.isArray(value) ? `${value.length} recipient(s)` : (value ? 'on' : 'off');
+        audit(await getViewer(req), 'settings.email-notifications', 'Email Notifications', changed);
+        res.json(await emailNotificationsView());
+    } catch (err) {
+        console.error('Error saving email notifications:', err.message);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -2367,18 +2388,16 @@ app.post('/api/integrations/smtp/test', requireAdmin, async (req, res) => {
 
 // ─── Access requests (self-service request → admin approval, in-app or via Telegram) ───
 
-// Typeahead over grantable things - available to any logged-in user building a request.
 app.get('/api/request-targets', async (req, res) => {
     try {
-        res.json(await searchRequestTargets(req.query.q || ''));
+        res.json(await searchRequestTargets(req.query.q || '', { forRequest: req.query.for === 'request' }));
     } catch (e) {
         console.error('Error searching request targets:', e.message);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// Create a request (any logged-in user).
-const { refreshAutoApprovalInventory } = require('./db');
+const { refreshAutoApprovalInventory, requestTargetLimit, getRequestLimits, setRequestLimits } = require('./db');
 const { fetchUserGroupsFresh } = require('./db');
 const { WebSocketServer } = require('ws');
 const {
@@ -2398,10 +2417,35 @@ app.post('/api/access-requests', async (req, res) => {
         res.json(await createAccessRequest(req.body || {}, viewer));
     } catch (e) {
         console.error('Error creating access request:', e.message);
-        res.status(400).json({ error: e.message || 'Failed to create request' });
+        res.status(400).json({ error: e.message || 'Failed to create request', code: e.code });
     }
 });
 
+app.get('/api/access-requests/limit', async (req, res) => {
+    try {
+        res.json(await requestTargetLimit({ type: req.query.type, id: req.query.id }));
+    } catch (e) {
+        res.status(400).json({ error: e.message || 'Failed to check the target' });
+    }
+});
+app.get('/api/request-limits', requireAdmin, async (req, res) => {
+    try {
+        res.json(await getRequestLimits());
+    } catch (e) {
+        console.error('Error reading request limits:', e.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+app.put('/api/request-limits', requireAdmin, async (req, res) => {
+    try {
+        const limits = await setRequestLimits(req.body);
+        audit(await getViewer(req), 'settings.request_limits', '', { networks: limits.networks, ranges: limits.ranges, profiles: limits.profiles, blocked: limits.blocked.map(t => t.name || t.id).join(', ') });
+        res.json(limits);
+    } catch (e) {
+        console.error('Error saving request limits:', e.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
 // A user's own requests (any logged-in user).
 app.get('/api/access-requests/mine', async (req, res) => {
     try {
@@ -2606,6 +2650,59 @@ app.delete('/api/posture-checks/:id', requireAdmin, async (req, res) => {
     }
 });
 
+const manageDns = requirePerm('networks.manage');
+
+function dnsRoute(work) {
+    return async (req, res) => {
+        try {
+            res.json(await work(req));
+        } catch (err) {
+            if (!err.status) console.error('DNS request failed:', err.message);
+            res.status(err.status || 500).json({ error: err.status ? err.message : 'Internal server error', ...(err.code ? { code: err.code } : {}) });
+        }
+    };
+}
+
+function dnsBody(req) {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        const e = new Error('Send the DNS object as JSON.'); e.status = 400; throw e;
+    }
+    return body;
+}
+
+function dnsWrite(action, label, work) {
+    return dnsRoute(async (req) => {
+        const target = await label(req);
+        const out = await work(req);
+        audit(await getViewer(req), action, target);
+        return out === undefined || out === null ? { status: 'ok' } : out;
+    });
+}
+
+const nsName = (req) => String(dnsBody(req).name || '').trim();
+const zoneName = (req) => String(dnsBody(req).domain || dnsBody(req).name || '').trim();
+const recordName = (req) => { const b = dnsBody(req); return `${b.name || ''} ${b.type || ''}`.trim(); };
+const groupCount = (n) => `${n} group${n === 1 ? '' : 's'}`;
+
+app.get('/api/dns/nameservers', manageDns, dnsRoute(() => dns.listNameservers()));
+app.post('/api/dns/nameservers', manageDns, dnsWrite('dns.nameserver.create', nsName, (req) => dns.createNameserver(dnsBody(req))));
+app.put('/api/dns/nameservers/:id', manageDns, dnsWrite('dns.nameserver.update', nsName, (req) => dns.updateNameserver(req.params.id, dnsBody(req))));
+app.delete('/api/dns/nameservers/:id', manageDns, dnsWrite('dns.nameserver.delete', (req) => dns.nameserverLabel(req.params.id), (req) => dns.deleteNameserver(req.params.id)));
+
+app.get('/api/dns/zones', manageDns, dnsRoute(() => dns.listZones()));
+app.post('/api/dns/zones', manageDns, dnsWrite('dns.zone.create', zoneName, (req) => dns.createZone(dnsBody(req))));
+app.put('/api/dns/zones/:id', manageDns, dnsWrite('dns.zone.update', zoneName, (req) => dns.updateZone(req.params.id, dnsBody(req))));
+app.delete('/api/dns/zones/:id', manageDns, dnsWrite('dns.zone.delete', (req) => dns.zoneLabel(req.params.id), (req) => dns.deleteZone(req.params.id)));
+app.post('/api/dns/zones/:id/records', manageDns, dnsWrite('dns.record.create', recordName, (req) => dns.createRecord(req.params.id, dnsBody(req))));
+app.put('/api/dns/zones/:id/records/:rid', manageDns, dnsWrite('dns.record.update', recordName, (req) => dns.updateRecord(req.params.id, req.params.rid, dnsBody(req))));
+app.delete('/api/dns/zones/:id/records/:rid', manageDns, dnsWrite('dns.record.delete', (req) => dns.recordLabel(req.params.id, req.params.rid), (req) => dns.deleteRecord(req.params.id, req.params.rid)));
+
+app.get('/api/dns/settings', manageDns, dnsRoute(() => dns.getDnsSettings()));
+app.put('/api/dns/settings', manageDns, dnsWrite('dns.settings.update',
+    (req) => `DNS management disabled for ${groupCount((dnsBody(req).disabled_management_groups || []).length)}`,
+    (req) => dns.updateDnsSettings(dnsBody(req))));
+
 // Geo data for the geo-location posture check editor.
 app.get('/api/locations/countries', async (req, res) => {
     try {
@@ -2645,7 +2742,7 @@ app.post('/api/automations', requireAdmin, async (req, res) => {
         res.json(out);
     } catch (err) {
         console.error('Error creating automation:', err.message);
-        res.status(500).json({ error: err.message || 'Failed to create automation' });
+        res.status(err.status || 500).json({ error: err.message || 'Failed to create automation' });
     }
 });
 
@@ -2658,7 +2755,7 @@ app.put('/api/automations/:id', requireAdmin, async (req, res) => {
         res.json({ status: 'ok' });
     } catch (err) {
         console.error('Error updating automation:', err.message);
-        res.status(500).json({ error: err.message || 'Failed to update automation' });
+        res.status(err.status || 500).json({ error: err.message || 'Failed to update automation' });
     }
 });
 
@@ -2671,7 +2768,7 @@ app.delete('/api/automations/:id', requireAdmin, async (req, res) => {
         res.json({ status: 'ok' });
     } catch (err) {
         console.error('Error deleting automation:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        res.status(err.status || 500).json({ error: err.status ? err.message : 'Internal server error' });
     }
 });
 
@@ -2684,7 +2781,18 @@ app.post('/api/automations/:id/run', requireAdmin, async (req, res) => {
         res.json(result);
     } catch (err) {
         console.error('Error running automation:', err.message);
-        res.status(500).json({ error: err.message || 'Failed to run automation' });
+        res.status(err.status || 500).json({ error: err.message || 'Failed to run automation' });
+    }
+});
+
+app.post('/api/automations/:id/approve', requireAdmin, async (req, res) => {
+    try {
+        if (NETBIRD_READONLY) return res.status(403).json({ error: 'This instance is read-only (NETBIRD_READONLY=true) - automations are disabled.' });
+        const viewer = await getViewer(req);
+        res.json(await approveAutomation(parseInt(req.params.id, 10), { planId: (req.body || {}).planId, actor: viewer }));
+    } catch (err) {
+        console.error('Error approving automation:', err.message);
+        res.status(err.status || 500).json({ error: err.message || 'Failed to approve the changes', code: err.code });
     }
 });
 
@@ -3501,6 +3609,11 @@ app.post('/api/remote-access/check', requireRemoteUser, async (req, res) => {
     }
     catch (e) { sendRemoteError(res, e); }
 });
+app.get('/api/remote-access/bookmarks', requireRemoteUser, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json({ bookmarks: await remoteAccessLib.listBookmarks(req.remoteViewer) }); }
+    catch (e) { sendRemoteError(res, e); }
+});
 // Where "Add As Resource" may add a missing server: the networks open to Remote Access (Settings >
 // Remote Access) that this user may edit. Ids and names only. Empty on a read-only instance. The
 // add itself is the ordinary POST /api/networks/:id/resources, with all of its checks.
@@ -3578,7 +3691,7 @@ app.post('/api/remote-access/launch/redeem', requireRemoteUser, async (req, res)
     try {
         const b = req.body || {};
         res.json(await remoteAccessLib.redeemLaunch(req.remoteViewer, {
-            ticket: b.ticket, width: b.width, height: b.height, dpi: b.dpi, rdp: b.rdp, timezone: b.timezone,
+            ticket: b.ticket, width: b.width, height: b.height, dpi: b.dpi, rdp: b.rdp, fixedScreen: b.fixedScreen, timezone: b.timezone,
         }, req.ip));
     } catch (e) { sendRemoteError(res, e); }
 });
@@ -3648,6 +3761,22 @@ app.put('/api/remote-access/config', requireAdmin, async (req, res) => {
         }
         res.status(502).json({ error: e.message || 'Could not update NetBird', config: after });
     }
+});
+app.put('/api/remote-access/connections', requireAdmin, async (req, res) => {
+    if (currentTenantAccount()) return res.status(404).json({ error: 'Main account only' });
+    try {
+        const out = await remoteAccessLib.saveConnection(req.body);
+        audit(await getViewer(req), 'settings.remote_connection', out.server, out.connections[out.server]);
+        res.json(out);
+    } catch (e) { sendRemoteError(res, e); }
+});
+app.delete('/api/remote-access/connections/:server', requireAdmin, async (req, res) => {
+    if (currentTenantAccount()) return res.status(404).json({ error: 'Main account only' });
+    try {
+        const out = await remoteAccessLib.deleteConnection(req.params.server);
+        audit(await getViewer(req), 'settings.remote_connection_delete', out.server);
+        res.json(out);
+    } catch (e) { sendRemoteError(res, e); }
 });
 app.get('/api/remote-access/status', requireAdmin, async (req, res) => {
     if (currentTenantAccount()) return res.status(404).json({ error: 'Main account only' });
@@ -4173,19 +4302,25 @@ app.post('/api/networks', requirePerm('networks.manage'), async (req, res) => {
     }
 });
 
-// Update a network (admin only): name/description go to NetBird; allowDuplicates is the
-// app-side per-network opt-out of the duplicate/overlapping-address guard.
 app.put('/api/networks/:id', requirePerm('networks.manage'), async (req, res) => {
     try {
-        const { name, description, allowDuplicates } = req.body || {};
+        const { name, description, allowDuplicates, allowCrossNetwork } = req.body || {};
+        if ([allowDuplicates, allowCrossNetwork].some(v => v !== undefined && typeof v !== 'boolean')) {
+            return res.status(400).json({ error: 'allowDuplicates and allowCrossNetwork must be true or false' });
+        }
         let out = null;
         if (name !== undefined || description !== undefined) {
             if (!name || !String(name).trim()) return res.status(400).json({ error: 'name is required' });
             out = await updateNetwork(req.params.id, { name: String(name).trim(), description: description || '' }, { linkWrite: !!(await getViewer(req)).isAdmin });
         }
-        if (allowDuplicates !== undefined) await setNetworkAllowDuplicates(req.params.id, !!allowDuplicates);
+        if (allowDuplicates !== undefined) await setNetworkAllowDuplicates(req.params.id, allowDuplicates);
+        if (allowCrossNetwork !== undefined) await setNetworkAllowCrossNetwork(req.params.id, allowCrossNetwork);
+        const toggles = {
+            ...(allowDuplicates !== undefined ? { allowDuplicates } : {}),
+            ...(allowCrossNetwork !== undefined ? { allowCrossNetwork } : {}),
+        };
         audit(await getViewer(req), 'network.update', (name && String(name).trim()) || req.params.id,
-            allowDuplicates !== undefined ? { allowDuplicates: !!allowDuplicates } : undefined);
+            Object.keys(toggles).length ? toggles : undefined);
         res.json(out || { ok: true });
     } catch (err) {
         console.error('Error updating network:', err.message);
@@ -4631,7 +4766,7 @@ app.post('/api/networks/:id/resources', async (req, res) => {
         const finalPolicies = await resolvePolicySources(viewer, req.params.id, grants, policies);
         let result;
         try {
-            result = await createClientResource(req.params.id, { name, address, description, groups, policies: finalPolicies, allowBlocked: viewer.isAdmin });
+            result = await createClientResource(req.params.id, { name, address, description, groups, policies: finalPolicies, allowBlocked: viewer.isAdmin }, { wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
         } catch (err) {
             // The resource exists, but not all of its access policies: audited as a create, and the
             // answer names the resource so the user can finish it on the network page.
@@ -4656,8 +4791,7 @@ app.post('/api/networks/:id/resources', async (req, res) => {
         res.json({ status: 'ok', ...result });
     } catch (err) {
         console.error('Error creating resource:', err.message);
-        // Refused before any write, or by NetBird (4xx): nothing was created.
-        res.status(err.status === 400 ? 400 : 502).json({ error: err.message || 'Failed to create resource', code: 'RESOURCE_CREATE_FAILED' });
+        res.status([400, 403].includes(err.status) ? err.status : 502).json({ error: err.message || 'Failed to create resource', code: 'RESOURCE_CREATE_FAILED' });
     }
 });
 
@@ -4667,7 +4801,7 @@ app.put('/api/networks/:id/resources/:rid', async (req, res) => {
         const viewer = await getViewer(req);
         const grants = await getAllGrants();
         if (!canEditNetwork(viewer, req.params.id, grants)) return res.status(403).json({ error: 'Forbidden' });
-        const { name, address, description, groups, policies, enabled } = req.body || {};
+        const { name, address, description, groups, policies } = req.body || {};
         if (!name || !address) return res.status(400).json({ error: 'name and address are required' });
         // The resource must belong to this network before anything below reads or changes it.
         await getResourceInNetwork(req.params.id, req.params.rid);
@@ -4678,7 +4812,7 @@ app.put('/api/networks/:id/resources/:rid', async (req, res) => {
         // The policy replacement below must not change access it can't reproduce - check it BEFORE
         // saving anything, so a refusal leaves the resource and its policies untouched.
         if (policies !== undefined) await checkResourcePolicySync(req.params.rid, policies, { isAdmin: !!viewer.isAdmin, resourceName: name });
-        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, enabled, allowBlocked: viewer.isAdmin });
+        const out = await editResource(req.params.id, req.params.rid, { name, address, description, groups, allowBlocked: viewer.isAdmin, wildcardAllowed: viewer.isAdmin || managesNetworks(viewer) });
         // Replace the resource's access policies (source groups / protocol / ports) if provided
         let policyError = null;
         if (policies !== undefined) {
@@ -5325,9 +5459,7 @@ async function start() {
             setTimeout(raTick, 45000);
             setInterval(raTick, 10 * 60000);
         }
-        // Warm the NetBird caches at startup (user + router name resolution)
         ensureUsersFresh().catch(err => console.error('Initial user refresh error:', err.message));
-        ensurePeersFresh().catch(err => console.error('Initial peer refresh error:', err.message));
         // Automation scheduler - clear crash-stuck 'running' flags, then poll due jobs. Skipped
         // entirely in read-only mode (it would only attempt blocked NetBird writes).
         if (!NETBIRD_READONLY) {
@@ -5409,6 +5541,10 @@ async function start() {
         })));
         setTimeout(cloudStatusTick, 60000);
         setInterval(cloudStatusTick, 5 * 60 * 1000);
+
+        const overlapTick = leaderOnly(() => tracked('addressOverlaps', () => forEachTenant(checkAddressOverlaps)));
+        setTimeout(overlapTick, 90000);
+        setInterval(overlapTick, 15 * 60 * 1000);
 
         // Event retention purge - once per account (main + each tenant), each self-gating to once
         // per day and to ITS OWN configured window. Only touches the app's own DB (read-only safe);

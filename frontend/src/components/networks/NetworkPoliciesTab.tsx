@@ -53,7 +53,7 @@ function ResourceBadge({ resource }: { resource: PolicyResourceRef }) {
 
 function Groups({ groups, tab, canOpenGroup }: { groups: PolicyGroupRef[]; tab: string; canOpenGroup: boolean }) {
   return (
-    <MultipleGroups groups={groups} redirectGroupTab={tab} disableRedirect={!canOpenGroup} countOnly linkSingleGroup={canOpenGroup} />
+    <MultipleGroups groups={groups} redirectGroupTab={tab} disableRedirect={!canOpenGroup} linkSingleGroup={canOpenGroup} />
   );
 }
 

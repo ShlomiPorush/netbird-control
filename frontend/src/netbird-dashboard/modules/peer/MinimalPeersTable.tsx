@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import ButtonGroup from "@nb/components/ButtonGroup";
 import Card from "@nb/components/Card";
 import { DataTable } from "@nb/components/table/DataTable";
@@ -44,7 +44,8 @@ const MinimalPeersTableColumns: ColumnDef<Peer>[] = [
       return <DataTableHeader column={column}>Name</DataTableHeader>;
     },
     sortingFn: "text",
-    cell: ({ row }) => <PeerNameCell peer={row.original} />,
+    meta: { minWidth: 280, className: "group/name-cell" },
+    cell: ({ row }) => <PeerNameCell peer={row.original} fluid={true} />,
   },
   {
     id: "connected",
@@ -61,7 +62,8 @@ const MinimalPeersTableColumns: ColumnDef<Peer>[] = [
     header: ({ column }) => {
       return <DataTableHeader column={column}>Address</DataTableHeader>;
     },
-    cell: ({ row }) => <PeerAddressCell peer={row.original} />,
+    meta: { minWidth: 300 },
+    cell: ({ row }) => <PeerAddressCell peer={row.original} fluid={true} />,
   },
   {
     accessorKey: "last_seen",
@@ -114,6 +116,8 @@ export default function MinimalPeersTable({
 
   return (
     <DataTable
+      id="user-peers"
+      showColumnSettings
       wrapperComponent={Card}
       wrapperProps={{ className: "mt-6 w-full max-md:border-0 max-md:bg-transparent" }}
       headingTarget={headingTarget}

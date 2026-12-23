@@ -157,7 +157,7 @@ function GroupList({ items, tab }: { items: PolicyGroupRef[]; tab: 'peers' | 're
   if (!items.length) return <span className="text-xs italic text-nb-gray-400">All</span>;
   return (
     <span onClick={stop}>
-      <MultipleGroups groups={items} redirectGroupTab={tab} countOnly />
+      <MultipleGroups groups={items} redirectGroupTab={tab} />
     </span>
   );
 }
@@ -384,7 +384,18 @@ const nameserverColumns: ColumnDef<GroupNameserver>[] = [
   { id: 'status', accessorFn: (n) => (n.enabled ? 1 : 0), header: header('Status'), cell: ({ row }) => <StatusBadge enabled={row.original.enabled} /> },
 ];
 
+function ManageDnsButton({ to, label }: { to: string; label: string }) {
+  const navigate = useNavigate();
+  return (
+    <Button variant="primary" size="sm" onClick={() => navigate(to)}>
+      {label}
+      <ArrowUpRightIcon size={16} />
+    </Button>
+  );
+}
+
 export function GroupNameserversSection({ group }: { group: GroupDetail }) {
+  const manage = <ManageDnsButton to="/dns/nameservers" label="Manage Nameservers" />;
   return (
     <ReferenceTable
       text="Nameservers"
@@ -392,7 +403,8 @@ export function GroupNameserversSection({ group }: { group: GroupDetail }) {
       data={group.nameservers}
       initialSorting={[{ id: 'name', desc: false }]}
       searchPlaceholder="Search by name, nameserver or domain..."
-      empty={<EmptyCard tab="nameservers" title="This group has no nameservers" description="No nameserver group references this group. Assign this group when creating a nameserver." />}
+      action={manage}
+      empty={<EmptyCard tab="nameservers" title="This group has no nameservers" description="No nameserver group references this group. Assign this group as a distribution group on the Nameservers page." action={manage} />}
       card={(ns) => (
         <>
           <div className="flex items-start justify-between gap-2 min-w-0">
@@ -414,6 +426,7 @@ const zoneColumns: ColumnDef<GroupZone>[] = [
 ];
 
 export function GroupZonesSection({ group }: { group: GroupDetail }) {
+  const manage = <ManageDnsButton to="/dns/zones" label="Manage Zones" />;
   return (
     <ReferenceTable
       text="Zones"
@@ -421,7 +434,8 @@ export function GroupZonesSection({ group }: { group: GroupDetail }) {
       data={group.zones}
       initialSorting={[{ id: 'name', desc: false }]}
       searchPlaceholder="Search by name or domain..."
-      empty={<EmptyCard tab="zones" title="This group has no DNS zones" description="No DNS zone is distributed to this group. Assign this group when creating a DNS zone." />}
+      action={manage}
+      empty={<EmptyCard tab="zones" title="This group has no DNS zones" description="No DNS zone is distributed to this group. Assign this group as a distribution group on the Zones page." action={manage} />}
       card={(z) => (
         <>
           <div className="flex items-start justify-between gap-2 min-w-0">

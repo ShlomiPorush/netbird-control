@@ -26,7 +26,7 @@ Two things that look like "access" but are **not** data-plane access:
 | [Access Requests](access-requests.md) | Self-service request → admin approval (in-app or via Telegram buttons), which creates a temporary grant. |
 | [Address Blocklist](blocklist.md) | Addresses that may not be added as resources; enforcing the block on existing resources. |
 | [Browser Remote Access](remote-access.md) | RDP and SSH from the browser through the Browser Gateway: who may connect, setup, the required host isolation rules, known limits. |
-| [Public API](api.md) | API keys, authentication, error codes, and `POST /api/v1/remote-access/launch`. |
+| [Public API](api.md) | API keys, authentication, error codes, `POST /api/v1/remote-access/launch` and `GET /api/v1/tenants`. |
 | [Open remote sessions from another system](remote-launch-integration.md) | Adding a Connect button to another application, such as a customer file. |
 | [Automation](automation.md) | Auto-provision NetBird resources from an external HTTP source, on a schedule. |
 | [Telegram Notifications](telegram-notifications.md) | Alerts for app actions + NetBird events, routed to per-category forum topics. |

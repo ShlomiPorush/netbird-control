@@ -65,6 +65,8 @@ const WS_BUFFER_HIGH = 4 * 1024 * 1024;  // pause guacd while the browser is thi
 const WS_BUFFER_LOW = 1 * 1024 * 1024;
 const STALL_LIMIT_MS = 30_000;           // a consumer stuck above the cap this long is disconnected
 const MAX_WIDTH = 7680, MAX_HEIGHT = 4320;
+const MIN_FIXED_WIDTH = 640, MIN_FIXED_HEIGHT = 480;
+const USER_NAME_MODES = ['ask', 'signedIn', 'custom'];
 const BROWSER_LANGUAGES = ['en-US', 'he'];
 const BROWSER_SEARCH_ENGINES = ['google', 'bing', 'duckduckgo'];
 
@@ -85,6 +87,7 @@ const DEFAULTS = {
     holdHours: 10,
     clipboard: true,
     sshHostKeys: {},
+    connections: {},
     // How RDP sessions look. Font smoothing and full color cost little bandwidth; the desktop
     // effects (wallpaper, themes, window contents while dragging, animations) cost more.
     rdp: {
@@ -149,12 +152,50 @@ function normConfig(c) {
         holdHours: clampInt(x.holdHours, 1, 72, DEFAULTS.holdHours),
         clipboard: x.clipboard === undefined ? DEFAULTS.clipboard : !!x.clipboard,
         sshHostKeys: keys,
+        connections: normConnections(x.connections),
         rdp: normRdp(x.rdp),
         ssh: normSsh(x.ssh),
         createResources: normCreate(x.createResources),
         browser: normBrowser(x.browser),
         rev: Number.isSafeInteger(x.rev) && x.rev >= 0 ? x.rev : 0,
     };
+}
+
+function fixedScreen(v) {
+    const width = Number(v && v.width), height = Number(v && v.height);
+    const fits = Number.isInteger(width) && Number.isInteger(height) && width % 4 === 0 && height % 2 === 0
+        && width >= MIN_FIXED_WIDTH && width <= MAX_WIDTH && height >= MIN_FIXED_HEIGHT && height <= MAX_HEIGHT;
+    return fits ? { width, height } : null;
+}
+
+const signInText = (v) => (typeof v === 'string' && v.length <= 256 && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : '');
+
+function normBookmark(v) {
+    const x = v && typeof v === 'object' ? v : {};
+    const name = signInText(x.name);
+    const ok = name && name.length <= 64 && (x.protocol === 'rdp' || x.protocol === 'ssh') && Number.isInteger(x.port) && x.port >= 1 && x.port <= 65535;
+    return ok ? { name, protocol: x.protocol, port: x.port } : null;
+}
+
+function normConnection(v) {
+    const x = v && typeof v === 'object' ? v : {};
+    const customUserName = x.userName === 'custom' ? signInText(x.customUserName) : '';
+    const userName = USER_NAME_MODES.includes(x.userName) && (x.userName !== 'custom' || customUserName) ? x.userName : 'ask';
+    return { screen: fixedScreen(x.screen), userName, customUserName, domain: signInText(x.domain), bookmark: normBookmark(x.bookmark) };
+}
+
+const targetKey = (address) => {
+    const t = normalizeTarget(address);
+    return t.error ? '' : t.kind === 'ip' ? t.ip : t.name;
+};
+
+function normConnections(v) {
+    const out = {};
+    for (const [server, c] of Object.entries(v && typeof v === 'object' ? v : {})) {
+        const key = targetKey(server);
+        if (key) out[key] = normConnection(c);
+    }
+    return out;
 }
 
 function webStartPage(value) {
@@ -262,8 +303,51 @@ async function updateStoredConfig(change, { asGiven = false } = {}) {
     return next;
 }
 
+function checkedConnection(x) {
+    const refuse = (message) => { throw httpError(400, 'INVALID_SETTINGS', message); };
+    const next = normConnection(x);
+    if (x.screen && !next.screen) refuse(`Enter a width from ${MIN_FIXED_WIDTH} to ${MAX_WIDTH} that is a multiple of 4, and an even height from ${MIN_FIXED_HEIGHT} to ${MAX_HEIGHT}.`);
+    if (!USER_NAME_MODES.includes(x.userName)) refuse('Choose how the user name is filled in.');
+    if (next.userName !== x.userName) refuse('Enter the user name, up to 256 characters.');
+    if (x.domain && !next.domain) refuse('Enter a domain of up to 256 characters.');
+    if (x.bookmark && !next.bookmark) refuse('Enter a bookmark name of up to 64 characters, RDP or SSH, and a port from 1 to 65535.');
+    return next;
+}
+
+async function saveConnection(input) {
+    const x = input && typeof input === 'object' ? input : {};
+    const server = targetKey(x.server);
+    if (!server) throw httpError(400, 'INVALID_ADDRESS', 'Enter an IPv4 address or a full host name.');
+    const previous = targetKey(x.previous);
+    const connection = checkedConnection(x);
+    const next = await updateStoredConfig((fresh) => {
+        if (previous && !fresh.connections[previous]) throw httpError(409, 'CONNECTION_GONE', `The settings for ${previous} were deleted or moved to another server. Close this window and check the list.`);
+        if (server !== previous && Object.hasOwn(fresh.connections, server)) throw httpError(409, 'CONNECTION_EXISTS', `${server} already has settings. Edit them in the list.`);
+        const { [previous]: _replaced, ...others } = fresh.connections;
+        return { ...fresh, connections: { ...others, [server]: connection } };
+    });
+    return { server, connections: next.connections };
+}
+
+async function deleteConnection(address) {
+    const server = targetKey(address);
+    const next = await updateStoredConfig((fresh) => {
+        const { [server]: _removed, ...others } = fresh.connections;
+        return { ...fresh, connections: others };
+    });
+    return { server, connections: next.connections };
+}
+
+const connectionFor = (name, address) => _cfg.connections[name] || _cfg.connections[address] || null;
+
+function signInFor(connection, viewer, protocol) {
+    if (!connection) return {};
+    const username = { ask: '', signedIn: viewer.signInName || '', custom: connection.customUserName }[connection.userName];
+    return { ...(username ? { username } : {}), ...(protocol === 'rdp' && connection.domain ? { domain: connection.domain } : {}) };
+}
+
 function getRemoteAccessConfig() {
-    return { ..._cfg, networks: [..._cfg.networks], sshHostKeys: { ..._cfg.sshHostKeys }, rdp: { ..._cfg.rdp }, ssh: { ..._cfg.ssh }, createResources: { ..._cfg.createResources }, browser: { ..._cfg.browser },
+    return { ..._cfg, networks: [..._cfg.networks], sshHostKeys: { ..._cfg.sshHostKeys }, connections: { ..._cfg.connections }, rdp: { ..._cfg.rdp }, ssh: { ..._cfg.ssh }, createResources: { ..._cfg.createResources }, browser: { ..._cfg.browser },
         options: { rdpLayouts: RDP_LAYOUTS, rdpColorDepths: RDP_COLOR_DEPTHS, sshColorSchemes: SSH_COLOR_SCHEMES }, managed: { ..._nb }, lastApply: { ..._lastApply } };
 }
 
@@ -1355,6 +1439,19 @@ async function resolveTarget(snap, userId, address, port, opts = {}) {
     return first;
 }
 
+async function listBookmarks(viewer) {
+    const marked = Object.entries(_cfg.connections).filter(([, c]) => c.bookmark);
+    if (!marked.length) return [];
+    if (await settlingNow()) throw httpError(503, 'TARGETS_SETTLING');
+    let snap;
+    try { snap = await freshSnapshot(CHECK_SNAPSHOT_TTL_MS); } catch { throw httpError(503, 'SNAPSHOT_FAILED'); }
+    const found = await Promise.all(marked.map(async ([address, { bookmark }]) => {
+        const { ok } = await resolveTarget(snap, viewer.user_id, address, bookmark.port);
+        return ok ? [{ address, ...bookmark }] : [];
+    }));
+    return found.flat().sort((a, b) => a.name.localeCompare(b.name));
+}
+
 const SESSION_TARGET_CHANGED = "Your session ended because this resource changed in NetBird. Connect again.";
 const notReady = (code) => ({ key: 'ready', status: 'fail', code, message: MESSAGES[code], retry: code === 'TARGETS_SETTLING' });
 
@@ -1399,7 +1496,7 @@ async function checkAccess(viewer, body) {
     steps.push(path.ok
         ? { key: 'path', status: 'pass', detail: `Gateway online, routing peer online for ${verdict.network.name}` }
         : { key: 'path', status: 'fail', code: path.code, message: MESSAGES[path.code] || path.code, troubleshoot: path.code === 'NO_ROUTER_ONLINE' });
-    return { steps, target, ok: path.ok };
+    return { steps, target, ok: path.ok, signIn: signInFor(connectionFor(rt.name, rt.address), viewer, protocol) };
 }
 
 // ─── Sessions ───
@@ -1453,10 +1550,12 @@ async function createSession(viewer, body, clientIp, opts = {}) {
     const path = pathStatus(snap, authCfg(rt.gateway), routers);
     if (!path.ok) throw httpError(409, path.code);
 
-    const width = clampInt(body.width, 320, MAX_WIDTH, 1280);
-    const height = clampInt(body.height, 240, MAX_HEIGHT, 720);
-    // Up to Windows' largest scaling (500%).
-    const dpi = clampInt(body.dpi, 72, 480, 96);
+    const targetName = rt.name || (rt.gateway === 'ip' && opts.targetName) || '';
+    const connection = connectionFor(targetName, rt.address);
+    const fixed = protocol === 'rdp' && body.fixedScreen === true && connection ? connection.screen : null;
+    const width = fixed ? fixed.width : clampInt(body.width, 320, MAX_WIDTH, 1280);
+    const height = fixed ? fixed.height : clampInt(body.height, 240, MAX_HEIGHT, 720);
+    const dpi = fixed ? 96 : clampInt(body.dpi, 72, 480, 96);
     const timezone = /^[A-Za-z0-9_+\-/]{1,64}$/.test(String(body.timezone || '')) ? String(body.timezone) : '';
     let creds = {};
     if (opts.presetCreds) {
@@ -1472,8 +1571,8 @@ async function createSession(viewer, body, clientIp, opts = {}) {
     if (targetsSettling() || !snapshotCurrent(snap)) throw httpError(503, 'TARGETS_SETTLING');
     if (_shuttingDown) throw httpError(503, 'SERVER_RESTARTING');
     const s = {
-        id: crypto.randomUUID(), protocol, address: rt.address, port, width, height, dpi, timezone, creds,
-        gateway: rt.gateway, targetName: rt.name || (rt.gateway === 'ip' && opts.targetName) || '',
+        id: crypto.randomUUID(), protocol, address: rt.address, port, width, height, dpi, fixedScreen: !!fixed, timezone, creds,
+        gateway: rt.gateway, targetName,
         userId: viewer.user_id, userEmail: viewer.email || '', userName: viewer.name || '', oid: viewer.oid || '',
         clientIp: String(clientIp || ''),
         resourceId: verdict.resource.id, resourceName: verdict.resource.name || rt.address,
@@ -1509,7 +1608,8 @@ async function createSession(viewer, body, clientIp, opts = {}) {
             if (s.state === 'pending') closeSession(s, 'The session was not opened in time.');
         }, TOKEN_TTL_MS + 1000);
         issued = true;
-        return { sessionId: s.id, token, resource: verdict.resource, network: verdict.network, address: s.address, name: s.targetName, gateway: s.gateway };
+        return { sessionId: s.id, token, resource: verdict.resource, network: verdict.network, address: s.address, name: s.targetName, gateway: s.gateway,
+            signIn: signInFor(connection, viewer, protocol), fixedScreen: s.fixedScreen };
     } finally {
         if (!issued) closeSession(s, _shuttingDown ? 'The server is restarting.' : 'The session did not open.');
     }
@@ -1838,7 +1938,7 @@ function connectArgs(s, argNames) {
     const rdp = {
         hostname: guacdHostname(s), port: String(s.port),
         security: 'any', 'ignore-cert': 'true',
-        'resize-method': 'display-update',
+        'resize-method': s.fixedScreen ? '' : 'display-update',
         // The browser's DPI. Without it guacd picks 96 DPI and shrinks the size the browser asked
         // for to match, so a scaled screen (150%) would get a smaller, upscaled desktop.
         dpi: String(s.dpi || 96),
@@ -1902,7 +2002,7 @@ function attachTunnel(sessionId, ws) {
         select: s.protocol,
         connectArgs: (names) => connectArgs(s, names),
         argv: s.protocol === 'ssh' ? SSH_ARGV : [],
-        fitSize: (w, h) => (w > 0 && h > 0 && w <= MAX_WIDTH && h <= MAX_HEIGHT ? [w, h] : null),
+        fitSize: (w, h) => (!s.fixedScreen && w > 0 && h > 0 && w <= MAX_WIDTH && h <= MAX_HEIGHT ? [w, h] : null),
         fail: (message, code, detail) => failSession(s, message, code, detail),
         close: (reason) => closeSession(s, reason),
     });
@@ -2687,7 +2787,7 @@ async function redeemLaunch(viewer, body, clientIp) {
         console.error('[remote-access] launch audit failed:', e.message);
         throw httpError(503, 'AUDIT_FAILED', "The connection couldn't be recorded, so it was not opened. Open it again from the system that sent you here.");
     }
-    const display = { protocol: entry.protocol, address: entry.address, port: entry.port, ...launchScreen(entry.protocol, body), timezone: body.timezone };
+    const display = { protocol: entry.protocol, address: entry.address, port: entry.port, ...launchScreen(entry.protocol, body), fixedScreen: body.fixedScreen, timezone: body.timezone };
     const out = await createSession(viewer, display, clientIp, { presetCreds: entry.creds, targetName: entry.targetName || '' });
     return { ...out, protocol: entry.protocol, port: entry.port, serverCredentials: true };
 }
@@ -3089,11 +3189,11 @@ module.exports = {
     CREATE_SCOPE, API_NETWORK_MESSAGE, linkGuardNetworkIds, countCreatedInUse, createdInUseMessage, createdResourceIds, sessionResourceIds,
     noteCreatedResourceDeleted, noteCreatedNetworkDeleted, storeCreateSection, launchNetworkName, importedRemoteAccessConfig,
     listCreatedResources, maintainCreatedResources,
-    loadRemoteAccessConfig, getRemoteAccessConfig, setRemoteAccessConfig, setRemoteAccessDeps,
+    loadRemoteAccessConfig, getRemoteAccessConfig, setRemoteAccessConfig, setRemoteAccessDeps, saveConnection, deleteConnection,
     isRemoteAccessManagedPolicy, isRemoteAccessManagedGroup, withManagedTargets,
     withTargetLock, sendTargetWrite, noteUncertainTargetWrite, beginStartupSettling: noteUncertainTargetWrite, noteTargetsChanged, ROUTE_SETTLE_MS, followSharedSettling, enforceManagedMembership,
     remoteAccessAvailable, reconcileRemoteAccess, createGatewaySetupKey,
-    checkAccess, createSession, renewLease, isSettling: settlingNow, endSession, takeToken, attachTunnel,
+    checkAccess, listBookmarks, createSession, renewLease, isSettling: settlingNow, endSession, takeToken, attachTunnel,
     recheckSessions, sweepSessions, closeOrphanSessions, closeAllSessions, shutdownSessions, getRemoteAccessStatus, getRemoteAccessStatusLite,
     getServiceHealth, invalidateSnapshot,
     RECHECK_INTERVAL_MS, WS_MAX_PAYLOAD,

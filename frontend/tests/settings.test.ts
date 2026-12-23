@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   acceptedSection, activeSection, addTag, approvalsPayload, autoUpdateFromVersion, autoUpdateState, defaultSection, delegationActive,
-  durationParts, edrDays, emailList, eventsConfirmText, freeOs, generalDirty, generalPayload, hostnameCollisionOption,
+  durationParts, edrDays, eventsConfirmText, freeOs, generalDirty, generalPayload, hostnameCollisionOption,
   hostnameCollisionValue, insertToken, isTenantEndpoint, jwtClaim, mergeSelection, mfaPatch, movedSettingsTab, nonNegative,
   notifEndpoint, permissionsPayload, resolvedIds, retentionHint, retentionWarn, sessionExpiryPatch, silenceDraft, smtpPayload,
   telegramPayload, telegramTopicNames, toggleDay, trafficEventsPatch, typedSecret, visibleSections, workEndOption, workEndValue,
   browserFilesPatch, browserSaveError, CREATE_DEFAULTS, crChanged, crInUse, crStatus, deviceCount, digits, expiryToSend, exportResultText,
   fmtBytes, gatewayState, hostKeysPayload, importConfirmText, importResultText, inRange, keyStatus, passphraseError, passphraseResultText,
   remoteSaveError, remoteSavedText, remoteSavePayload, replaceDraft, restoreResultText, validStartPage,
+  connectionDraft, connectionPayload, connectionValid, screenText,
 } from '../src/lib/settingsView.ts';
 import type { AppConfig, FeaturePermUser } from '../src/lib/types.ts';
 import type { ApiKey, BrowserStatus, RemoteAccessConfig } from '../src/lib/remoteAccess.ts';
@@ -24,7 +25,14 @@ test('the main account opens on General and shows Tenant Defaults only on MSP ac
   assert.equal(defaultSection(false), 'general');
   assert.ok(!visibleSections(false, false).includes('tenant-defaults'));
   assert.ok(visibleSections(false, true).includes('tenant-defaults'));
-  assert.equal(visibleSections(false, true).length, 14);
+  assert.equal(visibleSections(false, true).length, 15);
+});
+
+test('Email Notifications follows Email (SMTP) on the main account and stays hidden in a tenant', () => {
+  const main = visibleSections(false, false);
+  assert.equal(main.indexOf('email-notifications'), main.indexOf('smtp') + 1);
+  assert.equal(acceptedSection('email-notifications', false), 'email-notifications');
+  assert.equal(acceptedSection('email-notifications', true), null);
 });
 
 test('an unknown tab is ignored and a hidden section falls back to the first visible one', () => {
@@ -81,12 +89,14 @@ test('auto-created topic names keep the category labels and prefix NetBird kinds
 });
 
 test('SMTP falls back to port 587 and keeps a blank password out', () => {
-  const p = smtpPayload({ enabled: true, host: ' h ', port: '', secure: false, user: ' u ', from: '', pass: '', complianceBlockedEmail: true, signInEmail: false });
+  const p = smtpPayload({ enabled: true, host: ' h ', port: '', secure: false, user: ' u ', from: '', pass: '' });
   assert.equal(p.port, 587);
   assert.equal(p.host, 'h');
   assert.equal(p.user, 'u');
   assert.equal(p.pass, undefined);
-  assert.equal(smtpPayload({ enabled: true, host: 'h', port: '465', secure: true, user: '', from: '', pass: 'pw', complianceBlockedEmail: false, signInEmail: true }).pass, 'pw');
+  const withPass = smtpPayload({ enabled: true, host: 'h', port: '465', secure: true, user: '', from: '', pass: 'pw' });
+  assert.equal(withPass.pass, 'pw');
+  assert.deepEqual(Object.keys(withPass).sort(), ['enabled', 'from', 'host', 'pass', 'port', 'secure', 'user']);
 });
 
 test('turning a parent setting off also clears its dependent setting', () => {
@@ -199,7 +209,6 @@ test('selectors show only known ids and keep unknown ids in place on change', ()
 });
 
 test('security helpers match the old inline rules', () => {
-  assert.deepEqual(emailList(' a@x, ,b@x '), ['a@x', 'b@x']);
   assert.equal(workEndOption(24), '0');
   assert.equal(workEndValue('0'), 24);
   assert.equal(workEndValue('17'), 17);
@@ -229,6 +238,24 @@ test('Remote Access sends launch link settings only when they changed', () => {
   assert.deepEqual(body.createResources, { enabled: true, profileId: 3, max: 50 });
   assert.equal(body.guacdPort, 4822);
   assert.deepEqual(body.networks, ['n1']);
+});
+
+test('connection settings: a saved server opens as it was saved, and only valid ones are sent', () => {
+  assert.deepEqual(connectionPayload(connectionDraft()), { previous: '', server: '', screen: null, userName: 'ask', customUserName: '', domain: '', bookmark: null });
+  assert.equal(connectionValid(connectionDraft()), false);
+  const saved = { screen: { width: 1920, height: 1080 }, userName: 'signedIn' as const, customUserName: '', domain: 'CORP', bookmark: { name: 'CRM', protocol: 'ssh' as const, port: 2222 } };
+  const draft = connectionDraft('10.0.0.5', saved);
+  assert.equal(draft.size, '1920x1080');
+  assert.deepEqual(connectionPayload(draft), { previous: '10.0.0.5', server: '10.0.0.5', ...saved });
+  const odd = connectionDraft('10.0.0.5', { ...saved, screen: { width: 1500, height: 900 } });
+  assert.equal(odd.size, 'custom');
+  assert.deepEqual(connectionPayload(odd).screen, { width: 1500, height: 900 });
+  for (const bad of [{ width: '1502' }, { height: '901' }, { width: '600' }, { height: '5000' }, { width: '' }, { userName: 'custom' as const }, { server: ' ' }, { bookmarkName: ' ' }, { port: '0' }, { port: '65536' }]) {
+    assert.equal(connectionValid({ ...odd, ...bad }), false, JSON.stringify(bad));
+  }
+  assert.equal(connectionPayload({ ...odd, customUserName: 'left over' }).customUserName, '');
+  assert.equal(connectionPayload({ ...odd, bookmark: false }).bookmark, null);
+  assert.equal(screenText(null), 'Automatic');
 });
 
 test('SSH host keys drop blank rows and trim the rest', () => {

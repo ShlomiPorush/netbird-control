@@ -14,6 +14,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 nb.netbirdGet = async (path) => {
     let m;
     if (path === '/api/networks') return clone(networks);
+    if (path === '/api/networks/resources') return Object.values(clone(resources));
     if ((m = path.match(/^\/api\/networks\/[^/]+\/resources\/(.+)$/))) return clone(resources[m[1]] || null);
     if ((m = path.match(/^\/api\/networks\/([^/]+)\/resources$/))) return clone((networks.find(n => n.id === m[1]) || { resources: [] }).resources.map(id => resources[id]));
     if (path === '/api/groups') return [];

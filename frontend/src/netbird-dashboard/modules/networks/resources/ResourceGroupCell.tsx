@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Badge from "@nb/components/Badge";
 import MultipleGroups, {
   TransparentEditIconButton,
@@ -31,15 +31,12 @@ export const ResourceGroupCell = ({ resource, canOpenGroup, onEdit }: Props) => 
       }}
     >
       {groups.length ? (
-        <>
-          <MultipleGroups
-            groups={groups}
-            redirectGroupTab={"resources"}
-            disableRedirect={!canOpenGroup}
-            countOnly={true}
-          />
-          {onEdit && <TransparentEditIconButton />}
-        </>
+        <MultipleGroups
+          groups={groups}
+          redirectGroupTab={"resources"}
+          disableRedirect={!canOpenGroup}
+          trailing={onEdit && <TransparentEditIconButton />}
+        />
       ) : (
         <Badge variant={"gray"} useHover={true}>
           <IconCirclePlus size={14} />

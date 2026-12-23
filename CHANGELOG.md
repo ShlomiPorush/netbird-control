@@ -10,6 +10,176 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Ports integrations read any response.** Map the fields of your own list, or use a text file with one
+  `address:port` per line. An existing Ports integration keeps working as it is.
+- **Choose what happens to a port that leaves the list.** Close it, or leave it open. New addresses can
+  go to one network when the list has no sites.
+- **Addresses integrations keep resources up to date.** When the address or the name of a record changes
+  in the source, the next sync updates the resource in NetBird. A resource that someone deleted in
+  NetBird is created again while it is still in the source.
+- **Existing integrations ask before their first update.** The first sync that would update or recreate
+  resources stops with a warning. Open Dry Run to see every change, and press Apply Now.
+
+### Changed
+- **One form for both types of integration.** Addresses and Ports show the same settings in the same
+  places, and Test shows the fields it found in the source.
+- **The same removal limit for both types.** An Addresses sync that would remove more than the chosen
+  share of its resources (20% by default) stops and shows a warning. Open Dry Run to review it and
+  press Apply Now. This replaces the minimum number of items.
+- **No added descriptions.** Resources and policies that a Ports integration creates no longer get a
+  description, and a description you write on them stays.
+
+### Fixed
+- **No "Device Blocked" email for a device that is bypassed automatically.** A new phone covered by an
+  Automatic EDR Bypass rule got the email although the rule let it in during the same sync. The email
+  now goes only to owners of devices that stay blocked.
+- **New phones get in sooner, and blocked owners hear sooner.** The app now checks a device seconds after
+  NetBird reports that it was added, signed in or was blocked, instead of waiting up to about 10
+  minutes for the next sync. This needs Event Streaming; without it the regular sync still does it.
+- **Deleting a resource keeps access to other servers.** A policy that also leads to other destinations
+  was deleted together with the resource. It now stays, without the deleted resource and its empty group.
+- **An address can pass to a new server.** An Addresses integration did not add a new record when its
+  address belonged to a disabled resource whose record left the source. It now creates a new resource
+  and leaves the old one disabled, with its groups.
+
+---
+
+## [1.19.0] - 2026-12-23
+
+### Added
+- **Automation can open ports from a list.** A new Ports integration reads servers with an address and
+  a port, and keeps exactly those ports open for the people of one Access Profile, also on an address
+  that many servers share. The first sync runs only after you review and approve what opens. New
+  addresses go to the network you chose for their site, records that need fixing are listed with the
+  reason, and a sync that would close too many ports stops until you review it. Policies you added by
+  hand are never changed.
+- **Choose what people can request.** The Access Requests page has a new Request Limits tab for
+  admins. Turn off requests for whole networks, for address ranges, or for access profiles, and list
+  networks, resources and profiles that nobody can request. Approvers can still add them. Everything
+  can be requested until you change it.
+- **Read tenants through the public API.** `GET /api/v1/tenants` lists the MSP tenants with their status,
+  plan, users and peers. It needs an API key with the new Read Tenants permission, which no existing key
+  has. A plan or usage that could not be read is `null`, never 0, and the request fails when the
+  tenant list is not complete.
+
+### Changed
+- **Find a port by its server.** The access request search shows each port that a Ports integration
+  opened with the name of its server.
+- **A tenant's API token works only for that tenant.** The app now checks with NetBird that a token
+  belongs to the tenant before it uses it, on every page, change and sync. Saving a token of another
+  account is refused, and so is saving while NetBird can't be reached for the check. If a tenant's
+  saved token belongs to another account, the tenant can't be managed until an administrator replaces
+  the token in Tenant API Access.
+
+---
+
+## [1.18.0] - 2026-12-18
+
+### Changed
+- **One page for every email setting.** Settings has a new Email Notifications tab that lists every
+  email the app sends. Emails to users show whether they are always sent or have a switch, and the
+  compliance and sign-in switches moved here from Email (SMTP). Emails to admins show their
+  recipients, which you edit in one window: the weekly access review, NetBird Cloud incidents and
+  address overlaps moved here from Security, and the MSP weekly digest from the Fleet Report digest
+  window. Turning an alert on, its schedule and its Telegram copy stay where they were. Email (SMTP)
+  now holds only the mail server connection. Saving on the new tab is recorded in App Changes.
+
+---
+
+## [1.17.0] - 2026-12-18
+
+### Added
+- **DNS pages.** A DNS group under Network has the NetBird dashboard's Nameservers, Zones and DNS
+  Settings pages. Add nameservers from the Google, Cloudflare or Quad9 template or as custom servers, set
+  match domains and distribution groups, and enable, disable or delete them. Zones holds the
+  account's DNS zones with their distribution groups and search domain setting, and each zone's A,
+  AAAA and CNAME records, which you add, edit and delete in place. DNS Settings picks the
+  groups whose peers NetBird leaves out of DNS management. Admins and holders of Manage All Networks
+  use them, also while managing an MSP tenant, and every change is recorded in App Changes. When
+  NetBird does not confirm a change, the page says so and asks you to refresh before you try again.
+  The Nameservers and Zones tabs of a group link to these pages.
+- **Addresses from other networks are blocked.** A network refuses a resource whose address another
+  network already uses, or overlaps one there, so a network editor can't reach another network's hosts
+  through their own network. This covers adding, editing an address, moving, automations, Expose Docker
+  Container and launch links, and applies to admins too. Resources that already overlap stay, and can
+  be edited while their address stays the same. An admin can allow it for one network with **Allow
+  Addresses From Other Networks** in Edit Network. An automation sync skips such items and counts them
+  as blocked, and its dry run lists them as blocked.
+- **Domain names are checked against other networks too.** A domain is looked up in DNS and refused
+  when it resolves into another network's address, or to the same address as a domain there. An IP or
+  range that another network's domain resolves to is refused too. When DNS doesn't answer for the new
+  domain, nothing is saved. A domain that doesn't exist yet is allowed.
+- **Email alerts for addresses used in more than one network.** Every 15 minutes, the app looks for
+  resources in different networks that share an address, overlap, or resolve to the same address. It
+  emails each new overlap once to the recipients in **Settings → Security → Address Overlap Alerts**,
+  for the main account and every MSP tenant. The first scan only records the overlaps that already exist.
+- **Only admins and Manage All Networks holders can add a wildcard address.** A network editor sees
+  why in the address field. Automations may still add wildcards, and an existing wildcard resource can
+  still be edited while its address stays the same.
+
+### Changed
+- **Manage All Networks covers DNS.** The permission now also manages the account's DNS:
+  nameservers, zones and records, and DNS settings.
+- **The address check refuses the write when NetBird can't list the resources.** Before, a failed read
+  skipped the duplicate check and let the resource through.
+
+### Fixed
+- **An automation item the address check refuses, or can't check, no longer stays pending.** Before,
+  the next sync could adopt a matching resource for an item that had already left the source.
+- **Editing a network no longer resets an address setting another admin changed meanwhile.** Edit
+  Network sends only the settings you changed.
+
+---
+
+## [1.16.0] - 2026-12-17
+
+### Added
+- **Column settings in the NetBird tables.** Peers, Users, Groups, Policies, Networks, network
+  resources, routing peers, posture checks and MSP tenants have a column settings button that shows, hides
+  and reorders columns. Each table keeps its own choice, and Reset brings back the default columns.
+  The rows per page menu stays as it was.
+- **Newer systems in the OS posture check.** The operating system check offers iOS 26 and 27,
+  macOS Tahoe 26 and Golden Gate 27, and Android 17.
+
+### Changed
+- **Table columns fit their content.** Columns take the width their content needs, and long names
+  are shortened to the column. A group cell shows the groups that fit, then "+N", or "N Groups" when
+  none fit. On phones, a list of several groups shows as "N Groups".
+
+---
+
+## [1.15.1] - 2026-12-16
+
+### Fixed
+- **System Health reads NetBird Cloud status again when nothing is wrong.** status.netbird.io leaves
+  the incidents list out of its answer when no incident is open, and the page showed Status Unknown.
+  Such an answer now reads as no open incidents. An answer without the list while the page reports a
+  problem still reads as unknown, so it never sends a false "resolved" alert.
+
+---
+
+## [1.15.0] - 2026-12-15
+
+### Added
+- **Bookmarks in Remote Access.** An admin can show a server as a bookmark, so users open it with one
+  click instead of typing its address. Each user sees only the servers they can reach. See Settings →
+  Remote Access → Connection Settings.
+- **Settings for a specific server in Remote Access.** An admin can give a server a fixed RDP
+  resolution, and have its sign-in form filled with the signed-in user's name (or the same name for
+  everyone) and an RDP domain, so users type only their password. See Settings → Remote Access →
+  Connection Settings.
+
+---
+
+## [1.14.0] - 2026-12-15
+
+### Changed
+- **Emails are readable on a phone.** Every email now fits the width of the screen at full text size
+  instead of being shrunk, with a larger heading, the details in their own panel and one clear
+  button. Emails have a dark version for mail apps in dark mode. The MSP Weekly Digest shows a block for each
+  tenant instead of a ten-column table.
+
 ---
 
 ## [1.13.0] - 2026-12-07

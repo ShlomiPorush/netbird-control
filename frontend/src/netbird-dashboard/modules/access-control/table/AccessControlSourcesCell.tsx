@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import MultipleGroups, {
   TransparentEditIconButton,
 } from "@nb/components/ui/MultipleGroups";
@@ -24,10 +24,9 @@ export default function AccessControlSourcesCell({
       <MultipleGroups
         groups={row.sources}
         redirectGroupTab={"peers"}
-        countOnly
         linkSingleGroup
+        trailing={!hideEdit && <TransparentEditIconButton />}
       />
-      {!hideEdit && <TransparentEditIconButton />}
     </div>
   );
 }

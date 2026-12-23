@@ -105,12 +105,15 @@ test('a failed tenant token save keeps the token out of the response, the logs a
     for (const level of Object.keys(consoleBefore)) console[level] = (...args) => { logged.push(args.map(String).join(' ')); };
     realTokenSave = true;
     failSettingWrites = true;
+    let accountReads = 0;
+    h.netbird.answers['/api/accounts'] = () => ({ status: 200, body: [{ id: accountReads++ ? 'tenant-1' : 'account-main' }] });
     let failed;
     try {
         failed = await admin('PUT', '/api/msp/tenants/tenant-1/token', { token: value });
     } finally {
         realTokenSave = false;
         failSettingWrites = false;
+        delete h.netbird.answers['/api/accounts'];
         Object.assign(console, consoleBefore);
     }
     assert.ok(failed.status === 500, 'a failed token save answers 500');

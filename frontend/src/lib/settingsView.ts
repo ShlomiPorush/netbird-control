@@ -2,10 +2,10 @@ import type {
   AppConfig, ApproverConfigInput, ApproverDelegate, EdrAutoBypassRule, EdrBypassOs, FeaturePermsConfig, FeaturePermUser,
   InternalBackupRestoreResult, NetbirdNbSettings, SmtpConfigInput, TelegramApprover, TelegramCategory, TelegramInput,
 } from './types';
-import type { ApiKey, BrowserStatus, CreatedResource, CreateResourcesConfig, RemoteAccessConfig } from './remoteAccess';
+import type { ApiKey, BrowserStatus, ConnectionSettings, CreatedResource, CreateResourcesConfig, RemoteAccessConfig, TargetProtocol, UserNameMode } from './remoteAccess';
 
 export type SettingsSection =
-  | 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'approver' | 'permissions'
+  | 'general' | 'netbird' | 'netbird-settings' | 'webhook' | 'telegram' | 'smtp' | 'email-notifications' | 'approver' | 'permissions'
   | 'remote-access' | 'api-keys' | 'security' | 'retention' | 'tenant-defaults' | 'backup';
 
 export const SETTINGS_SECTIONS: { key: SettingsSection; label: string }[] = [
@@ -15,6 +15,7 @@ export const SETTINGS_SECTIONS: { key: SettingsSection; label: string }[] = [
   { key: 'webhook', label: 'Webhook' },
   { key: 'telegram', label: 'Telegram' },
   { key: 'smtp', label: 'Email (SMTP)' },
+  { key: 'email-notifications', label: 'Email Notifications' },
   { key: 'approver', label: 'Approvals' },
   { key: 'permissions', label: 'Permissions' },
   { key: 'remote-access', label: 'Remote Access' },
@@ -117,7 +118,7 @@ export function telegramTopicNames(app: { key: string; label: string }[], netbir
 }
 
 export function smtpPayload(form: {
-  enabled: boolean; host: string; port: string; secure: boolean; user: string; from: string; pass: string; complianceBlockedEmail: boolean; signInEmail: boolean;
+  enabled: boolean; host: string; port: string; secure: boolean; user: string; from: string; pass: string;
 }): SmtpConfigInput {
   return {
     enabled: form.enabled,
@@ -127,8 +128,6 @@ export function smtpPayload(form: {
     user: form.user.trim(),
     from: form.from.trim(),
     pass: typedSecret(form.pass),
-    complianceBlockedEmail: form.complianceBlockedEmail,
-    signInEmail: form.signInEmail,
   };
 }
 
@@ -272,10 +271,6 @@ export function retentionWarn(days: number): boolean {
   return days > 0 && days < RETENTION_WARN_DAYS;
 }
 
-export function emailList(text: string): string[] {
-  return text.split(',').map((x) => x.trim()).filter(Boolean);
-}
-
 export function workEndOption(workEnd: number): string {
   return String(workEnd === 24 ? 0 : workEnd);
 }
@@ -325,6 +320,57 @@ export function remoteSavePayload(form: RemoteAccessConfig, keys: { address: str
     ...(crChanged(cr, savedCr) ? { createResources: { enabled: cr.enabled, profileId: Number(cr.profileId) || 0, max: Number(cr.max) } } : {}),
   };
 }
+
+export const SCREEN_SIZES = ['1280x720', '1280x1024', '1600x900', '1920x1080', '1920x1200', '2560x1440', '3840x2160'];
+const FIXED_WIDTH = { min: 640, max: 7680 };
+const FIXED_HEIGHT = { min: 480, max: 4320 };
+
+export interface ConnectionDraft {
+  previous: string;
+  server: string;
+  size: string;
+  width: string;
+  height: string;
+  userName: UserNameMode;
+  customUserName: string;
+  domain: string;
+  bookmark: boolean;
+  bookmarkName: string;
+  protocol: TargetProtocol;
+  port: string;
+}
+
+export function connectionDraft(server = '', c?: ConnectionSettings): ConnectionDraft {
+  const size = c?.screen ? `${c.screen.width}x${c.screen.height}` : 'auto';
+  return {
+    previous: server, server, size: size === 'auto' || SCREEN_SIZES.includes(size) ? size : 'custom',
+    width: c?.screen ? String(c.screen.width) : '', height: c?.screen ? String(c.screen.height) : '',
+    userName: c?.userName ?? 'ask', customUserName: c?.customUserName ?? '', domain: c?.domain ?? '',
+    bookmark: !!c?.bookmark, bookmarkName: c?.bookmark?.name ?? '', protocol: c?.bookmark?.protocol ?? 'rdp', port: String(c?.bookmark?.port ?? 3389),
+  };
+}
+
+export const validWidth = (value: string) => inRange(value, FIXED_WIDTH) && Number(value) % 4 === 0;
+export const validHeight = (value: string) => inRange(value, FIXED_HEIGHT) && Number(value) % 2 === 0;
+
+export const validBookmarkPort = (value: string) => inRange(value, { min: 1, max: 65535 });
+
+export function connectionValid(d: ConnectionDraft): boolean {
+  return !!d.server.trim() && (d.size !== 'custom' || (validWidth(d.width) && validHeight(d.height)))
+    && (d.userName !== 'custom' || !!d.customUserName.trim())
+    && (!d.bookmark || (!!d.bookmarkName.trim() && validBookmarkPort(d.port)));
+}
+
+export function connectionPayload(d: ConnectionDraft) {
+  const [width, height] = (d.size === 'custom' ? [d.width, d.height] : d.size.split('x')).map(Number);
+  return {
+    previous: d.previous, server: d.server.trim(), screen: d.size === 'auto' ? null : { width, height },
+    userName: d.userName, customUserName: d.userName === 'custom' ? d.customUserName.trim() : '', domain: d.domain.trim(),
+    bookmark: d.bookmark ? { name: d.bookmarkName.trim(), protocol: d.protocol, port: Number(d.port) } : null,
+  };
+}
+
+export const screenText = (screen: ConnectionSettings['screen']) => (screen ? `${screen.width} × ${screen.height}` : 'Automatic');
 
 export function remoteSavedText(removed: number | undefined): string {
   return removed ? `Saved. NetBird updated: ${removed} server(s) taken off the gateways.` : 'Saved.';

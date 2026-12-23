@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Badge from "@nb/components/Badge";
 import Button from "@nb/components/Button";
 import Card from "@nb/components/Card";
@@ -76,13 +76,19 @@ const routerColumns = (
       return <DataTableHeader column={column}>Peer</DataTableHeader>;
     },
     sortingFn: "text",
+    meta: { minWidth: 280, className: "group/name-cell" },
     cell: ({ row }) => (
-      <NetworkRoutingPeerName router={row.original} lookups={actions.lookups} />
+      <NetworkRoutingPeerName
+        router={row.original}
+        lookups={actions.lookups}
+        fluid={true}
+      />
     ),
   },
   {
     id: ENABLED_COLUMN_ID,
     accessorFn: (router) => router.enabled !== false,
+    meta: { fit: true },
     header: ({ column }) => {
       return <DataTableHeader column={column}>Active</DataTableHeader>;
     },
@@ -115,6 +121,7 @@ const routerColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) =>
       actions.onRemove && row.original.id ? (
         <RoutingPeersActionCell
@@ -181,6 +188,8 @@ export default function NetworkRoutingPeersTable({
 
   return (
     <DataTable
+      id="network-routing-peers"
+      showColumnSettings
       wrapperComponent={Card}
       wrapperProps={{ className: "mt-6 pb-2 w-full" }}
       sorting={sorting}

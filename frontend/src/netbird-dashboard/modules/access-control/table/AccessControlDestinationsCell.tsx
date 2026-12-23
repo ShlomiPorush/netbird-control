@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Badge from "@nb/components/Badge";
 import MultipleGroups, {
   TransparentEditIconButton,
@@ -43,10 +43,9 @@ export default function AccessControlDestinationsCell({
       <MultipleGroups
         groups={row.destinations}
         redirectGroupTab={"resources"}
-        countOnly
         linkSingleGroup
+        trailing={!hideEdit && <TransparentEditIconButton />}
       />
-      {!hideEdit && <TransparentEditIconButton />}
     </div>
   );
 }

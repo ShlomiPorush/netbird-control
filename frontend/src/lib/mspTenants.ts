@@ -250,46 +250,24 @@ export function isDriftInSync(items: TenantDriftItem[]): boolean {
   return compared.length > 0 && compared.every((row) => row.match);
 }
 
-export function isPlausibleEmail(s: unknown): boolean {
-  if (typeof s !== 'string' || s.length > 254) return false;
-  if (/\s/.test(s)) return false;
-  const at = s.indexOf('@');
-  if (at < 1 || at !== s.lastIndexOf('@')) return false;
-  const domain = s.slice(at + 1);
-  const dot = domain.indexOf('.', 1);
-  return dot !== -1 && dot < domain.length - 1;
-}
-
-export const INVALID_EMAIL_TEXT = 'Enter a valid email address.';
-
-export function addDigestEmail(emails: string[], draft: string): { emails: string[]; error: string } {
-  const value = draft.trim();
-  if (!value) return { emails, error: '' };
-  if (!isPlausibleEmail(value)) return { emails, error: INVALID_EMAIL_TEXT };
-  return { emails: emails.includes(value) ? emails : [...emails, value], error: '' };
-}
-
 export function isDigestDirty(form: MspDigestConfig, saved: MspDigestConfig): boolean {
   return (
     form.enabled !== saved.enabled ||
     form.day !== saved.day ||
     form.hour !== saved.hour ||
-    form.telegram !== saved.telegram ||
-    form.emails.length !== saved.emails.length ||
-    form.emails.some((email, i) => email !== saved.emails[i])
+    form.telegram !== saved.telegram
   );
 }
 
 export interface DigestFormState {
   edited: MspDigestConfig | null;
   latest: MspDigestConfig | undefined;
-  emailDraft: string;
   saving: boolean;
   fetching: boolean;
 }
 
 export function hasUnsavedDigestChanges(s: DigestFormState): boolean {
-  return !!s.emailDraft.trim() || (!!s.edited && !!s.latest && isDigestDirty(s.edited, s.latest));
+  return !!s.edited && !!s.latest && isDigestDirty(s.edited, s.latest);
 }
 
 export function canSendDigest(s: DigestFormState): boolean {

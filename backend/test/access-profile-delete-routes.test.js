@@ -154,8 +154,8 @@ test('network defaults: a missing profile is refused; an existing one is saved',
 
 test('automations: create and update refuse a missing profile', async () => {
     const body = { name: 'CMDB', endpointUrl: 'https://source.example.test/list', profileIds: [99] };
-    goneMessage(await h.call('admin', 'POST', '/api/automations', body), 500);
-    goneMessage(await h.call('admin', 'PUT', '/api/automations/1', body), 500);
+    goneMessage(await h.call('admin', 'POST', '/api/automations', body), 400);
+    goneMessage(await h.call('admin', 'PUT', '/api/automations/1', body), 400);
     assert.ok(!queries.some(q => /^(INSERT INTO|UPDATE) automations/.test(q)));
 });
 

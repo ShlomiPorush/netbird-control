@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-04. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button from "@nb/components/Button";
 import FullTooltip from "@nb/components/FullTooltip";
 import SquareIcon from "@nb/components/SquareIcon";
@@ -71,6 +71,7 @@ const tenantsTableColumns = (
     header: ({ column }) => (
       <DataTableHeader column={column}>Tenant</DataTableHeader>
     ),
+    meta: { minWidth: 240 },
     cell: ({ row }) => <TenantNameCell tenant={row.original} />,
   },
   {
@@ -175,6 +176,7 @@ const tenantsTableColumns = (
     accessorKey: "id",
     header: "",
     enableSorting: false,
+    meta: { fit: true },
     cell: ({ row }) => <TenantActionCell tenant={row.original} />,
   },
 ];
@@ -215,6 +217,8 @@ export default function MSPTenantsTable({
 
   return (
     <DataTable
+      id="msp-tenants"
+      showColumnSettings
       headingTarget={headingTarget}
       text={"Tenants"}
       sorting={sorting}

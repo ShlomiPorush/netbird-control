@@ -1,4 +1,4 @@
-import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay, ListChecks, ClipboardList } from 'lucide-react';
+import { Home, Activity, ShieldCheck, Shield, Users, FolderGit2, MonitorSmartphone, Network, Settings, Wrench, KeyRound, ClipboardCheck, Globe, Stethoscope, Building2, MonitorPlay, ListChecks, ClipboardList, Server } from 'lucide-react';
 import { useViewer } from '@/contexts/ViewerContext';
 import { usePendingRequestCount, useMspStatus } from '@/lib/queries';
 import { getTenantMode } from '@/lib/api';
@@ -64,6 +64,9 @@ const NAV: NavSection[] = [
       { to: '/policies', label: 'Policies', icon: Shield, adminOnly: true, visibleInTenantMode: true, nbGroup: 'Access Control' },
       { to: '/posture-checks', label: 'Posture Checks', icon: ListChecks, adminOnly: true, visibleInTenantMode: true, nbGroup: 'Access Control' },
       { to: '/networks', label: 'Networks', icon: Network, visibleInTenantMode: true },
+      { to: '/dns/nameservers', label: 'Nameservers', icon: Server, adminOnly: true, perm: 'networks.manage', visibleInTenantMode: true, nbGroup: 'DNS' },
+      { to: '/dns/zones', label: 'Zones', icon: Server, adminOnly: true, perm: 'networks.manage', visibleInTenantMode: true, nbGroup: 'DNS' },
+      { to: '/dns/settings', label: 'Settings', icon: Server, adminOnly: true, perm: 'networks.manage', visibleInTenantMode: true, nbGroup: 'DNS' },
       { to: '/reverse-proxy/services', label: 'Services', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, nbGroup: 'Reverse Proxy' },
       { to: '/reverse-proxy/domains', label: 'Domains', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, nbGroup: 'Reverse Proxy' },
       { to: '/reverse-proxy/clusters', label: 'Clusters', icon: Globe, adminOnly: true, perm: 'proxy.manage', visibleInTenantMode: true, nbGroup: 'Reverse Proxy' },

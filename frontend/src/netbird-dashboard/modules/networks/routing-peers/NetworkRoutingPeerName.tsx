@@ -1,6 +1,8 @@
-// Modified by netbird-control on 2026-12-02. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import GroupBadge from "@nb/components/ui/GroupBadge";
 import PeerCountBadge from "@nb/components/ui/PeerCountBadge";
+import TextWithTooltip from "@nb/components/ui/TextWithTooltip";
+import { cn } from "@nb/utils/helpers";
 import { ArrowRightIcon } from "lucide-react";
 import type { Group } from "@nb/interfaces/Group";
 import PeerNameCell from "@nb/modules/peers/PeerNameCell";
@@ -28,18 +30,34 @@ export const routerTarget = (router: Router) =>
 type Props = {
   router: Router;
   lookups: RouterLookups;
+  fluid?: boolean;
 };
-export const NetworkRoutingPeerName = ({ router, lookups }: Props) => {
+export const NetworkRoutingPeerName = ({
+  router,
+  lookups,
+  fluid = false,
+}: Props) => {
   const peer = router.peerId ? lookups.peers.get(router.peerId) : undefined;
 
   if (peer) {
-    return <PeerNameCell peer={peer} linkToPeer={lookups.canOpenPeer} />;
+    return (
+      <PeerNameCell
+        peer={peer}
+        linkToPeer={lookups.canOpenPeer}
+        fluid={fluid}
+      />
+    );
   }
 
   if (router.peer) {
     return (
-      <div className={"py-2 px-3 text-sm text-nb-gray-300 dark:text-neutral-300"}>
-        {router.peer}
+      <div
+        className={cn(
+          "flex py-2 px-3 text-sm text-nb-gray-300 dark:text-neutral-300",
+          fluid && "min-w-0 max-w-full",
+        )}
+      >
+        <TextWithTooltip text={router.peer} fluid={fluid} />
       </div>
     );
   }
@@ -59,12 +77,16 @@ export const NetworkRoutingPeerName = ({ router, lookups }: Props) => {
         return (
           <div
             key={ref.id || ref.name}
-            className={"flex items-center gap-2 max-w-[295px] min-w-0"}
+            className={cn(
+              "flex items-center gap-2 min-w-0",
+              !fluid && "max-w-[295px]",
+            )}
           >
             <GroupBadge
               group={group}
               redirectToGroupPage={lookups.canOpenGroup}
               redirectGroupTab={"peers"}
+              className={cn(fluid && "min-w-0")}
             />
             {known && (
               <>
@@ -72,6 +94,7 @@ export const NetworkRoutingPeerName = ({ router, lookups }: Props) => {
                 <PeerCountBadge
                   group={group}
                   disableRedirect={!lookups.canOpenGroup}
+                  className={"shrink-0"}
                 />
               </>
             )}

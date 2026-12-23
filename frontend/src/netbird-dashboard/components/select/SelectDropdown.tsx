@@ -1,4 +1,4 @@
-// Modified by netbird-control on 2026-12-04. See NOTICE.md.
+// Modified by netbird-control on 2026-12-17. See NOTICE.md.
 import Button, { ButtonVariants } from "@nb/components/Button";
 import { CommandItem } from "@nb/components/Command";
 import Paragraph from "@nb/components/Paragraph";
@@ -10,7 +10,7 @@ import { Command, CommandGroup, CommandList } from "cmdk";
 import { isEmpty } from "lodash";
 import { ChevronsUpDown } from "lucide-react";
 import * as React from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Skeleton from "react-loading-skeleton";
 import { useElementSize } from "@nb/hooks/useElementSize";
 import { DropdownInfoText } from "@nb/components/DropdownInfoText";
@@ -93,6 +93,11 @@ export function SelectDropdown({
 }: Readonly<SelectDropdownProps>) {
   const [inputRef, { width }] = useElementSize<HTMLButtonElement>();
 
+  // Cleared on unmount: a select closed by picking an option can be
+  // unmounted before the search resets, e.g. with the modal it sits in.
+  const searchReset = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(searchReset.current), []);
+
   const toggle = (selectedValue: string) => {
     const isSelected = value == selectedValue;
     setOpen(false);
@@ -100,7 +105,8 @@ export function SelectDropdown({
       if (deferChange) setTimeout(() => onChange?.(selectedValue), 180);
       else onChange?.(selectedValue);
     }
-    setTimeout(() => {
+    clearTimeout(searchReset.current);
+    searchReset.current = setTimeout(() => {
       setSearch("");
     }, 100);
   };
