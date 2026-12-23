@@ -9012,10 +9012,6 @@ async function updateResource(networkId, resourceId, changes, { lookup } = {}) {
     });
 }
 
-// resourceHasGroups (pure "already in every wanted group?" check) is used exclusively by the automations engine and lives in
-// lib/automations.js. addResourceGroups below stays here - it is also used by temporary-access
-// grants - and is injected into lib/automations.js via initAutomations.
-
 // Ensure a resource belongs to every group in `wantGroupIds` (e.g. its automation's Access
 // Profile groups). GET-then-PUT unions with the resource's current groups so name/address/
 // description/enabled are preserved. Returns true only if it actually added a group.
@@ -10420,12 +10416,6 @@ async function enforceBlockedResources(ids) {
 }
 
 // ─── Automations: external HTTP source → auto-provisioned NetBird resources ───
-// The whole automation engine (CRUD, source poller, test + dry-run diagnostics, the sync engine
-// runAutomation/runDueAutomations, plus the automation-only helpers resourceHasGroups and
-// setResourceNameFrom) now lives in lib/automations.js (one-way dependency: db.js ->
-// lib/automations.js -> lib/{core,http,netbird,blocklist}.js). The domain functions the sync
-// engine calls stay in db.js and are injected once via initAutomations() below - they are all
-// hoisted function declarations, so the mid-file init call captures live references safely.
 const {
     initAutomations,
     listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,

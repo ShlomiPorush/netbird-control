@@ -13,6 +13,8 @@ let removalMode = 'disable';
 const pendingCreates = new Map();
 let loseCreateAnswer = false;
 let refuseCreate = null;
+const readable = { status: 200, body: { id: 'net1' } };
+let targetNetwork = readable;
 let loseUpdateAnswer = false;
 const unconfirmed = new Set();
 let settings = {};
@@ -78,7 +80,7 @@ stub('../lib/core', { pool });
 stub('../lib/http', { httpJson: async () => ({ status: 200, raw: sourceText, body: sourceItems }) });
 stub('../lib/netbird', {
     netbirdApiConfigured: () => true,
-    netbirdReq: async () => ({ status: 200 }),
+    netbirdReq: async () => targetNetwork,
     bustNbCaches: () => { },
     currentTenantAccount: () => '',
 });
@@ -93,10 +95,11 @@ addressDns.resolve4 = async (name) => {
 };
 const createOptions = [];
 let created = 0;
+let profiles = [];
 const { initAutomations, runAutomation, dryRunAutomation, approveAutomation, getAutomationManaged } = require('../lib/automations');
 initAutomations({
-    listAccessProfiles: async () => [],
-    addResourceGroups: async () => false,
+    listAccessProfiles: async () => profiles,
+    addResourceGroups: async (networkId, id, wanted) => { const r = resources.get(id); r.groups = [...r.groups, ...wanted]; return true; },
     setResourceEnabled: async (networkId, id, enabled) => {
         enableCalls.push([id, enabled]);
         resources.get(id).enabled = enabled;
@@ -134,6 +137,8 @@ function reset(list) {
     refuseCreate = null;
     loseUpdateAnswer = false;
     unconfirmed.clear();
+    targetNetwork = readable;
+    profiles = [];
     settings = {};
     sourceItems = null;
     alsoManagedElsewhere = [];
@@ -463,7 +468,6 @@ test('a resource NetBird does not confirm as deleted is not created again', asyn
 test('a recreate whose answer was lost stays tracked, also when the item then leaves the source', async () => {
     await managing([web, db2]);
     resources.delete(ledger.get('k1').resource_id);
-    resources.set('filler', { id: 'filler', name: 'filler', address: '10.3.0.1', enabled: true, groups: [] });
     loseCreateAnswer = true;
     assert.equal((await syncItems([web, db2])).failed, 1);
     const out = await syncItems([db2]);
@@ -566,4 +570,37 @@ test('a resource that left the source and that NetBird neither lists nor confirm
     const out = await syncItems([db2]);
     assert.deepEqual([out.failed, out.disabled, ledger.has('k1')], [1, 0, true]);
     assert.deepEqual(enableCalls, []);
+});
+
+test('a profile that a move also attaches is shown, and a review is refused once the resource lost another group', async () => {
+    await managing([web]);
+    profiles = ['g-a', 'g-b'].map((group_id, i) => ({ id: i + 1, group_id, groupId: group_id, shared: true }));
+    settings.profile_ids = [1, 2];
+    resourceOf('k1').groups = ['g-a'];
+    sourceItems = [{ ...web, ip: '10.1.0.9' }];
+    const { planId, actions } = await dryRunAutomation(1);
+    assert.match(actions[0].note, /address 10\.1\.0\.1 → 10\.1\.0\.9, will attach the configured Access Profile/);
+    resourceOf('k1').groups = [];
+    await assert.rejects(approveAutomation(1, { planId }), /list changed/);
+    await syncItems(sourceItems);
+    assert.deepEqual([resourceOf('k1').address, resourceOf('k1').groups], ['10.1.0.9', ['g-a', 'g-b']]);
+});
+
+test('a review is refused when a resource it removes was changed, or when a new description would be written', async () => {
+    await managing([web, db2], { max_close_percent: 0, description_field: 'about' });
+    sourceItems = [db2];
+    const removal = await dryRunAutomation(1);
+    resourceOf('k1').address = '10.1.0.77';
+    await assert.rejects(approveAutomation(1, { planId: removal.planId }), /list changed/);
+    sourceItems = [web, db2, { id: 'k3', ip: '10.1.0.3', name: 'new', about: 'first' }];
+    const { planId } = await dryRunAutomation(1);
+    sourceItems = [web, db2, { ...sourceItems[2], about: 'second' }];
+    await assert.rejects(approveAutomation(1, { planId }), /list changed/);
+});
+
+test('nothing is written when the target network answers without a network', async () => {
+    await managing([web]);
+    targetNetwork = { status: 200, body: null };
+    const out = await syncItems([{ ...web, ip: '10.1.0.9' }]);
+    assert.deepEqual([out.status, resourceOf('k1').address], ['error', '10.1.0.1']);
 });

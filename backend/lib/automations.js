@@ -1,15 +1,3 @@
-// Automations engine, extracted verbatim from db.js: external HTTP source → auto-provisioned
-// NetBird resources. Owns the automations CRUD, the source poller (fetch/map/validate), the
-// test + dry-run diagnostics, and the sync engine (runAutomation / runDueAutomations), plus the
-// resource helper used exclusively by automations (resourceHasGroups).
-//
-// Dependencies are one-way: lib/automations.js -> lib/{core,http,netbird,blocklist}.js, never
-// db.js. The domain functions the sync engine needs (createClientResource, deleteResource,
-// setResourceEnabled, addResourceGroups, listAccessProfiles, recordAudit) stay
-// in db.js and are injected once via initAutomations(deps), called from db.js at load time before
-// any automation runs. Hoisted function declarations make those bindings safe to reference at
-// runtime even though they're assigned after this module is required.
-
 const crypto = require('crypto');
 const { pool } = require('./core');
 const { tryLock, withLock, LOCK_BUSY } = require('./locks');
@@ -27,9 +15,6 @@ const { parseRecords, followPolicies } = require('./port-plan');
 const tnt = () => currentTenantAccount() || '';
 const lower = (v) => String(v || '').toLowerCase();
 
-// Domain functions that stay in db.js (they call setResourceEnabled/deleteResource
-// /createClientResource/addResourceGroups/listAccessProfiles/recordAudit, which are domain-coupled).
-// db.js injects them once via initAutomations; the sync engine references them by these bindings.
 let listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork;
 function initAutomations(deps) {
     ({ listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork } = deps);
@@ -45,23 +30,16 @@ async function refuseLinkNetworkTarget(networkId) {
     }
 }
 
-// Find an existing UNMANAGED resource this source item should ADOPT: exact address hit
-// first, then an EQUIVALENT one - the same host written differently (1.2.3.4 vs
-// 1.2.3.4/32). Without the equivalence pass, such items tried to CREATE and died on the
-// uniqueness guard instead of adopting.
 function findAdoptable(address, resources, ownResourceIds) {
     const free = resources.filter((r) => r.address && !ownResourceIds.has(r.id));
     return free.find((r) => String(r.address) === address) || free.find((r) => addressesEquivalent(address, String(r.address))) || null;
 }
 
-function resourceHasGroups(res, wantGroupIds) {
-    const have = new Set((res && Array.isArray(res.groups) ? res.groups : []).map(g => (g && g.id) || g).filter(Boolean));
-    return (wantGroupIds || []).every(g => have.has(g));
+function missingGroups(res, wantGroupIds) {
+    const have = new Set((res.groups || []).map((g) => (g && g.id) || g));
+    return wantGroupIds.filter((g) => !have.has(g));
 }
 
-// True if a ledger row's resource is off: the removal mode disabled it ('disabled'), or it was
-// already disabled when adopted ('adopted-disabled') and still is (`live` = the resource in
-// NetBird, missing if it's gone).
 function ledgerRowOff(own, live) {
     if (own.status === 'disabled') return true;
     return own.status === 'adopted-disabled' && !(live && live.enabled !== false);
@@ -606,7 +584,6 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
         ];
         if (own.status === 'disabled') return { action: 're-enable', current, changes, changed, moves, note: ['managed resource returned to the source', ...notes].filter(Boolean).join(', ') };
         if (changed) return { action: 'update', current, changes, changed, moves, note: notes.filter(Boolean).join(', ') };
-        if (groups.length && !resourceHasGroups(current, groups)) return { action: 'profile', current, note: ['will attach the configured Access Profile', note].filter(Boolean).join(', ') };
         return { action: 'unchanged', current, note };
     };
 
@@ -633,10 +610,17 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
         return { action: 'create', note: '' };
     };
 
+    const withProfiles = (step) => {
+        if (!step.current || step.action === 'overlap') return step;
+        const attach = missingGroups(step.current, groups);
+        if (!attach.length) return step;
+        return { ...step, action: step.action === 'unchanged' ? 'profile' : step.action, attach, note: [step.note, 'will attach the configured Access Profile'].filter(Boolean).join(', ') };
+    };
+
     return async (m) => {
         const own = ownByKey.get(m.key);
-        if (own && !own.deleted) return { m, own, ...await planManaged(m, own) };
-        const step = await planNewItem(m);
+        if (own && !own.deleted) return { m, own, ...withProfiles(await planManaged(m, own)) };
+        const step = withProfiles(await planNewItem(m));
         if (!own) return { m, ...step };
         return { m, ...step, replaced: own, note: ['the managed resource was deleted in NetBird', step.note].filter(Boolean).join(', ') };
     };
@@ -646,10 +630,11 @@ const changesExisting = (step) => !!step.changed || (!!step.replaced && ['create
 
 const WRITING_ACTIONS = new Set(['update', 're-enable', 'profile', 'adopt', 'create']);
 
-function reviewId(row, removals, steps, groups) {
-    const removed = removals.remove.map((own) => [own.external_key, own.resource_id, own.network_id]).sort();
-    const written = steps.filter((s) => WRITING_ACTIONS.has(s.action)).map(({ action, m, own, current, changes }) => [
-        action, m.key, own ? own.network_id : row.network_id, current ? [current.id, current.address, current.name, current.enabled !== false] : [m.address, m.name], changes,
+function reviewId(row, removals, steps, groups, live) {
+    const stateOf = (r) => [r.id, r.address, r.name, r.enabled !== false];
+    const removed = removals.remove.map((own) => [own.external_key, own.network_id, stateOf(live.get(own.resource_id))]).sort();
+    const written = steps.filter((s) => WRITING_ACTIONS.has(s.action)).map(({ action, m, own, current, changes, attach }) => [
+        action, m.key, own ? own.network_id : row.network_id, current ? stateOf(current) : [m.address, m.name, m.description], changes, attach,
     ]);
     return crypto.createHash('sha256').update(JSON.stringify([row.removal_mode, groups, removed, written])).digest('hex');
 }
@@ -661,7 +646,7 @@ async function planAddresses(row) {
     const mapped = items.map((it) => mapAutomationItem(row, it));
     const usable = mapped.filter((m) => m.address);
     const [target, inventory] = await Promise.all([netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}`), readResourceInventory()]);
-    if (!target || !(target.status >= 200 && target.status < 300)) throw new Error("Couldn't read the target network from NetBird, so nothing was changed.");
+    if (!target || !target.body || target.body.id !== networkId) throw new Error("Couldn't read the target network from NetBird, so nothing was changed.");
     const managed = await readManaged(row, inventory);
     const base = { itemsFound: items.length, validCount: usable.length, managed, groups: await getProfileGroupIds(row.profile_ids), lookup: domainLookup() };
     if (!usable.length && managed.rows.length) {
@@ -682,7 +667,7 @@ async function planAddresses(row) {
     const { unconfirmed, ...removals } = planRemovals(row, managed, seen, steps.filter((s) => s.moves).map((s) => s.own), shared);
     for (const own of unconfirmed) steps.push({ m: { key: own.external_key, address: own.address }, action: 'overlap', note: UNCONFIRMED });
     const updating = steps.filter(changesExisting).length;
-    return { ...base, emptySource: false, steps, ...removals, updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, removals, steps, base.groups) };
+    return { ...base, emptySource: false, steps, ...removals, updating, firstUpdate: updating > 0 && !row.updates_approved, planId: reviewId(row, removals, steps, base.groups, managed.live) };
 }
 
 function stopReason(row, plan) {
@@ -738,27 +723,27 @@ async function savePendingCreates(id, { pending, confirmed }) {
     for (const p of pending) await dropPendingCreate(id, p.external_key);
 }
 
-async function attachProfiles({ groups }, networkId, resource, counts) {
-    if (!groups.length || resourceHasGroups(resource, groups)) return;
-    try { if (await addResourceGroups(networkId, resource.id, groups)) counts.profiled++; }
+async function attachProfiles(networkId, resource, attach, counts) {
+    if (!attach) return;
+    try { if (await addResourceGroups(networkId, resource.id, attach)) counts.profiled++; }
     catch (e) { console.error('[automation] access-profile assign "%s" failed:', resource.id, e.message); }
 }
 
-async function applyManaged(row, { action, m, own, current, changes, changed }, plan, counts) {
+async function applyManaged(row, { action, m, own, current, changes, changed, attach }, plan, counts) {
     if (action === 're-enable') await updateResource(own.network_id, own.resource_id, { ...changes, enabled: true }, { lookup: plan.lookup });
     else if (changed) await updateResource(own.network_id, own.resource_id, changes, { lookup: plan.lookup });
     if (action === 're-enable' || changed) counts.updated++;
     const status = own.status === 'adopted-disabled' && current.enabled === false ? 'adopted-disabled' : 'active';
     await saveOwned(row.id, { ...own, address: m.address, status });
-    await attachProfiles(plan, own.network_id, current, counts);
+    await attachProfiles(own.network_id, current, attach, counts);
 }
 
-async function applyAdopt(row, { m, current, changes }, plan, counts) {
+async function applyAdopt(row, { m, current, changes, attach }, counts) {
     const status = current.enabled === false ? 'adopted-disabled' : 'active';
     await saveOwned(row.id, { external_key: m.key, address: m.address, resource_id: current.id, network_id: row.network_id, status });
     counts.adopted++;
     if (changes.name) await updateResource(row.network_id, current.id, changes);
-    await attachProfiles(plan, row.network_id, current, counts);
+    await attachProfiles(row.network_id, current, attach, counts);
 }
 
 async function applyCreate(row, { m }, { groups, lookup }, counts) {
@@ -780,7 +765,7 @@ async function applyStep(row, step, plan, counts) {
         case 'blocked': counts.blocked++; return;
         case 'conflict': counts.conflicts++; return;
         case 'overlap': throw new Error(step.note);
-        case 'adopt': return applyAdopt(row, step, plan, counts);
+        case 'adopt': return applyAdopt(row, step, counts);
         case 'create': return applyCreate(row, step, plan, counts);
         default: return applyManaged(row, step, plan, counts);
     }
@@ -794,7 +779,6 @@ async function removeOwned(row, own, counts) {
         });
         await dropOwned(row.id, own.external_key);
     } else {
-        // Mark it active first: a failure before the last write must leave a row the next sync disables again, not one it skips.
         if (own.status === 'adopted-disabled') await setStatus('active');
         await setResourceEnabled(own.network_id, own.resource_id, false);
         await setStatus('disabled');
@@ -875,7 +859,7 @@ async function runAutomationLocked(id, { trigger = 'schedule', actor = null, rec
     try {
         const plan = await planAddresses(row);
         if (approvedPlanId !== null && (plan.emptySource || approvedPlanId !== plan.planId)) throw staleReview();
-        if (approvedPlanId === null || plan.emptySource) warn = stopReason(row, plan);
+        if (approvedPlanId === null) warn = stopReason(row, plan);
         if (!warn) {
             if (approvedPlanId !== null && plan.firstUpdate) await pool.query('UPDATE automations SET updates_approved=TRUE WHERE id=$1 AND tenant=$2', [id, tnt()]);
             await savePendingCreates(id, plan.managed);

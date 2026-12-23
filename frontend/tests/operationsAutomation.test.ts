@@ -94,9 +94,8 @@ test('labels for schedule, last run, status sort and run chips', () => {
   assert.deepEqual(runChips(run).map((c) => c.label), ['1 Created', '2 Updated', '1 Failed']);
 });
 
-test('in sync is judged from the full summary, not the capped rows', () => {
-  const capped = dryResult({ truncated: true, summary: { unchanged: 20000, delete: 4 }, actions: [action('unchanged')] });
-  assert.equal(dryRunNoChanges(capped), false);
+test('in sync means that nothing would be written', () => {
+  assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, delete: 4 } })), false);
   assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, keep: 1, delete: 0 } })), true);
   assert.equal(dryRunNoChanges(dryResult({ emptySource: true, summary: { unchanged: 5 } })), false);
 });
