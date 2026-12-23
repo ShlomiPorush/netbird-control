@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.20.0] - 2026-12-23
+
 ### Added
 - **Ports integrations read any response.** Map the fields of your own list, or use a text file with one
   `address:port` per line. An existing Ports integration keeps working as it is.
