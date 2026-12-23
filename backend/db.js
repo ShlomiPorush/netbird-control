@@ -8955,25 +8955,23 @@ async function resolveGrantGroups(adGroupIds) {
 
 
 // Update a resource's name/address/description (groups optional)
-async function editResource(networkId, resourceId, { name, address, description, groups, enabled, allowBlocked, wildcardAllowed = false }) {
+async function editResource(networkId, resourceId, { name, address, description, groups, allowBlocked, wildcardAllowed = false }) {
     // allowBlocked = an ADMIN acting deliberately (the route audits the override).
     if (!allowBlocked) {
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
     await assertAddressAllowed(networkId, address, { editedId: resourceId, wildcardAllowed });
-    // Preserve the enabled flag when the caller sends it - editing must not silently re-enable
-    // a disabled resource. Callers that omit it keep the legacy always-on behavior.
-    const body = { name, address, description: description || '', enabled: enabled === undefined ? true : !!enabled };
-    if (!raMain()) {
-        if (Array.isArray(groups)) body.groups = groups;
-        return putEditedResource(networkId, resourceId, body);
-    }
     // Main account: the caller can neither add nor drop a managed Browser Gateway group. Groups it
     // omits stay as they are; the managed ones the resource has stay too, except a target group,
     // which an address change (or a network that is no longer open) drops.
     return withTargets(async () => {
         const cur = await getResourceInNetwork(networkId, resourceId);
+        const body = { name, address, description: description || '', enabled: cur.enabled !== false };
+        if (!raMain()) {
+            if (Array.isArray(groups)) body.groups = groups;
+            return putEditedResource(networkId, resourceId, body);
+        }
         const curIds = groupIdsOf(cur.groups);
         const isManaged = await managedGroupCheck();
         const requested = Array.isArray(groups) ? groups.filter(Boolean) : curIds;
@@ -9201,7 +9199,6 @@ async function deleteResource(networkId, resourceId, { linkAdminDelete = false, 
     const profileGroups = new Set(profiles.map(x => x.group_id).filter(Boolean));
     const profilePolicies = new Set(profiles.map(x => x.policy_id).filter(Boolean));
 
-    // The Browser Gateway's own policies and groups are never deleted here (main account).
     const appOwnedPolicy = (p) => (raMain() && isRemoteAccessManagedPolicy(p)) || profilePolicies.has(p.id);
     const polsBefore = await netbirdGet('/api/policies');
     if (Array.isArray(polsBefore)) {
@@ -9218,9 +9215,9 @@ async function deleteResource(networkId, resourceId, { linkAdminDelete = false, 
             if (profileGroups.has(gid) || (raMain() && isRemoteAccessManagedGroup(gid, ''))) continue;
             const g = await netbirdGet('/api/groups/' + encodeURIComponent(gid));
             // Only a confirmed read of THIS group (an error body is no group) may lead to a delete.
-            if (raMain() && (!g || typeof g !== 'object' || g.id !== gid || isRemoteAccessManagedGroup(gid, g.name || ''))) continue;
-            const stillUsed = g && ((g.resources_count || (g.resources ? g.resources.length : 0)) > 0 || (g.peers_count || 0) > 0);
-            if (g && !stillUsed) {
+            if (!g || g.id !== gid || (raMain() && isRemoteAccessManagedGroup(gid, g.name || ''))) continue;
+            const stillUsed = ((g.resources_count || (g.resources ? g.resources.length : 0)) > 0 || (g.peers_count || 0) > 0);
+            if (!stillUsed) {
                 const pols = await netbirdGet('/api/policies');
                 if (Array.isArray(pols)) {
                     for (const p of pols) {

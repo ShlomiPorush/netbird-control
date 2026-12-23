@@ -599,6 +599,10 @@ test('a server replaced on the same address gets a new resource that can be edit
     assert.notEqual(made.id, old.id);
     await db('editResource', 'n-farm', made.id, { ...describeResource(made), description: 'edited' });
     assert.equal((await resource('h9')).description, 'edited');
+    (await resource('h9')).enabled = false;
+    await db('editResource', 'n-farm', made.id, describeResource({ ...made, enabled: true }));
+    assert.equal((await resource('h9')).enabled, false);
+    (await resource('h9')).enabled = true;
     await assert.rejects(db('editResource', 'n-farm', old.id, { ...describeResource(before), enabled: true }), /already exists in this network/);
     await assert.rejects(db('createClientResource', 'n-farm', { name: 'by hand', address: made.address }), /already exists in this network/);
 });

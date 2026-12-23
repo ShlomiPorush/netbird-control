@@ -468,6 +468,15 @@ test('deleting a resource keeps the profile group and policy even when emptied; 
     assert.ok(!w.includes(`DELETE /api/policies/${PID}`), 'profile policy kept');
 });
 
+test('a group that could not be read is never emptied out of its policies, in the main account or a tenant', async () => {
+    for (const ctx of [(fn) => fn(), (fn) => nb.runWithTenant('t1', fn)]) {
+        resourceFixture();
+        NB.answers['GET /api/groups/grp-priv'] = [{ status: 503, body: { message: 'unavailable', code: 503 } }];
+        await ctx(() => db.deleteResource('net1', 'r1'));
+        assert.deepEqual(writes(), ['DELETE /api/policies/pol-direct', 'DELETE /api/networks/net1/resources/r1']);
+    }
+});
+
 test('deleting a resource keeps what its policies allow to other destinations', async () => {
     resourceFixture();
     const ssh = { name: 'SSH', description: 'keep', enabled: true, action: 'accept', bidirectional: false, protocol: 'netbird-ssh', ports: [], authorized_groups: { a: ['root'] }, sources: ['a'] };

@@ -286,11 +286,12 @@ function ResourceForm({
     [otherResources],
   );
   const nameExists = !!name.trim() && takenNames.has(name.trim().toLowerCase());
+  const keepsAddress = isEdit && address.trim() === (resource?.address || "").trim();
   const addressConflict = useMemo(() => {
     const candidate = address.trim();
-    if (!candidate) return null;
+    if (!candidate || keepsAddress) return null;
     return otherResources.find((r) => r.address && addressesOverlap(candidate, r.address)) || null;
-  }, [address, otherResources]);
+  }, [address, keepsAddress, otherResources]);
   const addressExists = !!addressConflict && !allowDuplicates;
   const blocklist = useBlocklist().data;
   const blockedBy = address.trim()
@@ -365,7 +366,6 @@ function ResourceForm({
       name: name.trim(),
       address: address.trim(),
       description: description.trim(),
-      enabled: isEdit ? resource?.enabled !== false : true,
       groups: [...new Set([...groups, ...profileGroups])],
       policies:
         !pinned.loaded || unchanged
