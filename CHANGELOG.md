@@ -25,6 +25,14 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 - **No added descriptions.** Resources and policies that a Ports integration creates no longer get a
   description, and a description you write on them stays.
 
+### Fixed
+- **No "Device Blocked" email for a device that is bypassed automatically.** A new phone covered by an
+  Automatic EDR Bypass rule got the email although the rule let it in during the same sync. The email
+  now goes only to owners of devices that stay blocked.
+- **New phones get in sooner, and blocked owners hear sooner.** The app now checks a device seconds after
+  NetBird reports that it was added, signed in or was blocked, instead of waiting up to about 10
+  minutes for the next sync. This needs Event Streaming; without it the regular sync still does it.
+
 ---
 
 ## [1.19.0] - 2026-12-23

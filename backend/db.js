@@ -4925,12 +4925,10 @@ async function addAdminEvent(payload, { notify = true } = {}) {
         tnt(), // the active account - main ('') or a tenant (webhook resolved from its token)
     ];
     const r = await pool.query(query, values);
-    // Notify ONLY when the event is actually NEW - the same event can arrive more than once
-    // (webhook retries / overlapping ingestion). The PK dedupes the DB; this dedupes Telegram.
     if (r.rowCount) {
-        if (notify) notifyNetbirdTelegram(payload).catch(() => { }); // fire-and-forget
-        // A new billing event = a new billed-users number - refresh the dashboard's cache.
+        if (notify) notifyNetbirdTelegram(payload).catch(() => { });
         if (/^billing/i.test(payload.Message || '')) _billingCache.delete(tnt());
+        if (notify && PEER_SIGN_IN_OR_BLOCK_EVENT.test(payload.Message || '')) schedulePeersSync();
     }
     return r;
 }
@@ -9915,40 +9913,32 @@ function notifyAutoEdrBypass(device, osLabel, days) {
     return sendTelegram('alerts', html).catch(() => { });
 }
 
-// One evaluation pass for the ACTIVE account, run right after every peers mirror refresh (so it
-// covers main and every tenant - refreshPeersCache is the single code path both use). `peers` is
-// the raw NetBird peer list just fetched.
-async function applyAutoEdrBypasses(peers) {
-    // The apply step is a NetBird WRITE - blocked in read-only mode (netbirdPost would answer 503
-    // and bypassPeer would throw); bail early so a read-only instance stays silent. Configuring
-    // the rules is still allowed.
-    if (NETBIRD_READONLY || !_isLeader()) return { applied: 0 };
+async function applyAutoEdrBypasses() {
+    if (NETBIRD_READONLY || !_isLeader()) return;
     const cfg = await getEdrAutoBypassConfig();
-    if (!cfg.enabled || !cfg.rules.length) return { applied: 0 };
+    if (!cfg.enabled || !cfg.rules.length) return;
     const byOs = new Map(cfg.rules.map(r => [r.os, r]));
+    await refreshBypassedPeers();
+    const peers = await fetchPeersFromApi();
 
     const matched = [];
     for (const p of (Array.isArray(peers) ? peers : [])) {
         if (!p || !p.id) continue;
-        if (!p.approval_required) continue;      // not compliance-blocked - nothing to bypass
-        if (peerIsBypassed(p.id, p)) continue;   // already bypassed (manually or by us)
+        if (!p.approval_required) continue;
+        if (peerIsBypassed(p.id, p)) continue;
         const os = edrOsKey(p.os);
         if (!os || !byOs.has(os)) continue;
         matched.push({ peer: p, os, rule: byOs.get(os) });
     }
-    if (!matched.length) return { applied: 0 };
+    if (!matched.length) return;
 
     const revoked = await edrIdSet(edrRevokedKey());
     let todo = matched.filter(m => !revoked.has(String(m.peer.id)));
-    if (!todo.length) return { applied: 0 };
-    let capped = false;
     if (todo.length > EDR_AUTO_MAX_PER_RUN) {
         console.warn('[EDR auto-bypass] %d blocked devices matched a rule this run - applying only %d (review the rules)', todo.length, EDR_AUTO_MAX_PER_RUN);
         todo = todo.slice(0, EDR_AUTO_MAX_PER_RUN);
-        capped = true;
     }
 
-    let n = 0;
     for (const m of todo) {
         const name = m.peer.name || m.peer.dns_label || m.peer.id;
         const days = m.rule.durationDays;
@@ -9986,7 +9976,6 @@ async function applyAutoEdrBypasses(peers) {
             return true;
         }).catch((e) => { console.error('[EDR auto-bypass] %s: %s', name, e.message); return false; });
         if (!done) continue;
-        n++;
         recordAudit({
             actorId: '', actorEmail: '', actorName: 'Automatic EDR Bypass',
             action: 'peer.bypass_auto', target: name,
@@ -9997,12 +9986,6 @@ async function applyAutoEdrBypasses(peers) {
         }).catch(() => { });
         notifyAutoEdrBypass(name, EDR_OS_LABELS[m.os] || m.os, days).catch(() => { });
     }
-    if (n) {
-        // Re-read NetBird's bypassed list so peerIsBypassed is immediately truthful: the Peers
-        // page shows the badge on this refresh, and the NEXT sync will not re-apply these.
-        await refreshBypassedPeers().catch(() => { });
-    }
-    return { applied: n, capped };
 }
 
 // ─── Anomaly alerts (Telegram) - suspicious changes get their own 🚨 message ───
@@ -10087,7 +10070,7 @@ const withPeersMirror = (acct, fn) => withLock('mirror', [acct, 'peers'], fn);
 async function upsertPeers(client, peers, t) {
     const notes = [];
     const anomalies = _security.anomalyEnabled && getTelegramConfig().enabled;
-    const before = await client.query(`SELECT peer_id, raw_json->>'country_code' AS cc, raw_json->>'user_id' AS uid, raw_json->>'last_login' AS ll FROM peers WHERE tenant = $1`, [t]);
+    const before = await client.query(`SELECT peer_id, raw_json->>'country_code' AS cc, raw_json->>'user_id' AS uid, raw_json->>'last_login' AS ll, raw_json->>'approval_required' AS blocked FROM peers WHERE tenant = $1`, [t]);
     const prev = new Map(before.rows.map(x => [x.peer_id, x]));
     for (const p of peers) {
         if (!p || !p.id) continue;
@@ -10120,6 +10103,13 @@ const loggedInSincePreviousSync = (p, prev) => {
     return old === undefined || String(old.ll || '') !== String(p.last_login || '');
 };
 
+const BLOCKED_AFTER_SIGN_IN_MS = 15 * 60 * 1000;
+const blockedSoonAfterSignIn = (p, prev) => {
+    const old = prev.get(p.id);
+    return !!p.approval_required && !!old && old.blocked !== 'true'
+        && Date.now() - new Date(p.last_login).getTime() < BLOCKED_AFTER_SIGN_IN_MS;
+};
+
 async function userLoginNotes(peers, prev) {
     const notes = [];
     if (tnt()) return notes;
@@ -10130,7 +10120,7 @@ async function userLoginNotes(peers, prev) {
     if (!complianceOn && !signInOn) return notes;
     for (const p of (Array.isArray(peers) ? peers : [])) {
         if (!p || !p.id || !p.user_id) continue;
-        if (!loggedInSincePreviousSync(p, prev)) continue;
+        if (!loggedInSincePreviousSync(p, prev) && !blockedSoonAfterSignIn(p, prev)) continue;
         const blocked = !!p.approval_required && !peerIsBypassed(p.id, p);
         if (blocked ? !complianceOn : !signInOn) continue;
         const u = await resolveUser(p.user_id).catch(() => null);
@@ -10156,6 +10146,8 @@ async function userLoginNotes(peers, prev) {
 
 async function refreshPeersCache() {
     const t = tnt();
+    await retryPendingRevokes().catch(e => console.error('[EDR] revoke retry error:', e.message));
+    await applyAutoEdrBypasses().catch(e => console.error('[EDR auto-bypass] error:', e.message));
     const peers = await withPeersMirror(t, async () => {
         await refreshBypassedPeers();
         const list = await fetchPeersFromApi();
@@ -10171,11 +10163,6 @@ async function refreshPeersCache() {
     });
     if (peers) {
         if (!t) trackBackground(enforceManagedMembership({ peers }).catch(() => { }));
-        // Automatic EDR bypass by OS - evaluated on EVERY peers sync, for EVERY account (main and
-        // each tenant run this same path inside their own context, so tnt()-keyed rules apply to
-        // that account's own peers). Best-effort: never let it break the mirror refresh.
-        await retryPendingRevokes().catch(e => console.error('[EDR] revoke retry error:', e.message));
-        await applyAutoEdrBypasses(peers).catch(e => console.error('[EDR auto-bypass] error:', e.message));
     }
     _peersLastRefresh.set(t, Date.now());
 }
@@ -10233,6 +10220,26 @@ function ensurePeersFresh() {
         .finally(() => { _peersRefreshing.delete(key); });
     _peersRefreshing.set(key, p);
     return p;
+}
+
+const PEER_SIGN_IN_OR_BLOCK_EVENT = /^(peer added|user logged in peer|user extended peer session|peer denied by integrated validator)$/i;
+const PEER_EVENT_SYNC_DELAY_MS = 3000;
+const _peerEventSyncs = new Set();
+
+function schedulePeersSync() {
+    const account = tnt();
+    if (!_isLeader() || _peerEventSyncs.has(account)) return;
+    _peerEventSyncs.add(account);
+    setTimeout(() => {
+        _peerEventSyncs.delete(account);
+        trackBackground(resyncPeers());
+    }, PEER_EVENT_SYNC_DELAY_MS);
+}
+
+async function resyncPeers() {
+    await _peersRefreshing.get(tnt());
+    _peersLastRefresh.set(tnt(), 0);
+    await ensurePeersFresh();
 }
 
 // ─── Microsoft Graph: user AD group membership (for admin + permissions) ───
