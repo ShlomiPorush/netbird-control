@@ -520,21 +520,21 @@ function planRemovals(row, { rows, live }, sourceKeys, shared, keepers) {
     const existing = rows.filter((own) => live.has(own.resource_id));
     const gone = existing.filter((own) => !sourceKeys.has(own.external_key));
     const removes = row.removal_mode !== 'none', deletes = row.removal_mode === 'delete';
-    const wanted = gone.filter((own) => removes && (deletes || !ledgerRowOff(own, live.get(own.resource_id))));
     const isKept = (own) => keepers.some((k) => k.resource_id === own.resource_id);
-    const unkept = wanted.filter((own) => !isKept(own));
+    const unkept = gone.filter((own) => removes && !isKept(own) && (deletes || !ledgerRowOff(own, live.get(own.resource_id))));
     const hasPorts = (own) => shared.get(own.resource_id) === PORTS_SHARE;
     return {
-        keep: removes ? unkept.filter(hasPorts) : gone, remove: unkept.filter((own) => !hasPorts(own)), release: wanted.filter(isKept),
+        keep: removes ? unkept.filter(hasPorts) : gone, remove: unkept.filter((own) => !hasPorts(own)), release: removes ? gone.filter(isKept) : [],
         vacated: new Set(gone.map((own) => own.resource_id).filter((id) => !shared.has(id))),
         unconfirmed: rows.filter((own) => removes && !own.deleted && !live.has(own.resource_id) && !sourceKeys.has(own.external_key)),
         forget: rows.filter((own) => own.deleted && !sourceKeys.has(own.external_key)),
     };
 }
 
-async function planReleases(groups, release, live, keepers) {
+async function planReleases(groups, release, live, keepers, adoptedIds) {
     const steps = [];
     for (const own of release) {
+        if (adoptedIds.has(own.resource_id)) { steps.push({ own, detach: [] }); continue; }
         const keptGroups = await getProfileGroupIds(keepers.filter((k) => k.resource_id === own.resource_id).flatMap((k) => k.profile_ids || []));
         const attached = groupIdsOf(live.get(own.resource_id));
         steps.push({ own, detach: groups.filter((g) => attached.includes(g) && !keptGroups.includes(g)) });
@@ -563,12 +563,12 @@ const UNCONFIRMED = "NetBird didn't confirm whether this resource still exists";
 const EMPTY_SOURCE = 'The source returned no usable addresses, so nothing was changed.';
 const removalVerb = (row) => (row.removal_mode === 'delete' ? 'delete' : 'disable');
 
-function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetworks, shared, managed, vacated, lookup }) {
+function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetworks, shared, managed, released, vacated, lookup }) {
     const targetNetwork = String(row.network_id);
     const world = inventory.map((r) => ({ ...r }));
     const worldById = new Map(world.map((r) => [r.id, r]));
     const ownByKey = new Map(managed.rows.map((own) => [own.external_key, own]));
-    const ownIds = new Set(managed.rows.map((own) => own.resource_id));
+    const ownIds = new Set(managed.rows.filter((own) => !released.includes(own)).map((own) => own.resource_id));
     const nameTaken = (name, exceptId, scope = world) => scope.some((r) => r.id !== exceptId && lower(r.name) === lower(name));
     const inNetwork = (networkId) => world.filter((r) => r.networkId === networkId);
 
@@ -701,9 +701,8 @@ async function planAddresses(row, { items }) {
     const shared = await readSharedResources(others, inventory);
     const sourceKeys = new Set(usable.map((m) => m.key));
     const { unconfirmed, ...removals } = planRemovals(row, managed, sourceKeys, shared, keepers);
-    const release = await planReleases(base.groups, removals.release, managed.live, keepers);
     const planItem = itemPlanner({
-        row, inventory: inventoryAfterRemovals(row, inventory, removals.remove), managed, vacated: removals.vacated, shared, groups: base.groups, lookup: base.lookup, blocklist: await getBlocklist(),
+        row, inventory: inventoryAfterRemovals(row, inventory, removals.remove), managed, released: removals.release, vacated: removals.vacated, shared, groups: base.groups, lookup: base.lookup, blocklist: await getBlocklist(),
         dupNetworks: await getDupAllowedNetworkIds(), crossNetworks: await getCrossAllowedNetworkIds(),
     });
     const steps = [], seen = new Set();
@@ -714,6 +713,8 @@ async function planAddresses(row, { items }) {
         steps.push(await planItem(m));
     }
     for (const own of unconfirmed) steps.push({ m: { key: own.external_key, address: own.address }, action: 'overlap', note: UNCONFIRMED });
+    const adoptedIds = new Set(steps.filter((s) => s.action === 'adopt').map((s) => s.current.id));
+    const release = await planReleases(base.groups, removals.release, managed.live, keepers, adoptedIds);
     const updating = steps.filter(changesExisting).length;
     const plan = { ...removals, release };
     return {
@@ -734,6 +735,7 @@ function stopReason(row, plan) {
 async function dryRunAutomation(id) {
     const row = await getAutomationRow(id);
     if (!row) throw new Error('automation not found');
+    await assertLedgerReady();
     if (isPorts(row)) return previewPortSync(row, await readPortSource(row));
     const plan = await planAddresses(row, await readAddressSource(row));
     const { itemsFound, validCount, managed, emptySource, removing, removable, overLimit, updating, firstUpdate, planId } = plan;

@@ -101,6 +101,7 @@ let refuseGroups = false;
 const { initAutomations, runAutomation, dryRunAutomation, approveAutomation, getAutomationManaged } = require('../lib/automations');
 initAutomations({
     listAccessProfiles: async () => profiles,
+    removeResourceGroups: async () => false,
     addResourceGroups: async (networkId, id, wanted) => { if (refuseGroups) throw new Error('too many requests'); const r = resources.get(id); r.groups = [...r.groups, ...wanted]; return true; },
     setResourceEnabled: async (networkId, id, enabled) => {
         enableCalls.push([id, enabled]);
@@ -671,7 +672,7 @@ test('an existing resource can move to the address of a record that left', async
     assert.deepEqual([out.status, resourceOf('k2').address, resourceOf('k1').enabled], ['ok', '10.1.0.1', false]);
 });
 
-test('the old resource keeps the address while it is on, is wider than the address, or is used by another integration', async () => {
+test('the old resource keeps the address while it is on or is wider than the address', async () => {
     const blocked = async (rest = db2) => {
         const out = await syncItems([replacement, rest]);
         assert.deepEqual([out.created, out.failed, ledger.has('k9')], [0, 1, false]);
@@ -685,11 +686,15 @@ test('the old resource keeps the address while it is on, is wider than the addre
     const far = { ...db2, ip: '10.1.9.9' };
     await managing([{ ...web, ip: '10.1.0.0/30' }, far]);
     await blocked(far);
+});
 
+test('a new record on the address of a resource that another integration also manages takes over that resource', async () => {
     await managing([web, db2]);
     await syncItems([db2]);
-    alsoManagedElsewhere = [ledger.get('k1').resource_id];
-    await blocked();
+    const shared = ledger.get('k1').resource_id;
+    alsoManagedElsewhere = [shared];
+    const out = await syncItems([replacement, db2]);
+    assert.deepEqual([out.created, out.adopted, out.failed, ledger.get('k9').resource_id, ledger.has('k1')], [0, 1, 0, shared, false]);
 });
 
 test('a record that returns stays off while another resource uses its address, and only one of two comes back', async () => {

@@ -829,6 +829,29 @@ test('a profile that two integrations drop at the same time does not stay on the
     assert.deepEqual([outs.map((o) => o.status), groups()], [['ok', 'ok'], ['g-prof2']]);
 });
 
+test('an adopted resource that is off still loses the access of the integration that left', seam, async (t) => {
+    const { nb, source, integration, host, shared, groups } = await setupSharedHosts(t);
+    nb.state.resources.push({ id: 'r-off', name: 'Off', address: host(1).address, type: 'host', enabled: false, groups: [], network_id: 'n-farm' });
+    const [one, two] = [await integration('one', 0), await integration('two', 1)];
+    await one.run();
+    await two.run();
+    source.lists.one = [host(2)];
+    assert.equal((await one.dryRun()).detaching, 1);
+    assert.equal((await one.run()).status, 'ok');
+    assert.deepEqual([shared().enabled, groups()], [false, ['g-prof2']]);
+});
+
+test('a shared address that gets a new key in the source keeps its access', seam, async (t) => {
+    const { source, integration, host, shared, groups } = await setupSharedHosts(t);
+    const [one, two] = [await integration('one', 0), await integration('two', 1)];
+    await one.run();
+    await two.run();
+    source.lists.one = [{ ...host(1), id: 'new-key' }, host(2)];
+    const out = await one.run();
+    assert.deepEqual([out.status, out.adopted, out.updated, shared().enabled !== false, groups()], ['ok', 1, 0, true, ['g-prof', 'g-prof2']]);
+    assert.equal((await one.dryRun()).summary.unchanged, 2);
+});
+
 test('open ports do not keep the access of an Addresses integration that left', seam, async (t) => {
     const { source, approve, integration, host, shared, groups } = await setupSharedHosts(t);
     const [one, two] = [await integration('one', 1), await integration('two', 1, { profileIds: [] })];
