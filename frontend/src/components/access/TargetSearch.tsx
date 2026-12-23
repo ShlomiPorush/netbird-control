@@ -6,29 +6,20 @@ import type { GrantTarget } from '@/lib/types';
 import { Input } from '@nb/components/Input';
 import { TARGET_META } from '@/components/access/targets';
 
-/**
- * Typeahead over everything grantable (resources, networks, access profiles) - one search box
- * instead of cascading type/network/target selects. Clicking a result calls onPick. Shared by
- * the Request Access page and the admin Temporary Access grant modal. Backed by
- * `GET /api/request-targets`, which any logged-in user may call.
- */
 export function TargetSearch({
   chosen, onPick, placeholder = 'Search resources, networks or access profiles…', types, onEnterFree, forRequest = false, wholeOnly = false,
 }: {
   chosen: GrantTarget[];
   onPick: (t: GrantTarget) => void;
   placeholder?: string;
-  /** Restrict the result list to these target types (e.g. Troubleshoot: resource/network only). */
   types?: string[];
-  /** When set, pressing Enter hands the RAW typed text to the caller (Troubleshoot's
-   *  free address check for things that aren't a listed resource). */
   onEnterFree?: (text: string) => void;
   forRequest?: boolean;
   wholeOnly?: boolean;
 }) {
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
-  const { data, isFetching } = useRequestTargetSearch(dq, true, forRequest);
+  const { data, isFetching } = useRequestTargetSearch(dq, forRequest);
   // A resource and its port-policy sub-entries share the same id - dedupe against the chosen
   // list by (type, id, access scope) so picking "Host · Veeam (TCP 9392)" still leaves the
   // other port entries (and the whole-resource entry) pickable.

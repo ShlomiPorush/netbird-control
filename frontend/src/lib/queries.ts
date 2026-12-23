@@ -726,12 +726,11 @@ export function useResourceConflicts(enabled = true) {
   });
 }
 
-// Any logged-in user.
-export function useRequestTargetSearch(q: string, enabled: boolean, forRequest = false) {
+export function useRequestTargetSearch(q: string, forRequest = false) {
   return useQuery({
     queryKey: ['request-targets', q, forRequest],
     queryFn: () => api.get<{ results: RequestTargetResult[] }>('/api/request-targets', { q, for: forRequest ? 'request' : undefined }),
-    enabled: enabled && q.trim().length >= 2,
+    enabled: q.trim().length >= 2,
     placeholderData: (prev) => prev,
   });
 }

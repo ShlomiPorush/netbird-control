@@ -2378,7 +2378,6 @@ app.post('/api/integrations/smtp/test', requireAdmin, async (req, res) => {
 
 // ─── Access requests (self-service request → admin approval, in-app or via Telegram) ───
 
-// Typeahead over grantable things - available to any logged-in user building a request.
 app.get('/api/request-targets', async (req, res) => {
     try {
         res.json(await searchRequestTargets(req.query.q || '', { forRequest: req.query.for === 'request' }));
@@ -2388,7 +2387,6 @@ app.get('/api/request-targets', async (req, res) => {
     }
 });
 
-// Create a request (any logged-in user).
 const { refreshAutoApprovalInventory, requestTargetLimit, getRequestLimits, setRequestLimits } = require('./db');
 const { fetchUserGroupsFresh } = require('./db');
 const { WebSocketServer } = require('ws');

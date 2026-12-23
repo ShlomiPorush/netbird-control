@@ -77,7 +77,7 @@ function RequestAccessPage() {
     if (!presetTarget) return;
     let current = true;
     const { type, id } = presetTarget;
-    api.get<{ message: string }>('/api/access-requests/limit', { type, id }).then((r) => r.message, () => '').then((message) => {
+    api.get<{ message: string }>('/api/access-requests/limit', { type, id }).then((r) => r.message).catch(() => '').then((message) => {
       if (!current) return;
       setPresetLimit(message);
       if (!message) setTargets([presetTarget]);

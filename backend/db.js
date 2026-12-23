@@ -924,8 +924,6 @@ async function refreshAutoApprovalInventory() {
     // A newer attempt's outcome (success or failure) is never overwritten by an older one.
     if (seq > _aaApplied) { _aaApplied = seq; _aaInventory = next; }
 }
-// Whether trusted entry `tr` must leave target `t` to review: an exact match, or (via the
-// inventory) a network/resource/profile that contains or is inside a blocked resource or network.
 function isBlockedForEntry(tr, t) {
     const inv = _aaInventory;
     const current = inv && inv.tenant === currentTenantAccount() && Date.now() - inv.startedAt <= AA_INVENTORY_MAX_AGE_MS;
@@ -11343,8 +11341,6 @@ async function requestLimitFor(targets) {
 async function requestTargetLimit(target) {
     return { message: await requestLimitFor(await resolveRequestTargets([target])) };
 }
-// Typeahead over grantable things (resources / networks / shared profiles). NOT filtered by the
-// requester's own grants - they're asking for what they lack. Min 2 chars, capped.
 async function searchRequestTargets(q, { forRequest = false } = {}) {
     const query = String(q || '').trim().toLowerCase();
     if (query.length < 2) return { results: [] };
