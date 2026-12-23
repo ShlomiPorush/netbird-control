@@ -10,6 +10,21 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Ports integrations read any response.** Map the fields of your own list, or use a text file with one
+  `address:port` per line. An existing Ports integration keeps working as it is.
+- **Choose what happens to a port that leaves the list.** Close it, or leave it open. New addresses can
+  go to one network when the list has no sites.
+
+### Changed
+- **One form for both types of integration.** Addresses and Ports show the same settings in the same
+  places, and Test shows the fields it found in the source.
+- **The same removal limit for both types.** An Addresses sync that would remove more than the chosen
+  share of its resources (20% by default) stops and shows a warning. Open Dry Run to review it and
+  press Apply Now. This replaces the minimum number of items.
+- **No added descriptions.** Resources and policies that a Ports integration creates no longer get a
+  description, and a description you write on them stays.
+
 ---
 
 ## [1.19.0] - 2026-12-23

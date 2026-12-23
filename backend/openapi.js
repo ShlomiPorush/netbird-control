@@ -109,7 +109,7 @@ const META = {
     'GET /api/system-health': 'System health - scheduler status, DB sizes, integrations, retention (admin)',
     'GET /api/netbird-cloud-status': 'NetBird Cloud status from status.netbird.io - overall state, services and open incidents',
     'POST /api/automations/:id/dry-run': 'Preview exactly what a sync would do right now - zero writes (admin)',
-    'POST /api/automations/:id/approve': 'Apply the reviewed plan of a Ports integration and enable it (body: planId from the dry run)',
+    'POST /api/automations/:id/approve': 'Apply the reviewed changes: a Ports plan (also enables the integration) or removals over the limit (body: planId from the dry run)',
     'PUT /api/peers/:id/meta': 'Set a device’s operational tags + note (app-side; admin)',
     'POST /api/peers/bulk-tags': 'Bulk-add tags to many devices (merge; notes untouched; admin)',
     'GET /api/peer-tags': 'Distinct device tags in use (fleet viewers only)',

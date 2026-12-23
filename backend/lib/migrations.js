@@ -199,6 +199,19 @@ const MIGRATIONS = [
             },
         ],
     },
+    {
+        id: 9,
+        overlapSafe: true,
+        ops: [{
+            addColumn: {
+                table: 'automations',
+                column: {
+                    name: 'port_mapping', type: 'JSONB', notNull: true,
+                    default: JSON.stringify({ itemsPath: 'data', keyField: 'id', nameField: 'name', addressField: 'address', portField: 'port', siteField: 'site' }),
+                },
+            },
+        }],
+    },
 ];
 
 function literal(v) {

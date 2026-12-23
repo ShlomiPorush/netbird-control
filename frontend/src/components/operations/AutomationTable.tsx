@@ -21,7 +21,7 @@ import { PortReviewModal, type ReviewTarget } from '@/components/operations/Port
 import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import {
-  portRunSummary, relTime, runSummary, scheduleLabel, statusLabel, statusSortKey, statusVariant, toInput, type Tone,
+  portRunSummary, relTime, runSummary, scheduleLabel, statusLabel, statusSortKey, statusVariant, toInput, usesSites, type Tone,
 } from '@/lib/automationView';
 import { useDeleteAutomation, useDryRunAutomation, useRunAutomation, useTestAutomation } from '@/lib/mutations';
 import { useAutomations, useNetworks } from '@/lib/queries';
@@ -298,7 +298,7 @@ export function AutomationTable() {
     },
   }), [runMsg, run.isPending, run.variables, dry.isPending, runSync, runDry, runTest, deleteAutomation, confirm]);
   const columns = useMemo(() => automationColumns(ctx), [ctx]);
-  const rows = useMemo(() => data?.map((a) => ({ ...a, networkName: a.kind === 'ports' ? 'By Site' : netName(a.networkId) })), [data, netName]);
+  const rows = useMemo(() => data?.map((a) => ({ ...a, networkName: usesSites(a) ? 'By Site' : netName(a.networkId) })), [data, netName]);
 
   const errorCallout = error
     ? <LoadErrorCallout error={error} noun="the integrations" onRetry={() => void refetch()} retrying={isFetching} testId="automations" />
@@ -376,6 +376,8 @@ export function AutomationTable() {
           result={dry.data}
           pending={dry.isPending}
           error={dry.error?.message || ''}
+          onApproved={(r) => { setRunMsg({ id: dialog.automation.id, ...runSummary(r) }); setDialog(null); }}
+          onReload={() => ctx.onDryRun(dialog.automation)}
           onClose={() => setDialog(null)}
         />
       )}

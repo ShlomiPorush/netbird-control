@@ -10,11 +10,13 @@ const APP = path.join(__dirname, 'scenarios', 'app.js');
 const IP = '203.0.113.10';
 const rec = (port, over = {}) => ({ id: `vm-${port}`, name: `Server ${port}`, site: 'North', address: IP, port, ...over });
 
+const MAPPING = { itemsPath: 'data', keyField: 'id', nameField: 'name', addressField: 'address', portField: 'port', siteField: 'site' };
+
 async function startSource() {
     const source = { data: [], status: 200 };
     const srv = http.createServer((req, res) => {
         res.writeHead(source.status, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ status: 'OK', data: source.data, rejected: source.rejected || [] }));
+        res.end(source.text || JSON.stringify(source.body ? source.body() : { data: source.data }));
     });
     await new Promise((r) => srv.listen(0, '127.0.0.1', r));
     source.url = `http://127.0.0.1:${srv.address().port}/ports`;
@@ -43,7 +45,7 @@ async function setup(t) {
     await app.call('init');
     const [{ id: profileId }] = await app.call('sql', { text: `INSERT INTO access_profiles (name, group_id, policy_id, sources, protocol, ports, shared, tenant) VALUES ('Tech', 'g-prof', 'pol-prof', '["g-tech"]', 'all', '', TRUE, '') RETURNING id` });
     const db = (fn, ...args) => app.call('db', { fn, args });
-    const cfg = { kind: 'ports', name: 'Farm Ports', endpointUrl: source.url, profileIds: [profileId], siteNetworks: { North: 'n-farm' }, intervalMinutes: 15 };
+    const cfg = { kind: 'ports', name: 'Farm Ports', endpointUrl: source.url, profileIds: [profileId], siteNetworks: { North: 'n-farm' }, intervalMinutes: 15, ...MAPPING };
     const { id } = await db('createAutomation', cfg);
     const approve = async () => db('approveAutomation', id, { planId: (await db('dryRunAutomation', id)).planId });
     const sync = () => db('runAutomation', id, { trigger: 'manual' });
@@ -239,7 +241,7 @@ test('a change of only the people is reported as an update', seam, async (t) => 
 
 test('a close limit outside 1 to 100 is refused', seam, async (t) => {
     const { db, id, cfg } = await setup(t);
-    for (const maxClosePercent of [0, 101, null, 'x']) await assert.rejects(db('updateAutomation', id, { ...cfg, maxClosePercent }), /close limit/);
+    for (const maxClosePercent of [0, 101, null, 'x']) await assert.rejects(db('updateAutomation', id, { ...cfg, maxClosePercent }), /removal limit/);
 });
 
 test('one Ports integration per account, and an import brings it back turned off', seam, async (t) => {
@@ -394,4 +396,120 @@ test('a resource keeps its name while its ports could not be changed', seam, asy
     assert.equal(nameNow(), 'Mail');
     await approve();
     assert.equal(nameNow(), 'Web');
+});
+
+const OLD_NOTE = 'Managed by an integration in NetBird Control. Changes made here are overwritten. [ref 0123456789abcdef]';
+
+test('an integration saved by 1.19.0 keeps every port as it is after the update', seam, async (t) => {
+    const { nb, source, app, db, id, approve, sync, policyOf, writes } = await setup(t);
+    source.data = [rec(80), rec('all', { id: 'vm-new', name: 'Mail', address: '203.0.113.50' })];
+    await approve();
+    for (const address of [IP, '203.0.113.50']) policyOf(address).description = OLD_NOTE;
+    const [saved] = await app.call('sql', { text: 'SELECT * FROM automations' });
+    await app.call('sql', { text: 'DELETE FROM automations' });
+    const [{ id: oldId }] = await app.call('sql', {
+        text: `INSERT INTO automations (kind, name, enabled, endpoint_url, auth_type, auth_header, auth_secret, profile_ids, interval_minutes, site_networks, max_close_percent, tenant)
+               VALUES ('ports',$1,TRUE,$2,'none','','',$3,15,$4,20,'') RETURNING id`,
+        params: [saved.name, saved.endpoint_url, JSON.stringify(saved.profile_ids), JSON.stringify(saved.site_networks)],
+    });
+    assert.notEqual(oldId, id);
+    source.body = () => ({ status: 'OK', data: source.data, rejected: [{ id: 'vm-9', name: 'x', value: 'gone.example.com:5', reason: 'HOSTNAME_NOT_FOUND' }] });
+    const before = writes();
+    const { entries, removeResources } = await db('dryRunAutomation', oldId);
+    assert.deepEqual([entries.map((e) => e.state), removeResources], [['unchanged', 'unchanged'], []]);
+    const out = await db('runAutomation', oldId, { trigger: 'manual' });
+    assert.deepEqual([out.status, out.created, out.disabled, out.updated], ['ok', 0, 0, 0]);
+    assert.equal(writes(), before);
+    assert.deepEqual((({ itemsPath, portField, siteField }) => [itemsPath, portField, siteField])((await db('listAutomations'))[0]), ['data', 'port', 'site']);
+    source.data = [rec(80), rec(81), source.data[1]];
+    await db('runAutomation', oldId, { trigger: 'manual' });
+    assert.deepEqual([policyOf(IP).rules[0].ports, policyOf(IP).description], [['80', '81'], OLD_NOTE]);
+});
+
+test('any field names, a plain array and a text list work, and nothing is written into descriptions', seam, async (t) => {
+    const { nb, source, db, id, cfg, approve, sync, portsOf, policyOf } = await setup(t);
+    source.body = () => [{ host: { name: 'Web', ip: IP }, tcp: '80' }, { host: { name: 'New', ip: '203.0.113.50' }, tcp: 'ALL' }];
+    const mapped = { ...cfg, itemsPath: '', keyField: '', nameField: 'host.name', addressField: 'host.ip', portField: 'tcp', siteField: '', networkId: 'n-farm' };
+    await db('updateAutomation', id, mapped);
+    const report = await db('testAutomation', { ...mapped, id });
+    assert.deepEqual([report.ok, report.records, report.sites, report.availableFields], [true, 2, [], ['host', 'tcp']]);
+    await approve();
+    assert.deepEqual(portsOf(IP), ['80']);
+    const made = nb.state.resources.find((r) => r.address === '203.0.113.50');
+    assert.deepEqual([made.name, made.network_id, made.description, policyOf(IP).description], ['New', 'n-farm', '', '']);
+
+    source.body = () => ({ list: [] });
+    const failed = await db('testAutomation', { ...mapped, id });
+    assert.deepEqual([failed.kind, failed.ok, failed.stage, failed.availableFields], ['ports', false, 'items', ['list']]);
+    assert.equal((await sync()).status, 'error');
+
+    source.body = null;
+    source.text = `# farm\n${IP}:80 Web\n203.0.113.50:all, New\n203.0.113.60 No Port`;
+    await db('updateAutomation', id, { ...mapped, sourceFormat: 'text' });
+    const out = await sync();
+    assert.deepEqual([out.created, out.disabled, out.conflicts], [0, 0, 1]);
+    assert.match(out.error, /1 record/);
+});
+
+test('only the settings that the chosen format uses are stored', seam, async (t) => {
+    const { db, id, cfg } = await setup(t);
+    const stored = async (over) => { await db('updateAutomation', id, { ...cfg, networkId: 'n-farm', ...over }); return (await db('listAutomations'))[0]; };
+    assert.deepEqual((({ networkId, siteNetworks }) => [networkId, siteNetworks])(await stored({})), ['', { North: 'n-farm' }]);
+    assert.deepEqual((({ networkId, siteNetworks, siteField }) => [networkId, siteNetworks, siteField])(await stored({ sourceFormat: 'text' })), ['n-farm', {}, '']);
+    assert.equal((await stored({ removalMode: 'delete' })).removalMode, 'disable');
+    for (const missing of [{ portField: '' }, { addressField: '' }]) await assert.rejects(stored(missing), /address field and the port field/);
+});
+
+test('leave open keeps what is open when entries disappear', seam, async (t) => {
+    const { nb, source, db, id, cfg, approve, sync, portsOf } = await setup(t);
+    await db('updateAutomation', id, { ...cfg, removalMode: 'none' });
+    source.data = [rec(80), rec(81), rec('all', { id: 'vm-new', address: '203.0.113.50' })];
+    await approve();
+    source.data = [rec(82)];
+    const out = await sync();
+    assert.deepEqual([out.status, out.created, out.disabled], ['ok', 1, 0]);
+    assert.deepEqual(portsOf(IP), ['80', '81', '82']);
+    assert.ok(nb.state.resources.some((r) => r.address === '203.0.113.50'));
+    nb.state.policies.find((p) => p.id === 'pol-prof').source_posture_checks = ['pc-2'];
+    await sync();
+    assert.deepEqual(nb.state.policies.filter((p) => p.name.startsWith('Managed Ports')).map((p) => p.source_posture_checks), [['pc-2'], ['pc-2']]);
+    await db('updateAutomation', id, { ...cfg, removalMode: 'disable' });
+    await approve();
+    assert.deepEqual([portsOf(IP), portsOf('203.0.113.50')], [['82'], null]);
+});
+
+test('an Addresses sync over the removal limit waits for approval of exactly what was reviewed', seam, async (t) => {
+    const { nb, app, db, source, cfg } = await setup(t);
+    const list = (n) => Array.from({ length: n }, (_, i) => ({ id: `h${i}`, address: `203.0.113.${100 + i}` }));
+    source.data = list(4);
+    const { id } = await db('createAutomation', { kind: 'addresses', name: 'Hosts', endpointUrl: cfg.endpointUrl, itemsPath: 'data', keyField: 'id', addressField: 'address', networkId: 'n-farm', removalMode: 'disable', enabled: false });
+    const run = () => db('runAutomation', id, { trigger: 'manual' });
+    const on = () => nb.state.resources.filter((r) => r.address.startsWith('203.0.113.10') && r.enabled !== false && r.id !== 'r-shared').length;
+    assert.equal((await run()).created, 4);
+    source.data = list(2);
+    const stopped = await run();
+    assert.deepEqual([stopped.status, stopped.disabled, on()], ['warning', 0, 4]);
+    assert.match(stopped.error, /disable 2 of 4/);
+    const reviewed = await db('dryRunAutomation', id);
+    assert.deepEqual([reviewed.overLimit, reviewed.removing, reviewed.removable, reviewed.actions[0].action], [true, 2, 4, 'disable']);
+    source.data = list(1);
+    await assert.rejects(db('approveAutomation', id, { planId: reviewed.planId }), /list changed/);
+    source.data = [];
+    assert.equal((await run()).status, 'warning');
+    assert.equal((await db('dryRunAutomation', id)).emptySource, true);
+    assert.equal(on(), 4);
+    source.data = list(2);
+    const done = await db('approveAutomation', id, { planId: reviewed.planId });
+    assert.deepEqual([done.status, done.disabled, on()], ['ok', 2, 2]);
+    assert.equal((await db('listAutomations')).find((a) => a.id === id).enabled, false);
+    assert.equal((await run()).status, 'ok');
+    await app.call('sql', { text: `UPDATE automation_resources SET status='active' WHERE external_key IN ('h2','h3')` });
+    assert.equal((await db('dryRunAutomation', id)).overLimit, false);
+    assert.equal((await run()).status, 'ok');
+    await app.call('sql', { text: `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ('', $1, 'lost', 'n-farm', '${IP}', 'Farm IP')`, params: [id] });
+    const waiting = await db('dryRunAutomation', id);
+    assert.deepEqual([waiting.removing, waiting.removable, waiting.overLimit], [1, 3, true]);
+    assert.equal((await run()).status, 'warning');
+    await db('forgetAutomation', id);
+    assert.deepEqual(await app.call('sql', { text: 'SELECT * FROM automation_pending_creates' }), []);
 });

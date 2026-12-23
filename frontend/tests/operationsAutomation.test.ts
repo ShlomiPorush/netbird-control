@@ -11,15 +11,15 @@ import type { AccessProfile, Automation, AutomationRun, CleanupReport, DryRunAct
 
 const automation = (patch: Partial<Automation> = {}): Automation => ({
   id: 7, kind: 'addresses', siteNetworks: {}, maxClosePercent: 20, name: 'CMDB', enabled: true, endpointUrl: 'https://api.example.com/hosts', authType: 'bearer', authHeader: '', hasSecret: true,
-  sourceFormat: 'json', namePrefix: '', itemsPath: 'data', addressField: 'ip', nameField: 'host', descriptionField: '', keyField: 'id',
-  networkId: 'net1', profileIds: [1, 2], intervalMinutes: 120, removalMode: 'disable', minItems: 3,
+  sourceFormat: 'json', namePrefix: '', itemsPath: 'data', addressField: 'ip', nameField: 'host', descriptionField: '', keyField: 'id', portField: '', siteField: '',
+  networkId: 'net1', profileIds: [1, 2], intervalMinutes: 120, removalMode: 'disable',
   lastRunAt: null, lastStatus: '', lastError: '', ...patch,
 });
 
 const action = (a: string, patch: Partial<DryRunAction> = {}): DryRunAction => ({ action: a, key: `k-${a}`, name: `n-${a}`, address: '10.0.0.1', note: '', ...patch });
 
 const dryResult = (patch: Partial<DryRunResult> = {}): DryRunResult => ({
-  ok: true, itemsFound: 3, validCount: 3, floor: 0, managed: 2, belowFloor: false, summary: {}, actions: [], ...patch,
+  ok: true, itemsFound: 3, validCount: 3, managed: 2, emptySource: false, removing: 0, removable: 2, overLimit: false, planId: 'p', summary: {}, actions: [], ...patch,
 });
 
 test('editing an integration never prefills the stored secret', () => {
@@ -47,6 +47,8 @@ test('deleted profiles are dropped only when the profile list is current', () =>
   const payload = automationPayload(toInput(automation()), [1], 4, 'h');
   assert.deepEqual(payload.profileIds, [1]);
   assert.equal(payload.intervalMinutes, 240);
+  assert.deepEqual(automationPayload({ ...toInput(automation()), kind: 'ports' }, [1, 2], 4, 'h').profileIds, [1]);
+  assert.equal(automationPayload({ ...toInput(automation()), removalMode: 'none', maxClosePercent: 0 }, [], 4, 'h').maxClosePercent, 20);
 });
 
 test('integration form errors match the old page', () => {
@@ -86,7 +88,7 @@ test('in sync is judged from the full summary, not the capped rows', () => {
   const capped = dryResult({ truncated: true, summary: { unchanged: 20000, delete: 4 }, actions: [action('unchanged')] });
   assert.equal(dryRunNoChanges(capped), false);
   assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, keep: 1, delete: 0 } })), true);
-  assert.equal(dryRunNoChanges(dryResult({ belowFloor: true, summary: { unchanged: 5 } })), false);
+  assert.equal(dryRunNoChanges(dryResult({ emptySource: true, summary: { unchanged: 5 } })), false);
 });
 
 test('dry run rows are ordered by action and filtered by action and text', () => {

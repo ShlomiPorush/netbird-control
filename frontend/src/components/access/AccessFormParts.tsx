@@ -27,6 +27,15 @@ export function FormField({ label, help, children }: {
   );
 }
 
+export function FieldWithHint({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <FormField label={label}>
+      {children}
+      {hint && <HelpText margin={false} className="mt-1.5">{hint}</HelpText>}
+    </FormField>
+  );
+}
+
 export function DurationField({ value, onChange }: { value: DurationState; onChange: (d: DurationState) => void }) {
   const set = (patch: Partial<DurationState>) => onChange({ ...value, ...patch });
   const split = splitMinutes(value.minutes);

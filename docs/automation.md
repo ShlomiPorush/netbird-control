@@ -1,30 +1,34 @@
 # Automation
 
-Connect an **external HTTP source** that returns IP addresses and **auto-provision NetBird resources** from it - on a schedule or on demand - so a network's inventory stays in sync with an external source of truth.
+Connect an **external HTTP source** that returns IP addresses or open ports and **auto-provision NetBird resources** from it - on a schedule or on demand - so a network's inventory stays in sync with an external source of truth.
 
 *Where:* the **Automation** page (sidebar). *Backed by:* `automations`, `automation_resources`, `automation_runs`, `port_policies`, `port_resources` + a 60-second scheduler.
 
 There are two types of integration:
 
-- **Addresses** - adds the addresses on a list to one network as resources. The sections below describe this type, up to [Ports integrations](#ports-integrations).
+- **Addresses** - adds the addresses on a list to one network as resources. See [The sync engine](#the-sync-engine-per-run).
 - **Ports** - opens only the ports on a list, for the people of one Access Profile. It fits a server farm where many servers share one public address. See [Ports integrations](#ports-integrations).
 
 ## Configuring an integration
 
+Both types use the same form. A type shows only the fields it needs.
+
 - **Connection** - endpoint URL + auth (`none` / `bearer` / custom `header`; the secret is **write-only**).
   The source must send its **complete response within 30 seconds** and **at most 10 MiB** (10,485,760 bytes). A slower or larger response stops the request, and the run (or the test) fails with an error before any resource changes.
-- **Source format** -
-  - **JSON**: an *items path* (dot-path to the array) + field mapping (**address**, name, description, and a **key** = stable external id used for dedupe; falls back to the address).
-  - **Text**: one IP per line (`#` comments ignored), optional name prefix.
-- **Target** - one network + one or more shared [Access Profiles](access-profiles.md); created resources join those profiles' groups and inherit their policy.
+- **Response mapping** - tells the app where each value is in your response, so the source can use its own field names.
+  - **JSON**: an *items path* (dot-path to the array, blank when the response is the array itself) and a field for the **key**, **name** and **address** of each record. Addresses integrations also map an optional **description**; Ports integrations map the **port** and an optional **site**. The key is a stable external id; without one, the address (or the address and port) is the key.
+  - **Text**: one record per line, with an optional name after a space or a comma, and an optional name prefix. Lines that start with `#` are ignored. A line is an address, such as `10.0.0.5 db1`, or for a Ports integration an address with a port, such as `10.0.0.5:443 web1` or `10.0.0.6:all`.
+- **Target** - the network and the shared [Access Profiles](access-profiles.md). Resources that an Addresses integration creates join the groups of its profiles and inherit their policy. A Ports integration uses one profile.
 - **Schedule** - `interval_minutes` (0 = manual only) + a manual **Sync Now**.
-- **Removal mode** - what to do when an item **disappears** from the source: `disable` (default, reversible) · `none` (leave) · `delete`.
-- **Safety floor** (`min_items`) - if the source returns fewer than N valid items (or 0 while resources are managed), the **entire sync is skipped** so a broken/partial response can't wipe the inventory.
+- **When An Entry Disappears** - for addresses: disable the resource (default, reversible), leave it, or delete it. For ports: close the port (default) or leave it open.
+- **Stop If More Than This Would Be Removed** - a sync that would remove a larger share of what the integration manages stops until someone reviews it (default 20%). An Addresses integration then changes nothing and shows a warning: open **Dry Run** and press **Apply Now** if you expect the change. For a Ports integration, open **Review Changes** and approve.
+
+An empty list never removes anything: an Addresses sync is skipped, and a Ports sync fails.
 
 ## The sync engine (per run)
 
 1. Fetch + parse the source; map each item to `{ key, address, name, description }`.
-2. Apply the **safety floor** - bail out entirely if the response looks broken.
+2. Check what the sync would remove - stop if the list is empty while resources are managed, or if the removals are over the limit.
 3. Diff against the **ownership ledger** (`automation_resources` - every resource this automation created or adopted):
    - **Known key** → keep in sync; re-enable if the removal mode had disabled it.
    - **New key, address already exists (not ours)** → **adopt** it into management (from now on its lifecycle is managed). A resource that is already disabled stays disabled until someone enables it in NetBird; after that, it is managed like any other.
@@ -43,34 +47,30 @@ A Ports integration reads a list of servers, each with an address and a port, an
 
 ### The source
 
-The endpoint answers a `GET` with JSON:
+This is an example of a JSON source. The field names are yours to choose; set them in the response mapping.
 
 ```json
 {
-  "status": "OK",
   "data": [
     { "id": "vm-1", "name": "Web Server", "site": "North", "address": "203.0.113.10", "port": 22201 },
     { "id": "vm-2", "name": "Dedicated Server", "site": "North", "address": "203.0.113.30", "port": "all" }
-  ],
-  "rejected": [
-    { "id": "vm-3", "name": "Old Server", "value": "gone.example.com:33762", "reason": "HOSTNAME_NOT_FOUND" }
   ]
 }
 ```
 
-- `address` is an IPv4 address. The source translates hostnames before it answers.
-- `port` is a number, or `"all"` for an address that belongs to one server. `"all"` opens every port and protocol; a number opens TCP.
-- `name` is shown to people, so put in it whatever they search by, such as an ID. The integration uses it as it is.
-- `site` decides the network of a new address.
-- `rejected` is optional. Its records are shown as **Needs Fixing**.
+- The address is an IPv4 address. The source translates hostnames before it answers.
+- The port is a number, or `all` for an address that belongs to one server. `all` opens every port and protocol; a number opens TCP.
+- The name is shown to people, so put in it whatever they search by, such as an ID. The integration uses it as it is.
+- The site decides the network of a new address, when the mapping has a site field.
+- A record without a usable address or port is not opened, and is shown as **Needs Fixing** with the reason. Leave such records on the list if you want to see them there.
 
 The source decides what is on the list. Send only what should be open to everyone in the Access Profile.
 
 ### Settings
 
-- **Who Gets Access** - one shared Access Profile. Its people and posture checks apply to every port on the list.
-- **Network For New Addresses** - a network per site. An address that NetBird already has stays in its network. **Test** loads the sites from the list.
-- **Stop If More Than This Would Close** - a sync that would close a larger share of the open ports changes nothing until someone reviews it (default 20%).
+- **Access Profile** - its people and posture checks apply to every port on the list.
+- **Network For New Addresses** - one network, or a network per site when the mapping has a site field. **Test** loads the sites from the list. An address that NetBird already has stays in its network.
+- **Leave it open**, under When An Entry Disappears - ports are only added. A port that leaves the list stays open, and so does a TCP port that someone added by hand to a managed policy.
 - **Run Every** - 15 minutes by default.
 
 ### First sync and review
@@ -79,14 +79,14 @@ A new integration is off. **Save And Preview** shows what would open, and nothin
 
 ### What a sync does
 
-- **Port added or removed** - the policy of the address changes to match.
-- **New address** - a resource is created in the network of its site, without groups. It is deleted when its last port leaves the list, unless something else uses it. It takes the name of its server. If several servers share the address, the address is the name. If another resource has the same name, the address is added to it.
+- **Port added or removed** - the policy of the address changes to match. With **Leave it open**, removed ports stay.
+- **New address** - a resource is created in the network you set for it, without groups. It is deleted when its last port leaves the list, unless something else uses it. It takes the name of its server. If several servers share the address, the address is the name. If another resource has the same name, the address is added to it.
 - **Name changed** - the request search shows the new name of each server next to its port. A resource that the integration created for one server is renamed too. Other resources keep their names.
 - **Already open** - an address that the same people can already reach on every port is left alone.
-- **Needs fixing** - a record that can't be opened safely is skipped and reported, and the status is **Warning**. Examples: no network for its site, a missing port on an address that also has records with ports or a manual policy, or an address that exists twice in NetBird.
+- **Needs fixing** - a record that can't be opened safely is skipped and reported, and the status is **Warning**. Examples: no network for its site, a hostname in place of an address, a missing port on an address that also has records with ports or a manual policy, or an address that exists twice in NetBird.
 - **Source error or empty list** - nothing changes.
 
-Only policies that this integration created are changed or deleted. Manual policies on the same address stay as they are. Changes made in NetBird to a managed policy (`Managed Ports - <address>`) are overwritten.
+Only policies that this integration created are changed or deleted. Manual policies on the same address stay as they are. Changes made in NetBird to the access of a managed policy (`Managed Ports - <address>`) are overwritten; its description is yours and stays.
 
 Turning the integration off keeps the open ports and stops the syncs. **Deleting it closes every port it opened.** An import brings a Ports integration back turned off.
 
@@ -97,6 +97,7 @@ People can find each open port in the request search by the name of its server. 
 - **Test connection & mapping** - fetches + maps **without** creating anything; shows a preview of mapped items, marks invalid addresses and **blocklisted** ones, and flags duplicate keys.
 - **Sync Now** - runs immediately and reports counts.
 - **Repair / Forget** - reconcile the ledger against reality / stop managing everything (leaves resources in NetBird as-is). The tracking list marks a row as an orphan the same way (an unreadable network shows as unknown, not orphan). Repair checks each row in the network it recorded; if a network's resource list can't be read, it changes nothing. Rows of a network that was deleted are removed as orphans.
+- While a sync of an integration runs, editing it, deleting it, Repair and Forget are refused with "A sync is running. Try again in a minute."
 - An automation can only be saved with Access Profiles that exist, and a profile an automation uses can't be deleted.
 - Per-run history is kept for observability.
 
