@@ -69,6 +69,7 @@ test('integration form errors match the old page', () => {
 });
 
 test('sync now summary text and tone', () => {
+  assert.equal(runSummary({ skipped: true }).tone, 'warn');
   assert.deepEqual(runSummary({ status: 'error', error: 'boom' }), { text: 'Error: boom', tone: 'err' });
   assert.deepEqual(runSummary({ status: 'ok', created: 2 }), {
     text: 'Created 2, adopted 0, updated 0, disabled 0, conflicts 0, blocked 0, failed 0', tone: 'ok',

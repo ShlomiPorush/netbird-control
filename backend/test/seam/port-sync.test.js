@@ -586,14 +586,15 @@ test('a resource deleted by hand in NetBird is created again on the next sync', 
     assert.equal((await run()).created, 0);
 });
 
-test('a resource that a Ports integration opens ports on is not moved or renamed by an Addresses integration', seam, async (t) => {
+test('a resource that a Ports integration opens ports on is not moved, renamed or removed by an Addresses integration', seam, async (t) => {
     const world = await setup(t);
     const { db, source, approve, nb, portsOf } = world;
     source.data = [rec(80)];
     await approve();
     source.body = () => ({ data: [rec(80)], hosts: source.hosts });
     source.hosts = [{ id: 'h1', name: 'taken over', address: IP }];
-    const { id } = await db('createAutomation', { kind: 'addresses', name: 'Hosts', endpointUrl: source.url, itemsPath: 'hosts', keyField: 'id', nameField: 'name', addressField: 'address', networkId: 'n-farm', removalMode: 'disable' });
+    const hosts = { kind: 'addresses', name: 'Hosts', endpointUrl: source.url, itemsPath: 'hosts', keyField: 'id', nameField: 'name', addressField: 'address', networkId: 'n-farm', removalMode: 'disable', maxClosePercent: 100 };
+    const { id } = await db('createAutomation', hosts);
     const shared = nb.state.resources.find((r) => r.id === 'r-shared');
     const nameBefore = shared.name;
     assert.equal((await db('runAutomation', id, { trigger: 'manual' })).adopted, 1);
@@ -603,6 +604,13 @@ test('a resource that a Ports integration opens ports on is not moved or renamed
     assert.match(out.error, /Ports integration/);
     const now = nb.state.resources.find((r) => r.id === 'r-shared');
     assert.deepEqual([now.name, now.address, portsOf(IP)], [nameBefore, IP, ['80']]);
+    source.hosts = [{ id: 'h2', name: 'other', address: '203.0.113.160' }];
+    for (const removalMode of ['disable', 'delete']) {
+        await db('updateAutomation', id, { ...hosts, removalMode });
+        assert.equal((await db('dryRunAutomation', id)).actions[0].action, 'keep');
+        assert.deepEqual([(await db('runAutomation', id, { trigger: 'manual' })).disabled, portsOf(IP)], [0, ['80']]);
+        assert.notEqual(nb.state.resources.find((r) => r.id === 'r-shared').enabled, false);
+    }
 });
 
 test('a moved resource leaves the Browser Gateway group that allowed its old address', seam, async (t) => {

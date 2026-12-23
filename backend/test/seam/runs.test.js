@@ -21,7 +21,7 @@ async function setup(t) {
 test('"Run now" on one instance is skipped while the other runs the same automation', { skip: seamSkipReason() }, async (t) => {
     const { a, b } = await setup(t);
     const [{ id }] = await a.call('sql', { text: `INSERT INTO automations (name, network_id, enabled, interval_minutes, tenant) VALUES ('x', 'n1', true, 60, '') RETURNING id` });
-    await a.call('holdLock', { kind: 'automation', parts: ['', 'sync'], name: 'run' });
+    await a.call('holdLock', { kind: 'automation', parts: ['', String(id)], name: 'run' });
     const out = await b.call('db', { fn: 'runAutomation', args: [id, { trigger: 'manual' }] });
     assert.deepEqual(out, { skipped: true, reason: 'already running' });
     a.release('run');
@@ -30,7 +30,7 @@ test('"Run now" on one instance is skipped while the other runs the same automat
 test('a stuck run flag is cleared only when no instance runs it any more', { skip: seamSkipReason() }, async (t) => {
     const { a, b } = await setup(t);
     const [{ id }] = await a.call('sql', { text: `INSERT INTO automations (name, network_id, enabled, interval_minutes, tenant, last_status) VALUES ('x', 'n1', true, 60, '', 'running') RETURNING id` });
-    await a.call('holdLock', { kind: 'automation', parts: ['', 'sync'], name: 'run' });
+    await a.call('holdLock', { kind: 'automation', parts: ['', String(id)], name: 'run' });
     await b.call('db', { fn: 'resetAllStuckRuns' });
     const status = async () => (await a.call('sql', { text: 'SELECT last_status FROM automations WHERE id = $1', params: [id] }))[0].last_status;
     assert.equal(await status(), 'running');

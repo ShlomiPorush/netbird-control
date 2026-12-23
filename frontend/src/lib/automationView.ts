@@ -41,8 +41,10 @@ export function statusSortKey(a: Automation): string {
   return `${a.enabled ? 'a' : 'b'}:${a.lastStatus || ''}`;
 }
 
+const ALREADY_RUNNING: { text: string; tone: Tone } = { text: 'A sync is already running. Try again in a minute.', tone: 'warn' };
+
 export function portRunSummary(r: AutomationRunResult): { text: string; tone: Tone } {
-  if (!r.status) return { text: 'A sync is already running. Try again in a minute.', tone: 'warn' };
+  if (!r.status) return ALREADY_RUNNING;
   if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
   const changed = r.created || r.disabled || r.updated;
   const counts = changed ? `Opened ${r.created ?? 0}, closed ${r.disabled ?? 0}, updated ${r.updated ?? 0}` : 'No changes';
@@ -61,6 +63,7 @@ export function portRunChips(r: AutomationRun): { label: string; variant: BadgeV
 }
 
 export function runSummary(r: AutomationRunResult): { text: string; tone: Tone } {
+  if (!r.status) return ALREADY_RUNNING;
   if (r.status === 'error') return { text: `Error: ${r.error}`, tone: 'err' };
   const counts = `Created ${r.created ?? 0}, adopted ${r.adopted ?? 0}, updated ${r.updated ?? 0}, disabled ${r.disabled ?? 0}, conflicts ${r.conflicts ?? 0}, blocked ${r.blocked ?? 0}, failed ${r.failed ?? 0}`
     + ((r.profiled ?? 0) > 0 ? `, profiled ${r.profiled}` : '');

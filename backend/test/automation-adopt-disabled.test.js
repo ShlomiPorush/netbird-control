@@ -92,6 +92,7 @@ addressDns.resolve4 = async (name) => {
     return answer;
 };
 const createOptions = [];
+let created = 0;
 const { initAutomations, runAutomation, dryRunAutomation, approveAutomation, getAutomationManaged } = require('../lib/automations');
 initAutomations({
     listAccessProfiles: async () => [],
@@ -110,7 +111,7 @@ initAutomations({
         createOptions.push(options);
         if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
         await beforeWrite();
-        const id = `c${resources.size + 1}`;
+        const id = `c${++created}`;
         resources.set(id, { id, name, address, enabled: true, groups: [] });
         if (loseCreateAnswer) { loseCreateAnswer = false; throw new Error('socket hang up'); }
         return { resource: { id } };
@@ -446,7 +447,7 @@ test('a resource deleted by hand is created again, and one that also left the so
     resources.clear();
     const out = await syncItems([web]);
     assert.deepEqual([out.status, out.created, out.failed, ledger.size], ['ok', 1, 0, 1]);
-    assert.notEqual(ledger.get('k1').resource_id, `${old}-gone`);
+    assert.notEqual(ledger.get('k1').resource_id, old);
     assert.equal(resourceOf('k1').address, web.ip);
 });
 
@@ -475,6 +476,7 @@ test('the first update waits for approval of exactly what was reviewed', async (
     assert.equal((await syncItems([web, db2])).status, 'ok');
     assert.equal(settings.updates_approved, false);
     const stopped = await syncItems([moved, db2, { id: 'k3', ip: '10.1.0.3', name: 'new' }]);
+    sourceItems = [moved, db2];
     assert.deepEqual([stopped.status, stopped.created, resourceOf('k1').address], ['warning', 0, '10.1.0.1']);
     assert.match(stopped.error, /update or recreate 1 existing/);
     const { planId, firstUpdate, updating } = await dryRunAutomation(1);
@@ -513,4 +515,55 @@ test('a moved address counts toward the removal limit, unless nothing is ever re
     assert.match(out.error, /disable or move 1 of 2/);
     removalMode = 'none';
     assert.equal((await syncItems(items)).updated, 1);
+});
+
+test('an approval covers every write the review showed, so a server that returns after the review stops it', async () => {
+    await managing([web, db2], { updates_approved: false });
+    await syncItems([web]);
+    assert.equal(resourceOf('k2').enabled, false);
+    sourceItems = [{ ...web, ip: '10.1.0.9' }];
+    const { planId } = await dryRunAutomation(1);
+    sourceItems = [...sourceItems, db2];
+    await assert.rejects(approveAutomation(1, { planId }), /list changed/);
+    assert.equal(resourceOf('k2').enabled, false);
+});
+
+test('two new items with one address create one resource, and the other is reported', async () => {
+    for (const ip of ['10.1.0.1', '10.1.0.1/32']) {
+        reset([]);
+        settings = { ...json };
+        const out = await syncItems([web, { id: 'k9', ip, name: 'twin' }]);
+        assert.deepEqual([out.created, out.adopted, out.failed, [...ledger.keys()]], [1, 0, 1, ['k1']]);
+    }
+});
+
+test('a recreate whose answer was lost is found even when the old resource can no longer be confirmed as deleted', async () => {
+    await managing([web, db2]);
+    const old = ledger.get('k1').resource_id;
+    resources.delete(old);
+    loseCreateAnswer = true;
+    await syncItems([web, db2]);
+    unconfirmed.add(old);
+    const out = await syncItems([db2]);
+    assert.deepEqual([out.failed, out.disabled, resourceOf('k1').enabled], [0, 1, false]);
+});
+
+test('a resource enabled by hand after a removal counts toward the limit when it moves', async () => {
+    await managing([web, db2], { max_close_percent: 20 });
+    settings.max_close_percent = 100;
+    await syncItems([db2]);
+    settings.max_close_percent = 20;
+    resourceOf('k1').enabled = true;
+    assert.equal((await syncItems([{ ...web, ip: '10.1.0.9' }, db2])).status, 'warning');
+    assert.equal(resourceOf('k1').address, '10.1.0.1');
+});
+
+test('a resource that left the source and that NetBird neither lists nor confirms as deleted is reported, not removed', async () => {
+    await managing([web, db2]);
+    const id = ledger.get('k1').resource_id;
+    resources.delete(id);
+    unconfirmed.add(id);
+    const out = await syncItems([db2]);
+    assert.deepEqual([out.failed, out.disabled, ledger.has('k1')], [1, 0, true]);
+    assert.deepEqual(enableCalls, []);
 });

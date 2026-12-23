@@ -9008,10 +9008,7 @@ async function updateResource(networkId, resourceId, changes, { lookup } = {}) {
         if (!r || !r.id) throw new Error('Resource not found');
         const next = { name: r.name, address: r.address, description: r.description || '', enabled: r.enabled !== false, ...changes };
         const body = { ...next, groups: targetsFor(r.address, networkId, next.address, groupIdsOf(r.groups)) };
-        const resp = await resourceReq('PUT', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`, body);
-        if (!nbWriteOk(resp)) throw new Error('Failed to update resource: ' + (resp && (resp.raw || resp.error || resp.status)));
-        bustNbCaches('policies', 'gref', 'usage');
-        return resp.body;
+        return putEditedResource(networkId, resourceId, body);
     });
 }
 
@@ -10900,10 +10897,10 @@ async function deleteTemporaryAccessGrant(id, actor) {
 }
 
 async function resetAllStuckRuns() {
-    for (const [table, kind, lockName] of [['automations', 'automation', () => 'sync'], ['temporary_access_grants', 'grant', (row) => String(row.id)]]) {
+    for (const [table, kind] of [['automations', 'automation'], ['temporary_access_grants', 'grant']]) {
         const stuck = (await pool.query(`SELECT id, tenant FROM ${table} WHERE last_status='running'`)).rows;
         for (const row of stuck) {
-            await tryLock(kind, [row.tenant || '', lockName(row)], () => pool.query(
+            await tryLock(kind, [row.tenant || '', String(row.id)], () => pool.query(
                 `UPDATE ${table} SET last_status='' WHERE id=$1 AND tenant=$2 AND last_status='running'`, [row.id, row.tenant]));
         }
     }

@@ -41,7 +41,7 @@ An empty list never removes anything: an Addresses sync is skipped, and a Ports 
    - **On the blocklist** for the target network → **skip** (counted `blocked`).
    - **New address that another network already uses**, that overlaps one there, or that resolves to one there by DNS → **skip** (counted `blocked`), unless the target network has **Allow Addresses From Other Networks** on. The dry run lists it as blocked. When DNS doesn't answer for a new domain, the item fails for this run.
    - **Name already taken** by a different resource → **conflict**, skipped.
-   - **Ours, not seen this run** → apply the **removal mode**. With `delete`, the ledger row goes only after the delete succeeded or NetBird confirmed the resource is gone (a 404 in the network the row recorded, which may differ from the automation's current target). A refused or unanswered delete keeps the row, counts as failed, and the next run tries again.
+   - **Ours, not seen this run** → apply the **removal mode**. With `delete`, the ledger row goes only after the delete succeeded or NetBird confirmed the resource is gone (a 404 in the network the row recorded, which may differ from the automation's current target). A refused or unanswered delete keeps the row, counts as failed, and the next run tries again. A resource that a Ports integration opens ports on stays until those ports are closed; the dry run shows it as kept.
 4. Write an `automation_runs` row (created/adopted/updated/disabled/skipped/conflicts/blocked/failed) + audit `automation.run` (→ Telegram).
 
 **Key guarantee:** the automation only ever mutates resources in its **own ledger**, so it never touches manually-added resources it didn't create/adopt.
@@ -106,7 +106,7 @@ People can find each open port in the request search by the name of its server. 
 - **Test connection & mapping** - fetches + maps **without** creating anything; shows a preview of mapped items, marks invalid addresses and **blocklisted** ones, and flags duplicate keys.
 - **Sync Now** - runs immediately and reports counts.
 - **Repair / Forget** - reconcile the ledger against reality / stop managing everything (leaves resources in NetBird as-is). The tracking list marks a row as an orphan the same way (an unreadable network shows as unknown, not orphan). Repair checks each row in the network it recorded; if a network's resource list can't be read, it changes nothing. Rows of a network that was deleted are removed as orphans.
-- One sync runs at a time in an account. While it runs, another sync, and editing, deleting, Repair and Forget of any integration, are refused with "A sync is running. Try again in a minute."
+- While a sync of an integration runs, editing it, deleting it, Repair and Forget are refused with "A sync is running. Try again in a minute."
 - An automation can only be saved with Access Profiles that exist, and a profile an automation uses can't be deleted.
 - Per-run history is kept for observability.
 
