@@ -35,9 +35,11 @@ function findAdoptable(address, resources, ownResourceIds) {
     return free.find((r) => String(r.address) === address) || free.find((r) => addressesEquivalent(address, String(r.address))) || null;
 }
 
+const groupIdsOf = (res) => (res.groups || []).map((g) => (g && g.id) || g);
+
 function missingGroups(res, wantGroupIds) {
-    const have = new Set((res.groups || []).map((g) => (g && g.id) || g));
-    return wantGroupIds.filter((g) => !have.has(g));
+    const have = groupIdsOf(res);
+    return wantGroupIds.filter((g) => !have.includes(g));
 }
 
 function ledgerRowOff(own, live) {
@@ -598,7 +600,7 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
             adoptable.name = name;
             ownIds.add(adoptable.id);
             return {
-                action: 'adopt', current, changes: renamed ? { name, ...(m.description && { description: m.description }) } : {},
+                action: 'adopt', current, changed: renamed, changes: renamed ? { name, ...(m.description && { description: m.description }) } : {},
                 note: `takes over existing "${current.name || current.address}"${renamed ? ` and renames it to "${name}"` : ''}${note ? `, ${note}` : ''}`,
             };
         }
@@ -631,7 +633,7 @@ const changesExisting = (step) => !!step.changed || (!!step.replaced && ['create
 const WRITING_ACTIONS = new Set(['update', 're-enable', 'profile', 'adopt', 'create']);
 
 function reviewId(row, removals, steps, groups, live) {
-    const stateOf = (r) => [r.id, r.address, r.name, r.enabled !== false];
+    const stateOf = (r) => [r.id, r.address, r.name, r.enabled !== false, groupIdsOf(r).sort()];
     const removed = removals.remove.map((own) => [own.external_key, own.network_id, stateOf(live.get(own.resource_id))]).sort();
     const written = steps.filter((s) => WRITING_ACTIONS.has(s.action)).map(({ action, m, own, current, changes, attach }) => [
         action, m.key, own ? own.network_id : row.network_id, current ? stateOf(current) : [m.address, m.name, m.description], changes, attach,
@@ -724,9 +726,7 @@ async function savePendingCreates(id, { pending, confirmed }) {
 }
 
 async function attachProfiles(networkId, resource, attach, counts) {
-    if (!attach) return;
-    try { if (await addResourceGroups(networkId, resource.id, attach)) counts.profiled++; }
-    catch (e) { console.error('[automation] access-profile assign "%s" failed:', resource.id, e.message); }
+    if (attach && await addResourceGroups(networkId, resource.id, attach)) counts.profiled++;
 }
 
 async function applyManaged(row, { action, m, own, current, changes, changed, attach }, plan, counts) {

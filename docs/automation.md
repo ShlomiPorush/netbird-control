@@ -48,7 +48,7 @@ An empty list never removes anything: an Addresses sync is skipped, and a Ports 
 
 ### The first update
 
-An integration that was created by version 1.19.0 or earlier, or restored from a backup or a settings import, asks once before it changes resources it already manages. The first sync that would update or recreate one changes nothing and shows a warning. Open **Dry Run** to see each old and new value, and press **Apply Now**. Later syncs apply such changes on their own. New integrations don't ask.
+An integration that was created by version 1.19.0 or earlier, or restored from a backup or a settings import, asks once before it changes resources it already manages. The first sync that would update or recreate one changes nothing and shows a warning. Open **Dry Run** to see each old and new value, and press **Apply Now**. If the source or one of these resources changed after you opened the dry run, nothing is applied and you review it again. Later syncs apply such changes on their own. New integrations don't ask.
 
 ## Ports integrations
 

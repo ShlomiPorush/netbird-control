@@ -96,10 +96,11 @@ addressDns.resolve4 = async (name) => {
 const createOptions = [];
 let created = 0;
 let profiles = [];
+let refuseGroups = false;
 const { initAutomations, runAutomation, dryRunAutomation, approveAutomation, getAutomationManaged } = require('../lib/automations');
 initAutomations({
     listAccessProfiles: async () => profiles,
-    addResourceGroups: async (networkId, id, wanted) => { const r = resources.get(id); r.groups = [...r.groups, ...wanted]; return true; },
+    addResourceGroups: async (networkId, id, wanted) => { if (refuseGroups) throw new Error('too many requests'); const r = resources.get(id); r.groups = [...r.groups, ...wanted]; return true; },
     setResourceEnabled: async (networkId, id, enabled) => {
         enableCalls.push([id, enabled]);
         resources.get(id).enabled = enabled;
@@ -139,6 +140,7 @@ function reset(list) {
     unconfirmed.clear();
     targetNetwork = readable;
     profiles = [];
+    refuseGroups = false;
     settings = {};
     sourceItems = null;
     alsoManagedElsewhere = [];
@@ -603,4 +605,33 @@ test('nothing is written when the target network answers without a network', asy
     targetNetwork = { status: 200, body: null };
     const out = await syncItems([{ ...web, ip: '10.1.0.9' }]);
     assert.deepEqual([out.status, resourceOf('k1').address], ['error', '10.1.0.1']);
+});
+
+test('a review is refused when the resource it moves joined a group in the meantime', async () => {
+    await managing([web]);
+    sourceItems = [{ ...web, ip: '10.1.0.9' }];
+    const { planId } = await dryRunAutomation(1);
+    resourceOf('k1').groups = [{ id: 'g-temporary' }];
+    await assert.rejects(approveAutomation(1, { planId }), /list changed/);
+    assert.equal(resourceOf('k1').address, '10.1.0.1');
+});
+
+test('a restored integration that would rename the resources it finds waits for the first approval', async () => {
+    reset([{ id: 'u1', name: 'old name', address: web.ip, enabled: true }]);
+    settings = { ...json, updates_approved: false };
+    assert.equal((await syncItems([web])).status, 'warning');
+    assert.equal(resources.get('u1').name, 'old name');
+    await approveAutomation(1, { planId: (await dryRunAutomation(1)).planId });
+    assert.equal(resources.get('u1').name, 'web');
+});
+
+test('a profile that could not be attached is reported, and the next sync attaches it', async () => {
+    await managing([web]);
+    profiles = [{ id: 1, groupId: 'g-a', shared: true }];
+    settings.profile_ids = [1];
+    refuseGroups = true;
+    const out = await syncItems([{ ...web, ip: '10.1.0.9' }]);
+    assert.deepEqual([out.status, out.failed, resourceOf('k1').address], ['warning', 1, '10.1.0.9']);
+    refuseGroups = false;
+    assert.equal((await syncItems(sourceItems)).profiled, 1);
 });
