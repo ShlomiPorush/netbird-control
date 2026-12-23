@@ -395,6 +395,7 @@ app.post('/api/integrations/telegram/callback', async (req, res) => {
 const apiKeysLib = require('./lib/api-keys');
 const remoteAccessLib = require('./lib/remote-access');
 const remoteBrowser = require('./lib/remote-browser');
+const publicTenants = require('./lib/public-tenants');
 const apiV1 = express.Router();
 const apiV1IpLimiter = rateLimit(limiterOptions('apiv1'));
 const apiKeyLimiter = rateLimit(limiterOptions('apikey'));
@@ -420,6 +421,15 @@ apiV1.post('/remote-access/launch', apiKeyAuth('remote-access:launch'), apiKeyLi
         if (e.status) return res.status(e.status).json({ error: e.message, code: e.code, ...created });
         console.error('[api v1] launch failed:', e.message);
         res.status(500).json({ error: 'Internal server error', code: 'INTERNAL', ...created });
+    }
+});
+apiV1.get('/tenants', apiKeyAuth('tenants:read'), apiKeyLimiter, apiKeysLib.recordKeyUse, async (req, res) => {
+    try {
+        res.json(await publicTenants.listTenants(req.apiKey));
+    } catch (e) {
+        if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
+        console.error('[api v1] tenants failed:', e.message);
+        res.status(500).json({ error: 'Internal server error', code: 'INTERNAL' });
     }
 });
 apiV1.use((req, res) => res.status(404).json({ error: 'Not Found', code: 'NOT_FOUND' }));
