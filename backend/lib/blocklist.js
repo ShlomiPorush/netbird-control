@@ -73,6 +73,10 @@ function addressesEquivalent(a, b) {
     return !!(ra && rb && ra.start === rb.start && ra.end === rb.end);
 }
 
+function leavesAddressFree(resource, address, vacatedIds) {
+    return vacatedIds.has(resource.id) && resource.enabled === false && addressesEquivalent(address, resource.address);
+}
+
 // Does a single blocklist value match an address?
 // Match = exact (any), IPv4 CIDR containment, or domain (exact or subdomain).
 function addressMatchesValue(address, value) {
@@ -224,7 +228,7 @@ async function deleteBlocklistEntry(id) {
 }
 
 module.exports = {
-    namesOverlap,
+    namesOverlap, leavesAddressFree,
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry,
     addressBlockedForNetwork,
     // Matching helpers db.js still needs: parseCidr4 (addrRange4's overlap check),

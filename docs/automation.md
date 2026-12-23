@@ -30,7 +30,7 @@ An empty list never removes anything: an Addresses sync is skipped, and a Ports 
 1. Fetch + parse the source; map each item to `{ key, address, name, description }`.
 2. Plan the whole sync without writing. **Dry Run** shows this same plan. The sync stops, with the status **Warning**, if the list is empty while resources are managed, if the removals are over the limit, or if this is the [first update](#the-first-update).
 3. Diff against the **ownership ledger** (`automation_resources` - every resource this automation created or adopted):
-   - **Known key** → update the address and the name in NetBird when they differ from the source, and re-enable the resource if the removal mode had disabled it. Its groups and description stay, and a resource that someone disabled in NetBird stays disabled.
+   - **Known key** → update the address and the name in NetBird when they differ from the source, and re-enable the resource if the removal mode had disabled it. Its groups and description stay, and a resource that someone disabled in NetBird stays disabled. A resource that returns while another one uses its address stays disabled, and the item fails.
      - When the source gives no name, a resource keeps its name. A resource named by its old address gets the new address as its name.
      - A name that another resource uses is not applied; the dry run says so.
      - A new address that is on the blocklist, or that another resource uses, is not applied. The item fails and the resource keeps its address.
@@ -38,6 +38,7 @@ An empty list never removes anything: an Addresses sync is skipped, and a Ports 
    - **Known key, but the resource was deleted in NetBird** → create it again. To stop managing an address, remove it from the source.
    - **New key, address already exists (not ours)** → **adopt** it into management (from now on its lifecycle is managed). A resource that is already disabled stays disabled until someone enables it in NetBird; after that, it is managed like any other.
    - **New key, new address** → **create** the resource (joined to the profile groups).
+   - **New key, address of a disabled resource whose record left the source** → **create** a new resource. The old one stays disabled and keeps its groups. This also works when both changes arrive in one sync, because removals run first.
    - **On the blocklist** for the target network → **skip** (counted `blocked`).
    - **New address that another network already uses**, that overlaps one there, or that resolves to one there by DNS → **skip** (counted `blocked`), unless the target network has **Allow Addresses From Other Networks** on. The dry run lists it as blocked. When DNS doesn't answer for a new domain, the item fails for this run.
    - **Name already taken** by a different resource → **conflict**, skipped.

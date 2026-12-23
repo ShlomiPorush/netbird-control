@@ -635,3 +635,71 @@ test('a profile that could not be attached is reported, and the next sync attach
     refuseGroups = false;
     assert.equal((await syncItems(sourceItems)).profiled, 1);
 });
+
+const replacement = { id: 'k9', ip: '10.1.0.1', name: 'web new' };
+
+test('a new record gets its own resource on the address of a resource that was turned off when its record left', async () => {
+    await managing([web, db2]);
+    await syncItems([db2]);
+    const old = ledger.get('k1').resource_id;
+    resources.get(old).groups = ['customer'];
+    const out = await syncItems([replacement, db2]);
+    assert.deepEqual([out.status, out.created, out.adopted], ['ok', 1, 0]);
+    assert.notEqual(ledger.get('k9').resource_id, old);
+    assert.deepEqual([resources.get(old).enabled, resources.get(old).groups, resourceOf('k9').groups], [false, ['customer'], []]);
+});
+
+test('a server that is replaced on the same address is replaced in one sync, in both removal modes', async () => {
+    for (const mode of ['disable', 'delete']) {
+        await managing([web, db2]);
+        removalMode = mode;
+        const old = ledger.get('k1').resource_id;
+        sourceItems = [replacement, db2];
+        const { summary } = await dryRunAutomation(1);
+        assert.deepEqual([summary.create, summary[mode], summary.overlap], [1, 1, undefined]);
+        const out = await syncItems([replacement, db2]);
+        assert.deepEqual([out.status, out.created, out.disabled, out.failed], ['ok', 1, 1, 0], out.error);
+        assert.equal(resources.has(old) && resources.get(old).enabled !== false, false);
+        assert.equal(resourceOf('k9').address, '10.1.0.1');
+    }
+});
+
+test('an existing resource can move to the address of a record that left', async () => {
+    await managing([web, db2]);
+    const out = await syncItems([{ ...db2, ip: '10.1.0.1' }]);
+    assert.deepEqual([out.status, resourceOf('k2').address, resourceOf('k1').enabled], ['ok', '10.1.0.1', false]);
+});
+
+test('the old resource keeps the address while it is on, is wider than the address, or is used by another integration', async () => {
+    const blocked = async (rest = db2) => {
+        const out = await syncItems([replacement, rest]);
+        assert.deepEqual([out.created, out.failed, ledger.has('k9')], [0, 1, false]);
+    };
+    await managing([web, db2]);
+    await syncItems([db2]);
+    resourceOf('k1').enabled = true;
+    removalMode = 'none';
+    await blocked();
+
+    const far = { ...db2, ip: '10.1.9.9' };
+    await managing([{ ...web, ip: '10.1.0.0/30' }, far]);
+    await blocked(far);
+
+    await managing([web, db2]);
+    await syncItems([db2]);
+    alsoManagedElsewhere = [ledger.get('k1').resource_id];
+    await blocked();
+});
+
+test('a record that returns stays off while another resource uses its address, and only one of two comes back', async () => {
+    await managing([web, db2]);
+    await syncItems([replacement, db2]);
+    const out = await syncItems([web, replacement, db2]);
+    assert.deepEqual([out.status, out.failed, resourceOf('k1').enabled], ['warning', 1, false]);
+    assert.match(out.error, /can't turn it on again: "web new" now uses 10\.1\.0\.1/);
+
+    await syncItems([db2]);
+    assert.deepEqual([resourceOf('k1').enabled, resourceOf('k9').enabled], [false, false]);
+    assert.equal((await syncItems([web, replacement, db2])).failed, 1);
+    assert.deepEqual([resourceOf('k1').enabled, resourceOf('k9').enabled], [true, false]);
+});

@@ -468,6 +468,32 @@ test('deleting a resource keeps the profile group and policy even when emptied; 
     assert.ok(!w.includes(`DELETE /api/policies/${PID}`), 'profile policy kept');
 });
 
+test('deleting a resource keeps what its policies allow to other destinations', async () => {
+    resourceFixture();
+    const ssh = { name: 'SSH', description: 'keep', enabled: true, action: 'accept', bidirectional: false, protocol: 'netbird-ssh', ports: [], authorized_groups: { a: ['root'] }, sources: ['a'] };
+    NB.policies['pol-shared'] = {
+        id: 'pol-shared', name: 'Shared', description: 'Two servers', enabled: false, source_posture_checks: ['pc1'],
+        rules: [
+            { ...ssh, sources: [g('a')], destinations: [g('grp-priv'), g('grp-other')] },
+            { name: 'Only NAS', sources: [g('b')], destinations: [g('grp-priv')] },
+        ],
+    };
+    NB.policies['pol-two'] = {
+        id: 'pol-two', name: 'Two Resources', enabled: true,
+        rules: [{ sources: [g('a')], destinationResource: { id: 'r1', type: 'host' } }, { ...ssh, sources: [g('a')], destinationResource: { id: 'r2', type: 'host' } }],
+    };
+    NB.policies['pol-else'] = { id: 'pol-else', name: 'Elsewhere', enabled: true, rules: [{ sources: [g('grp-priv')], destinations: [g('grp-other')] }] };
+    await db.deleteResource('net1', 'r1');
+    const put = (id) => calls.filter(c => c.method === 'PUT' && c.path === `/api/policies/${id}`).map(c => c.body);
+    assert.deepEqual(put('pol-shared'), [{
+        name: 'Shared', description: 'Two servers', enabled: false, source_posture_checks: ['pc1'], rules: [{ ...ssh, destinations: ['grp-other'] }],
+    }]);
+    assert.deepEqual(put('pol-two').map(b => b.rules), [[{ ...ssh, destinationResource: { id: 'r2', type: 'host' } }]]);
+    assert.deepEqual(writes().filter(w => /^DELETE .*policies/.test(w)), ['DELETE /api/policies/pol-direct', 'DELETE /api/policies/pol-priv']);
+    assert.ok(!writes().some(w => w.includes('pol-else')));
+    assert.ok(writes().indexOf('PUT /api/policies/pol-shared') < writes().indexOf('DELETE /api/groups/grp-priv'));
+});
+
 test('a profile policy that targets the resource directly is never deleted with it', async () => {
     resourceFixture();
     NB.policies[PID].rules = [{ sources: [g('staff')], destinationResource: { id: 'r1', type: 'host' } }];

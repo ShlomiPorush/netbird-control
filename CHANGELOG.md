@@ -37,6 +37,11 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 - **New phones get in sooner, and blocked owners hear sooner.** The app now checks a device seconds after
   NetBird reports that it was added, signed in or was blocked, instead of waiting up to about 10
   minutes for the next sync. This needs Event Streaming; without it the regular sync still does it.
+- **Deleting a resource keeps access to other servers.** A policy that also leads to other destinations
+  was deleted together with the resource. It now stays, without the deleted resource and its empty group.
+- **An address can pass to a new server.** An Addresses integration did not add a new record when its
+  address belonged to a disabled resource whose record left the source. It now creates a new resource
+  and leaves the old one disabled, with its groups.
 
 ---
 

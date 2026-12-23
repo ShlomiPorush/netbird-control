@@ -7360,7 +7360,7 @@ function wildcardRefused() {
     return e;
 }
 
-async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null, wildcardAllowed = false, lookup = domainLookup() } = {}) {
+async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null, wildcardAllowed = false, lookup = domainLookup(), vacated = new Set() } = {}) {
     const cand = String(address || '').trim();
     if (!cand) return;
     let inventory = null;
@@ -7377,8 +7377,10 @@ async function assertAddressAllowed(networkId, address, { movedId = null, edited
     if (!checkInNetwork && !checkOtherNetworks) return;
     const skip = new Set([movedId, editedId].filter(Boolean).map(String));
     const candidates = (await readInventory()).filter(r => !skip.has(String(r.id)));
-    if (checkInNetwork) {
-        const dup = candidates.find(r => r.networkId === net && addressesOverlap(cand, r.address));
+    const edited = await editedNow();
+    const addressUnchanged = !!edited && addressesEquivalent(edited.address, cand);
+    if (checkInNetwork && !addressUnchanged) {
+        const dup = candidates.find(r => r.networkId === net && addressesOverlap(cand, r.address) && !leavesAddressFree(r, cand, vacated));
         if (dup) {
             const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
             throw addressRefused(exact
@@ -7386,8 +7388,6 @@ async function assertAddressAllowed(networkId, address, { movedId = null, edited
                 : `This address overlaps an existing resource in this network: "${dup.name || dup.id}" (${dup.address})`);
         }
     }
-    const edited = await editedNow();
-    const addressUnchanged = !!edited && addressesEquivalent(edited.address, cand);
     if (checkOtherNetworks && !addressUnchanged && await otherNetworkConflict(cand, candidates.filter(r => r.networkId !== net), lookup)) {
         throw addressRefused("This address is already used in another network, or overlaps or resolves to one used there. An admin can allow this in the network's settings.");
     }
@@ -7427,7 +7427,7 @@ async function assertResourceCreatable(networkId, address, options) {
     await assertAddressAllowed(networkId, address, options);
 }
 
-async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup } = {}) {
+async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup, vacated } = {}) {
     let groupIds = Array.isArray(groups) ? groups.filter(Boolean) : [];
     // The managed Browser Gateway groups are never the caller's to set: dropped here, and the
     // target group is set by the rule (open network, address type) under the target lock.
@@ -7443,7 +7443,7 @@ async function createClientResource(networkId, { name, address, description, gro
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressAllowed(networkId, address, { wildcardAllowed, lookup });
+    await assertAddressAllowed(networkId, address, { wildcardAllowed, lookup, vacated });
 
     // Network resource - groups are optional (a management convenience). NetBird
     // derives host/subnet/domain from the address.
@@ -8763,7 +8763,7 @@ async function scanResourceConflicts() {
     const conflicts = [];
     const byAddr = new Map();
     for (const r of (usage.resources || [])) {
-        if (!r || !netOf.has(r.id)) continue;
+        if (!r || r.enabled === false || !netOf.has(r.id)) continue;
         const key = normAddr(r.address);
         if (!key) continue;
         if (!byAddr.has(key)) byAddr.set(key, []);
@@ -9001,8 +9001,8 @@ async function setResourceEnabled(networkId, resourceId, enabled) {
     });
 }
 
-async function updateResource(networkId, resourceId, changes, { lookup } = {}) {
-    if (changes.address) await assertResourceCreatable(networkId, changes.address, { editedId: resourceId, wildcardAllowed: true, lookup });
+async function updateResource(networkId, resourceId, changes, { lookup, vacated } = {}) {
+    if (changes.address) await assertResourceCreatable(networkId, changes.address, { editedId: resourceId, wildcardAllowed: true, lookup, vacated });
     return withTargets(async () => {
         const r = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
         if (!r || !r.id) throw new Error('Resource not found');
@@ -9137,6 +9137,26 @@ async function deleteUnusedResource(networkId, resourceId) {
         return true;
     });
 }
+function withoutDestination(rule, groupId) {
+    const destinations = refIds(rule.destinations);
+    if (!destinations.includes(groupId)) return rule;
+    const others = destinations.filter(id => id !== groupId);
+    return others.length ? { ...rule, destinations: others } : null;
+}
+
+async function withdrawFromPolicy(policy, withdraw) {
+    const before = policy.rules || [];
+    const after = before.map(withdraw);
+    if (after.every((rule, i) => rule === before[i])) return;
+    const path = '/api/policies/' + encodeURIComponent(policy.id);
+    const rules = after.filter(Boolean);
+    if (!rules.length) await netbirdReq('DELETE', path);
+    else await netbirdReq('PUT', path, {
+        name: policy.name, description: policy.description || '', enabled: policy.enabled !== false,
+        source_posture_checks: postureIds(policy.source_posture_checks), rules: rules.map(ruleForPut),
+    });
+}
+
 // Delete a resource and best-effort clean up its auto-created policy + group. In the network launch
 // links use, only with `linkAdminDelete` (an admin, from the Networks pages), and only the resource:
 // NetBird's refusal (a policy still uses it, say) is the answer. `linkWrite`: that network itself is
@@ -9179,11 +9199,7 @@ async function deleteResource(networkId, resourceId, { linkAdminDelete = false, 
     if (Array.isArray(polsBefore)) {
         for (const p of polsBefore) {
             if (appOwnedPolicy(p)) continue;
-            const targets = (p.rules || []).some(rule => {
-                const dr = rule.destinationResource;
-                return dr && ((dr.id) || dr) === resourceId;
-            });
-            if (targets) await netbirdReq('DELETE', '/api/policies/' + encodeURIComponent(p.id));
+            await withdrawFromPolicy(p, rule => (refId(rule.destinationResource) === resourceId ? null : rule));
         }
     }
 
@@ -9202,8 +9218,7 @@ async function deleteResource(networkId, resourceId, { linkAdminDelete = false, 
                 if (Array.isArray(pols)) {
                     for (const p of pols) {
                         if (appOwnedPolicy(p)) continue;
-                        const targets = (p.rules || []).some(rule => (rule.destinations || []).some(d => ((d && d.id) || d) === gid));
-                        if (targets) await netbirdReq('DELETE', '/api/policies/' + encodeURIComponent(p.id));
+                        await withdrawFromPolicy(p, rule => withoutDestination(rule, gid));
                     }
                 }
                 await netbirdReq('DELETE', '/api/groups/' + encodeURIComponent(gid));
@@ -10347,7 +10362,7 @@ async function graphGroupDiag(oid) {
 
 const {
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork,
-    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, addrRange4,
+    addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel, addressesOverlap, addressesEquivalent, leavesAddressFree, addrRange4,
 } = require('./lib/blocklist');
 const { domainLookup, otherNetworkConflict, isWildcardAddress } = require('./lib/address-dns');
 const { checkAddressOverlaps: checkOverlapsFor } = require('./lib/address-overlaps');
