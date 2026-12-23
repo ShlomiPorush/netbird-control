@@ -5459,9 +5459,7 @@ async function start() {
             setTimeout(raTick, 45000);
             setInterval(raTick, 10 * 60000);
         }
-        // Warm the NetBird caches at startup (user + router name resolution)
         ensureUsersFresh().catch(err => console.error('Initial user refresh error:', err.message));
-        ensurePeersFresh().catch(err => console.error('Initial peer refresh error:', err.message));
         // Automation scheduler - clear crash-stuck 'running' flags, then poll due jobs. Skipped
         // entirely in read-only mode (it would only attempt blocked NetBird writes).
         if (!NETBIRD_READONLY) {
