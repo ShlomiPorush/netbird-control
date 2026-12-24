@@ -133,6 +133,7 @@ test('connection report steps, banner and address tips', () => {
   assert.deepEqual(buildSteps(warned).map((s) => s.status), ['ok', 'ok', 'ok', 'warn']);
   assert.deepEqual(testBanner(warned), { tone: 'warning', title: 'Connected - a few things need attention', sub: '4 address(es) ready to sync · 1 blocked' });
   assert.equal(testBanner({ valid: 2 }).tone, 'success');
+  assert.equal(testBanner({ valid: 2, duplicateAddresses: 1 }).tone, 'warning');
   assert.deepEqual(addressSuggestions({ valid: 0, availableFields: ['name', 'ip_addr', 'hostname', 'id'] }), ['ip_addr', 'hostname']);
   assert.deepEqual(addressSuggestions({ valid: 3, availableFields: ['ip'] }), []);
 });

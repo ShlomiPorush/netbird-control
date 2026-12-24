@@ -92,7 +92,6 @@ export interface RetentionStatus {
   last: { at: string; events?: number; adminEvents?: number; error?: string } | null;
 }
 
-// ─── Automation dry-run: the full sync decision walk, zero writes ───
 export interface DryRunAction {
   action: string;
   name: string;
@@ -1720,6 +1719,7 @@ export interface AutomationTestResult {
   valid?: number;
   invalid?: number;
   blocked?: number;
+  duplicateAddresses?: number;
   availableFields?: string[];
   preview?: AutomationTestPreviewItem[];
 }

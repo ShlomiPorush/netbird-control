@@ -167,6 +167,11 @@ function AddressTestReport({ result }: { result: AutomationTestResult }) {
           <b>{result.blocked} address(es) are on the blocklist</b> for this network - the sync will skip them (they won't be created). Remove them from <b>Operations → Blocklist</b> if they should sync.
         </Tip>
       )}
+      {!!result.duplicateAddresses && (
+        <Tip>
+          <b>Heads up:</b> {result.duplicateAddresses} duplicate address(es). Only the first record of each address is synced.
+        </Tip>
+      )}
       {result.error && <RawResponse text={result.rawSnippet} />}
     </div>
   );

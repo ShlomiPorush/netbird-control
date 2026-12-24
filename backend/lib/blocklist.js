@@ -243,7 +243,5 @@ module.exports = {
     // Matching helpers db.js still needs: parseCidr4 (addrRange4's overlap check),
     // addressMatchesValue + entryAppliesToNetwork (scanBlockedResources/enforceBlockedResources).
     parseCidr4, addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel,
-    // Smart resource-address overlap - used by db.js's uniqueness guard AND the
-    // automations dry-run (which must predict that guard's verdict).
     addrRange4, addressesOverlap, addressesEquivalent, addressIdentity,
 };

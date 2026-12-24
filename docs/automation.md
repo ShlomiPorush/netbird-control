@@ -119,7 +119,7 @@ If NetBird doesn't confirm a change, the integration stays, turned off. Delete i
 
 ## Diagnostics
 
-- **Test connection & mapping** - fetches + maps **without** creating anything; shows a preview of mapped items, marks invalid addresses and **blocklisted** ones.
+- **Test connection & mapping** - fetches + maps **without** creating anything; shows a preview of mapped items, marks invalid addresses and **blocklisted** ones, and flags duplicate addresses.
 - **Sync Now** - runs immediately and reports counts.
 - **Repair / Forget** - reconcile the ledger against reality / stop managing everything (leaves resources in NetBird as-is). The tracking list marks a row as an orphan the same way (an unreadable network shows as unknown, not orphan). Repair checks each row in the network it recorded; if a network's resource list can't be read, it changes nothing. Rows of a network that was deleted are removed as orphans.
 - While a sync of an integration runs, editing it, deleting it, Repair and Forget are refused with "A sync is running. Try again in a minute."

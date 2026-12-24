@@ -403,8 +403,8 @@ async function testAutomation(cfg) {
 async function testAddressSource(row) {
     const { items, httpStatus, availableFields } = await readSource(row);
     const mappedAll = items.map(it => mapAutomationItem(row, it));
-    // Flag addresses that the sync would SKIP because they're on the blocklist (scoped to
-    // the target network), so the preview matches what runAutomation actually does.
+    const recordsPerAddress = new Map();
+    for (const m of mappedAll) if (m.address) recordsPerAddress.set(m.key, (recordsPerAddress.get(m.key) || 0) + 1);
     const blocklist = await getBlocklist();
     let invalid = 0, blocked = 0;
     const preview = [];
@@ -419,6 +419,7 @@ async function testAddressSource(row) {
     return {
         ok: true, stage: 'ok', httpStatus, itemsFound: items.length, total: mappedAll.length,
         valid: mappedAll.length - invalid, invalid, blocked,
+        duplicateAddresses: [...recordsPerAddress.values()].filter((n) => n > 1).length,
         availableFields, preview,
     };
 }
@@ -842,7 +843,12 @@ async function applyCreate(row, step, { groups, lookup }, counts) {
         `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
         [tnt(), row.id, rowId, row.network_id, m.address, m.name]);
-    const out = await createClientResource(row.network_id, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite, wildcardAllowed: true, lookup });
+    const out = await createClientResource(row.network_id, { name: m.name, address: m.address, description: m.description, groups, policies: [] }, { beforeWrite, wildcardAllowed: true, lookup })
+        .catch(async (e) => {
+            const refusedByNetbird = e.nbStatus > 0;
+            if (refusedByNetbird) await dropPendingCreate(row.id, rowId);
+            throw e;
+        });
     const resourceId = out && out.resource && out.resource.id;
     if (!resourceId) throw new Error('no resource id returned');
     await saveOwned(row.id, { external_key: rowId, address: m.address, resource_id: resourceId, network_id: row.network_id, status: 'active' });

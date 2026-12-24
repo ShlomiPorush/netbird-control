@@ -253,7 +253,7 @@ export function testBanner(r: AutomationTestResult): { tone: 'error' | 'warning'
   const syncable = (r.valid ?? 0) - (r.blocked ?? 0);
   const readySub = `${syncable} address(es) ready to sync${r.blocked ? ` · ${r.blocked} blocked` : ''}`;
   if (r.error) return { tone: 'error', title: "Couldn't read the source", sub: r.error };
-  if (r.invalid || r.blocked) return { tone: 'warning', title: 'Connected - a few things need attention', sub: readySub };
+  if (r.invalid || r.blocked || r.duplicateAddresses) return { tone: 'warning', title: 'Connected - a few things need attention', sub: readySub };
   return { tone: 'success', title: 'All good!', sub: readySub };
 }
 

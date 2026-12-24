@@ -13,6 +13,7 @@ let removalMode = 'disable';
 const pendingCreates = new Map();
 let loseCreateAnswer = false;
 let refuseCreate = null;
+let netbirdRefusesCreate = false;
 const readable = { status: 200, body: { id: 'net1' } };
 let targetNetwork = readable;
 let loseUpdateAnswer = false;
@@ -98,7 +99,7 @@ const createOptions = [];
 let created = 0;
 let profiles = [];
 let refuseGroups = false;
-const { initAutomations, runAutomation, dryRunAutomation, approveAutomation, getAutomationManaged } = require('../lib/automations');
+const { initAutomations, runAutomation, dryRunAutomation, approveAutomation, getAutomationManaged, testAutomation } = require('../lib/automations');
 initAutomations({
     listAccessProfiles: async () => profiles,
     removeResourceGroups: async () => false,
@@ -117,6 +118,7 @@ initAutomations({
         createOptions.push(options);
         if (refuseCreate) throw Object.assign(new Error('refused by the address check'), { code: refuseCreate });
         await beforeWrite();
+        if (netbirdRefusesCreate) throw Object.assign(new Error('Failed to create resource'), { nbStatus: 422 });
         const id = `c${++created}`;
         resources.set(id, { id, name, address, enabled: true, groups: [] });
         if (loseCreateAnswer) { loseCreateAnswer = false; throw new Error('socket hang up'); }
@@ -138,6 +140,7 @@ function reset(list) {
     pendingCreates.clear();
     loseCreateAnswer = false;
     refuseCreate = null;
+    netbirdRefusesCreate = false;
     loseUpdateAnswer = false;
     unconfirmed.clear();
     targetNetwork = readable;
@@ -278,6 +281,24 @@ test('a create the address check refuses, or could not run, leaves no pending cr
         assert.equal(pendingCreates.size, 0, code);
         assert.equal(ledger.size, 0, code);
     }
+});
+
+test('a resource made by hand after NetBird refused the create is not taken over once the address left the source', async () => {
+    reset([{ id: 'k', name: 'keep', address: '10.7.7.8' }]);
+    netbirdRefusesCreate = true;
+    sourceText = '10.9.9.9 web\n10.7.7.8 keep';
+    assert.equal((await runAutomation(1)).failed, 1);
+    resources.set('manual', { id: 'manual', name: 'web', address: '10.9.9.9', enabled: true, groups: [] });
+    await sync('10.7.7.8 keep');
+    assert.equal(resources.get('manual').enabled, true);
+    assert.equal(ledger.has('10.9.9.9'), false);
+});
+
+test('the connection test counts the addresses that several records share', async () => {
+    reset([]);
+    sourceText = '10.9.9.9 web\n10.9.9.9/32 web2\n10.9.9.9 web3\n10.5.5.5 api';
+    const report = await testAutomation({ kind: 'addresses', name: 'Source', endpointUrl: 'https://source.test/list', sourceFormat: 'text', networkId: 'net1' });
+    assert.deepEqual([report.valid, report.duplicateAddresses], [4, 1]);
 });
 
 test('the dry run reports an address another network uses as blocked, not a create', async () => {
