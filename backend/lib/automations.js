@@ -600,7 +600,7 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
     const inUseLast = [...managed.rows].sort((a, b) => matchRank(a) - matchRank(b));
     const ownByKey = new Map(inUseLast.map((own) => [own.key, own]));
     const ownIds = new Set(managed.rows.map((own) => own.resource_id));
-    const nameTaken = (name, exceptId, scope = world) => scope.some((r) => r.id !== exceptId && lower(r.name) === lower(name));
+    const nameTaken = (name, exceptId) => world.some((r) => r.id !== exceptId && lower(r.name) === lower(name));
     const inNetwork = (networkId) => world.filter((r) => r.networkId === networkId);
 
     const addressTaken = async (address, networkId, exceptId) => {
@@ -660,8 +660,7 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
 
     const planNewItem = async (m) => {
         if (addressBlockedForNetwork(m.address, targetNetwork, blocklist)) return { action: 'blocked', note: 'address is on the blocklist' };
-        const here = inNetwork(targetNetwork);
-        const adoptable = findAdoptable(m.address, here, ownIds);
+        const adoptable = findAdoptable(m.address, inNetwork(targetNetwork), ownIds);
         if (adoptable) {
             const current = { ...adoptable };
             const { name, note } = nextName(m.sourceName, adoptable);
@@ -673,12 +672,13 @@ function itemPlanner({ row, groups, blocklist, inventory, dupNetworks, crossNetw
                 note: `takes over existing "${current.name || current.address}"${renamed ? ` and renames it to "${name}"` : ''}${note ? `, ${note}` : ''}`,
             };
         }
-        if (nameTaken(m.name, '', here)) return { action: 'conflict', note: 'name is taken by a different resource' };
+        const name = nameTaken(m.name, '') ? `${m.name} (${m.address})` : m.name;
+        if (nameTaken(name, '')) return { action: 'conflict', note: 'name is taken by a different resource' };
         const taken = await addressTaken(m.address, targetNetwork, '');
         if (taken) return taken;
         ownIds.add(`new:${m.key}`);
-        world.push({ id: `new:${m.key}`, name: m.name, address: m.address, networkId: targetNetwork });
-        return { action: 'create', note: '' };
+        world.push({ id: `new:${m.key}`, name, address: m.address, networkId: targetNetwork });
+        return { action: 'create', m: { ...m, name }, note: '' };
     };
 
     const withProfiles = (step) => {

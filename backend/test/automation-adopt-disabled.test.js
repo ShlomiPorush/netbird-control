@@ -482,6 +482,43 @@ test('without a name in the source a resource keeps its name, unless the name is
     assert.deepEqual([resourceOf(web).name, resourceOf(db2).name], [web.ip, 'named by hand']);
 });
 
+test('a server that changes its address gets a second resource, and its plain name back once the old one is gone', async () => {
+    reset([]);
+    await sync('10.7.7.7 web\n10.7.7.8 keep');
+    const old = ledger.get('10.7.7.7').resource_id;
+    sourceText = '10.7.7.9 web\n10.7.7.8 keep';
+    const planned = (await dryRunAutomation(1)).actions.find((a) => a.action === 'create');
+    assert.equal(planned.name, 'web (10.7.7.9)');
+    const out = await sync(sourceText);
+    assert.deepEqual([out.created, out.disabled, out.conflicts], [1, 1, 0]);
+    const added = resources.get(ledger.get('10.7.7.9').resource_id);
+    assert.deepEqual([added.name, resources.get(old).name, resources.get(old).enabled], ['web (10.7.7.9)', 'web', false]);
+    assert.equal((await sync(sourceText)).updated, 0);
+    assert.equal(added.name, 'web (10.7.7.9)');
+    resources.delete(old);
+    await sync(sourceText);
+    assert.equal(added.name, 'web');
+});
+
+test('a new resource gets its address in the name when another network has the name, unless that is taken too', async () => {
+    reset([]);
+    otherNetworks = [{ id: 'x1', name: 'Web', address: '192.0.2.1', networkId: 'net-other' }];
+    assert.deepEqual([(await sync('10.7.7.7 web')).created, resources.get(ledger.get('10.7.7.7').resource_id).name], [1, 'web (10.7.7.7)']);
+    reset([]);
+    otherNetworks = [{ id: 'x1', name: 'web', address: '192.0.2.1', networkId: 'net-other' }, { id: 'x2', name: 'web (10.7.7.7)', address: '192.0.2.2', networkId: 'net-other' }];
+    const out = await sync('10.7.7.7 web');
+    assert.deepEqual([out.created, out.conflicts, resources.size], [0, 1, 0]);
+});
+
+test('a create with the address in its name is still recognized after its answer was lost', async () => {
+    reset([{ id: 'u1', name: 'web', address: '10.8.8.8' }]);
+    loseCreateAnswer = true;
+    sourceText = '10.7.7.7 web';
+    await runAutomation(1);
+    await sync('10.7.7.7 web');
+    assert.deepEqual([resources.size, ledger.get('10.7.7.7').resource_id], [2, `c${created}`]);
+});
+
 test('a name that is taken anywhere in the account is not used, and the address is still put back', async () => {
     await managing([web]);
     otherNetworks = [{ id: 'x1', name: 'Mail', address: '192.0.2.1', networkId: 'net-other' }];
