@@ -37,3 +37,5 @@ const inProcessBackend = {
 
 locks._setLockBackendForTest(inProcessBackend);
 require('../../lib/settings-version')._setSettingsVersionReaderForTest(async () => null);
+
+module.exports = { inProcessBackend };

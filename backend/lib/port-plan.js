@@ -11,7 +11,7 @@ const sorted = (list) => [...new Set(list)].sort();
 const sortPorts = (list) => [...new Set(list)].sort((a, b) => (a === WHOLE_ADDRESS ? -1 : b === WHOLE_ADDRESS ? 1 : a - b));
 const isTemporaryPolicy = (p) => /^Temporary access #\d+/.test(p.name || '');
 const issue = (record, reason) => ({
-    id: record.id, name: record.name, reason,
+    name: record.name, reason,
     value: record.port === WHOLE_ADDRESS || record.port === '' ? record.address : `${record.address}:${record.port}`,
 });
 const text = (v) => (typeof v === 'object' ? '' : String(v ?? '').trim());
@@ -31,12 +31,12 @@ function recordProblem({ address, port }) {
     return '';
 }
 
-const sourceOrder = (r) => JSON.stringify([r.address, r.id, r.name, r.site, r.port]);
+const sourceOrder = (r) => JSON.stringify([r.address, r.name, r.site, r.port]);
 
 function parseRecords(items) {
     const records = [], issues = [];
     for (const item of items) {
-        const record = { id: text(item.id), name: text(item.name), site: text(item.site), address: text(item.address), port: readPort(item.port) };
+        const record = { name: text(item.name), site: text(item.site), address: text(item.address), port: readPort(item.port) };
         const problem = recordProblem(record);
         if (problem) issues.push(issue(record, problem));
         else records.push(record);
@@ -90,7 +90,7 @@ function keepOpenPorts(wanted, rows, policiesById, inventory) {
         const list = wanted.get(row.address) || [];
         const kept = openPorts({ rules: (own.rules || []).filter(canKeepOpen) })
             .filter((port) => port in names && !list.some((r) => r.port === port))
-            .map((port) => ({ id: '', name: names[port], site: '', address: row.address, port, kept: true }));
+            .map((port) => ({ name: names[port], site: '', address: row.address, port, kept: true }));
         if (kept.length) wanted.set(row.address, [...list, ...kept]);
     }
 }
@@ -142,7 +142,10 @@ function settlePending(rows, policies, now = Date.now()) {
     return rows.map((row) => {
         if (!row.pending_ref) return row;
         const found = policies.filter((p) => !ownIds.has(p.id) && policyFingerprint(p) === row.pending_ref);
-        if (found.length === 1) return { ...row, policy_id: found[0].id, pending_ref: '', settled: true };
+        if (found.length === 1) {
+            ownIds.add(found[0].id);
+            return { ...row, policy_id: found[0].id, pending_ref: '', settled: true };
+        }
         if (found.length > 1 || now - new Date(row.pending_at).getTime() < PENDING_GRACE_MS) return { ...row, unresolved: true };
         return { ...row, pending_ref: '', settled: true };
     });
@@ -163,7 +166,7 @@ function resourceFor(address, row, inventory) {
     return { resource: known || (same.length === 1 ? same[0] : null), several: !known && same.length > 1 };
 }
 
-const serverNames = (list) => sorted(list.map((r) => r.name || r.id).filter(Boolean));
+const serverNames = (list) => sorted(list.map((r) => r.name).filter(Boolean));
 
 function namesByPort(list) {
     return Object.fromEntries(sortPorts(list.map((r) => r.port)).map((port) => [port, serverNames(list.filter((r) => r.port === port)).join(', ')]));
@@ -196,13 +199,16 @@ function planNew(list, target, networks, linkNetworks) {
     return { create: { networkId } };
 }
 
-function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, created, access, target, keepOpen = false, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
+function planPorts({ records, issues: sourceIssues = [], inventory, networks, policies, rows, otherRows = [], addressesIds = [], created, access, target, keepOpen = false, linkNetworks = new Set(), ignoredPolicy = () => false, maxClosePercent = 20, refusedAddresses = new Map() }) {
     const issues = [...sourceIssues];
     const wanted = groupByAddress(records, issues);
     const byId = new Map(policies.map((p) => [p.id, p]));
     if (keepOpen) keepOpenPorts(wanted, rows, byId, inventory);
     const ownIds = new Set(rows.map((r) => r.policy_id).filter(Boolean));
-    const others = policies.filter((p) => !ownIds.has(p.id) && !ignoredPolicy(p));
+    const otherIntegrationIds = new Set(otherRows.map((r) => r.policy_id));
+    const sharedIds = new Set([...otherRows.map((r) => r.resource_id), ...addressesIds]);
+    const notOwn = policies.filter((p) => !ownIds.has(p.id) && !ignoredPolicy(p));
+    const others = notOwn.filter((p) => !otherIntegrationIds.has(p.id));
     const rowOf = new Map(rows.map((r) => [r.address, r]));
     const createdIds = new Set(created.map((c) => c.resource_id));
     const freeName = resourceNamer(inventory);
@@ -218,7 +224,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         const entry = {
             address, ports, open: [], close: [], state: 'unchanged', note: '', policyId: own ? own.id : '',
             resource: resource ? { id: resource.id, name: resource.name || address, type: resource.type, networkId: resource.networkId } : null,
-            networkName: place ? place.name : '', servers: list.map((r) => ({ id: r.id, name: r.name, port: r.port })), serverNames: namesByPort(list), rename: '',
+            networkName: place ? place.name : '', servers: list.map((r) => ({ name: r.name, port: r.port })), serverNames: namesByPort(list), rename: '',
         };
         const names = serverNames(list.filter((r) => !r.kept));
         const misplaced = !!own && (!resource || refId((own.rules || [])[0]?.destinationResource) !== resource.id);
@@ -238,7 +244,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
             entry.create = { ...next.create, name: freeName(names.length === 1 ? names[0] : address, address) };
             entry.networkName = networks.get(next.create.networkId).name;
         }
-        if (resource && createdIds.has(resource.id) && names.length === 1) {
+        if (resource && createdIds.has(resource.id) && !sharedIds.has(resource.id) && names.length === 1) {
             const name = freeName(names[0], address, resource.id);
             if (name !== resource.name) entry.rename = name;
         }
@@ -248,7 +254,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
             block('The port is missing, and this address already has a policy that was added by hand.');
             continue;
         }
-        if (resource && resource.enabled === false) issues.push({ id: '', name: entry.resource.name, value: address, reason: 'The resource is turned off in NetBird, so its open ports have no effect.' });
+        if (resource && resource.enabled === false) issues.push({ name: entry.resource.name, value: address, reason: 'The resource is turned off in NetBird, so its open ports have no effect.' });
         entry.open = ports.filter((p) => !live.includes(p));
         entry.close = ports.includes(WHOLE_ADDRESS) ? [] : live.filter((p) => !ports.includes(p));
         const differs = !own || !resource || policyShape(own) !== policyShape(policyBody({ address, ports, resource, access }));
@@ -259,7 +265,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         if (wanted.has(row.address)) continue;
         const own = byId.get(row.policy_id) || null;
         const resource = inventory.find((r) => r.id === row.resource_id) || null;
-        if (row.unresolved) issues.push({ id: '', name: resource ? resource.name || '' : '', value: row.address, reason: UNCONFIRMED });
+        if (row.unresolved) issues.push({ name: resource ? resource.name || '' : '', value: row.address, reason: UNCONFIRMED });
         entries.push({
             address: row.address, ports: [], open: [], close: row.unresolved ? [] : openPorts(own), servers: [], policyId: own ? own.id : '',
             state: row.unresolved ? 'blocked' : 'change', removePolicy: !row.unresolved,
@@ -274,7 +280,7 @@ function planPorts({ records, issues: sourceIssues = [], inventory, networks, po
         if (!resource) return [{ id: c.resource_id, networkId: c.network_id, address: c.address, gone: true }];
         const stillWanted = [...wanted.keys()].some((a) => addressesEquivalent(a, String(resource.address || '')));
         const pending = rows.some((r) => r.unresolved && r.resource_id === c.resource_id);
-        if (stillWanted || pending || others.some((p) => policyUsesResource(p, resource))) return [];
+        if (stillWanted || pending || sharedIds.has(c.resource_id) || notOwn.some((p) => policyUsesResource(p, resource))) return [];
         return [{ id: resource.id, networkId: resource.networkId, name: resource.name, address: resource.address, gone: false }];
     });
 

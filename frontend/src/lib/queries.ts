@@ -654,6 +654,15 @@ export function usePortPlan(id: number) {
   });
 }
 
+export function useDeletableResources(id: number | undefined) {
+  return useQuery({
+    queryKey: ['automation-deletable', id],
+    queryFn: () => api.get<{ resources: number }>(`/api/automations/${id}/deletable`),
+    enabled: !!id,
+    gcTime: 0,
+  });
+}
+
 export function useAutomationManaged(id: number | undefined, enabled = true) {
   return useQuery({
     queryKey: ['automation-managed', id],

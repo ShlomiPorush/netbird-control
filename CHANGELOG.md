@@ -10,6 +10,25 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **Several Ports integrations in one account.** Each one changes and closes only what is its own, also
+  when two of them open ports on the same address.
+- **Choose what happens when you delete an integration.** Keep what it manages, or delete it. For
+  Addresses the dialog shows how many resources would be deleted.
+- **Wait For Another Sync.** The syncs of one account run one after another, and this setting says how
+  many minutes a sync waits for its turn (1 by default).
+
+### Changed
+- **Resources are tracked by their address.** Key Field is gone, and integrations that used it keep
+  managing the same resources. An address that changes in the source is a new resource, and the old one
+  is handled like any entry that disappeared.
+- **A taken name no longer stops a new address.** An Addresses integration creates the resource as
+  `name (address)`, and gives it the plain name once that name is free.
+- **Detaching an Access Profile counts towards the removal limit.** An address that another Addresses
+  integration still manages stays, and loses only the groups of the integration it left.
+- **The API route that deletes an integration is replaced.** Use `DELETE /api/automations/:id/keep` or
+  `DELETE /api/automations/:id/delete`.
+
 ---
 
 ## [1.20.0] - 2026-12-23

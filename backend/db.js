@@ -38,6 +38,7 @@ const {
 // never the reverse). Imported under their original names so all existing call sites are unchanged.
 const { splitPortTokens, mergeRulePorts, comboKey, combosForResource, ALL_COMBO, postureIds, postureChecksFor, stableStringify, humanDuration, normAccessSpec, mergeAccessSpecs, accessSpecCombos, mergeProxyTargets, peerNetworkAddresses, tgFirstLine, isPlausibleEmail, routingPeerName, nbListBody } = require('./lib/pure');
 const { policyUsesResource, WHOLE_ADDRESS } = require('./lib/port-plan');
+const { readPortPolicies } = require('./lib/port-sync');
 const { buildInventory, blockedCoverage, parseRequestLimits, changeRequestLimits, needsInventory, requestLimitOf, requestLimitMessage } = require('./lib/request-limits');
 // Browser remote access (one-way: db.js -> lib/remote-access.js). Its standing policies and its
 // gateway and target groups are app-owned: exposure-mirroring code skips the policies, and resource
@@ -7360,7 +7361,7 @@ function wildcardRefused() {
     return e;
 }
 
-async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null, wildcardAllowed = false, lookup = domainLookup(), vacated = new Set() } = {}) {
+async function assertAddressAllowed(networkId, address, { movedId = null, editedId = null, wildcardAllowed = false, lookup = domainLookup() } = {}) {
     const cand = String(address || '').trim();
     if (!cand) return;
     let inventory = null;
@@ -7381,7 +7382,7 @@ async function assertAddressAllowed(networkId, address, { movedId = null, edited
     const addressUnchanged = !!edited && addressesEquivalent(edited.address, cand);
     if (checkInNetwork) {
         const dup = candidates.find(r => r.networkId === net && addressesOverlap(cand, r.address)
-            && !((addressUnchanged || vacated.has(r.id)) && isOffAt(r, cand)));
+            && !(addressUnchanged && isOffAt(r, cand)));
         if (dup) {
             const exact = String(dup.address || '').trim().toLowerCase() === cand.toLowerCase();
             throw addressRefused(exact
@@ -7428,7 +7429,7 @@ async function assertResourceCreatable(networkId, address, options) {
     await assertAddressAllowed(networkId, address, options);
 }
 
-async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup, vacated } = {}) {
+async function createClientResource(networkId, { name, address, description, groups, policies, allowBlocked }, { linkWrite = false, beforeWrite = null, wildcardAllowed = false, lookup } = {}) {
     let groupIds = Array.isArray(groups) ? groups.filter(Boolean) : [];
     // The managed Browser Gateway groups are never the caller's to set: dropped here, and the
     // target group is set by the rule (open network, address type) under the target lock.
@@ -7444,7 +7445,7 @@ async function createClientResource(networkId, { name, address, description, gro
         const blocked = addressBlockedForNetwork(String(address || '').trim(), networkId, await getBlocklist());
         if (blocked) throw new Error(`Address "${address}" is blocked for this network (matches "${blocked}" on the blocklist).`);
     }
-    await assertAddressAllowed(networkId, address, { wildcardAllowed, lookup, vacated });
+    await assertAddressAllowed(networkId, address, { wildcardAllowed, lookup });
 
     // Network resource - groups are optional (a management convenience). NetBird
     // derives host/subnet/domain from the address.
@@ -9008,8 +9009,8 @@ async function assertAddressNotInUse(networkId, resourceId) {
     if (user) throw addressRefused(`"${user.name || user.address}" now uses ${resource.address}, so this resource can't be turned on again.`);
 }
 
-async function updateResource(networkId, resourceId, changes, { lookup, vacated } = {}) {
-    if (changes.address) await assertResourceCreatable(networkId, changes.address, { editedId: resourceId, wildcardAllowed: true, lookup, vacated });
+async function updateResource(networkId, resourceId, changes, { lookup } = {}) {
+    if (changes.address) await assertResourceCreatable(networkId, changes.address, { editedId: resourceId, wildcardAllowed: true, lookup });
     else if (changes.enabled) await assertAddressNotInUse(networkId, resourceId);
     return withTargets(async () => {
         const r = await netbirdGet(`/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
@@ -9124,17 +9125,31 @@ async function resourceGoneConfirmed(networkId, resourceId) {
     const r = await netbirdReq('GET', `/api/networks/${encodeURIComponent(networkId)}/resources/${encodeURIComponent(resourceId)}`);
     return !!r && r.status === 404;
 }
-async function resourceInUse(networkId, resourceId) {
-    const [resource, policies, services] = await Promise.all([
-        getResourceInNetwork(networkId, resourceId),
+async function readResourceUses() {
+    const [policies, services, accessTargets, managed, portPolicies] = await Promise.all([
         netbirdReq('GET', '/api/policies').then(nbListBody),
         netbirdReq('GET', '/api/reverse-proxies/services').then(nbListBody),
+        readLiveAccessTargets(),
+        pool.query('SELECT automation_id, resource_id FROM automation_resources WHERE tenant=$1', [tnt()]),
+        readPortPolicies(),
     ]);
     if (!policies || !services) throw new Error("Couldn't check in NetBird whether the resource is still used, so it was kept.");
-    if (policies.some(p => !(raMain() && isRemoteAccessManagedPolicy(p)) && policyUsesResource(p, resource))) return true;
-    if (services.some(s => proxyResourceTargetIds(s).includes(resourceId))) return true;
-    if ((await readLiveAccessTargets()).some(u => u.targets.some(t => t.type === 'resource' && String(t.id) === resourceId))) return true;
-    return (await pool.query('SELECT 1 FROM automation_resources WHERE tenant=$1 AND resource_id=$2', [tnt(), resourceId])).rows.length > 0;
+    return { policies, services, accessTargets, managed: managed.rows, portPolicies };
+}
+function isResourceUsed(resource, uses, own = null) {
+    const isHere = (r) => r.resource_id === resource.id;
+    const seen = own ? { ...resource, groups: refIds(resource.groups).filter(g => !own.groupIds.includes(g)) } : resource;
+    const portPolicyIds = new Set(uses.portPolicies.map(r => r.policy_id));
+    const goesWithResource = (p) => own && !portPolicyIds.has(p.id) && p.rules.every(rule => refId(rule.destinationResource) === resource.id);
+    return uses.policies.some(p => !(raMain() && isRemoteAccessManagedPolicy(p)) && policyUsesResource(p, seen) && !goesWithResource(p))
+        || uses.services.some(s => proxyResourceTargetIds(s).includes(resource.id))
+        || uses.accessTargets.some(u => u.targets.some(t => t.type === 'resource' && String(t.id) === resource.id))
+        || uses.managed.some(r => isHere(r) && !(own && r.automation_id === own.automationId))
+        || uses.portPolicies.some(isHere);
+}
+async function resourceInUse(networkId, resourceId, own) {
+    const [resource, uses] = await Promise.all([getResourceInNetwork(networkId, resourceId), readResourceUses()]);
+    return isResourceUsed(resource, uses, own);
 }
 async function deleteUnusedResource(networkId, resourceId) {
     return withTargets(async () => {
@@ -10437,11 +10452,11 @@ async function enforceBlockedResources(ids) {
 // ─── Automations: external HTTP source → auto-provisioned NetBird resources ───
 const {
     initAutomations,
-    listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,
-    getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
+    listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, countDeletableResources,
+    getAutomationRuns, runAutomation, testAutomation, runDueAutomations, moveLedgerToIntegrations,
     getAutomationManaged, repairAutomation, forgetAutomation, dryRunAutomation, approveAutomation,
 } = require('./lib/automations');
-initAutomations({ listAccessProfiles, addResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork, guardedLinkNetworks, assertResourceCreatable, deleteUnusedResource, nbWriteOk, nbUnclear: (resp) => nbUnclear(resp), isAppPolicy: (p) => raMain() && isRemoteAccessManagedPolicy(p) });
+initAutomations({ listAccessProfiles, addResourceGroups, removeResourceGroups, setResourceEnabled, updateResource, createClientResource, deleteResource, recordAudit, getDupAllowedNetworkIds, getCrossAllowedNetworkIds, readResourceInventory, assertProfilesExist, resourceGoneConfirmed, isLinkNetwork, guardedLinkNetworks, assertResourceCreatable, deleteUnusedResource, readResourceUses, isResourceUsed, resourceInUse, nbWriteOk, nbUnclear: (resp) => nbUnclear(resp), isAppPolicy: (p) => raMain() && isRemoteAccessManagedPolicy(p) });
 
 
 // ─── Temporary access grants: time-boxed user→resource access, auto-revoked on expiry ───
@@ -11292,15 +11307,20 @@ function decisionVia(actor) {
 // humanDuration now lives in lib/pure.js (imported at the top).
 
 async function managedPortNames() {
-    const { rows } = await pool.query('SELECT policy_id, resource_id, server_names FROM port_policies WHERE tenant=$1', [tnt()]);
-    return {
-        byPolicy: new Map(rows.filter(r => r.policy_id).map(r => [r.policy_id, r.server_names])),
-        byResource: new Map(rows.filter(r => WHOLE_ADDRESS in r.server_names).map(r => [r.resource_id, r.server_names[WHOLE_ADDRESS]])),
-    };
+    const { rows } = await pool.query(
+        `SELECT p.policy_id, p.resource_id, p.server_names FROM integration_port_policies p JOIN automations a ON a.id = p.automation_id AND a.tenant = p.tenant WHERE p.tenant=$1
+         UNION ALL SELECT policy_id, resource_id, server_names FROM port_policies WHERE tenant=$1 AND NOT EXISTS (SELECT 1 FROM coordination WHERE key='integration_port_policies')`, [tnt()]);
+    const byResource = new Map();
+    for (const r of rows.filter(x => WHOLE_ADDRESS in x.server_names)) {
+        byResource.set(r.resource_id, joinServerNames([byResource.get(r.resource_id), r.server_names[WHOLE_ADDRESS]]));
+    }
+    return { byPolicy: new Map(rows.filter(r => r.policy_id).map(r => [r.policy_id, r.server_names])), byResource };
 }
+const joinServerNames = (lists) => [...new Set(lists.flatMap(names => (names ? names.split(', ') : [])))].join(', ');
 function requestPortEntries(usage, serverNames) {
     const resourceName = new Map((usage.resources || []).map(r => [r.id, r.name || r.address || r.id]));
     const polByResource = new Map();
+    const managedPorts = new Map();
     for (const p of usage.policies || []) {
         if (!p || p.enabled === false) continue;
         for (const rule of (Array.isArray(p.rules) ? p.rules : [])) {
@@ -11319,8 +11339,14 @@ function requestPortEntries(usage, serverNames) {
             if (!polByResource.has(rid)) polByResource.set(rid, []);
             if (serverNames.has(p.id)) {
                 for (const port of ports) {
-                    const name = serverNames.get(p.id)[port] || resourceName.get(rid) || rid;
-                    polByResource.get(rid).push({ label: `${name} - TCP ${port}`, portsLabel: `TCP ${port}`, access: { tcp: [port] } });
+                    const key = `${rid}:${port}`;
+                    if (!managedPorts.has(key)) {
+                        managedPorts.set(key, { names: '', entry: { portsLabel: `TCP ${port}`, access: { tcp: [port] } } });
+                        polByResource.get(rid).push(managedPorts.get(key).entry);
+                    }
+                    const managed = managedPorts.get(key);
+                    managed.names = joinServerNames([managed.names, serverNames.get(p.id)[port]]);
+                    managed.entry.label = `${managed.names || resourceName.get(rid) || rid} - TCP ${port}`;
                 }
                 continue;
             }
@@ -13406,8 +13432,8 @@ module.exports = {
     listAccessProfiles, createAccessProfile, updateAccessProfile, deleteAccessProfile, getAccessProfileUsage,
     getNetworkDefaultProfiles, getAllNetworkDefaultProfiles, setNetworkDefaultProfiles,
     listPostureChecks, createPostureCheck, updatePostureCheck, deletePostureCheck, getCountries, getCities,
-    listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation,
-    getAutomationRuns, runAutomation, testAutomation, runDueAutomations,
+    listAutomations, getAutomationRow, createAutomation, updateAutomation, deleteAutomation, countDeletableResources,
+    getAutomationRuns, runAutomation, testAutomation, runDueAutomations, moveLedgerToIntegrations,
     getAutomationManaged, repairAutomation, forgetAutomation,
     getBlocklist, addBlocklistEntry, addBlocklistEntries, updateBlocklistEntry, deleteBlocklistEntry, addressBlockedForNetwork,
     scanBlockedResources, enforceBlockedResources,

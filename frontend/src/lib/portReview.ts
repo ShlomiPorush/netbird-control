@@ -9,7 +9,7 @@ export interface PortReviewRow {
   address: string;
   place: string;
   ports: PortValue[];
-  servers: { id: string; name: string; port: PortValue }[];
+  servers: { name: string; port: PortValue }[];
   count: number;
   note: string;
 }
@@ -56,7 +56,7 @@ export function portReviewRows(plan: PortPlan): PortReviewRow[] {
       ...plain, action: 'remove', title: r.name || r.address, address: r.address, note: 'This integration created it. It is deleted unless something else still uses it.',
     })),
     ...plan.issues.map((i): PortReviewRow => ({
-      ...plain, action: 'fix', title: [i.name, i.id && `(${i.id})`].filter(Boolean).join(' ') || i.value, address: i.value, note: i.reason,
+      ...plain, action: 'fix', title: i.name || i.value, address: i.value, note: i.reason,
     })),
   );
   return PORT_ACTIONS.flatMap(({ key }) => rows.filter((r) => r.action === key));
@@ -75,7 +75,7 @@ export function hasPortChanges(rows: PortReviewRow[]): boolean {
 export function filterPortRows(rows: PortReviewRow[], action: PortAction | null, q: string): PortReviewRow[] {
   const query = q.toLowerCase().trim();
   return rows.filter((r) => (!action || r.action === action)
-    && (!query || [r.title, r.address, r.place, r.note, ...r.ports, ...r.servers.flatMap((s) => [s.id, s.name])]
+    && (!query || [r.title, r.address, r.place, r.note, ...r.ports, ...r.servers.map((s) => s.name)]
       .some((v) => String(v).toLowerCase().includes(query))));
 }
 
@@ -102,10 +102,10 @@ export function portReviewCsv(rows: PortReviewRow[]): string {
     return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
   };
   const label = new Map(PORT_ACTIONS.map((a) => [a.key, a.label]));
-  const lines = ['Action,Name,Address,Port,Network,Server ID,Server,Note'];
+  const lines = ['Action,Name,Address,Port,Network,Server,Note'];
   for (const r of rows) {
-    const items = r.servers.length ? r.servers : (r.ports.length ? r.ports : ['' as const]).map((port) => ({ id: '', name: '', port }));
-    for (const s of items) lines.push([label.get(r.action), r.title, r.address, s.port, r.place, s.id, s.name, r.note].map(esc).join(','));
+    const items = r.servers.length ? r.servers : (r.ports.length ? r.ports : ['' as const]).map((port) => ({ name: '', port }));
+    for (const s of items) lines.push([label.get(r.action), r.title, r.address, s.port, r.place, s.name, r.note].map(esc).join(','));
   }
   return '\uFEFF' + lines.join('\r\n');
 }

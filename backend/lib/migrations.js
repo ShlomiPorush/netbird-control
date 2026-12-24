@@ -217,6 +217,31 @@ const MIGRATIONS = [
         overlapSafe: true,
         ops: [{ addColumn: { table: 'automations', column: { name: 'updates_approved', type: 'BOOLEAN', notNull: true, default: false } } }],
     },
+    {
+        id: 11,
+        overlapSafe: true,
+        ops: [{
+            createTable: {
+                name: 'integration_port_policies',
+                columns: [
+                    { name: 'tenant', type: 'TEXT', notNull: true, default: '' },
+                    { name: 'automation_id', type: 'INTEGER', notNull: true },
+                    { name: 'address', type: 'TEXT', notNull: true },
+                    { name: 'resource_id', type: 'TEXT', notNull: true, default: '' },
+                    { name: 'policy_id', type: 'TEXT', notNull: true, default: '' },
+                    { name: 'server_names', type: 'JSONB', notNull: true, default: '{}' },
+                    { name: 'pending_ref', type: 'TEXT', notNull: true, default: '' },
+                    { name: 'pending_at', type: 'TIMESTAMPTZ' },
+                ],
+                primaryKey: ['tenant', 'automation_id', 'address'],
+            },
+        }],
+    },
+    {
+        id: 12,
+        overlapSafe: true,
+        ops: [{ addColumn: { table: 'automations', column: { name: 'wait_minutes', type: 'INTEGER', notNull: true, default: 1 } } }],
+    },
 ];
 
 function literal(v) {

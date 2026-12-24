@@ -33,7 +33,7 @@ function ManagedTable({ rows }: { rows: AutomationManagedRow[] }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} className={cn('border-t border-nb-gray-900 first:border-t-0', r.orphan && 'bg-red-500/5')}>
+            <tr key={r.resourceId} className={cn('border-t border-nb-gray-900 first:border-t-0', r.orphan && 'bg-red-500/5')}>
               <td className="px-3 py-1.5">
                 <CopyToClipboardText><span className="font-mono text-nb-gray-200">{r.address}</span></CopyToClipboardText>
               </td>

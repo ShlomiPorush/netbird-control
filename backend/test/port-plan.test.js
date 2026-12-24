@@ -22,7 +22,7 @@ test('a source record without a usable address or port is reported, not opened',
         rec(443), rec('all'), rec('8443'), rec(' ALL ', { id: 'vm-caps' }),
         rec(0), rec(65536), rec('443x'), rec(undefined), rec(1, { address: 'host.example.com' }), rec(1, { address: '203.0.113.300' }), rec(1, { address: '' }), {},
     ]);
-    assert.deepEqual(records.map((r) => r.port), [443, 8443, 'all', 'all']);
+    assert.deepEqual(records.map((r) => r.port), ['all', 443, 8443, 'all']);
     assert.deepEqual(issues.map((i) => [i.value, i.reason]), [
         ['203.0.113.10:0', "The port isn't valid."], ['203.0.113.10:65536', "The port isn't valid."], ['203.0.113.10:443x', "The port isn't valid."],
         ['203.0.113.10', 'The port is missing.'], ['host.example.com:1', 'The address is a hostname, not an IP address.'],
@@ -242,7 +242,7 @@ test('a new resource takes the name of its server, and stays unique', () => {
     const nameOf = (records, inventory = []) => plan({ records, inventory }).entries.map((e) => e.create.name);
     assert.deepEqual(nameOf([rec(80, { name: 'Web' }), rec(81, { name: 'Web' })]), ['Web']);
     assert.deepEqual(nameOf([rec(80), rec(81)]), ['203.0.113.10']);
-    assert.deepEqual(nameOf([rec(80, { name: '' })]), ['vm-80']);
+    assert.deepEqual(nameOf([rec(80, { name: '' })]), ['203.0.113.10']);
     assert.deepEqual(nameOf([rec(80, { name: 'Web' }), rec(80, { name: 'Web', address: '203.0.113.11' })]), ['Web', 'Web (203.0.113.11)']);
     assert.deepEqual(nameOf([rec(80, { name: 'Web' })], [{ ...shared, id: 'r-9', name: 'web', address: '203.0.113.99' }]), ['Web (203.0.113.10)']);
 });
@@ -258,4 +258,39 @@ test('only a created resource with one server is renamed', () => {
 
 test('servers that share a port are both named', () => {
     assert.deepEqual(plan({ records: [rec(80, { name: 'B' }), rec(80, { name: 'A' }), rec(81)] }).entries[0].serverNames, { 80: 'A, B', 81: 'Server 81' });
+});
+
+const theirs = (ports, over = {}) => ({ ...own(ports), id: 'pol-theirs', ...over });
+const theirRow = (over = {}) => row({ policy_id: 'pol-theirs', ...over });
+
+test('each integration opens its own ports on an address another integration also lists', () => {
+    for (const port of [80, 81, 'all']) {
+        for (const other of [theirs([80]), theirs(['all'])]) {
+            const { entries: [entry], issues } = plan({ records: [rec(port)], policies: [other], otherRows: [theirRow()] });
+            assert.deepEqual([entry.writePolicy, entry.policyId, entry.open, issues], [true, '', [port], []]);
+        }
+    }
+});
+
+test('ports of another integration are never closed or counted against the limit', () => {
+    const p = plan({ records: [rec(443, { address: '203.0.113.11' })], target: bySite({}), policies: [own([80]), theirs([80, 81, 82])], rows: [row()], otherRows: [theirRow()] });
+    const gone = p.entries.filter((e) => e.removePolicy);
+    assert.deepEqual(gone.map((e) => [e.policyId, e.close]), [['pol-own', [80]]]);
+    assert.deepEqual([p.closeUnits, p.openUnits], [1, 1]);
+});
+
+test('a created resource is neither renamed nor removed while another integration uses it', () => {
+    const created = [{ resource_id: 'r-1', network_id: 'n-farm', address: shared.address }];
+    const renamed = (otherRows) => plan({ created, policies: [own([80])], rows: [row()], otherRows }).entries[0].rename;
+    assert.deepEqual([renamed([]), renamed([theirRow()])], ['Server 80', '']);
+    assert.equal(plan({ created, policies: [own([80])], rows: [row()], addressesIds: ['r-1'] }).entries[0].rename, '');
+    const removed = (otherRows) => plan({ records: [], created, policies: [own([80])], rows: [row()], otherRows }).removeResources.length;
+    assert.deepEqual([removed([]), removed([theirRow({ policy_id: '' })])], [1, 0]);
+});
+
+test('one found policy settles the lost answer of only one integration', () => {
+    const now = Date.now();
+    const pending = row({ policy_id: '', pending_ref: policyFingerprint(own([80])), pending_at: new Date(now) });
+    const settle = (...rows) => settlePending(rows, [theirs([80])], now).map((r) => r.policy_id || !!r.unresolved);
+    assert.deepEqual([settle(pending), settle(pending, theirRow()), settle(pending, pending)], [['pol-theirs'], [true, 'pol-theirs'], ['pol-theirs', true]]);
 });
