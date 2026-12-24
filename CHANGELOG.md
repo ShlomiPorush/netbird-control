@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.22.0] - 2026-12-24
+
 ### Added
 - **An email when a blocked device is approved automatically.** When an Automatic EDR Bypass rule lets a
   blocked device in, its owner gets an email that asks them to disconnect and connect again in the
