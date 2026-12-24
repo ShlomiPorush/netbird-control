@@ -10,6 +10,17 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Added
+- **An email when a blocked device is approved automatically.** When an Automatic EDR Bypass rule lets a
+  blocked device in, its owner gets an email that asks them to disconnect and connect again in the
+  NetBird app. It is sent each time a rule approves a device, in the main account only. It is on by
+  default, and you can turn it off in Settings → Email Notifications → Device Approved Automatically.
+
+### Fixed
+- **Bypassed devices are not bypassed again when NetBird fails to list them.** Automatic EDR Bypass
+  treated a failed answer as "no device is bypassed", applied its rules to the same devices again and
+  repeated the Telegram and audit entries. It now waits for the next sync.
+
 ---
 
 ## [1.21.0] - 2026-12-24

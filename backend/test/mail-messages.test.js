@@ -13,6 +13,13 @@ test('the sign-in email shows who signed in, where and when', () => {
     assert.doesNotMatch(text, /Location/);
 });
 
+test('the automatic approval email asks the owner to reconnect in the NetBird app, with no button to another app', () => {
+    const text = readable(messages.deviceAutoApprovedMail({ name: 'Dana', device: 'Pixel 8' }));
+    assert.doesNotMatch(text, /Open NetBird Control/);
+    assert.match(text, /Device Approved Hi Dana, your device Pixel 8 was blocked when it connected, and it has now been approved\. To get access, open the NetBird app on this device, disconnect, and connect again\./);
+    assert.match(text, /Device Pixel 8/);
+});
+
 test('the blocked-device email opens the Request Access page', () => {
     const html = messages.deviceBlockedMail({ name: '', device: 'PC-1', reason: 'OS version is too old' });
     assert.match(html, /<a href="https:\/\/control\.example\.com\/request-access"[^>]*>Open Request Access<\/a>/);

@@ -26,8 +26,9 @@ const ALWAYS_SENT: { name: string; when: string; to: string }[] = [
   { name: 'Device Bypass Ended', when: 'A bypass expires or is removed, or a temporary device is deleted', to: 'The device owner' },
 ];
 
-const SWITCHES: { key: 'complianceBlockedEmail' | 'signInEmail'; name: string; when: string; to: string }[] = [
+const SWITCHES: { key: 'complianceBlockedEmail' | 'autoBypassEmail' | 'signInEmail'; name: string; when: string; to: string }[] = [
   { key: 'complianceBlockedEmail', name: 'Device Blocked By Compliance', when: 'A new login is blocked right now, with the reason and a Request Access link', to: 'The device owner' },
+  { key: 'autoBypassEmail', name: 'Device Approved Automatically', when: 'An Automatic EDR Bypass rule lets a blocked device in, with a request to reconnect', to: 'The device owner' },
   { key: 'signInEmail', name: 'New Sign-In', when: 'A user signs in or adds a device, not when a device reconnects', to: 'The user' },
 ];
 

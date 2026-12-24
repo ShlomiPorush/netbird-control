@@ -106,12 +106,71 @@ test('a new device that a rule bypasses gets no blocked email, a device no rule 
     assert.deepEqual(await blockedEmails(), ['laptop']);
 });
 
+const approvedEmails = async (a) => (await a.call('sql', { text: `SELECT payload FROM outbox WHERE channel = 'auto-bypass-email' ORDER BY id` })).map((r) => r.payload);
+
+test('the owner of a device that a rule bypasses gets one reconnect email', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll } = await setupEnrollment(t);
+    enroll('phone', 'Android 12');
+    enroll('laptop', 'Windows 11');
+    enroll('kiosk', 'Android 14');
+    nb.state.peers.find((p) => p.id === 'kiosk').user_id = '';
+    await a.call('refreshPeers');
+    await a.call('refreshPeers');
+    assert.equal(nb.state.bypassed.has('kiosk'), true);
+    assert.deepEqual(await approvedEmails(a), [{ userId: 'u1', device: 'phone' }]);
+});
+
+test('nothing is bypassed again or emailed while NetBird does not return the bypassed devices', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll } = await setupEnrollment(t);
+    enroll('phone', 'Android 12');
+    await a.call('refreshPeers');
+    const calls = bypassCalls(nb).length;
+    nb.state.fixed['GET /api/peers/edr/bypassed'] = { status: 500, body: { message: 'internal error' } };
+    enroll('tablet', 'Android 15');
+    await a.call('refreshPeers');
+    assert.equal(bypassCalls(nb).length, calls);
+    assert.deepEqual((await approvedEmails(a)).map((p) => p.device), ['phone']);
+    delete nb.state.fixed['GET /api/peers/edr/bypassed'];
+    await a.call('refreshPeers');
+    assert.deepEqual((await approvedEmails(a)).map((p) => p.device), ['phone', 'tablet']);
+});
+
+test('no reconnect email while its switch is off, or for a device of a tenant', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll } = await setupEnrollment(t);
+    await a.call('db', { fn: 'setSetting', args: ['auto_bypass_email', 'false'] });
+    enroll('phone', 'Android 12');
+    await a.call('refreshPeers');
+    assert.equal(nb.state.bypassed.has('phone'), true);
+    await a.call('db', { fn: 'setSetting', args: ['auto_bypass_email', 'true'] });
+    await a.call('sql', { text: `INSERT INTO app_settings (key, value) VALUES ($1, $2)`, params: [`msp_tenant_token:${nb.tenant.id}`, nb.tenant.token] });
+    await a.call('db', { fn: 'reloadConfigCaches', args: [] });
+    await a.call('dbIn', { tenant: nb.tenant.id, fn: 'setEdrAutoBypassConfig', args: [{ enabled: true, rules: [{ os: 'android' }] }] });
+    enroll('tablet', 'Android 15');
+    await a.call('dbIn', { tenant: nb.tenant.id, fn: 'ensurePeersFresh' });
+    assert.equal(nb.state.bypassed.has('tablet'), true);
+    assert.deepEqual(await approvedEmails(a), []);
+});
+
+test('a timed bypass that ended and was applied again sends another reconnect email', { skip: seamSkipReason() }, async (t) => {
+    const { nb, a, enroll } = await setupEnrollment(t);
+    await a.call('db', { fn: 'setEdrAutoBypassConfig', args: [{ enabled: true, rules: [{ os: 'android', durationDays: 1 }] }] });
+    enroll('phone', 'Android 12');
+    await a.call('refreshPeers');
+    await a.call('sql', { text: `UPDATE bypass_expirations SET expires_at = NOW() - interval '1 minute' WHERE peer_id = 'phone'` });
+    await a.call('db', { fn: 'revokeExpiredBypasses', args: [] });
+    assert.equal(nb.state.bypassed.has('phone'), false);
+    await a.call('refreshPeers');
+    assert.equal(nb.state.bypassed.has('phone'), true);
+    assert.equal((await approvedEmails(a)).length, 2);
+});
+
 test('a device whose automatic bypass NetBird refused gets the blocked email', { skip: seamSkipReason() }, async (t) => {
     const { nb, a, enroll, blockedEmails } = await setupEnrollment(t);
     nb.state.fixed['POST /api/peers/phone/edr/bypass'] = { status: 400, body: { message: 'refused' } };
     enroll('phone', 'Android 12');
     await a.call('refreshPeers');
     assert.deepEqual(await blockedEmails(), ['phone']);
+    assert.deepEqual(await approvedEmails(a), []);
 });
 
 test('a device NetBird bypassed gets no blocked email even when the answer was lost', { skip: seamSkipReason() }, async (t) => {

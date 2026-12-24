@@ -802,6 +802,7 @@ async function refreshBypassedPeers() {
     _bypassedPeerIds = new Set(
         (Array.isArray(list) ? list : []).map(x => (x && (x.peer_id || x.id)) || (typeof x === 'string' ? x : '')).filter(Boolean),
     );
+    return Array.isArray(list);
 }
 function peerIsBypassed(peerId, raw) {
     return !!(raw && raw.force_approved) || _bypassedPeerIds.has(peerId);

@@ -31,6 +31,15 @@ function deviceApprovedMail({ name, device, approvedFor, until, tempDevice }) {
     });
 }
 
+function deviceAutoApprovedMail({ name, device }) {
+    return mailLayout({
+        heading: 'Device Approved',
+        lead: `${greeting(name)}your device ${mailStrong(device)} was blocked when it connected, and it has now been approved. To get access, open the NetBird app on this device, disconnect, and connect again.`,
+        blocks: [mailRows([['Device', device]])],
+        action: {},
+    });
+}
+
 function deviceBlockedMail({ name, device, reason }) {
     const appUrl = process.env.BASE_URL;
     return mailLayout({
@@ -156,6 +165,6 @@ function accessReviewMail({ grants, bypasses, overview, week, hygiene }) {
 }
 
 module.exports = {
-    accessGrantedMail, accessEndedMail, deviceApprovedMail, deviceBlockedMail, signInMail, bypassEndedMail,
+    accessGrantedMail, accessEndedMail, deviceApprovedMail, deviceAutoApprovedMail, deviceBlockedMail, signInMail, bypassEndedMail,
     requestDeniedMail, requestExpiredMail, cloudIncidentMail, addressOverlapMail, mspDigestMail, accessReviewMail,
 };

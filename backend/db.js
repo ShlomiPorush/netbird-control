@@ -657,6 +657,11 @@ async function notifyComplianceBlockedEmail({ to, name, device, reason }) {
     return sendMail({ to, subject: `Device blocked by compliance: ${device}`, html: mailMessages.deviceBlockedMail({ name, device, reason }), tag: 'compliance-blocked' });
 }
 
+async function notifyAutoBypassEmail({ to, name, device }) {
+    if (!getSmtpConfig().enabled || !to) return;
+    return sendMail({ to, subject: `Device approved, please reconnect: ${device}`, html: mailMessages.deviceAutoApprovedMail({ name, device }), tag: 'auto-bypass' });
+}
+
 async function notifySignInEmail({ to, name, device, os, location, ip, at }) {
     if (!getSmtpConfig().enabled || !to) return;
     const when = new Date(at).getTime() > 0 ? await tgFmtTime(at) : '';
@@ -2365,7 +2370,7 @@ async function setMspDigestConfig(input) {
     return cfg;
 }
 
-const EMAIL_SWITCH_SETTINGS = { complianceBlockedEmail: 'compliance_blocked_email', signInEmail: 'sign_in_email' };
+const EMAIL_SWITCH_SETTINGS = { complianceBlockedEmail: 'compliance_blocked_email', autoBypassEmail: 'auto_bypass_email', signInEmail: 'sign_in_email' };
 const SECURITY_RECIPIENT_LISTS = ['reviewEmails', 'cloudStatusEmails', 'overlapEmails'];
 
 async function getEmailNotifications() {
@@ -2373,6 +2378,7 @@ async function getEmailNotifications() {
     return {
         smtpEnabled: getSmtpConfig().enabled,
         complianceBlockedEmail: (await getSetting(EMAIL_SWITCH_SETTINGS.complianceBlockedEmail)) !== 'false',
+        autoBypassEmail: (await getSetting(EMAIL_SWITCH_SETTINGS.autoBypassEmail)) !== 'false',
         signInEmail: (await getSetting(EMAIL_SWITCH_SETTINGS.signInEmail)) === 'true',
         reviewEmails: security.reviewEmails,
         cloudStatusEmails: security.cloudStatusEmails,
@@ -9936,12 +9942,18 @@ function notifyAutoEdrBypass(device, osLabel, days) {
     return sendTelegram('alerts', html).catch(() => { });
 }
 
+async function queueAutoBypassEmail(userId, device) {
+    if (tnt() || !userId || !getSmtpConfig().enabled) return;
+    if ((await getSetting('auto_bypass_email')) === 'false') return;
+    await queueOutbox(pool, 'auto-bypass-email', { userId, device }, tnt());
+}
+
 async function applyAutoEdrBypasses() {
     if (NETBIRD_READONLY || !_isLeader()) return;
     const cfg = await getEdrAutoBypassConfig();
     if (!cfg.enabled || !cfg.rules.length) return;
     const byOs = new Map(cfg.rules.map(r => [r.os, r]));
-    await refreshBypassedPeers();
+    if (!(await refreshBypassedPeers())) return;
     const peers = await fetchPeersFromApi();
 
     const matched = [];
@@ -9967,8 +9979,7 @@ async function applyAutoEdrBypasses() {
         const days = m.rule.durationDays;
         const id = String(m.peer.id);
         const done = await withEdrDevice(id, async () => {
-            await refreshBypassedPeers();
-            if (peerIsBypassed(id)) return false;
+            if (!(await refreshBypassedPeers()) || peerIsBypassed(id)) return false;
             const recorded = await editEdrSets((applied, revoked, pending) => {
                 if (revoked.has(id) || pending.has(id)) return false;
                 applied.add(id);
@@ -10008,6 +10019,7 @@ async function applyAutoEdrBypasses() {
             },
         }).catch(() => { });
         notifyAutoEdrBypass(name, EDR_OS_LABELS[m.os] || m.os, days).catch(() => { });
+        await queueAutoBypassEmail(m.peer.user_id, name).catch((e) => console.error('[EDR auto-bypass] email for %s: %s', name, e.message));
     }
 }
 
@@ -10205,6 +10217,9 @@ async function deliverOutboxRow(row) {
     }
     if (row.channel === 'compliance-email') {
         return (await getSetting('compliance_blocked_email')) === 'false' ? { ok: true } : notifyComplianceBlockedEmail(await withOwnerEmail(p));
+    }
+    if (row.channel === 'auto-bypass-email') {
+        return (await getSetting('auto_bypass_email')) === 'false' ? { ok: true } : notifyAutoBypassEmail(await withOwnerEmail(p));
     }
     if (row.channel === 'sign-in-email') {
         return (await getSetting('sign_in_email')) === 'true' ? notifySignInEmail(await withOwnerEmail(p)) : { ok: true };

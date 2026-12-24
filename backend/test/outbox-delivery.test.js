@@ -106,3 +106,21 @@ test('a waiting compliance email is dropped once its switch is turned off', asyn
     assert.deepEqual(mailed, []);
     assert.deepEqual(done, [['deleted', 9]]);
 });
+
+test('a waiting automatic approval email goes to the device owner by default and is dropped once its switch is turned off', async () => {
+    mirroredUsers = [{ user_id: 'u2', display_name: 'Noa', email: 'noa@example.com' }];
+    const queueApproval = () => {
+        rows = [{ id: 9, tenant: '', channel: 'auto-bypass-email', payload: { userId: 'u2', device: 'phone' }, attempts: 0 }];
+        done.length = 0; mailed.length = 0;
+    };
+    queueApproval();
+    await db.deliverOutbox();
+    assert.deepEqual(mailed, ['noa@example.com']);
+    assert.deepEqual(done, [['deleted', 9]]);
+
+    settings.auto_bypass_email = 'false';
+    queueApproval();
+    await db.deliverOutbox();
+    assert.deepEqual(mailed, []);
+    assert.deepEqual(done, [['deleted', 9]]);
+});
