@@ -294,6 +294,24 @@ test('a resource made by hand after NetBird refused the create is not taken over
     assert.equal(ledger.has('10.9.9.9'), false);
 });
 
+test('a new address equal to an old Key Field value never takes the tracking of the old resource', async () => {
+    const host = 'web.example.test';
+    const start = (list) => {
+        reset([{ id: 'ip', name: 'web', address: '10.1.0.1' }, ...list]);
+        ledger.set(host, { automation_id: 1, external_key: host, address: '10.1.0.1', resource_id: 'ip', network_id: 'net1', status: 'active' });
+    };
+    for (const list of [[], [{ id: 'by-hand', name: 'web host', address: host }]]) {
+        start(list);
+        await sync(`10.1.0.1 web\n${host} web host`);
+        assert.equal(ledger.size, 2);
+        await sync(`${host} web host`);
+        assert.equal(resources.get('ip').enabled, false);
+        await sync('10.1.0.1 web');
+        assert.equal(resources.get('ip').enabled, true);
+        assert.deepEqual([...resources.values()].filter((r) => r.enabled).map((r) => r.id), ['ip']);
+    }
+});
+
 test('the connection test counts the addresses that several records share', async () => {
     reset([]);
     sourceText = '10.9.9.9 web\n10.9.9.9/32 web2\n10.9.9.9 web3\n10.5.5.5 api';

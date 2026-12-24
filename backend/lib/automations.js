@@ -825,20 +825,25 @@ async function applyManaged(row, { action, m, own, current, changes, changed, at
     await attachProfiles(own.network_id, current, attach, counts);
 }
 
-const ledgerId = ({ m, replaced }) => (replaced ? replaced.external_key : m.address);
+function ledgerId({ m, replaced }, { managed }) {
+    if (replaced) return replaced.external_key;
+    const usedByOldKey = managed.rows.some((own) => own.external_key === m.address);
+    return usedByOldKey ? crypto.randomUUID() : m.address;
+}
 
-async function applyAdopt(row, step, counts) {
+async function applyAdopt(row, step, plan, counts) {
     const { m, current, changes, attach } = step;
     const status = current.enabled === false ? 'adopted-disabled' : 'active';
-    await saveOwned(row.id, { external_key: ledgerId(step), address: m.address, resource_id: current.id, network_id: row.network_id, status });
+    await saveOwned(row.id, { external_key: ledgerId(step, plan), address: m.address, resource_id: current.id, network_id: row.network_id, status });
     counts.adopted++;
     if (changes.name) await updateResource(row.network_id, current.id, changes);
     await attachProfiles(row.network_id, current, attach, counts);
 }
 
-async function applyCreate(row, step, { groups, lookup }, counts) {
+async function applyCreate(row, step, plan, counts) {
     const { m } = step;
-    const rowId = ledgerId(step);
+    const { groups, lookup } = plan;
+    const rowId = ledgerId(step, plan);
     const beforeWrite = () => pool.query(
         `INSERT INTO automation_pending_creates (tenant, automation_id, external_key, network_id, address, name) VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (tenant, automation_id, external_key) DO UPDATE SET network_id=EXCLUDED.network_id, address=EXCLUDED.address, name=EXCLUDED.name`,
@@ -862,7 +867,7 @@ async function applyStep(row, step, plan, counts) {
         case 'blocked': counts.blocked++; return;
         case 'conflict': counts.conflicts++; return;
         case 'overlap': throw new Error(step.note);
-        case 'adopt': return applyAdopt(row, step, counts);
+        case 'adopt': return applyAdopt(row, step, plan, counts);
         case 'create': return applyCreate(row, step, plan, counts);
         default: return applyManaged(row, step, plan, counts);
     }
