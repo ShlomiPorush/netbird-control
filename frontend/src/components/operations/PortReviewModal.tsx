@@ -25,7 +25,7 @@ const ACTION_META = new Map(PORT_ACTIONS.map((a) => [a.key, a]));
 
 function RowDetails({ row }: { row: PortReviewRow }) {
   const count = portCountText(row.ports);
-  const named = row.servers.filter((s) => s.name || s.id);
+  const named = row.servers.filter((s) => s.name);
   return (
     <div className="flex flex-col gap-0.5 min-w-0">
       {count && <span className="text-nb-gray-100">{count}</span>}
@@ -38,8 +38,8 @@ function RowDetails({ row }: { row: PortReviewRow }) {
           <summary className="cursor-pointer w-fit hover:text-nb-gray-200">Show Servers ({named.length})</summary>
           <ul className="mt-1 flex flex-col gap-0.5">
             {named.map((s, i) => (
-              <li key={`${s.id}-${s.port}-${i}`} className="break-words">
-                {s.port !== 'all' && <span className="font-mono text-nb-gray-300">{s.port} </span>}{s.name || s.id}
+              <li key={`${s.port}-${i}`} className="break-words">
+                {s.port !== 'all' && <span className="font-mono text-nb-gray-300">{s.port} </span>}{s.name}
               </li>
             ))}
           </ul>

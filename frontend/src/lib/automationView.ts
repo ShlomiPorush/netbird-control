@@ -1,5 +1,5 @@
 import type {
-  AccessProfile, Automation, AutomationInput, AutomationKind, AutomationRun, AutomationRunResult, AutomationTestResult, DryRunAction, DryRunResult, PortSourceTest,
+  AccessProfile, Automation, AutomationInput, AutomationKind, AutomationRun, AutomationRunResult, AutomationTestResult, DeleteChoice, DryRunAction, DryRunResult, PortSourceTest,
 } from './types';
 
 export type Tone = 'ok' | 'warn' | 'err';
@@ -86,8 +86,8 @@ export function runChips(r: AutomationRun): { label: string; variant: BadgeVaria
 
 export const EMPTY_AUTOMATION: AutomationInput = {
   kind: 'addresses', name: '', enabled: true, endpointUrl: '', authType: 'none', authHeader: '', secret: '', sourceFormat: 'json', namePrefix: '',
-  itemsPath: '', addressField: '', nameField: '', descriptionField: '', keyField: '', portField: '', siteField: '',
-  networkId: '', profileIds: [], intervalMinutes: 60, removalMode: 'disable',
+  itemsPath: '', addressField: '', nameField: '', descriptionField: '', portField: '', siteField: '',
+  networkId: '', profileIds: [], intervalMinutes: 60, waitMinutes: 1, removalMode: 'disable',
   siteNetworks: {}, maxClosePercent: 20,
 };
 
@@ -95,8 +95,8 @@ export function toInput(a: Automation): AutomationInput {
   return {
     kind: a.kind, name: a.name, enabled: a.enabled, endpointUrl: a.endpointUrl, authType: a.authType, authHeader: a.authHeader, secret: '',
     sourceFormat: a.sourceFormat, namePrefix: a.namePrefix, itemsPath: a.itemsPath, addressField: a.addressField, nameField: a.nameField,
-    descriptionField: a.descriptionField, keyField: a.keyField, portField: a.portField, siteField: a.siteField, networkId: a.networkId, profileIds: a.profileIds,
-    intervalMinutes: a.intervalMinutes, removalMode: a.removalMode,
+    descriptionField: a.descriptionField, portField: a.portField, siteField: a.siteField, networkId: a.networkId, profileIds: a.profileIds,
+    intervalMinutes: a.intervalMinutes, waitMinutes: a.waitMinutes, removalMode: a.removalMode,
     siteNetworks: a.siteNetworks, maxClosePercent: a.maxClosePercent,
   };
 }
@@ -119,6 +119,20 @@ export function liveProfileIds(ids: number[], current: AccessProfile[] | null): 
 
 export const DEFAULT_INTERVAL: Record<AutomationKind, number> = { addresses: 60, ports: 15 };
 
+export function deleteChoices(kind: AutomationKind, deletable: number | undefined): { value: DeleteChoice; text: string; ready: boolean }[] {
+  if (kind === 'ports') {
+    return [
+      { value: 'keep', text: 'Keep the ports open. Nothing is synced anymore.', ready: true },
+      { value: 'delete', text: 'Close the ports and delete the resources it created. Ports and resources that something else uses stay.', ready: true },
+    ];
+  }
+  const count = deletable === undefined ? '' : ` (${deletable})`;
+  return [
+    { value: 'keep', text: 'Keep the resources. People keep their access, and nothing is synced anymore.', ready: true },
+    { value: 'delete', text: `Delete the resources${count}. People lose access to them right away. Resources that something else uses stay.`, ready: deletable !== undefined },
+  ];
+}
+
 export function usesSites(f: Pick<AutomationInput, 'kind' | 'sourceFormat' | 'siteField'>): boolean {
   return f.kind === 'ports' && f.sourceFormat !== 'text' && !!f.siteField.trim();
 }
@@ -139,6 +153,7 @@ export function automationFormError(f: AutomationInput): string {
   if (f.kind === 'ports' && f.sourceFormat !== 'text' && !f.portField.trim()) return 'Set the port field.';
   if (f.kind === 'addresses' && !f.networkId) return 'Choose a target network.';
   if (f.kind === 'ports' && !f.profileIds.length) return 'Choose an Access Profile.';
+  if (!Number.isInteger(f.waitMinutes) || f.waitMinutes < 1) return 'Set the wait for another sync to a whole number of minutes, 1 or more.';
   const limitOk = Number.isInteger(f.maxClosePercent) && f.maxClosePercent >= 1 && f.maxClosePercent <= 100;
   return f.removalMode === 'none' || limitOk ? '' : 'Set the removal limit to a whole number from 1 to 100.';
 }
@@ -177,15 +192,15 @@ export function dryRunRows(result: DryRunResult, filter: string | null, q: strin
   return ordered.filter((a) =>
     (!filter || a.action === filter)
     && (!query
-      || [a.name, a.address, a.key, a.description, a.current?.name, a.note].some((v) => (v || '').toLowerCase().includes(query))));
+      || [a.name, a.address, a.description, a.current?.name, a.note].some((v) => (v || '').toLowerCase().includes(query))));
 }
 
 export function dryRunCsv(result: DryRunResult): string {
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = ['Action,Source Key,Name,Address,Description,Current Name,Current Address,Current State,Note'];
+  const lines = ['Action,Name,Address,Description,Current Name,Current Address,Current State,Note'];
   for (const a of result.actions) {
     lines.push([
-      dryActionLabel(a.action), a.key, a.name, a.address, a.description || '',
+      dryActionLabel(a.action), a.name, a.address, a.description || '',
       a.current?.name || '', a.current?.address || '',
       a.current ? (a.current.enabled === false ? 'disabled' : 'enabled') : '',
       a.note,
@@ -198,14 +213,10 @@ export function dryRunFileName(automationName: string, now = new Date()): string
   return `dry-run-${automationName.replace(/[^\w.-]+/g, '_')}-${now.toISOString().slice(0, 10)}.csv`;
 }
 
-export function showDryRunKey(a: DryRunAction): boolean {
-  return !!a.key && a.key !== a.name && !(a.name || '').includes(a.key);
-}
-
 export function sourceSettings(f: AutomationInput): string {
   return JSON.stringify([
     f.kind, f.endpointUrl, f.authType, f.authHeader, f.secret, f.sourceFormat, f.namePrefix, f.itemsPath,
-    f.keyField, f.nameField, f.addressField, f.descriptionField, f.portField, f.siteField,
+    f.nameField, f.addressField, f.descriptionField, f.portField, f.siteField,
     f.kind === 'addresses' && f.networkId,
   ]);
 }
@@ -242,7 +253,7 @@ export function testBanner(r: AutomationTestResult): { tone: 'error' | 'warning'
   const syncable = (r.valid ?? 0) - (r.blocked ?? 0);
   const readySub = `${syncable} address(es) ready to sync${r.blocked ? ` · ${r.blocked} blocked` : ''}`;
   if (r.error) return { tone: 'error', title: "Couldn't read the source", sub: r.error };
-  if (r.invalid || r.blocked || r.duplicates?.keys) return { tone: 'warning', title: 'Connected - a few things need attention', sub: readySub };
+  if (r.invalid || r.blocked) return { tone: 'warning', title: 'Connected - a few things need attention', sub: readySub };
   return { tone: 'success', title: 'All good!', sub: readySub };
 }
 

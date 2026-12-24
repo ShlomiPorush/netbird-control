@@ -237,6 +237,11 @@ const MIGRATIONS = [
             },
         }],
     },
+    {
+        id: 12,
+        overlapSafe: true,
+        ops: [{ addColumn: { table: 'automations', column: { name: 'wait_minutes', type: 'INTEGER', notNull: true, default: 1 } } }],
+    },
 ];
 
 function literal(v) {

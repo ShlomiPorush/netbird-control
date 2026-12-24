@@ -14,12 +14,12 @@ import { DataTableRowsPerPage } from '@nb/components/table/DataTableRowsPerPage'
 import GetStartedTest from '@nb/components/ui/GetStartedTest';
 import { cn } from '@nb/utils/helpers';
 import { SmallBadge } from '@/components/access/AccessCells';
+import { DeleteIntegrationModal } from '@/components/operations/DeleteIntegrationModal';
 import { DiagnosticsModal } from '@/components/operations/DiagnosticsModal';
 import { DryRunModal } from '@/components/operations/DryRunModal';
 import { IntegrationModal } from '@/components/operations/IntegrationModal';
 import { PortReviewModal, type ReviewTarget } from '@/components/operations/PortReviewModal';
 import { LoadErrorCallout } from '@/components/common/LoadErrorCallout';
-import { useConfirm } from '@/contexts/ConfirmContext';
 import {
   portRunSummary, relTime, runSummary, scheduleLabel, statusLabel, statusSortKey, statusVariant, toInput, usesSites, type Tone,
 } from '@/lib/automationView';
@@ -31,6 +31,7 @@ type AutomationRow = Automation & { networkName: string };
 type RunMessage = { id: number; text: string; tone: Tone };
 type Dialog =
   | { kind: 'edit'; automation: Automation | null }
+  | { kind: 'delete'; automation: Automation }
   | { kind: 'diag'; automation: Automation }
   | { kind: 'review'; automation: ReviewTarget }
   | { kind: 'dry'; automation: Automation };
@@ -247,7 +248,6 @@ export function AutomationTable() {
   const run = useRunAutomation();
   const dry = useDryRunAutomation();
   const test = useTestAutomation();
-  const confirm = useConfirm();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [runMsg, setRunMsg] = useState<RunMessage | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -284,19 +284,8 @@ export function AutomationTable() {
       runTest({ id: a.id, payload: toInput(a) });
     },
     onEdit: (a) => setDialog({ kind: 'edit', automation: a }),
-    onDelete: async (a) => {
-      const ok = await confirm({
-        title: 'Delete Automation',
-        message: a.kind === 'ports'
-          ? `Delete “${a.name}”? Every port it opened closes right away, unless another integration or policy also opens it. Addresses it added that nothing else uses are deleted. To keep the ports open, turn the integration off instead.`
-          : `Delete “${a.name}”? Resources it already created stay in NetBird, but will no longer be synced.`,
-        confirmText: 'Delete',
-      });
-      if (!ok) return;
-      setRunMsg(null);
-      deleteAutomation(a.id).catch((e: Error) => setRunMsg({ id: a.id, text: `Delete failed: ${e.message}`, tone: 'err' }));
-    },
-  }), [runMsg, run.isPending, run.variables, dry.isPending, runSync, runDry, runTest, deleteAutomation, confirm]);
+    onDelete: (a) => setDialog({ kind: 'delete', automation: a }),
+  }), [runMsg, run.isPending, run.variables, dry.isPending, runSync, runDry, runTest]);
   const columns = useMemo(() => automationColumns(ctx), [ctx]);
   const rows = useMemo(() => data?.map((a) => ({ ...a, networkName: usesSites(a) ? 'By Site' : netName(a.networkId) })), [data, netName]);
 
@@ -351,6 +340,18 @@ export function AutomationTable() {
         <IntegrationModal
           automation={dialog.automation}
           onReview={(target) => setDialog({ kind: 'review', automation: target })}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteIntegrationModal
+          automation={dialog.automation}
+          onDelete={(choice) => {
+            const { id } = dialog.automation;
+            setDialog(null);
+            setRunMsg(null);
+            deleteAutomation({ id, choice }).catch((e: Error) => setRunMsg({ id, text: `Delete failed: ${e.message}`, tone: 'err' }));
+          }}
           onClose={() => setDialog(null)}
         />
       )}

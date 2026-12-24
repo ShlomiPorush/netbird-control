@@ -42,7 +42,6 @@ function ledgerQuery(sql, params) {
         ledger.set(key, { automation_id: 1, external_key: key, address, resource_id, network_id, status: params[5] });
         return { rows: [], rowCount: 1 };
     }
-    if (s.startsWith('UPDATE automation_resources SET external_key')) { ledger.set(params[3], { ...ledger.get(params[1]), external_key: params[3] }); ledger.delete(params[1]); return { rows: [], rowCount: 1 }; }
     if (s.startsWith('UPDATE automation_resources')) {
         const [, set, where] = s.match(/SET (.*) WHERE (.*)$/);
         const row = ledger.get(params[Number(where.match(/external_key=\$(\d+)/)[1]) - 1]);
@@ -66,7 +65,7 @@ const pool = {
             return {
                 rows: [{
                     id: 1, name: 'Source', endpoint_url: 'https://source.test/list', source_format: 'text',
-                    network_id: 'net1', removal_mode: removalMode, profile_ids: [], name_prefix: '', max_close_percent: 100, updates_approved: true, ...settings,
+                    network_id: 'net1', removal_mode: removalMode, profile_ids: [], name_prefix: '', max_close_percent: 100, wait_minutes: 1, updates_approved: true, ...settings,
                 }],
             };
         }
@@ -362,7 +361,7 @@ test('an item that overlaps both its own network and another network is blocked 
     assert.equal(out.failed, 0);
 });
 
-const json = { source_format: 'json', items_path: '', key_field: 'id', name_field: 'name', address_field: 'ip' };
+const json = { source_format: 'json', items_path: '', name_field: 'name', address_field: 'ip' };
 async function syncItems(items) {
     sourceItems = items;
     return runAutomation(1);
@@ -373,130 +372,158 @@ async function managing(items, over = {}) {
     assert.equal((await syncItems(items)).status, 'ok');
     Object.assign(settings, over);
 }
-const web = { id: 'k1', ip: '10.1.0.1', name: 'web' };
-const db2 = { id: 'k2', ip: '10.1.0.2', name: 'db' };
-const resourceOf = (key) => resources.get(ledger.get(key).resource_id);
+const web = { ip: '10.1.0.1', name: 'web' };
+const db2 = { ip: '10.1.0.2', name: 'db' };
+const rowOf = ({ ip }) => [...ledger.values()].find((r) => r.address === ip);
+const resourceOf = (item) => resources.get(rowOf(item).resource_id);
+const changeByHand = (item, address = '10.1.0.77') => { resourceOf(item).address = address; };
 
-test('an address and a name that change in the source change the resource, once', async () => {
+test('a new address in the source replaces the old one, and a new name renames the resource, once', async () => {
     await managing([web, db2]);
-    const id = ledger.get('k1').resource_id;
-    const plan = await (sourceItems = [{ ...web, ip: '10.1.0.9', name: 'web-new' }, db2], dryRunAutomation(1));
-    assert.deepEqual([plan.summary, plan.actions[0].current.address, plan.actions[0].address], [{ update: 1, unchanged: 1 }, '10.1.0.1', '10.1.0.9']);
+    const [old, kept] = [resourceOf(web), resourceOf(db2)];
+    const moved = { ip: '10.1.0.9', name: 'web-new' };
+    sourceItems = [moved, { ...db2, name: 'db-new' }];
+    assert.deepEqual((await dryRunAutomation(1)).summary, { create: 1, disable: 1, update: 1 });
     const out = await syncItems(sourceItems);
-    assert.deepEqual([out.status, out.updated, ledger.get('k1').resource_id, ledger.get('k1').address], ['ok', 1, id, '10.1.0.9']);
-    assert.deepEqual([resources.get(id).address, resources.get(id).name], ['10.1.0.9', 'web-new']);
-    assert.equal((await syncItems(sourceItems)).updated, 0);
-});
-
-test('a ledger that already holds the new address does not hide a resource that still has the old one', async () => {
-    await managing([web]);
-    ledger.get('k1').address = '10.1.0.9';
-    await syncItems([{ ...web, ip: '10.1.0.9' }]);
-    assert.equal(resourceOf('k1').address, '10.1.0.9');
-});
-
-test('a lost update answer is settled by the next sync', async () => {
-    await managing([web]);
-    loseUpdateAnswer = true;
-    assert.equal((await syncItems([{ ...web, ip: '10.1.0.9' }])).failed, 1);
+    assert.deepEqual([out.status, out.created, out.disabled, out.updated], ['ok', 1, 1, 1]);
+    assert.deepEqual([old.enabled, old.address, resourceOf(moved).address, kept.name], [false, web.ip, '10.1.0.9', 'db-new']);
     const next = await syncItems(sourceItems);
-    assert.deepEqual([next.status, next.updated, ledger.get('k1').address], ['ok', 0, '10.1.0.9']);
+    assert.deepEqual([next.created, next.updated, next.disabled], [0, 0, 0]);
 });
 
-test('a resource turned off by hand stays off when it moves, and one the integration turned off returns with its new address', async () => {
+test('records tracked by a source id before keep their resources, also when two of them have one address', async () => {
+    for (const mode of ['disable', 'delete']) {
+        reset([
+            { id: 'r1', name: 'web', address: web.ip, enabled: true }, { id: 'r2', name: 'db', address: db2.ip, enabled: true },
+            { id: 'r3', name: 'web old', address: web.ip, enabled: false },
+        ]);
+        removalMode = mode;
+        settings = { ...json, key_field: 'id', max_close_percent: 1 };
+        const old = (external_key, address, resource_id, status = 'active') => ledger.set(external_key, { automation_id: 1, external_key, address, resource_id, network_id: 'net1', status });
+        old('vm-1', web.ip, 'r1');
+        old('vm-2', `${db2.ip}/32`, 'r2');
+        old('vm-3', web.ip, 'r3', 'disabled');
+        sourceItems = [{ ...web, id: 'vm-1' }, { ...db2, id: 'vm-other' }];
+        assert.deepEqual((await dryRunAutomation(1)).summary, { unchanged: 2 });
+        const out = await syncItems(sourceItems);
+        assert.deepEqual([out.status, out.created, out.updated, out.disabled, resources.size, ledger.size], ['ok', 0, 0, 0, 3, 3]);
+        resources.delete('r2');
+        assert.equal((await syncItems(sourceItems)).created, 1);
+        assert.deepEqual([...ledger.keys()].sort(), ['vm-1', 'vm-2', 'vm-3']);
+    }
+});
+
+test('an address changed by hand in NetBird is put back, also after a lost answer', async () => {
+    await managing([web]);
+    changeByHand(web);
+    loseUpdateAnswer = true;
+    assert.equal((await syncItems([web])).failed, 1);
+    const next = await syncItems([web]);
+    assert.deepEqual([next.status, next.updated, resourceOf(web).address], ['ok', 0, web.ip]);
+});
+
+test('a resource turned off by hand stays off when its address is put back, and one the integration turned off returns on', async () => {
     await managing([web, db2]);
-    resourceOf('k1').enabled = false;
-    await syncItems([{ ...web, ip: '10.1.0.9' }]);
-    assert.deepEqual([resourceOf('k1').address, resourceOf('k1').enabled, resourceOf('k2').enabled], ['10.1.0.9', false, false]);
-    const out = await syncItems([{ ...web, ip: '10.1.0.9' }, { ...db2, ip: '10.1.0.8' }]);
-    assert.deepEqual([out.updated, resourceOf('k2').address, resourceOf('k2').enabled], [1, '10.1.0.8', true]);
+    resourceOf(web).enabled = false;
+    changeByHand(web);
+    await syncItems([web]);
+    assert.deepEqual([resourceOf(web).address, resourceOf(web).enabled, resourceOf(db2).enabled], [web.ip, false, false]);
+    changeByHand(db2);
+    const out = await syncItems([web, db2]);
+    assert.deepEqual([out.updated, resourceOf(db2).address, resourceOf(db2).enabled], [1, db2.ip, true]);
 });
 
-test('without a name in the source a resource keeps its name, unless the name is its old address', async () => {
-    await managing([{ id: 'k1', ip: '10.1.0.1' }, { id: 'k2', ip: '10.1.0.2' }]);
-    resourceOf('k2').name = 'named by hand';
-    await syncItems([{ id: 'k1', ip: '10.1.0.5' }, { id: 'k2', ip: '10.1.0.6' }]);
-    assert.deepEqual([resourceOf('k1').name, resourceOf('k2').name], ['10.1.0.5', 'named by hand']);
+test('without a name in the source a resource keeps its name, unless the name is its address', async () => {
+    await managing([{ ip: web.ip }, { ip: db2.ip }]);
+    changeByHand(web, '10.1.0.5');
+    changeByHand(db2, '10.1.0.6');
+    resourceOf(web).name = '10.1.0.5';
+    resourceOf(db2).name = 'named by hand';
+    await syncItems([{ ip: web.ip }, { ip: db2.ip }]);
+    assert.deepEqual([resourceOf(web).name, resourceOf(db2).name], [web.ip, 'named by hand']);
 });
 
-test('a name that is taken anywhere in the account is not used, and the address still moves', async () => {
+test('a name that is taken anywhere in the account is not used, and the address is still put back', async () => {
     await managing([web]);
     otherNetworks = [{ id: 'x1', name: 'Mail', address: '192.0.2.1', networkId: 'net-other' }];
-    const out = await syncItems([{ ...web, ip: '10.1.0.9', name: 'mail' }]);
-    assert.deepEqual([out.status, resourceOf('k1').name, resourceOf('k1').address], ['ok', 'web', '10.1.0.9']);
+    changeByHand(web);
+    const out = await syncItems([{ ...web, name: 'mail' }]);
+    assert.deepEqual([out.status, resourceOf(web).name, resourceOf(web).address], ['ok', 'web', web.ip]);
     const { actions } = await dryRunAutomation(1);
     assert.match(actions[0].note, /"mail" is taken/);
 });
 
-test('a move that is refused leaves the resource and is reported as a failure', async () => {
+test('an address that cannot be put back leaves the resource and is reported as a failure', async () => {
     const refusals = [
-        () => { otherNetworks = [{ id: 'x1', name: 'office', address: '10.1.0.0/24', networkId: 'net-other' }]; },
-        () => { resources.set('r9', { id: 'r9', name: 'taken', address: '10.1.0.9', enabled: true, groups: [] }); },
-        () => { alsoManagedElsewhere = [ledger.get('k1').resource_id]; },
+        () => { otherNetworks = [{ id: 'x1', name: 'office', address: '10.1.0.0/28', networkId: 'net-other' }]; },
+        () => { resources.set('r9', { id: 'r9', name: 'taken', address: web.ip, enabled: true, groups: [] }); },
+        () => { alsoManagedElsewhere = [rowOf(web).resource_id]; },
     ];
     for (const refuse of refusals) {
         await managing([web]);
+        changeByHand(web);
         refuse();
-        const out = await syncItems([{ ...web, ip: '10.1.0.9' }]);
-        assert.deepEqual([out.status, out.failed, resourceOf('k1').address, ledger.get('k1').address], ['warning', 1, '10.1.0.1', '10.1.0.1']);
-        assert.match(out.error, /can't move to 10\.1\.0\.9/);
+        const out = await syncItems([web]);
+        assert.deepEqual([out.status, out.failed, resourceOf(web).address], ['warning', 1, '10.1.0.77']);
+        assert.match(out.error, /can't move to 10\.1\.0\.1/);
     }
 });
 
 test('a resource another integration also manages is not renamed, when it is managed or adopted', async () => {
     await managing([web]);
-    alsoManagedElsewhere = [ledger.get('k1').resource_id, 'u5'];
+    alsoManagedElsewhere = [rowOf(web).resource_id, 'u5'];
     resources.set('u5', { id: 'u5', name: 'theirs', address: '10.1.0.5', enabled: true, groups: [] });
-    const out = await syncItems([{ ...web, name: 'other' }, { id: 'k5', ip: '10.1.0.5', name: 'mine' }]);
-    assert.deepEqual([out.status, out.adopted, resourceOf('k1').name, resourceOf('k5').name], ['ok', 1, 'web', 'theirs']);
+    const mine = { ip: '10.1.0.5', name: 'mine' };
+    const out = await syncItems([{ ...web, name: 'other' }, mine]);
+    assert.deepEqual([out.status, out.adopted, resourceOf(web).name, resourceOf(mine).name], ['ok', 1, 'web', 'theirs']);
 });
 
 test('a resource deleted by hand is created again, and one that also left the source is forgotten', async () => {
     await managing([web, db2]);
-    const old = ledger.get('k1').resource_id;
+    const old = rowOf(web).resource_id;
     resources.clear();
     const out = await syncItems([web]);
     assert.deepEqual([out.status, out.created, out.failed, ledger.size], ['ok', 1, 0, 1]);
-    assert.notEqual(ledger.get('k1').resource_id, old);
-    assert.equal(resourceOf('k1').address, web.ip);
+    assert.notEqual(rowOf(web).resource_id, old);
+    assert.equal(resourceOf(web).address, web.ip);
 });
 
 test('a resource NetBird does not confirm as deleted is not created again', async () => {
     await managing([web]);
-    const id = ledger.get('k1').resource_id;
+    const id = rowOf(web).resource_id;
     resources.delete(id);
     unconfirmed.add(id);
     const out = await syncItems([web]);
-    assert.deepEqual([out.failed, out.created, ledger.get('k1').resource_id], [1, 0, id]);
+    assert.deepEqual([out.failed, out.created, rowOf(web).resource_id], [1, 0, id]);
 });
 
 test('a recreate whose answer was lost stays tracked, also when the item then leaves the source', async () => {
     await managing([web, db2]);
-    resources.delete(ledger.get('k1').resource_id);
+    resources.delete(rowOf(web).resource_id);
     loseCreateAnswer = true;
     assert.equal((await syncItems([web, db2])).failed, 1);
     const out = await syncItems([db2]);
-    assert.deepEqual([out.status, out.disabled, resourceOf('k1').enabled], ['ok', 1, false]);
+    assert.deepEqual([out.status, out.disabled, resourceOf(web).enabled], ['ok', 1, false]);
 });
 
 test('the first update waits for approval of exactly what was reviewed', async () => {
-    const moved = { ...web, ip: '10.1.0.9' };
+    const renamed = { ...web, name: 'web-new' };
     await managing([web, db2], { updates_approved: false });
     assert.equal((await syncItems([web, db2])).status, 'ok');
     assert.equal(settings.updates_approved, false);
-    const stopped = await syncItems([moved, db2, { id: 'k3', ip: '10.1.0.3', name: 'new' }]);
-    sourceItems = [moved, db2];
-    assert.deepEqual([stopped.status, stopped.created, resourceOf('k1').address], ['warning', 0, '10.1.0.1']);
+    const stopped = await syncItems([renamed, db2, { ip: '10.1.0.3', name: 'new' }]);
+    sourceItems = [renamed, db2];
+    assert.deepEqual([stopped.status, stopped.created, resourceOf(web).name], ['warning', 0, 'web']);
     assert.match(stopped.error, /update or recreate 1 existing/);
     const { planId, firstUpdate, updating } = await dryRunAutomation(1);
     assert.deepEqual([firstUpdate, updating], [true, 1]);
-    sourceItems = [{ ...moved, ip: '10.1.0.10' }, db2];
+    sourceItems = [{ ...renamed, name: 'another' }, db2];
     await assert.rejects(approveAutomation(1, { planId }), /list changed/);
     assert.equal(settings.updates_approved, false);
-    sourceItems = [moved, db2];
+    sourceItems = [renamed, db2];
     assert.equal((await approveAutomation(1, { planId })).updated, 1);
-    assert.equal(resourceOf('k1').address, '10.1.0.9');
-    assert.equal((await syncItems([{ ...moved, name: 'later' }, db2])).updated, 1);
+    assert.equal(resourceOf(web).name, 'web-new');
+    assert.equal((await syncItems([{ ...renamed, name: 'later' }, db2])).updated, 1);
 });
 
 test('recreating a resource, by a create or by an adoption, also waits for the first approval', async () => {
@@ -516,45 +543,51 @@ test('approving removals does not approve a first update that was not there', as
     assert.equal(settings.updates_approved, false);
 });
 
-test('a moved address counts toward the removal limit, unless nothing is ever removed', async () => {
-    const items = [web, { ...db2, ip: '10.1.0.9' }];
+test('an address that is put back counts toward the removal limit, unless nothing is ever removed', async () => {
     await managing([web, db2], { max_close_percent: 20 });
-    const out = await syncItems(items);
-    assert.deepEqual([out.status, resourceOf('k2').address], ['warning', '10.1.0.2']);
+    changeByHand(db2);
+    const out = await syncItems([web, db2]);
+    assert.deepEqual([out.status, resources.get(rowOf(db2).resource_id).address], ['warning', '10.1.0.77']);
     assert.match(out.error, /disable or move 1 of 2/);
     removalMode = 'none';
-    assert.equal((await syncItems(items)).updated, 1);
+    assert.equal((await syncItems([web, db2])).updated, 1);
+});
+
+test('new addresses and names do not count toward the removal limit', async () => {
+    await managing([web], { max_close_percent: 1 });
+    const out = await syncItems([{ ...web, name: 'web-new' }, db2, { ip: '10.1.0.3', name: 'new' }]);
+    assert.deepEqual([out.status, out.created, out.updated], ['ok', 2, 1]);
 });
 
 test('an approval covers every write the review showed, so a server that returns after the review stops it', async () => {
     await managing([web, db2], { updates_approved: false });
     await syncItems([web]);
-    assert.equal(resourceOf('k2').enabled, false);
-    sourceItems = [{ ...web, ip: '10.1.0.9' }];
+    assert.equal(resourceOf(db2).enabled, false);
+    sourceItems = [{ ...web, name: 'web-new' }];
     const { planId } = await dryRunAutomation(1);
     sourceItems = [...sourceItems, db2];
     await assert.rejects(approveAutomation(1, { planId }), /list changed/);
-    assert.equal(resourceOf('k2').enabled, false);
+    assert.equal(resourceOf(db2).enabled, false);
 });
 
-test('two new items with one address create one resource, and the other is reported', async () => {
+test('two items with one address create one resource', async () => {
     for (const ip of ['10.1.0.1', '10.1.0.1/32']) {
         reset([]);
         settings = { ...json };
-        const out = await syncItems([web, { id: 'k9', ip, name: 'twin' }]);
-        assert.deepEqual([out.created, out.adopted, out.failed, [...ledger.keys()]], [1, 0, 1, ['k1']]);
+        const out = await syncItems([web, { ip, name: 'twin' }]);
+        assert.deepEqual([out.created, out.adopted, out.failed, [...ledger.keys()], resourceOf(web).name], [1, 0, 0, [web.ip], 'web']);
     }
 });
 
 test('a recreate whose answer was lost is found even when the old resource can no longer be confirmed as deleted', async () => {
     await managing([web, db2]);
-    const old = ledger.get('k1').resource_id;
+    const old = rowOf(web).resource_id;
     resources.delete(old);
     loseCreateAnswer = true;
     await syncItems([web, db2]);
     unconfirmed.add(old);
     const out = await syncItems([db2]);
-    assert.deepEqual([out.failed, out.disabled, resourceOf('k1').enabled], [0, 1, false]);
+    assert.deepEqual([out.failed, out.disabled, resourceOf(web).enabled], [0, 1, false]);
 });
 
 test('a resource enabled by hand after a removal counts toward the limit when it moves', async () => {
@@ -562,18 +595,19 @@ test('a resource enabled by hand after a removal counts toward the limit when it
     settings.max_close_percent = 100;
     await syncItems([db2]);
     settings.max_close_percent = 20;
-    resourceOf('k1').enabled = true;
-    assert.equal((await syncItems([{ ...web, ip: '10.1.0.9' }, db2])).status, 'warning');
-    assert.equal(resourceOf('k1').address, '10.1.0.1');
+    resourceOf(web).enabled = true;
+    changeByHand(web);
+    assert.equal((await syncItems([web, db2])).status, 'warning');
+    assert.equal(resourceOf(web).address, '10.1.0.77');
 });
 
 test('a resource that left the source and that NetBird neither lists nor confirms as deleted is reported, not removed', async () => {
     await managing([web, db2]);
-    const id = ledger.get('k1').resource_id;
+    const id = rowOf(web).resource_id;
     resources.delete(id);
     unconfirmed.add(id);
     const out = await syncItems([db2]);
-    assert.deepEqual([out.failed, out.disabled, ledger.has('k1')], [1, 0, true]);
+    assert.deepEqual([out.failed, out.disabled, !!rowOf(web)], [1, 0, true]);
     assert.deepEqual(enableCalls, []);
 });
 
@@ -581,23 +615,24 @@ test('a profile that a move also attaches is shown, and a review is refused once
     await managing([web]);
     profiles = ['g-a', 'g-b'].map((group_id, i) => ({ id: i + 1, group_id, groupId: group_id, shared: true }));
     settings.profile_ids = [1, 2];
-    resourceOf('k1').groups = ['g-a'];
-    sourceItems = [{ ...web, ip: '10.1.0.9' }];
+    resourceOf(web).groups = ['g-a'];
+    changeByHand(web);
+    sourceItems = [web];
     const { planId, actions } = await dryRunAutomation(1);
-    assert.match(actions[0].note, /address 10\.1\.0\.1 → 10\.1\.0\.9, will attach the configured Access Profile/);
-    resourceOf('k1').groups = [];
+    assert.match(actions[0].note, /address 10\.1\.0\.77 → 10\.1\.0\.1, will attach the configured Access Profile/);
+    resourceOf(web).groups = [];
     await assert.rejects(approveAutomation(1, { planId }), /list changed/);
     await syncItems(sourceItems);
-    assert.deepEqual([resourceOf('k1').address, resourceOf('k1').groups], ['10.1.0.9', ['g-a', 'g-b']]);
+    assert.deepEqual([resourceOf(web).address, resourceOf(web).groups], [web.ip, ['g-a', 'g-b']]);
 });
 
 test('a review is refused when a resource it removes was changed, or when a new description would be written', async () => {
     await managing([web, db2], { max_close_percent: 0, description_field: 'about' });
     sourceItems = [db2];
     const removal = await dryRunAutomation(1);
-    resourceOf('k1').address = '10.1.0.77';
+    resourceOf(web).address = '10.1.0.77';
     await assert.rejects(approveAutomation(1, { planId: removal.planId }), /list changed/);
-    sourceItems = [web, db2, { id: 'k3', ip: '10.1.0.3', name: 'new', about: 'first' }];
+    sourceItems = [web, db2, { ip: '10.1.0.3', name: 'new', about: 'first' }];
     const { planId } = await dryRunAutomation(1);
     sourceItems = [web, db2, { ...sourceItems[2], about: 'second' }];
     await assert.rejects(approveAutomation(1, { planId }), /list changed/);
@@ -606,17 +641,18 @@ test('a review is refused when a resource it removes was changed, or when a new 
 test('nothing is written when the target network answers without a network', async () => {
     await managing([web]);
     targetNetwork = { status: 200, body: null };
-    const out = await syncItems([{ ...web, ip: '10.1.0.9' }]);
-    assert.deepEqual([out.status, resourceOf('k1').address], ['error', '10.1.0.1']);
+    const out = await syncItems([{ ...web, name: 'web-new' }]);
+    assert.deepEqual([out.status, resourceOf(web).name], ['error', 'web']);
 });
 
 test('a review is refused when the resource it moves joined a group in the meantime', async () => {
     await managing([web]);
-    sourceItems = [{ ...web, ip: '10.1.0.9' }];
+    changeByHand(web);
+    sourceItems = [web];
     const { planId } = await dryRunAutomation(1);
-    resourceOf('k1').groups = [{ id: 'g-temporary' }];
+    resourceOf(web).groups = [{ id: 'g-temporary' }];
     await assert.rejects(approveAutomation(1, { planId }), /list changed/);
-    assert.equal(resourceOf('k1').address, '10.1.0.1');
+    assert.equal(resourceOf(web).address, '10.1.0.77');
 });
 
 test('a restored integration that would rename the resources it finds waits for the first approval', async () => {
@@ -633,112 +669,36 @@ test('a profile that could not be attached is reported, and the next sync attach
     profiles = [{ id: 1, groupId: 'g-a', shared: true }];
     settings.profile_ids = [1];
     refuseGroups = true;
-    const out = await syncItems([{ ...web, ip: '10.1.0.9' }]);
-    assert.deepEqual([out.status, out.failed, resourceOf('k1').address], ['warning', 1, '10.1.0.9']);
+    const out = await syncItems([{ ...web, name: 'web-new' }]);
+    assert.deepEqual([out.status, out.failed, resourceOf(web).name], ['warning', 1, 'web-new']);
     refuseGroups = false;
     assert.equal((await syncItems(sourceItems)).profiled, 1);
 });
 
-const replacement = { id: 'k9', ip: '10.1.0.1', name: 'web new' };
-
-test('a new record gets its own resource on the address of a resource that was turned off when its record left', async () => {
+test('a record that returns to an address under another name gets the resource of that address back', async () => {
     await managing([web, db2]);
     await syncItems([db2]);
-    const old = ledger.get('k1').resource_id;
-    resources.get(old).groups = ['customer'];
-    const out = await syncItems([replacement, db2]);
-    assert.deepEqual([out.status, out.created, out.adopted], ['ok', 1, 0]);
-    assert.notEqual(ledger.get('k9').resource_id, old);
-    assert.deepEqual([resources.get(old).enabled, resources.get(old).groups, resourceOf('k9').groups], [false, ['customer'], []]);
-});
-
-test('a server that is replaced on the same address is replaced in one sync, in both removal modes', async () => {
-    for (const mode of ['disable', 'delete']) {
-        await managing([web, db2]);
-        removalMode = mode;
-        const old = ledger.get('k1').resource_id;
-        sourceItems = [replacement, db2];
-        const { summary } = await dryRunAutomation(1);
-        assert.deepEqual([summary.create, summary[mode], summary.overlap], [1, 1, undefined]);
-        const out = await syncItems([replacement, db2]);
-        assert.deepEqual([out.status, out.created, out.disabled, out.failed], ['ok', 1, 1, 0], out.error);
-        assert.equal(resources.has(old) && resources.get(old).enabled !== false, false);
-        assert.equal(resourceOf('k9').address, '10.1.0.1');
-    }
-});
-
-test('an existing resource can move to the address of a record that left', async () => {
-    await managing([web, db2]);
-    const out = await syncItems([{ ...db2, ip: '10.1.0.1' }]);
-    assert.deepEqual([out.status, resourceOf('k2').address, resourceOf('k1').enabled], ['ok', '10.1.0.1', false]);
-});
-
-test('the old resource keeps the address while it is on, is wider than the address, or is used by another integration', async () => {
-    const blocked = async (rest = db2) => {
-        const out = await syncItems([replacement, rest]);
-        assert.deepEqual([out.created, out.failed, ledger.has('k9')], [0, 1, false]);
-    };
-    await managing([web, db2]);
-    await syncItems([db2]);
-    resourceOf('k1').enabled = true;
-    removalMode = 'none';
-    await blocked();
-
-    const far = { ...db2, ip: '10.1.9.9' };
-    await managing([{ ...web, ip: '10.1.0.0/30' }, far]);
-    await blocked(far);
-
-    await managing([web, db2]);
-    await syncItems([db2]);
-    alsoManagedElsewhere = [ledger.get('k1').resource_id];
-    await blocked();
+    const old = resourceOf(web);
+    const out = await syncItems([{ ...web, name: 'web new' }, db2]);
+    assert.deepEqual([out.status, out.created, out.updated], ['ok', 0, 1]);
+    assert.deepEqual([resourceOf(web), old.enabled, old.name], [old, true, 'web new']);
 });
 
 test('a sync that waits too long for another one is skipped without a failed run', async () => {
     const { inProcessBackend } = require('./helpers/in-process-locks');
     const { _setLockBackendForTest } = require('../lib/locks');
     await managing([web, db2]);
+    settings.wait_minutes = 7;
+    const waits = [];
     failQuery = /INSERT INTO automation_runs|last_run_at=NOW/;
-    _setLockBackendForTest({ ...inProcessBackend, lock: async () => { throw Object.assign(new Error('canceling statement due to lock timeout'), { code: '55P03' }); } });
+    _setLockBackendForTest({ ...inProcessBackend, lock: async (session, ns, key, waitMs) => { waits.push(waitMs); throw Object.assign(new Error('canceling statement due to lock timeout'), { code: '55P03' }); } });
     try {
         assert.deepEqual(await runAutomation(1), { skipped: true, reason: 'already running' });
         await assert.rejects(approveAutomation(1, { planId: 'p' }), { status: 409, message: /A sync is running/ });
         assert.notEqual(failQuery, null);
+        assert.deepEqual(waits, [420000, 420000]);
     } finally {
         _setLockBackendForTest(inProcessBackend);
         failQuery = null;
     }
-});
-
-test('a new record on the address of a resource that another integration also manages keeps that resource', async () => {
-    await managing([web, db2]);
-    const shared = ledger.get('k1').resource_id;
-    alsoManagedElsewhere = [shared];
-    const out = await syncItems([replacement, db2]);
-    assert.deepEqual([out.created, out.adopted, out.failed, ledger.get('k9').resource_id, ledger.has('k1'), resources.get(shared).enabled], [0, 0, 0, shared, false, true]);
-});
-
-test('a record that returns stays off while another resource uses its address, and only one of two comes back', async () => {
-    await managing([web, db2]);
-    await syncItems([replacement, db2]);
-    const out = await syncItems([web, replacement, db2]);
-    assert.deepEqual([out.status, out.failed, resourceOf('k1').enabled], ['warning', 1, false]);
-    assert.match(out.error, /can't turn it on again: "web new" now uses 10\.1\.0\.1/);
-
-    await syncItems([db2]);
-    assert.deepEqual([resourceOf('k1').enabled, resourceOf('k9').enabled], [false, false]);
-    assert.equal((await syncItems([web, replacement, db2])).failed, 1);
-    assert.deepEqual([resourceOf('k1').enabled, resourceOf('k9').enabled], [true, false]);
-});
-
-test('of two unmanaged resources with one address, the one that is on is taken over', async () => {
-    reset([{ id: 'old', name: 'old', address: '10.1.0.1', enabled: false }, { id: 'now', name: 'now', address: '10.1.0.1/32', enabled: true }]);
-    settings = { ...json };
-    await syncItems([web]);
-    assert.equal(ledger.get('k1').resource_id, 'now');
-
-    reset([{ id: 'same', name: 'same', address: '10.1.0.1/32' }, { id: 'exact', name: 'exact', address: '10.1.0.1' }]);
-    settings = { ...json };
-    await syncItems([web]);
-    assert.equal(ledger.get('k1').resource_id, 'exact');
 });

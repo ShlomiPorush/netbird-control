@@ -73,6 +73,11 @@ function addressesEquivalent(a, b) {
     return !!(ra && rb && ra.start === rb.start && ra.end === rb.end);
 }
 
+function addressIdentity(address) {
+    const range = addrRange4(address);
+    return range ? `${range.start}-${range.end}` : String(address || '').trim().toLowerCase();
+}
+
 function isOffAt(resource, address) {
     return resource.enabled === false && addressesEquivalent(address, resource.address);
 }
@@ -240,5 +245,5 @@ module.exports = {
     parseCidr4, addressMatchesValue, entryAppliesToNetwork, entryMatchesAddress, entryLabel,
     // Smart resource-address overlap - used by db.js's uniqueness guard AND the
     // automations dry-run (which must predict that guard's verdict).
-    addrRange4, addressesOverlap, addressesEquivalent,
+    addrRange4, addressesOverlap, addressesEquivalent, addressIdentity,
 };

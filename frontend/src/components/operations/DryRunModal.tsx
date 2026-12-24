@@ -9,7 +9,7 @@ import { cn } from '@nb/utils/helpers';
 import { SmallBadge } from '@/components/access/AccessCells';
 import { Pending } from '@/components/operations/AutomationReports';
 import {
-  DRY_ACTION_META, DRY_ACTION_ORDER, dryActionLabel, dryRunCsv, dryRunFileName, dryRunNoChanges, dryRunRows, showDryRunKey,
+  DRY_ACTION_META, DRY_ACTION_ORDER, dryActionLabel, dryRunCsv, dryRunFileName, dryRunNoChanges, dryRunRows,
 } from '@/lib/automationView';
 import { ApiError } from '@/lib/api';
 import { downloadCsvText } from '@/lib/downloadCsv';
@@ -85,12 +85,11 @@ function DryRunReport({ result }: { result: DryRunResult }) {
             </thead>
             <tbody>
               {pageRows.map((a, i) => (
-                <tr key={`${a.action}-${a.key}-${i}`} className="border-b border-nb-gray-900 last:border-0 align-top">
+                <tr key={`${a.action}-${a.address}-${i}`} className="border-b border-nb-gray-900 last:border-0 align-top">
                   <td className="py-1.5 px-3 w-32"><SmallBadge variant={DRY_ACTION_META[a.action]?.variant || 'gray'}>{dryActionLabel(a.action)}</SmallBadge></td>
                   <td className="py-1.5 px-3 min-w-0">
-                    <span className="text-nb-gray-100">{a.name || a.key || '-'}</span>
+                    <span className="text-nb-gray-100">{a.name || '-'}</span>
                     {a.address && <span className="ml-2 font-mono text-xs text-nb-gray-400">{a.address}</span>}
-                    {showDryRunKey(a) && <span className="block text-[0.7rem] text-nb-gray-500">key: {a.key}</span>}
                     {a.description && <span className="block text-xs text-nb-gray-400 truncate max-w-[300px]" title={a.description}>{a.description}</span>}
                     {a.note && <span className="block text-xs text-yellow-500">{a.note}</span>}
                   </td>

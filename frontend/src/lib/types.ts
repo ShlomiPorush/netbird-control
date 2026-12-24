@@ -95,7 +95,6 @@ export interface RetentionStatus {
 // ─── Automation dry-run: the full sync decision walk, zero writes ───
 export interface DryRunAction {
   action: string;
-  key: string;
   name: string;
   address: string;
   description?: string;
@@ -1649,12 +1648,12 @@ export interface Automation {
   addressField: string;
   nameField: string;
   descriptionField: string;
-  keyField: string;
   portField: string;
   siteField: string;
   networkId: string;
   profileIds: number[];
   intervalMinutes: number;
+  waitMinutes: number;
   removalMode: 'disable' | 'none' | 'delete';
   siteNetworks: Record<string, string>;
   maxClosePercent: number;
@@ -1677,12 +1676,12 @@ export interface AutomationInput {
   addressField: string;
   nameField: string;
   descriptionField: string;
-  keyField: string;
   portField: string;
   siteField: string;
   networkId: string;
   profileIds: number[];
   intervalMinutes: number;
+  waitMinutes: number;
   removalMode: string;
   siteNetworks: Record<string, string>;
   maxClosePercent: number;
@@ -1707,7 +1706,7 @@ export interface AutomationRun {
 }
 
 export interface AutomationTestPreviewItem {
-  key: string; address: string; name: string; description: string; valid: boolean; reason?: string;
+  address: string; name: string; description: string; valid: boolean; reason?: string;
   blocked?: boolean; blockedBy?: string;
 }
 export interface AutomationTestResult {
@@ -1721,12 +1720,11 @@ export interface AutomationTestResult {
   valid?: number;
   invalid?: number;
   blocked?: number;
-  duplicates?: { keys: number; addresses: number };
   availableFields?: string[];
   preview?: AutomationTestPreviewItem[];
 }
 
-export interface PortSourceIssue { id: string; name: string; value: string; reason: string }
+export interface PortSourceIssue { name: string; value: string; reason: string }
 export interface PortSourceTest {
   kind: 'ports';
   ok: boolean;
@@ -1749,7 +1747,7 @@ export interface PortPlanEntry {
   note: string;
   resource: { id: string; name: string } | null;
   networkName: string;
-  servers: { id: string; name: string; port: PortValue }[];
+  servers: { name: string; port: PortValue }[];
   create?: { networkId: string; name: string } | null;
   rename?: string;
 }
@@ -1764,8 +1762,9 @@ export interface PortPlan {
   openUnits: number;
 }
 
+export type DeleteChoice = 'keep' | 'delete';
 export interface AutomationManagedRow {
-  key: string; address: string; resourceId: string; status: string;
+  address: string; resourceId: string; status: string;
   lastSeenAt: string | null; orphan: boolean; liveEnabled: boolean | null; name: string;
 }
 export interface AutomationManaged {

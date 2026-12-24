@@ -19,6 +19,10 @@ module.exports = async function appScenario(ctx) {
             await new Promise((r) => setTimeout(r, 200));
             return true;
         },
+        async waitForLock({ kind, parts, waitMs }) {
+            const { withLock } = require('../../../lib/locks');
+            return withLock(kind, parts, async () => 'held', { waitMs }).catch((e) => e.code);
+        },
         async ra({ fn, args = [] }) { return require('../../../lib/remote-access')[fn](...args); },
         async raInternal({ fn, args = [] }) { return require('../../../lib/remote-access')._internal[fn](...args); },
         async raLeader({ leader }) { require('../../../lib/remote-access').setRemoteAccessDeps({ isLeader: () => leader }); return true; },

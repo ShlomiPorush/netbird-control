@@ -46,11 +46,10 @@ const REMOVAL_OPTIONS: Record<AutomationKind, { value: string; label: string }[]
   ],
 };
 
-type TextSetting = 'itemsPath' | 'keyField' | 'nameField' | 'addressField' | 'portField' | 'siteField' | 'descriptionField';
+type TextSetting = 'itemsPath' | 'nameField' | 'addressField' | 'portField' | 'siteField' | 'descriptionField';
 type MappingField = { key: TextSetting; label: string; placeholder: string; hint?: string };
 const COMMON_FIELDS: MappingField[] = [
   { key: 'itemsPath', label: 'Items Path', placeholder: 'e.g. data.results', hint: 'Blank if the response is the array.' },
-  { key: 'keyField', label: 'Key Field', placeholder: 'e.g. id', hint: 'A stable ID for each record.' },
   { key: 'nameField', label: 'Name Field', placeholder: 'e.g. name' },
   { key: 'addressField', label: 'Address Field', placeholder: 'e.g. ip' },
 ];
@@ -269,21 +268,33 @@ export function IntegrationModal({ automation, onReview, onClose }: {
       </Section>
 
       <Section title="Schedule & Removal">
-        <FieldWithHint label="Run Every" hint="Set 0 for manual-only.">
-          <div className="flex gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FieldWithHint label="Run Every" hint="Set 0 for manual-only.">
+            <div className="flex gap-2">
+              <Input
+                type="number"
+                min={0}
+                value={runEvery.value}
+                onChange={(e) => setRunEvery((iv) => ({ ...iv, value: parseInt(e.target.value, 10) || 0 }))}
+                maxWidthClass="w-24"
+                aria-label="Run every"
+              />
+              <div className="grow">
+                <SelectDropdown value={runEvery.unit} onChange={(v) => setRunEvery((iv) => ({ ...iv, unit: v as IntervalUnit }))} options={UNIT_OPTIONS} />
+              </div>
+            </div>
+          </FieldWithHint>
+          <FieldWithHint label="Wait For Another Sync">
             <Input
               type="number"
-              min={0}
-              value={runEvery.value}
-              onChange={(e) => setRunEvery((iv) => ({ ...iv, value: parseInt(e.target.value, 10) || 0 }))}
-              maxWidthClass="w-24"
-              aria-label="Run every"
+              min={1}
+              value={f.waitMinutes || ''}
+              onChange={(e) => set('waitMinutes', Number(e.target.value))}
+              customSuffix="Minutes"
+              aria-label="Wait for another sync, in minutes"
             />
-            <div className="grow">
-              <SelectDropdown value={runEvery.unit} onChange={(v) => setRunEvery((iv) => ({ ...iv, unit: v as IntervalUnit }))} options={UNIT_OPTIONS} />
-            </div>
-          </div>
-        </FieldWithHint>
+          </FieldWithHint>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 sm:items-end gap-4">
           <FieldWithHint label="When An Entry Disappears">
             <SelectDropdown

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_AUTOMATION, addressSuggestions, automationFormError, automationPayload, buildSteps, dryRunCsv, dryRunFileName, dryRunNoChanges,
-  dryRunRows, intervalMinutes, liveProfileIds, relTime, runChips, runSummary, scheduleLabel, sourceSettings, splitInterval, statusSortKey, testBanner, toInput,
+  deleteChoices, dryRunRows, intervalMinutes, liveProfileIds, relTime, runChips, runSummary, scheduleLabel, sourceSettings, splitInterval, statusSortKey, testBanner, toInput,
 } from '../src/lib/automationView.ts';
 import {
   buildFinding, categoryCounts, compareDetail, findingMatches, ignoredFindings, isUnlisted, reportFindings,
@@ -11,12 +11,12 @@ import type { AccessProfile, Automation, AutomationRun, CleanupReport, DryRunAct
 
 const automation = (patch: Partial<Automation> = {}): Automation => ({
   id: 7, kind: 'addresses', siteNetworks: {}, maxClosePercent: 20, name: 'CMDB', enabled: true, endpointUrl: 'https://api.example.com/hosts', authType: 'bearer', authHeader: '', hasSecret: true,
-  sourceFormat: 'json', namePrefix: '', itemsPath: 'data', addressField: 'ip', nameField: 'host', descriptionField: '', keyField: 'id', portField: '', siteField: '',
-  networkId: 'net1', profileIds: [1, 2], intervalMinutes: 120, removalMode: 'disable',
+  sourceFormat: 'json', namePrefix: '', itemsPath: 'data', addressField: 'ip', nameField: 'host', descriptionField: '', portField: '', siteField: '',
+  networkId: 'net1', profileIds: [1, 2], intervalMinutes: 120, waitMinutes: 1, removalMode: 'disable',
   lastRunAt: null, lastStatus: '', lastError: '', ...patch,
 });
 
-const action = (a: string, patch: Partial<DryRunAction> = {}): DryRunAction => ({ action: a, key: `k-${a}`, name: `n-${a}`, address: '10.0.0.1', note: '', ...patch });
+const action = (a: string, patch: Partial<DryRunAction> = {}): DryRunAction => ({ action: a, name: `n-${a}`, address: '10.0.0.1', note: '', ...patch });
 
 const dryResult = (patch: Partial<DryRunResult> = {}): DryRunResult => ({
   ok: true, itemsFound: 3, validCount: 3, managed: 2, emptySource: false, removing: 0, removable: 2, overLimit: false, updating: 0, firstUpdate: false, planId: 'p', summary: {}, actions: [], ...patch,
@@ -66,6 +66,7 @@ test('integration form errors match the old page', () => {
   assert.equal(automationFormError({ ...toInput(automation()), networkId: '' }), 'Choose a target network.');
   assert.equal(automationFormError({ ...toInput(automation()), addressField: ' ' }), 'Set the address field.');
   assert.equal(automationFormError({ ...toInput(automation()), sourceFormat: 'text', addressField: '' }), '');
+  for (const waitMinutes of [0, -1, 1.5, NaN]) assert.match(automationFormError({ ...toInput(automation()), waitMinutes }), /wait for another sync/);
 });
 
 test('sync now summary text and tone', () => {
@@ -94,6 +95,13 @@ test('labels for schedule, last run, status sort and run chips', () => {
   assert.deepEqual(runChips(run).map((c) => c.label), ['1 Created', '2 Updated', '1 Failed']);
 });
 
+test('a delete always offers both choices, and shows how many resources it deletes before it can be picked', () => {
+  assert.deepEqual(deleteChoices('ports', undefined).map((c) => [c.value, c.ready]), [['keep', true], ['delete', true]]);
+  assert.deepEqual(deleteChoices('addresses', undefined).map((c) => [c.value, c.ready]), [['keep', true], ['delete', false]]);
+  const [, remove] = deleteChoices('addresses', 0);
+  assert.deepEqual([remove.ready, remove.text.startsWith('Delete the resources (0). ')], [true, true]);
+});
+
 test('in sync means that nothing would be written', () => {
   assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, delete: 4 } })), false);
   assert.equal(dryRunNoChanges(dryResult({ summary: { unchanged: 5, keep: 1, delete: 0 } })), true);
@@ -112,8 +120,8 @@ test('dry run CSV keeps the old header, quoting and file name', () => {
   const csv = dryRunCsv(dryResult({
     actions: [action('disable', { name: 'db "1"', current: { id: 'r1', name: 'db', address: '10.0.0.1', enabled: false } })],
   }));
-  assert.ok(csv.startsWith('﻿Action,Source Key,Name,Address,Description,Current Name,Current Address,Current State,Note\r\n'));
-  assert.match(csv, /"Disable","k-disable","db ""1""","10.0.0.1","","db","10.0.0.1","disabled",""$/);
+  assert.ok(csv.startsWith('﻿Action,Name,Address,Description,Current Name,Current Address,Current State,Note\r\n'));
+  assert.match(csv, /"Disable","db ""1""","10.0.0.1","","db","10.0.0.1","disabled",""$/);
   assert.equal(dryRunFileName('CMDB hosts/prod', new Date('2026-03-04T10:00:00Z')), 'dry-run-CMDB_hosts_prod-2026-03-04.csv');
 });
 

@@ -18,13 +18,16 @@ const NAMESPACES = {
 };
 
 const LOCK_BUSY = Symbol('lock busy');
+const DEFAULT_WAIT_MS = 60000;
+const PG_MAX_TIMEOUT_MS = 2147483647;
+const setLockTimeout = (client, ms) => client.query(`SET lock_timeout = ${Math.min(ms, PG_MAX_TIMEOUT_MS)}`);
 
 let lockPool = null;
 function poolOf() {
     if (!lockPool) {
         lockPool = new Pool({
             ...DB_CONNECTION, max: 10, connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000,
-            onConnect: (client) => client.query("SET lock_timeout = '60s'"),
+            onConnect: (client) => setLockTimeout(client, DEFAULT_WAIT_MS),
         });
         lockPool.on('error', (e) => console.error('[locks] idle lock connection:', e.message));
     }
@@ -47,8 +50,13 @@ const postgresBackend = {
         client.on('error', session.onError);
         return session;
     },
-    async lock(session, ns, key) {
-        await session.client.query('SELECT pg_advisory_lock($1, hashtext($2))', [ns, key]);
+    async lock(session, ns, key, waitMs) {
+        if (waitMs) await setLockTimeout(session.client, waitMs);
+        try {
+            await session.client.query('SELECT pg_advisory_lock($1, hashtext($2))', [ns, key]);
+        } finally {
+            if (waitMs) await setLockTimeout(session.client, DEFAULT_WAIT_MS);
+        }
     },
     async tryLock(session, ns, key) {
         const r = await session.client.query('SELECT pg_try_advisory_lock($1, hashtext($2)) AS ok', [ns, key]);
@@ -67,8 +75,8 @@ const postgresBackend = {
 let backend = postgresBackend;
 const owners = new AsyncLocalStorage();
 
-async function acquire(session, ns, key, wait) {
-    if (wait) { await backend.lock(session, ns, key); return true; }
+async function acquire(session, ns, key, { wait, waitMs }) {
+    if (wait) { await backend.lock(session, ns, key, waitMs); return true; }
     return backend.tryLock(session, ns, key);
 }
 
@@ -117,8 +125,8 @@ async function run(kind, parts, fn, wait) {
     }
 }
 
-function withLock(kind, parts, fn) { return run(kind, parts, fn, true); }
-function tryLock(kind, parts, fn) { return run(kind, parts, fn, false); }
+function withLock(kind, parts, fn, { waitMs } = {}) { return run(kind, parts, fn, { wait: true, waitMs }); }
+function tryLock(kind, parts, fn) { return run(kind, parts, fn, { wait: false }); }
 function outsideLocks(fn) { return owners.exit(fn); }
 
 function _setLockBackendForTest(next) { backend = next || postgresBackend; }

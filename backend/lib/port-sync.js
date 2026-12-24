@@ -53,7 +53,8 @@ const SYNC_BUSY = 'SYNC_BUSY';
 const syncBusy = () => Object.assign(new Error('A sync is running. Try again in a minute.'), { status: 409, code: SYNC_BUSY });
 
 const PG_LOCK_TIMEOUT = '55P03';
-const oneSyncAtATime = (fn) => withLock('automation', [tnt(), 'resources'], fn).catch((e) => { throw e.code === PG_LOCK_TIMEOUT ? syncBusy() : e; });
+const oneSyncAtATime = (row, fn) => withLock('automation', [tnt(), 'resources'], fn, { waitMs: row.wait_minutes * 60000 })
+    .catch((e) => { throw e.code === PG_LOCK_TIMEOUT ? syncBusy() : e; });
 
 async function readAccess(profileId, policies) {
     const found = await pool.query('SELECT group_id, policy_id FROM access_profiles WHERE id=$1 AND tenant=$2 AND shared IS NOT FALSE', [profileId, tnt()]);
@@ -197,7 +198,7 @@ function staleReview() {
     return Object.assign(new Error('The list changed since you reviewed it. Review it again.'), { status: 409, code: 'PLAN_CHANGED' });
 }
 
-const runPortSync = (row, source, { approvedPlanId = null } = {}) => oneSyncAtATime(async () => {
+const runPortSync = (row, source, { approvedPlanId = null } = {}) => oneSyncAtATime(row, async () => {
     const { plan, access, allRows, policies, id } = await preparePlan(row, source);
     if (approvedPlanId !== null && approvedPlanId !== id) throw staleReview();
     await saveLedger(allRows);
@@ -211,20 +212,29 @@ const runPortSync = (row, source, { approvedPlanId = null } = {}) => oneSyncAtAT
     return { plan, ...(await applyPlan(row.id, plan, access, policies)), stopped: '' };
 });
 
-const closeIntegrationPorts = (id) => oneSyncAtATime(async () => {
+const closeIntegrationPorts = (row) => oneSyncAtATime(row, async () => {
     const ledger = await readLedger();
-    const isOwn = (r) => r.automation_id === Number(id);
+    const isOwn = (r) => r.automation_id === row.id;
     if (!ledger.rows.some(isOwn) && !ledger.created.length) return;
     const allRows = settlePending(ledger.rows, await readList('/api/policies', 'policies'));
     const rows = allRows.filter(isOwn);
     if (rows.some((r) => r.unresolved)) throw Object.assign(new Error("NetBird hasn't confirmed the last change yet."), { status: 409 });
     await saveLedger(allRows);
     try {
-        for (const r of rows) await removePolicy(id, r.address, r.policy_id);
+        for (const r of rows) await removePolicy(row.id, r.address, r.policy_id);
         for (const c of ledger.created) await removeCreatedResource({ id: c.resource_id, networkId: c.network_id });
     } finally {
         bustNbCaches('policies', 'gref', 'usage');
     }
 });
 
-module.exports = { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, staleReview, SYNC_BUSY, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady };
+const keepIntegrationPorts = (row) => oneSyncAtATime(row, async () => {
+    await pool.query(
+        `DELETE FROM port_resources c USING integration_port_policies own
+          WHERE c.tenant=$1 AND own.tenant=$1 AND own.automation_id=$2 AND own.resource_id=c.resource_id
+            AND NOT EXISTS (SELECT 1 FROM integration_port_policies other JOIN automations a ON a.id = other.automation_id AND a.tenant = other.tenant
+                             WHERE other.tenant=$1 AND other.automation_id<>$2 AND other.resource_id=c.resource_id)`, [tnt(), row.id]);
+    await pool.query('DELETE FROM integration_port_policies WHERE tenant=$1 AND automation_id=$2', [tnt(), row.id]);
+});
+
+module.exports = { initPortSync, previewPortSync, runPortSync, closeIntegrationPorts, keepIntegrationPorts, staleReview, SYNC_BUSY, syncBusy, oneSyncAtATime, readPortPolicies, moveLedgerToIntegrations, assertLedgerReady };

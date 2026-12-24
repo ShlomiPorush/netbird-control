@@ -81,8 +81,8 @@ function PortSourceReport({ result }: { result: PortSourceTest }) {
       {issues.length > 0 && (
         <ul className="max-h-48 overflow-auto rounded-md border border-nb-gray-900 divide-y divide-nb-gray-900">
           {issues.map((i, n) => (
-            <li key={`${i.id}-${n}`} className="px-3 py-2 text-sm">
-              <div className="text-nb-gray-100 break-words">{i.name || i.id || i.value}</div>
+            <li key={`${i.value}-${n}`} className="px-3 py-2 text-sm">
+              <div className="text-nb-gray-100 break-words">{i.name || i.value}</div>
               {i.value && <div className="font-mono text-xs text-nb-gray-400 break-all">{i.value}</div>}
               <div className="text-xs text-yellow-500">{i.reason}</div>
             </li>
@@ -139,7 +139,7 @@ function AddressTestReport({ result }: { result: AutomationTestResult }) {
           <table className="w-full text-xs">
             <tbody>
               {result.preview.map((p, i) => (
-                <tr key={`${p.key}-${i}`} className={cn('border-t border-nb-gray-900 first:border-t-0', !p.valid ? 'bg-red-500/5' : p.blocked && 'bg-yellow-500/5')}>
+                <tr key={`${p.address}-${i}`} className={cn('border-t border-nb-gray-900 first:border-t-0', !p.valid ? 'bg-red-500/5' : p.blocked && 'bg-yellow-500/5')}>
                   <td className="px-3 py-1.5 w-5">
                     {!p.valid ? <AlertTriangle size={13} className="text-red-500" /> : p.blocked ? <Ban size={13} className="text-yellow-500" /> : <CheckCircle2 size={13} className="text-green-500" />}
                   </td>
@@ -165,11 +165,6 @@ function AddressTestReport({ result }: { result: AutomationTestResult }) {
       {!!result.blocked && (
         <Tip>
           <b>{result.blocked} address(es) are on the blocklist</b> for this network - the sync will skip them (they won't be created). Remove them from <b>Operations → Blocklist</b> if they should sync.
-        </Tip>
-      )}
-      {!!result.duplicates?.keys && (
-        <Tip>
-          <b>Heads up:</b> {result.duplicates.keys} duplicate key value(s). Pick a Key field that's unique per item, or resources may churn (disable + recreate) each sync.
         </Tip>
       )}
       {result.error && <RawResponse text={result.rawSnippet} />}

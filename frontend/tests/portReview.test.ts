@@ -20,10 +20,10 @@ test('an address that opens and closes ports shows both changes with only their 
   const rows = portReviewRows(plan({
     entries: [entry({
       state: 'change', ports: [80, 81, 90], open: [80, 81], close: [70],
-      servers: [{ id: 'vm-1', name: 'One', port: 80 }, { id: 'vm-2', name: 'Two', port: 90 }],
+      servers: [{ name: 'One', port: 80 }, { name: 'Two', port: 90 }],
     })],
   }));
-  assert.deepEqual(rows.map((r) => [r.action, r.count, r.servers.map((s) => s.id)]), [['openPorts', 2, ['vm-1']], ['close', 1, []]]);
+  assert.deepEqual(rows.map((r) => [r.action, r.count, r.servers.map((s) => s.name)]), [['openPorts', 2, ['One']], ['close', 1, []]]);
   assert.equal(hasPortChanges(rows), true);
 });
 
@@ -36,20 +36,20 @@ test('counts, order and texts of every kind of row', () => {
       entry({ state: 'change', open: ['all'], ports: ['all'], resource: null, create: { networkId: 'n', name: 'New (203.0.113.10)' } }),
       entry({ state: 'change' }),
     ],
-    issues: [{ id: 'vm-5', name: 'Five', value: '203.0.113.10:5', reason: 'No network is set.' }],
+    issues: [{ name: 'Five', value: '203.0.113.10:5', reason: 'No network is set.' }],
     removeResources: [{ id: 'r8', name: 'Old', address: '203.0.113.8', gone: false }, { id: 'r9', address: '203.0.113.9', gone: true }],
   }));
   assert.deepEqual(rows.map((r) => r.action), ['openAddress', 'remove', 'fix', 'update', 'alreadyOpen', 'unchanged']);
   assert.deepEqual(portActionCounts(rows), { openAddress: 1, remove: 1, fix: 1, update: 1, alreadyOpen: 2, unchanged: 1 });
   assert.deepEqual([rows[0].title, rows[0].place], ['New (203.0.113.10)', 'New resource in Farm']);
-  assert.equal(rows[2].title, 'Five (vm-5)');
-  assert.deepEqual(filterPortRows(rows, 'fix', '').map((r) => r.title), ['Five (vm-5)']);
+  assert.equal(rows[2].title, 'Five');
+  assert.deepEqual(filterPortRows(rows, 'fix', '').map((r) => r.title), ['Five']);
   assert.deepEqual(filterPortRows(rows, null, 'OLD').map((r) => r.action), ['remove']);
 });
 
 test('a plan with only problems and open addresses has nothing to apply', () => {
   const rows = portReviewRows(plan({
-    entries: [entry(), entry({ state: 'alreadyOpen' })], issues: [{ id: '', name: '', value: 'x', reason: 'bad' }],
+    entries: [entry(), entry({ state: 'alreadyOpen' })], issues: [{ name: '', value: 'x', reason: 'bad' }],
   }));
   assert.equal(hasPortChanges(rows), false);
   assert.equal(rows[0].title, 'x');
@@ -64,9 +64,9 @@ test('consecutive ports are shown as a range', () => {
 
 test('the CSV has a line per server and never starts a cell with a formula', () => {
   const csv = portReviewCsv(portReviewRows(plan({
-    entries: [entry({ state: 'change', open: [80], servers: [{ id: 'vm-1', name: '=HYPERLINK("x")', port: 80 }] })],
+    entries: [entry({ state: 'change', open: [80], servers: [{ name: '=HYPERLINK("x")', port: 80 }] })],
   })));
-  assert.match(csv, /"Open Ports","Farm IP","203\.0\.113\.10","80","Farm","vm-1","'=HYPERLINK\(""x""\)",""$/);
+  assert.match(csv, /"Open Ports","Farm IP","203\.0\.113\.10","80","Farm","'=HYPERLINK\(""x""\)",""$/);
 });
 
 test('ports runs, sites and form errors', () => {

@@ -22,7 +22,7 @@ test('a source record without a usable address or port is reported, not opened',
         rec(443), rec('all'), rec('8443'), rec(' ALL ', { id: 'vm-caps' }),
         rec(0), rec(65536), rec('443x'), rec(undefined), rec(1, { address: 'host.example.com' }), rec(1, { address: '203.0.113.300' }), rec(1, { address: '' }), {},
     ]);
-    assert.deepEqual(records.map((r) => r.port), [443, 8443, 'all', 'all']);
+    assert.deepEqual(records.map((r) => r.port), ['all', 443, 8443, 'all']);
     assert.deepEqual(issues.map((i) => [i.value, i.reason]), [
         ['203.0.113.10:0', "The port isn't valid."], ['203.0.113.10:65536', "The port isn't valid."], ['203.0.113.10:443x', "The port isn't valid."],
         ['203.0.113.10', 'The port is missing.'], ['host.example.com:1', 'The address is a hostname, not an IP address.'],
@@ -242,7 +242,7 @@ test('a new resource takes the name of its server, and stays unique', () => {
     const nameOf = (records, inventory = []) => plan({ records, inventory }).entries.map((e) => e.create.name);
     assert.deepEqual(nameOf([rec(80, { name: 'Web' }), rec(81, { name: 'Web' })]), ['Web']);
     assert.deepEqual(nameOf([rec(80), rec(81)]), ['203.0.113.10']);
-    assert.deepEqual(nameOf([rec(80, { name: '' })]), ['vm-80']);
+    assert.deepEqual(nameOf([rec(80, { name: '' })]), ['203.0.113.10']);
     assert.deepEqual(nameOf([rec(80, { name: 'Web' }), rec(80, { name: 'Web', address: '203.0.113.11' })]), ['Web', 'Web (203.0.113.11)']);
     assert.deepEqual(nameOf([rec(80, { name: 'Web' })], [{ ...shared, id: 'r-9', name: 'web', address: '203.0.113.99' }]), ['Web (203.0.113.10)']);
 });
