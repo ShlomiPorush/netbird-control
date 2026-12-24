@@ -42,13 +42,14 @@ after(() => h.stop());
 
 const admin = (method, path, body, headers) => h.call('admin-user', method, path, body, headers);
 
-test('every email setting reads from one place, with the compliance email on and the sign-in email off by default', async () => {
+test('every email setting reads from one place, with the compliance and automatic approval emails on and the sign-in email off by default', async () => {
     const r = await admin('GET', '/api/email-notifications');
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.json, {
         smtpEnabled: false,
         netbirdCloud: false,
         complianceBlockedEmail: true,
+        autoBypassEmail: true,
         signInEmail: false,
         reviewEmails: [],
         cloudStatusEmails: [],
@@ -68,6 +69,17 @@ test('a save changes only the fields it sends and audits only those', async () =
     const entry = audits.find((a) => a.action === 'settings.email-notifications');
     assert.ok(entry, JSON.stringify(audits));
     assert.deepEqual(entry.meta, { signInEmail: 'on', reviewEmails: '1 recipient(s)' });
+});
+
+test('the automatic approval email can be turned off and on again', async () => {
+    for (const value of [false, true]) {
+        audits.length = 0;
+        const r = await admin('PUT', '/api/email-notifications', { autoBypassEmail: value });
+        assert.equal(r.status, 200, r.text);
+        assert.equal(r.json.autoBypassEmail, value);
+        assert.equal(settings.get('auto_bypass_email'), String(value));
+        assert.deepEqual(audits.find((a) => a.action === 'settings.email-notifications').meta, { autoBypassEmail: value ? 'on' : 'off' });
+    }
 });
 
 test('an invalid address refuses the whole save', async () => {

@@ -6,6 +6,8 @@ function startFakeNetbird(names = ['a', 'b']) {
     const log = [];
     const holds = [];
     const token = crypto.randomBytes(16).toString('hex');
+    const tenant = { id: 'tenant-a', token: crypto.randomBytes(16).toString('hex') };
+    const accountOf = new Map([[`Token ${token}`, 'main'], [`Token ${tenant.token}`, tenant.id]]);
     let seq = 0;
 
     const collectionOf = (parts) => {
@@ -60,7 +62,8 @@ function startFakeNetbird(names = ['a', 'b']) {
             const url = new URL(req.url, 'http://x');
             const path = url.pathname;
             const body = raw ? JSON.parse(raw) : undefined;
-            if (req.headers.authorization !== `Token ${token}`) { res.writeHead(401); res.end('{}'); return; }
+            const account = accountOf.get(req.headers.authorization);
+            if (!account) { res.writeHead(401); res.end('{}'); return; }
             const entry = { who, method: req.method, path, body, at: Date.now() };
             log.push(entry);
             const hold = holds.find((h) => !h.used && h.method === req.method && h.match.test(path) && (!h.who || h.who === who));
@@ -69,7 +72,7 @@ function startFakeNetbird(names = ['a', 'b']) {
                 hold.reached(entry);
                 if ((await hold.released) === 'drop') { entry.status = 'dropped'; req.socket.destroy(); return; }
             }
-            const out = handle(req.method, path, url.searchParams, body);
+            const out = path === '/api/accounts' ? { status: 200, body: [{ id: account }] } : handle(req.method, path, url.searchParams, body);
             entry.status = out.status;
             if (hold && hold.when === 'after') { hold.reached(entry); const action = await hold.released; if (action === 'drop') { req.socket.destroy(); return; } }
             res.writeHead(out.status, { 'content-type': 'application/json' });
@@ -85,7 +88,7 @@ function startFakeNetbird(names = ['a', 'b']) {
     return Promise.all(names.map(listen)).then(() => {
         const portOf = (who) => servers[who].address().port;
         return ({
-            state, log, token,
+            state, log, token, tenant,
             envFor(who) { return { NETBIRD_API_URL: `http://127.0.0.1:${portOf(who)}`, NETBIRD_API_TOKEN: token }; },
             hold(method, match, { who = null, when = 'before' } = {}) {
                 let reached, release;

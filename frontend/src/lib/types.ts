@@ -550,6 +550,7 @@ export interface EmailNotifications {
   smtpEnabled: boolean;
   netbirdCloud: boolean;
   complianceBlockedEmail: boolean;
+  autoBypassEmail: boolean;
   signInEmail: boolean;
   reviewEmails: string[];
   cloudStatusEmails: string[];
