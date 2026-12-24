@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.21.0] - 2026-12-24
+
 ### Added
 - **Several Ports integrations in one account.** Each one changes and closes only what is its own, also
   when two of them open ports on the same address.
