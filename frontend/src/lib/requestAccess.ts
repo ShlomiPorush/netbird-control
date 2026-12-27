@@ -86,14 +86,14 @@ function lastAttempt(p: Pick<Peer, 'last_seen' | 'last_login'>): number {
   return Math.max(new Date(p.last_seen || 0).getTime() || 0, new Date(p.last_login || 0).getTime() || 0);
 }
 
-export function splitBlockedDevices(devices: Peer[], now: number = Date.now()): { recent: Peer[]; stale: Peer[] } {
-  const blocked = devices
+export function blockedDevices(devices: Peer[]): Peer[] {
+  return devices
     .filter((p) => p.approval_required && !p.force_approved)
     .sort((a, b) => lastAttempt(b) - lastAttempt(a));
-  return {
-    recent: blocked.filter((p) => now - lastAttempt(p) < BLOCKED_RECENT_MS),
-    stale: blocked.filter((p) => now - lastAttempt(p) >= BLOCKED_RECENT_MS),
-  };
+}
+
+export function triedToConnectRecently(p: Pick<Peer, 'last_seen' | 'last_login'>, now: number = Date.now()): boolean {
+  return now - lastAttempt(p) < BLOCKED_RECENT_MS;
 }
 
 export function hasPendingBypass(requests: AccessRequest[], peerId: string): boolean {

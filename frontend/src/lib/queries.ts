@@ -513,8 +513,8 @@ export function useLogUsers(enabled = true) {
 // split is done client-side.
 // `own: true` limits a NON-admin viewer to their own devices even when they hold
 // View All Peers / Manage All Networks (self-service flows like Troubleshoot).
-export function usePeers(enabled = true, own = false) {
-  return useQuery({ queryKey: ['peers', own], queryFn: () => api.get<Peer[]>('/api/peers', own ? { own: 1 } : undefined), enabled });
+export function usePeers(enabled = true, own = false, refetchInterval: number | false = false) {
+  return useQuery({ queryKey: ['peers', own], queryFn: () => api.get<Peer[]>('/api/peers', own ? { own: 1 } : undefined), enabled, refetchInterval });
 }
 
 export function usePeerDetail(id: string | undefined) {

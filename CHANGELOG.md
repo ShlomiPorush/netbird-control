@@ -10,6 +10,18 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+### Changed
+- **The Request Access form is no longer pushed down by your devices.** Bypassed devices moved to a
+  Bypassed Devices row at the bottom of the card, which opens a panel to extend or revoke a bypass.
+- **Request Bypass is always in sight when a device is blocked.** One row at the top of the card says that
+  a device is blocked, also when it has not tried to connect in the last hour. With several blocked
+  devices, the button opens a list to choose from.
+
+### Fixed
+- **Request Access shows an approved bypass without a reload.** The page now updates your devices every
+  20 seconds, like your requests. Before, it offered Request Bypass again for a device that an admin had
+  just approved.
+
 ---
 
 ## [1.22.0] - 2026-12-24

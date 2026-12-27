@@ -1,11 +1,12 @@
 import { useState } from 'react';
 
 export function useReturnFocusToOpener() {
-  const [opener] = useState(() => document.activeElement);
+  const [[opener, dialogBehind]] = useState(() => [document.activeElement, document.activeElement?.closest('[role="dialog"]')]);
   return (event: Event) => {
-    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+    const target = opener?.isConnected ? opener : dialogBehind;
+    if (target instanceof HTMLElement && target !== document.body && target.isConnected) {
       event.preventDefault();
-      opener.focus();
+      target.focus();
     }
   };
 }

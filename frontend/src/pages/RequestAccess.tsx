@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
-import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, History, KeyRound, MonitorSmartphone, X } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, ChevronRight, History, KeyRound, MonitorSmartphone, X } from 'lucide-react';
 import Badge, { type BadgeVariants } from '@nb/components/Badge';
 import Button from '@nb/components/Button';
 import { Callout } from '@nb/components/Callout';
@@ -27,8 +27,8 @@ import { FLOW_BUTTON, FLOW_TEXTAREA, FlowCard, FlowField, FlowLoading, FlowTile,
 import { DEFAULT_DURATION, type DurationState } from '@/lib/duration';
 import { formatMaybeDate } from '@/lib/logfmt';
 import {
-  droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, peerLabel, presetTargetFromParams,
-  proposedMinutes, REQUEST_STATUSES, shownTargets, splitBlockedDevices, submitOutcomeMessage,
+  blockedDevices, droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, peerLabel, presetTargetFromParams,
+  proposedMinutes, REQUEST_STATUSES, shownTargets, submitOutcomeMessage, triedToConnectRecently,
 } from '@/lib/requestAccess';
 import { ucLabel } from '@/lib/str';
 import { cn } from '@/lib/cn';
@@ -40,6 +40,9 @@ const STATUS_VARIANT: Record<AccessRequestStatus, BadgeVariant> = {
 };
 
 const OUTCOME_VISIBLE_MS = 5000;
+const DEVICES_REFRESH_MS = 20_000;
+
+type OpenPanel = 'blocked' | 'bypassed' | 'requests';
 
 export default function RequestAccess() {
   return <NbScope><RequestAccessPage /></NbScope>;
@@ -47,12 +50,10 @@ export default function RequestAccess() {
 
 function RequestAccessPage() {
   const create = useCreateAccessRequest();
-  const revokeBypass = useRevokeBypass();
   const { mutate: refreshNetbird } = useNetbirdRefresh();
-  const confirm = useConfirm();
   const { viewer, restricted, can } = useViewer();
   const { data: mine, isLoading } = useMyAccessRequests();
-  const peers = usePeers().data;
+  const peers = usePeers(true, false, DEVICES_REFRESH_MS).data;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [presetTarget] = useState(() => presetTargetFromParams(searchParams));
@@ -65,9 +66,7 @@ function RequestAccessPage() {
   const [error, setError] = useState('');
   const [outcome, setOutcome] = useState('');
   const [bypassFor, setBypassFor] = useState<Peer | null>(null);
-  const [showStale, setShowStale] = useState(false);
-  const [showRequests, setShowRequests] = useState(false);
-  const [revokeError, setRevokeError] = useState('');
+  const [openPanel, setOpenPanel] = useState<OpenPanel | null>(null);
 
   useEffect(() => {
     if (presetTarget && searchParams.has('type')) setSearchParams({}, { replace: true });
@@ -101,7 +100,7 @@ function RequestAccessPage() {
     () => ownDevices(peers || [], viewer.email, !restricted || can('peers.all') || can('networks.manage')),
     [peers, viewer.email, restricted, can],
   );
-  const blocked = useMemo(() => splitBlockedDevices(myDevices), [myDevices]);
+  const blocked = useMemo(() => blockedDevices(myDevices), [myDevices]);
   const bypassed = useMemo(() => myDevices.filter((p) => p.force_approved), [myDevices]);
   const isRequested = (peerId: string) => hasPendingBypass(requests, peerId);
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
@@ -122,22 +121,6 @@ function RequestAccessPage() {
     }
   };
 
-  const onRevokeBypass = async (p: Peer) => {
-    const ok = await confirm({
-      title: 'Revoke Bypass',
-      message: `Remove the compliance bypass from "${peerLabel(p)}"? The device will be blocked again until it passes the compliance checks.`,
-      confirmText: 'Revoke Bypass',
-    });
-    if (!ok) return;
-    setRevokeError('');
-    try { await revokeBypass.mutateAsync(p.id); }
-    catch (err) { setRevokeError((err as Error).message); }
-  };
-
-  const blockedRow = (p: Peer) => (
-    <BlockedDeviceRow key={p.id} peer={p} requested={isRequested(p.id)} onRequestBypass={() => setBypassFor(p)} />
-  );
-
   return (
     <div className="flex w-full max-w-[460px] flex-col">
       <FlowCard>
@@ -149,38 +132,12 @@ function RequestAccessPage() {
           </p>
         </div>
 
-        {(blocked.recent.length > 0 || blocked.stale.length > 0 || bypassed.length > 0) && (
-          <div className="mb-6 flex flex-col gap-2.5">
-            {blocked.recent.map(blockedRow)}
-            {blocked.stale.length > 0 && (
-              <div>
-                <button type="button" onClick={() => setShowStale((v) => !v)} aria-expanded={showStale}
-                  className="inline-flex items-center gap-1.5 text-left text-[0.8rem] text-nb-gray-500 hover:text-nb-gray-700 dark:hover:text-nb-gray-300 transition-colors">
-                  {showStale ? <ChevronUp size={13} className="shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
-                  {blocked.stale.length} blocked device{blocked.stale.length === 1 ? '' : 's'} with no recent connection attempt
-                </button>
-                {showStale && <div className="mt-2 flex flex-col gap-2.5">{blocked.stale.map(blockedRow)}</div>}
-              </div>
-            )}
-            {bypassed.map((p) => (
-              <BypassedDeviceRow
-                key={p.id}
-                peer={p}
-                extensionPending={isRequested(p.id)}
-                onRequestExtension={() => setBypassFor(p)}
-                onRevoke={() => onRevokeBypass(p)}
-                revoking={revokeBypass.isPending}
-              />
-            ))}
-          </div>
-        )}
-        {revokeError && (
-          <div role="alert" className="mb-6">
-            <Callout variant="error">
-              <div className="font-medium">Failed to Remove the Bypass</div>
-              {revokeError}
-            </Callout>
-          </div>
+        {blocked.length > 0 && (
+          <BlockedNotice
+            devices={blocked}
+            allRequested={blocked.every((p) => isRequested(p.id))}
+            onRequestBypass={() => (blocked.length === 1 ? setBypassFor(blocked[0]) : setOpenPanel('blocked'))}
+          />
         )}
 
         <div className="flex flex-col gap-4">
@@ -227,90 +184,162 @@ function RequestAccessPage() {
         </div>
 
         <div className="mt-6 border-t border-nb-gray-100 dark:border-nb-gray-900 pt-4">
-          <button type="button" onClick={() => setShowRequests(true)}
-            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-nb-gray-100 dark:hover:bg-nb-gray-900 transition-colors">
-            <History size={18} className="shrink-0 text-nb-gray-500" />
-            <span className="flex-1 text-[0.95rem] font-semibold text-nb-gray-900 dark:text-nb-gray-50">My Requests</span>
-            {pendingCount > 0 && <NbControls><Badge variant="netbird">{pendingCount} Pending</Badge></NbControls>}
-            {requests.length > 0 && <span className="text-sm text-nb-gray-500">{requests.length}</span>}
-            <ChevronRight size={17} className="shrink-0 text-nb-gray-400" />
-          </button>
+          {bypassed.length > 0 && (
+            <PanelLink icon={<CheckCircle2 size={18} />} label="Bypassed Devices" count={bypassed.length} onClick={() => setOpenPanel('bypassed')} />
+          )}
+          <PanelLink icon={<History size={18} />} label="My Requests" count={requests.length} onClick={() => setOpenPanel('requests')}
+            badge={pendingCount > 0 && <Badge variant="netbird">{pendingCount} Pending</Badge>} />
         </div>
       </FlowCard>
 
-      {showRequests && <MyRequestsPanel requests={requests} loading={isLoading} onClose={() => setShowRequests(false)} />}
+      {openPanel === 'blocked' && <BlockedDevicesPanel devices={blocked} isRequested={isRequested} onRequestBypass={setBypassFor} onClose={() => setOpenPanel(null)} />}
+      {openPanel === 'bypassed' && <BypassedDevicesPanel devices={bypassed} isRequested={isRequested} onRequestExtension={setBypassFor} onClose={() => setOpenPanel(null)} />}
+      {openPanel === 'requests' && <MyRequestsPanel requests={requests} loading={isLoading} onClose={() => setOpenPanel(null)} />}
       {bypassFor && <BypassModal peer={bypassFor} onClose={() => setBypassFor(null)} />}
     </div>
   );
 }
 
-function DeviceRow({ tone, icon, title, children, actions }: {
-  tone: 'warning' | 'success';
-  icon: ReactNode;
-  title: string;
-  children: ReactNode;
-  actions: ReactNode;
-}) {
+function PanelLink({ icon, label, badge, count, onClick }: { icon: ReactNode; label: string; badge?: ReactNode; count: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-nb-gray-100 dark:hover:bg-nb-gray-900 transition-colors">
+      <span className="shrink-0 text-nb-gray-500">{icon}</span>
+      <span className="flex-1 text-[0.95rem] font-semibold text-nb-gray-900 dark:text-nb-gray-50">{label}</span>
+      {badge && <NbControls>{badge}</NbControls>}
+      {count > 0 && <span className="text-sm text-nb-gray-500">{count}</span>}
+      <ChevronRight size={17} className="shrink-0 text-nb-gray-400" />
+    </button>
+  );
+}
+
+function RequestBypassAction({ requested, onClick }: { requested: boolean; onClick: () => void }) {
+  return requested
+    ? <Badge variant="netbird">Requested</Badge>
+    : <Button size="xs" variant="secondary" onClick={onClick}>Request Bypass</Button>;
+}
+
+function BlockedNotice({ devices, allRequested, onRequestBypass }: { devices: Peer[]; allRequested: boolean; onRequestBypass: () => void }) {
+  const recent = devices.some((p) => triedToConnectRecently(p));
+  const single = devices.length === 1;
   return (
     <div className={cn(
-      'flex flex-wrap items-start gap-x-3 gap-y-2.5 rounded-xl border p-3',
-      tone === 'warning' ? 'border-amber-500/30 bg-amber-500/5' : 'border-green-500/30 bg-green-500/5',
+      'mb-6 flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border p-3',
+      recent ? 'border-amber-500/30 bg-amber-500/5' : 'border-nb-gray-200 bg-nb-gray-50 dark:border-nb-gray-900 dark:bg-nb-gray-920',
     )}>
-      <span className="mt-0.5 shrink-0">{icon}</span>
-      <div className="min-w-0 flex-1 basis-40">
-        <div className="text-sm font-semibold text-nb-gray-900 dark:text-nb-gray-50 break-words">{title}</div>
-        {children}
+      <AlertTriangle size={17} className={cn('shrink-0', recent ? 'text-amber-500' : 'text-nb-gray-400')} />
+      <div className="min-w-0 flex-1 basis-32">
+        <div className="text-sm font-semibold text-nb-gray-900 dark:text-nb-gray-50 break-words">
+          {single ? `${peerLabel(devices[0])} is blocked` : `${devices.length} of your devices are blocked`}
+        </div>
+        <div className="mt-0.5 text-[0.75rem] text-nb-gray-500 dark:text-nb-gray-400">
+          {single ? 'Ask an admin to let it connect.' : 'Ask an admin to let them connect.'}
+        </div>
       </div>
-      <div className={cn(NB_SCOPE, 'ml-auto flex flex-wrap items-center gap-1.5')}>{actions}</div>
+      <div className={cn(NB_SCOPE, 'ml-auto')}><RequestBypassAction requested={allRequested} onClick={onRequestBypass} /></div>
     </div>
   );
 }
 
-function BlockedDeviceRow({ peer, requested, onRequestBypass }: { peer: Peer; requested: boolean; onRequestBypass: () => void }) {
+function DeviceItem({ peer, details, actions, children }: { peer: Peer; details: string; actions: ReactNode; children?: ReactNode }) {
   return (
-    <DeviceRow
-      tone="warning"
-      icon={<AlertTriangle size={16} className="text-amber-500" />}
-      title={`${peerLabel(peer)} is blocked by compliance checks`}
-      actions={requested
-        ? <Badge variant="netbird">Requested</Badge>
-        : <Button size="xs" variant="secondary" onClick={onRequestBypass}>Request Bypass</Button>}
-    >
-      {peer.disapproval_reason && <div className="mt-0.5 text-[0.8rem] text-amber-700 dark:text-amber-400 break-words">{peer.disapproval_reason}</div>}
-      <div className="mt-0.5 text-[0.75rem] text-nb-gray-500 dark:text-nb-gray-400 break-words">
-        {[peer.ip, peer.hostname !== peer.name && peer.hostname, [peer.os, peer.version].filter(Boolean).join(' '), peer.connected ? 'Connected now' : `Seen ${formatMaybeDate(peer.last_seen)}`].filter(Boolean).join(' · ')}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1 basis-40">
+        <div className="text-sm font-semibold text-nb-gray-100 break-words">{peerLabel(peer)}</div>
+        <div className="mt-0.5 text-[0.75rem] text-nb-gray-400 break-words">{details}</div>
+        {children}
       </div>
-    </DeviceRow>
+      <div className="ml-auto flex flex-wrap items-center gap-1.5">{actions}</div>
+    </div>
   );
 }
 
-function BypassedDeviceRow({ peer, extensionPending, onRequestExtension, onRevoke, revoking }: {
-  peer: Peer;
-  extensionPending: boolean;
-  onRequestExtension: () => void;
-  onRevoke: () => void;
-  revoking: boolean;
+function BlockedDevicesPanel({ devices, isRequested, onRequestBypass, onClose }: {
+  devices: Peer[];
+  isRequested: (peerId: string) => boolean;
+  onRequestBypass: (peer: Peer) => void;
+  onClose: () => void;
 }) {
   return (
-    <DeviceRow
-      tone="success"
-      icon={<CheckCircle2 size={16} className="text-green-500" />}
-      title={`${peerLabel(peer)} is bypassed`}
-      actions={<>
-        {peer.bypass_expires_at && (extensionPending
-          ? <Badge variant="gray">Extension Pending</Badge>
-          : <Button size="xs" variant="secondary" onClick={onRequestExtension}>Request Extension</Button>)}
-        <Button size="xs" variant="secondary" onClick={onRevoke} disabled={revoking}>Revoke Bypass</Button>
-      </>}
-    >
-      <div className="mt-0.5 font-mono text-[0.75rem] text-nb-gray-500 dark:text-nb-gray-400">{peer.ip}</div>
-      {peer.bypass_temp_device && peer.bypass_expires_at && (
-        <div className="mt-0.5 text-[0.75rem] text-amber-600 dark:text-amber-400">Temporary device - deleted automatically on {formatMaybeDate(peer.bypass_expires_at)}</div>
+    <SidePanel icon={<AlertTriangle size={18} />} title="Blocked Devices" description="Choose a device to request a bypass for." onClose={onClose}>
+      {!devices.length ? (
+        <div className="py-4 text-center text-sm text-nb-gray-400">No blocked devices.</div>
+      ) : (
+        <div className="divide-y divide-nb-gray-900">
+          {devices.map((p) => (
+            <DeviceItem
+              key={p.id}
+              peer={p}
+              details={[p.ip, p.connected ? 'Connected now' : `Seen ${formatMaybeDate(p.last_seen)}`].filter(Boolean).join(' · ')}
+              actions={<RequestBypassAction requested={isRequested(p.id)} onClick={() => onRequestBypass(p)} />}
+            >
+              {p.disapproval_reason && <div className="mt-0.5 text-[0.75rem] text-amber-700 dark:text-amber-400 break-words">{p.disapproval_reason}</div>}
+            </DeviceItem>
+          ))}
+        </div>
       )}
-      {!peer.bypass_temp_device && peer.bypass_expires_at && (
-        <div className="mt-0.5 text-[0.75rem] text-nb-gray-500 dark:text-nb-gray-400">Bypass ends {formatMaybeDate(peer.bypass_expires_at)}</div>
-      )}
-    </DeviceRow>
+    </SidePanel>
+  );
+}
+
+function BypassedDevicesPanel({ devices, isRequested, onRequestExtension, onClose }: {
+  devices: Peer[];
+  isRequested: (peerId: string) => boolean;
+  onRequestExtension: (peer: Peer) => void;
+  onClose: () => void;
+}) {
+  const { mutateAsync: revokeBypass, isPending: revoking } = useRevokeBypass();
+  const confirm = useConfirm();
+  const [revokeError, setRevokeError] = useState('');
+
+  const revoke = async (p: Peer) => {
+    const ok = await confirm({
+      title: 'Revoke Bypass',
+      message: `Remove the compliance bypass from "${peerLabel(p)}"? The device will be blocked again until it passes the compliance checks.`,
+      confirmText: 'Revoke Bypass',
+    });
+    if (!ok) return;
+    setRevokeError('');
+    try { await revokeBypass(p.id); }
+    catch (err) { setRevokeError((err as Error).message); }
+  };
+
+  return (
+    <SidePanel icon={<CheckCircle2 size={18} />} title="Bypassed Devices" description={`${devices.length} device${devices.length === 1 ? '' : 's'}`} busy={revoking} onClose={onClose}>
+      <div className="flex flex-col gap-3">
+        {revokeError && (
+          <div role="alert">
+            <Callout variant="error">
+              <div className="font-medium">Failed to Remove the Bypass</div>
+              {revokeError}
+            </Callout>
+          </div>
+        )}
+        {!devices.length ? (
+          <div className="py-4 text-center text-sm text-nb-gray-400">No bypassed devices.</div>
+        ) : (
+          <div className="divide-y divide-nb-gray-900">
+            {devices.map((p) => (
+              <DeviceItem
+                key={p.id}
+                peer={p}
+                details={p.ip ?? ''}
+                actions={<>
+                  {p.bypass_expires_at && (isRequested(p.id)
+                    ? <Badge variant="gray">Extension Pending</Badge>
+                    : <Button size="xs" variant="secondary" onClick={() => onRequestExtension(p)} disabled={revoking}>Request Extension</Button>)}
+                  <Button size="xs" variant="secondary" onClick={() => revoke(p)} disabled={revoking}>Revoke Bypass</Button>
+                </>}
+              >
+                {p.bypass_expires_at && (p.bypass_temp_device
+                  ? <div className="mt-0.5 text-[0.75rem] text-amber-600 dark:text-amber-400">Temporary device - deleted automatically on {formatMaybeDate(p.bypass_expires_at)}</div>
+                  : <div className="mt-0.5 text-[0.75rem] text-nb-gray-400">Bypass ends {formatMaybeDate(p.bypass_expires_at)}</div>)}
+              </DeviceItem>
+            ))}
+          </div>
+        )}
+      </div>
+    </SidePanel>
   );
 }
 
@@ -377,11 +406,11 @@ const STATUS_FILTER_OPTIONS = [
   ...REQUEST_STATUSES.map((s) => ({ value: s, label: ucLabel(s) })),
 ];
 
-function SidePanel({ icon, title, description, busy, onClose, children }: {
+function SidePanel({ icon, title, description, busy = false, onClose, children }: {
   icon: ReactNode;
   title: string;
   description?: string;
-  busy: boolean;
+  busy?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
