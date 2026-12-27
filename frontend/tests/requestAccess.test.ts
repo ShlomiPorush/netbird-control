@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { durationPayload, splitMinutes } from '../src/lib/duration.ts';
 import {
-  droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, presetTargetFromParams,
-  proposedMinutes, requestAccessLink, shownTargets, splitBlockedDevices, submitOutcomeMessage,
+  blockedDevices, droppedCount, durationDiffers, durationLabel, hasPendingBypass, ownDevices, presetTargetFromParams,
+  proposedMinutes, requestAccessLink, shownTargets, submitOutcomeMessage, triedToConnectRecently,
 } from '../src/lib/requestAccess.ts';
 import type { AccessRequest, GrantTarget, Peer } from '../src/lib/types.ts';
 
@@ -87,7 +87,7 @@ test('viewers who see every peer only get the devices they own', () => {
   assert.deepEqual(ownDevices(peers, 'me@example.com', false).map((p) => p.id), ['a', 'b']);
 });
 
-test('blocked devices split by their last connection attempt, newest first', () => {
+test('blocked devices are listed by their last connection attempt, newest first', () => {
   const minutesAgo = (m: number) => new Date(NOW - m * 60000).toISOString();
   const devices = [
     peer({ id: 'old', approval_required: true, last_seen: minutesAgo(600) }),
@@ -96,9 +96,9 @@ test('blocked devices split by their last connection attempt, newest first', () 
     peer({ id: 'bypassed', approval_required: true, force_approved: true, last_seen: minutesAgo(1) }),
     peer({ id: 'fine', last_seen: minutesAgo(1) }),
   ];
-  const { recent, stale } = splitBlockedDevices(devices, NOW);
-  assert.deepEqual(recent.map((p) => p.id), ['login', 'recent']);
-  assert.deepEqual(stale.map((p) => p.id), ['old']);
+  const blocked = blockedDevices(devices);
+  assert.deepEqual(blocked.map((p) => p.id), ['login', 'recent', 'old']);
+  assert.deepEqual(blocked.map((p) => triedToConnectRecently(p, NOW)), [true, true, false]);
 });
 
 test('a device has a pending bypass only while its bypass request is pending', () => {
