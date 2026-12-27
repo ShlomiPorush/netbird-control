@@ -10,6 +10,10 @@ and the GitHub release for `vX.Y.Z` uses it as its notes.
 
 ## [Unreleased]
 
+---
+
+## [1.23.0] - 2026-12-27
+
 ### Changed
 - **The Request Access form is no longer pushed down by your devices.** Bypassed devices moved to a
   Bypassed Devices row at the bottom of the card, which opens a panel to extend or revoke a bypass.
